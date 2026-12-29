@@ -1,3 +1,5 @@
+const fail = require('../helpers/fail');
+
 // Les lampes, telles que les cartes les annoncent (voir PROTOCOLE-CARTE.md). Rien en base : la carte fait foi, et elle
 // redonne tout à sa prochaine synchronisation, une seconde après un redémarrage de l'API.
 const NEXT_SYNC_MS = 1000;
@@ -20,10 +22,6 @@ const SETTING_NAMES = Object.keys(SETTINGS);
 // card id → { lastSeen, lamps: Map(lamp id → { name, state: { isActive, color?, brightness? }, orders }) }
 // orders : réglage → { value, expiresAt }, chacun confirmé ou oublié séparément.
 const cards = new Map();
-
-function fail(status, message) {
-    throw Object.assign(new Error(message), { status });
-}
 
 const isId = (value) => typeof value === 'string' && ID.test(value);
 const isOnline = (card) => Date.now() - card.lastSeen < OFFLINE_AFTER_MS;
@@ -113,5 +111,9 @@ exports.order = function (cardId, lampId, changes) {
     for (const name of names) lamp.orders[name] = { value: settings[name], expiresAt };
     return toLumos(cardId, card, lampId, lamp);
 };
+
+// Les ambiances décrivent leurs lampes avec les mêmes règles.
+exports.isId = isId;
+exports.readSettings = readSettings;
 
 exports.clear = () => cards.clear();

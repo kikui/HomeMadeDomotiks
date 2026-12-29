@@ -77,7 +77,7 @@ test('carte-simulee.js : sans CARD_KEY, s’arrête en disant pourquoi', async (
     assert.match(sortie, /CARD_KEY manquante/);
 });
 
-test('demo.js : démarre sans base installée et ses comptes et sa carte marchent', async () => {
+test('demo.js : démarre sans base installée et ses comptes, sa carte et ses ambiances marchent', async () => {
     const { sortie, enfant } = await lancer('scripts/demo.js', {
         jusqua: /Carte simulée en ligne/,
     });
@@ -90,6 +90,11 @@ test('demo.js : démarre sans base installée et ses comptes et sa carte marchen
         const lumos = `http://127.0.0.1:${sortie.match(DEMARRE)[1]}/api/v1/lumos`;
         const { lumos: lampes } = await (await fetch(lumos, { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.deepEqual(lampes.map((l) => `${l.card}/${l.id}`), ['demo/plafond', 'demo/chevet', 'demo/bande']);
+        const ambiances = lumos.replace('lumos', 'ambiances');
+        const liste = await (await fetch(ambiances, { headers: { Authorization: `Bearer ${token}` } })).json();
+        assert.deepEqual(liste.ambiances.map((a) => a.name), ['Bonne nuit', 'Soirée film']);
+        const lancee = await fetch(`${ambiances}/${liste.ambiances[1].id}/launch`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+        assert.deepEqual(await lancee.json(), { ordered: 3, missed: [] });
     } finally {
         const arrete = new Promise((resolve) => enfant.once('close', resolve));
         enfant.kill();

@@ -1,4 +1,4 @@
-// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes d'exemple et une carte simulée, perdus à l'arrêt.
+// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes et deux ambiances d'exemple, et une carte simulée, perdus à l'arrêt.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -7,6 +7,16 @@ const COMPTES = [
     { email: 'membre@exemple.test', pseudo: 'membre', isAdmin: false },
 ];
 const MOT_DE_PASSE = 'demo';
+const AMBIANCES = [
+    {
+        name: 'Soirée film', lamps: [
+            { card: 'demo', id: 'plafond', isActive: false },
+            { card: 'demo', id: 'chevet', isActive: false },
+            { card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 },
+        ],
+    },
+    { name: 'Bonne nuit', lamps: ['plafond', 'chevet', 'bande'].map((id) => ({ card: 'demo', id, isActive: false })) },
+];
 
 async function main() {
     const mongo = await MongoMemoryServer.create();
@@ -24,12 +34,15 @@ async function main() {
     }
 
     const bcrypt = require('bcryptjs');
+    const Ambiance = require('../src/models/ambiance.model');
     const User = require('../src/models/user.model');
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
         await User.createUser(email, pseudo, await bcrypt.hash(MOT_DE_PASSE, 10), isAdmin);
         console.log(`Compte d'exemple : ${email} / ${MOT_DE_PASSE}`);
     }
+
+    for (const ambiance of AMBIANCES) await Ambiance.create(ambiance);
 
     const { address, port } = (await listening).address();
     const host = address === '0.0.0.0' || address === '::' ? '127.0.0.1' : address;
