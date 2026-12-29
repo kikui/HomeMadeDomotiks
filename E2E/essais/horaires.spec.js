@@ -1,0 +1,31 @@
+const { test, expect, expectToFit, login, open, lamp } = require('../essai');
+
+// Il est 14 h passées dans la maison d'essai : un autre fuseau, les mêmes minutes. Lancé à 59, l'essai finit à 15 h.
+const maisonTime = (date, start) =>
+    `${date.getUTCHours() === start.getUTCHours() ? 14 : 15}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+
+test('un horaire réglé dans la page lance « Soirée film » tout seul', async ({ page, maison }) => {
+    const start = new Date();
+    // L'attente de la minute suivante, en plus du reste.
+    test.setTimeout(150_000);
+    await login(page, 'membre@exemple.test');
+    await lamp(page, 'Plafonnier').click();
+    await expect(lamp(page, 'Plafonnier')).toContainText('Allumée');
+
+    await open(page, 'Règles');
+    await expect(page.getByRole('heading', { name: 'Bonne nuit à 23:00' })).toBeVisible();
+    await page.getByRole('button', { name: 'Nouvel horaire' }).click();
+    await page.getByLabel("Lancer l'ambiance").selectOption('Soirée film');
+    await expectToFit(page);
+    // La minute suivante, ou celle d'après s'il ne reste pas le temps d'enregistrer.
+    const time = maisonTime(new Date(Date.now() + (new Date().getUTCSeconds() > 50 ? 120_000 : 60_000)), start);
+    await page.getByLabel('À', { exact: true }).fill(time);
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('status')).toHaveText(`« Soirée film à ${time} » est enregistré.`);
+    expect(await maison.lamps()).toEqual({ plafond: true, chevet: false, bande: false });
+
+    await expect.poll(() => maison.lamps(), { timeout: 130_000 }).toEqual({ plafond: false, chevet: false, bande: true });
+    await expect(page.getByText(/Dernier lancement/)).toBeVisible({ timeout: 10_000 });
+    const { horaires } = await maison.read('horaires');
+    expect(horaires.filter(({ last }) => last).map((horaire) => [horaire.time, horaire.last.problem])).toEqual([[time, null]]);
+});

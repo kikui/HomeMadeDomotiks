@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), une porte simulée et un robot aspirateur simulé, dont une minute passe en une seconde.
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), un horaire (« Bonne nuit » tous les jours à 23 h), une porte simulée et un robot aspirateur simulé, dont une minute passe en une seconde.
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -34,12 +34,14 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /lumos` | compte connecté | lister les lampes |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
-| `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer |
+| `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
+| `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance |
+| `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
@@ -132,6 +134,25 @@ Une lampe allumée à la main n'est jamais éteinte par une règle. Une lampe se
 soient vides. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
 
+## Horaires
+
+Une ambiance se lance seule, à heure fixe, les jours choisis :
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/horaires \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"ambiance":"…","time":"23:00","days":[1,2,3,4,5]}'
+# {"id":"…","ambiance":"…","time":"23:00","days":[1,2,3,4,5],"isEnabled":true,"last":null}
+```
+
+- `ambiance` : l'identifiant d'une ambiance ; `time` : à l'heure de la maison (`TIME_ZONE`) ; `days` : de 1 (lundi) à 7 (dimanche) ;
+- `isEnabled` : `true` par défaut ;
+- `last` : le dernier lancement, `{"at":"…","problem":null}` ; `problem` dit ce qui n'a pas suivi.
+
+L'ambiance part une fois par jour choisi. API arrêtée ou aucune lampe joignable à l'heure dite : elle part encore dans les
+10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
+Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
+ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints.
+
 ## Mode absence
 
 ```sh
@@ -140,7 +161,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/absence \
 # {"isActive":true,"simulates":true,"cleans":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}],"robotProblem":null,"doorProblem":null}
 ```
 
-Tout s'éteint et les règles se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
+Tout s'éteint, les règles et les horaires se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
 pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
 une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
 d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant.
@@ -290,7 +311,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | `MAISON_CONNEXION_AUTO` | aucune : mot de passe obligatoire | `1` : connexion automatique, voir plus bas |
 | `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
-| `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles et la présence simulée |
+| `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles, les horaires et la présence simulée |
 | `ROBOT` | `simule` | robot aspirateur à piloter ; seul le robot simulé existe pour l'instant |
 | `VOIX_MODELES` | `API/modeles` | dossier des modèles de la commande vocale |
 | `PORT` | `7000` | port de l'API |
