@@ -1,6 +1,6 @@
 # Essais de bout en bout
 
-Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » comme une personne, en largeur téléphone (390 px) puis ordinateur (1280 px) : allumer une lampe, lancer une ambiance, partir en mode absence, ouvrir la porte, la verrouiller par une ambiance. Il faut Node 26 ou plus.
+Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » comme une personne, en largeur téléphone (390 px) puis ordinateur (1280 px) : allumer une lampe, lancer une ambiance, la laisser partir seule à l'heure réglée, partir en mode absence, ouvrir la porte, la verrouiller par une ambiance. Il faut Node 26 ou plus.
 
 ## Lancer
 
@@ -8,7 +8,7 @@ Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » co
 cd E2E && npm test
 ```
 
-Cette commande installe ce qui manque (paquets de l'API, du back-office et des essais, Chromium), construit le back-office et lance les essais : une minute environ, quelques-unes la première fois. Sous Linux, si des bibliothèques manquent à Chromium : `npx playwright install-deps chromium` (en administrateur).
+Cette commande installe ce qui manque (paquets de l'API, du back-office et des essais, Chromium), construit le back-office et lance les essais : deux minutes environ, quelques-unes la première fois. Sous Linux, si des bibliothèques manquent à Chromium : `npx playwright install-deps chromium` (en administrateur).
 
 ```sh
 npm test -- porte                       # un seul fichier
