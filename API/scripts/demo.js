@@ -1,5 +1,5 @@
 // L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances, une règle et une semaine
-// de mesures d'exemple, une carte et un robot aspirateur simulés, perdus à l'arrêt.
+// de mesures d'exemple, une carte et un robot aspirateur simulés, perdus à l'arrêt. Les essais de bout en bout (../E2E) la lancent aussi.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -65,7 +65,11 @@ async function main() {
     console.log('Carte simulée en ligne :', card.id);
 }
 
-main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-});
+if (require.main === module) {
+    main().catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
+}
+
+module.exports = { main };

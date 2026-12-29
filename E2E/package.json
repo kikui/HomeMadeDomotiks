@@ -1,0 +1,16 @@
+{
+  "name": "maison-e2e",
+  "version": "1.0.0",
+  "description": "Essais de bout en bout de « Maison » dans un vrai navigateur",
+  "private": true,
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node lancer.js",
+    "essais": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}
