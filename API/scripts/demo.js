@@ -1,4 +1,4 @@
-// L'API sans rien installer : un MongoDB jetable en mémoire et deux comptes d'exemple, perdus à l'arrêt.
+// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes d'exemple et une carte simulée, perdus à l'arrêt.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -12,6 +12,7 @@ async function main() {
     const mongo = await MongoMemoryServer.create();
     process.env.MONGO_URL = mongo.getUri('api');
     process.env.TOKEN_SECRET ||= crypto.randomBytes(32).toString('hex');
+    process.env.CARD_KEY ||= crypto.randomBytes(32).toString('hex');
     // Mot de passe public : ne pas écouter le réseau, sauf demande explicite.
     process.env.HOST ||= '127.0.0.1';
 
@@ -24,11 +25,20 @@ async function main() {
 
     const bcrypt = require('bcryptjs');
     const User = require('../src/models/user.model');
-    require('../server');
+    const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
         await User.createUser(email, pseudo, await bcrypt.hash(MOT_DE_PASSE, 10), isAdmin);
         console.log(`Compte d'exemple : ${email} / ${MOT_DE_PASSE}`);
     }
+
+    const { address, port } = (await listening).address();
+    const host = address === '0.0.0.0' || address === '::' ? '127.0.0.1' : address;
+    const { SimulatedCard } = require('./carte-simulee');
+    const url = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+    const card = new SimulatedCard({ url, key: process.env.CARD_KEY, id: 'demo', log: (line) => console.log('Carte :', line) });
+    await card.sync();
+    card.start();
+    console.log('Carte simulée en ligne :', card.id);
 }
 
 main().catch((err) => {

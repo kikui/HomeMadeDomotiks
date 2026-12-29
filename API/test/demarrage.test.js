@@ -71,14 +71,25 @@ test('sans TOKEN_SECRET ou sans MongoDB, server.js s’arrête en disant pourquo
     assert.match(sansBase.sortie, /MongoDB injoignable/);
 });
 
-test('demo.js : démarre sans base installée et ses comptes marchent', async () => {
+test('carte-simulee.js : sans CARD_KEY, s’arrête en disant pourquoi', async () => {
+    const { code, sortie } = await lancer('scripts/carte-simulee.js', { variables: { CARD_KEY: '' } });
+    assert.equal(code, 2);
+    assert.match(sortie, /CARD_KEY manquante/);
+});
+
+test('demo.js : démarre sans base installée et ses comptes et sa carte marchent', async () => {
     const { sortie, enfant } = await lancer('scripts/demo.js', {
-        jusqua: /démarré sur le port[\s\S]*membre@exemple|membre@exemple[\s\S]*démarré sur le port/,
+        jusqua: /Carte simulée en ligne/,
     });
     try {
         assert.match(sortie, DEMARRE);
         assert.equal((await connecter(sortie, 'admin@exemple.test', 'demo')).status, 200);
-        assert.equal((await connecter(sortie, 'membre@exemple.test', 'demo')).status, 200);
+        const membre = await connecter(sortie, 'membre@exemple.test', 'demo');
+        assert.equal(membre.status, 200);
+        const { token } = await membre.json();
+        const lumos = `http://127.0.0.1:${sortie.match(DEMARRE)[1]}/api/v1/lumos`;
+        const { lumos: lampes } = await (await fetch(lumos, { headers: { Authorization: `Bearer ${token}` } })).json();
+        assert.deepEqual(lampes.map((l) => `${l.card}/${l.id}`), ['demo/plafond', 'demo/chevet']);
     } finally {
         const arrete = new Promise((resolve) => enfant.once('close', resolve));
         enfant.kill();

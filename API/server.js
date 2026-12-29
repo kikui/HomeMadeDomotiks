@@ -11,13 +11,17 @@ async function start() {
     }
     console.log('Database Connected');
 
-    const server = app.listen(config.PORT, config.HOST, (err) => {
-        if (err) {
-            console.error('Le serveur ne peut pas écouter :', err.message);
-            process.exit(1);
-        }
-        console.log('Serveur démarré sur le port :', server.address().port);
+    return new Promise((resolve) => {
+        const server = app.listen(config.PORT, config.HOST, (err) => {
+            if (err) {
+                console.error('Le serveur ne peut pas écouter :', err.message);
+                process.exit(1);
+            }
+            console.log('Serveur démarré sur le port :', server.address().port);
+            resolve(server);
+        });
     });
 }
 
-start();
+// Le serveur, une fois à l'écoute (utilisé par scripts/demo.js).
+module.exports = start();
