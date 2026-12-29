@@ -1,0 +1,119 @@
+:host {
+    display: block;
+    --marge: 2rem;
+}
+
+h3 {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    margin: 0 0 0.75rem;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.readout {
+    color: var(--doux);
+    font-size: 14px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.chart {
+    position: relative;
+    height: 140px;
+    margin: 0 0 2.75rem var(--marge);
+
+    &.strip {
+        height: 28px;
+    }
+}
+
+.tick,
+.time {
+    color: var(--doux);
+    font-size: 12px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.tick {
+    position: absolute;
+    right: calc(100% + 0.5rem);
+    transform: translateY(-50%);
+}
+
+.time {
+    position: absolute;
+    inset: calc(100% + 8px) 0 auto;
+
+    span {
+        position: absolute;
+        transform: translateX(-50%);
+        white-space: nowrap;
+    }
+}
+
+// Le doigt parcourt la courbe de gauche à droite, et fait toujours défiler la page de haut en bas.
+.plot {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+    touch-action: pan-y;
+}
+
+.grid {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid var(--trait);
+}
+
+svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 4px;
+    background: var(--fond2);
+
+    &.busy {
+        background: var(--accent);
+    }
+}
+
+.cursor {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--doux);
+    pointer-events: none;
+}
+
+.dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--carte);
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}

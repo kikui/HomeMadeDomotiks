@@ -1,0 +1,83 @@
+<main>
+    <h1>Capteurs</h1>
+    @if (failed()) {
+        <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 5 secondes.</p>
+    }
+    @if (capteurs(); as capteurs) {
+        @if (selected(); as selected) {
+            <ul class="rooms" [class.old]="failed()">
+                @for (capteur of capteurs; track keyOf(capteur)) {
+                    <li>
+                        <button type="button" class="room" [attr.aria-pressed]="capteur === selected"
+                            [class.old]="!capteur.isOnline" (click)="select(capteur)">
+                            <span class="name">{{ capteur.room }}</span>
+                            <span class="values">
+                                @if (capteur.measures.temperature !== undefined) {
+                                    <span class="temperature">{{ formatMeasure('temperature', capteur.measures) }}</span>
+                                }
+                                @if (capteur.measures.humidity !== undefined) {
+                                    <span class="humidity">{{ formatMeasure('humidity', capteur.measures) }}<span class="unit"> humidité</span></span>
+                                }
+                            </span>
+                            @if (!capteur.isOnline) {
+                                <span class="status">Hors ligne : dernières mesures connues</span>
+                            } @else if (capteur.measures.presence !== undefined) {
+                                <span class="status" [class.busy]="capteur.measures.presence">{{ presence(capteur) }}</span>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+
+            <section aria-labelledby="historique">
+                <div class="head">
+                    <h2 id="historique">Historique : {{ selected.room }}</h2>
+                    <div class="periods" role="group" aria-label="Période">
+                        @for (choice of periods; track choice.id) {
+                            <button type="button" [attr.aria-pressed]="period() === choice.id" (click)="setPeriod(choice.id)">{{ choice.label }}</button>
+                        }
+                    </div>
+                </div>
+                @if (historyFailed() && !failed()) {
+                    <p class="error" role="alert">L'historique n'a pas pu être lu. Nouvel essai chaque minute.</p>
+                }
+                @if (history(); as history) {
+                    @for (name of names(selected); track name) {
+                        <app-courbe [history]="history" [measure]="name" [(cursor)]="cursor" />
+                    }
+                    <details [open]="tableOpen()" (toggle)="tableOpen.set(details.open)" #details>
+                        <summary>Voir les chiffres</summary>
+                        <div class="table" tabindex="0" role="group" aria-label="Tableau des mesures">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Heure</th>
+                                        @for (name of names(selected); track name) {
+                                            <th scope="col">{{ labels[name] }}</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (row of rows(); track row.point.at) {
+                                        <tr>
+                                            <th scope="row">{{ row.time }}</th>
+                                            @for (name of names(selected); track name) {
+                                                <td>{{ formatMeasure(name, row.point) }}</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                } @else if (!historyFailed()) {
+                    <p>Chargement…</p>
+                }
+            </section>
+        } @else {
+            <p class="empty">Aucun capteur : aucune carte n'en a annoncé à l'API.</p>
+        }
+    } @else if (!failed()) {
+        <p>Chargement…</p>
+    }
+</main>

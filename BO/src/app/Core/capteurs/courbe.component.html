@@ -1,0 +1,26 @@
+<h3>{{ label() }} <span class="readout">{{ mark()?.text ?? summary() }}</span></h3>
+<div class="chart" [class.strip]="isPresence()" role="img" [attr.aria-label]="label() + ' : ' + summary()">
+    @for (tick of ticks(); track tick) {
+        <span class="tick" [style.top.%]="y(tick)">{{ tick }}</span>
+    }
+    <div class="plot" (pointerdown)="point($event)" (pointermove)="point($event)" (pointerleave)="leave($event)">
+        @for (tick of ticks(); track tick) {
+            <span class="grid" [style.top.%]="y(tick)"></span>
+        }
+        @for (band of bands(); track $index) {
+            <span class="band" [class.busy]="band.busy" [style.left.%]="band.start" [style.width.%]="band.width"></span>
+        }
+        @if (line()) {
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="line()" /></svg>
+        }
+        @if (mark(); as mark) {
+            <span class="cursor" [style.left.%]="mark.x"></span>
+            @if (mark.y !== null) {
+                <span class="dot" [style.left.%]="mark.x" [style.top.%]="mark.y"></span>
+            }
+        }
+    </div>
+    @for (time of times(); track time.x) {
+        <span class="time"><span [style.left.%]="time.x">{{ time.label }}</span></span>
+    }
+</div>

@@ -27,6 +27,10 @@ export class MenuComponent {
         {
             path: '/ambiances', label: 'Ambiances',
             icon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5zM17 3v4M15 5h4'
+        },
+        {
+            path: '/capteurs', label: 'Capteurs',
+            icon: 'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0zM12 9v8M17 5h3M17 9h3'
         }
     ];
 

@@ -1,0 +1,199 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { fakeToken } from '../../../testing/fake-token';
+import { AppComponent } from '../../app.component';
+import { routes } from '../../app.routes';
+import { authInterceptor } from '../../auth.interceptor';
+import { Capteur, History, HistoryPoint } from '../../Models/capteur.model';
+
+const URL = 'api/v1/capteurs';
+const SALON: Capteur = {
+    card: 'demo', id: 'salon', room: 'Salon', measures: { presence: true, temperature: 20.4, humidity: 45 }, presenceAt: null, isOnline: true
+};
+const CAVE: Capteur = { ...SALON, id: 'cave', room: 'Cave', measures: { temperature: 12, humidity: null } };
+
+// La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
+describe('Page Capteurs', () => {
+    let fixture: ComponentFixture<AppComponent>;
+    let page: HTMLElement;
+    let api: HttpTestingController;
+
+    const text = (selector: string) => [...page.querySelectorAll(selector)].map(e => e.textContent!.replace(/\s+/g, ' ').trim());
+    const button = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('main button')].find(b => b.textContent!.includes(label))!;
+    const historyUrl = (id = 'salon', period = 'day') => `${URL}/demo/${id}/history?period=${period}`;
+
+    async function wait(ms: number) {
+        await vi.advanceTimersByTimeAsync(ms);
+        fixture.detectChanges();
+        await vi.advanceTimersByTimeAsync(0);
+        fixture.detectChanges();
+    }
+
+    async function answer(...capteurs: Capteur[]) {
+        api.expectOne(URL).flush({ capteurs });
+        await wait(1);
+    }
+
+    function history(points: Partial<HistoryPoint>[] = [{}, { temperature: 22, presence: true }], stepMinutes = 5): History {
+        const step = stepMinutes * 60_000;
+        const to = Date.now();
+        return {
+            from: new Date(to - 288 * step).toISOString(), to: new Date(to).toISOString(), stepMinutes,
+            points: points.map((point, i) => ({
+                at: new Date(to - (points.length - i) * step).toISOString(), temperature: 20, humidity: 45, presence: false, ...point
+            }))
+        };
+    }
+
+    async function setHidden(hidden: boolean) {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await wait(1);
+    }
+
+    beforeEach(async () => {
+        vi.useFakeTimers();
+        sessionStorage.clear();
+        sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() + 3_600_000 }));
+        TestBed.configureTestingModule({
+            providers: [
+                provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter(routes)
+            ]
+        });
+        api = TestBed.inject(HttpTestingController);
+        fixture = TestBed.createComponent(AppComponent);
+        page = fixture.nativeElement;
+        TestBed.inject(Router).navigateByUrl('/capteurs');
+        await wait(10);
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+        api.verify();
+    });
+
+    it("montre les mesures de chaque pièce, et l'historique de la première", async () => {
+        expect(page.textContent).toContain('Chargement');
+        await answer(SALON, CAVE);
+        expect(text('.name')).toEqual(['Salon', 'Cave']);
+        expect(text('.temperature')).toEqual(['20,4 °C', '12,0 °C']);
+        expect(text('.humidity')).toEqual(['45 % humidité', '— humidité']);
+        expect(text('.status')).toEqual(["Quelqu'un"]);
+
+        api.expectOne(historyUrl()).flush(history());
+        await wait(0);
+        expect(text('h2')).toEqual(['Historique : Salon']);
+        expect(text('h3')).toEqual(['Température de 20,0 °C à 22,0 °C', 'Humidité de 45 % à 45 %', "Présence En vert : quelqu'un"]);
+        expect(page.querySelectorAll('path[d^=M][d*=L]').length).toBe(2);
+        expect(page.querySelectorAll('.band.busy').length).toBe(1);
+    });
+
+    it("dit depuis quand il n'y a plus personne", async () => {
+        const vide = { ...SALON.measures, presence: false };
+        await answer(
+            { ...SALON, measures: vide, presenceAt: new Date(Date.now() - 12 * 60_000).toISOString() },
+            { ...SALON, id: 'b', measures: vide }, { ...SALON, id: 'c', measures: { presence: null } });
+        expect(text('.status')).toEqual(['Personne depuis 12 min', 'Personne', 'Présence : le capteur ne répond pas']);
+        api.expectOne(historyUrl());
+    });
+
+    it("change de pièce et de période : l'ancien historique disparaît et sa lecture est abandonnée", async () => {
+        await answer(SALON, CAVE);
+        api.expectOne(historyUrl()).flush(history());
+        await wait(0);
+
+        button('Cave').click();
+        await wait(1);
+        expect(button('Cave').getAttribute('aria-pressed')).toBe('true');
+        expect(page.querySelector('app-courbe')).toBeNull();
+        const abandoned = api.expectOne(historyUrl('cave'));
+
+        button('7 jours').click();
+        await wait(1);
+        expect(abandoned.cancelled).toBe(true);
+        api.expectOne(historyUrl('cave', 'week')).flush(history([{ humidity: null }], 30));
+        await wait(0);
+        // La cave n'a pas de capteur de présence, et celui d'humidité est en panne.
+        expect(text('h3')).toEqual(['Température de 20,0 °C à 20,0 °C', 'Humidité Aucune mesure']);
+    });
+
+    it("le même point se lit sur toutes les courbes, à la souris", async () => {
+        await answer(SALON);
+        api.expectOne(historyUrl()).flush(history());
+        await wait(0);
+        const plot = page.querySelector('.plot')!;
+        vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 288 } as DOMRect);
+        const move = (type: string, clientX: number) => plot.dispatchEvent(Object.assign(new MouseEvent(type, { clientX }), { pointerType: 'mouse' }));
+        move('pointermove', 288);
+        await wait(0);
+        expect(text('.readout').map(t => t.split(' · ')[0])).toEqual(['22,0 °C', '45 %', "Quelqu'un"]);
+        expect(page.querySelectorAll('.cursor').length).toBe(3);
+        move('pointerleave', 300);
+        await wait(0);
+        expect(page.querySelector('.cursor')).toBeNull();
+    });
+
+    it('donne les chiffres en tableau, les plus récents en premier', async () => {
+        await answer(SALON);
+        api.expectOne(historyUrl()).flush(history());
+        await wait(0);
+        expect(text('tbody tr')).toEqual([]);
+        const details = page.querySelector('details')!;
+        details.open = true;
+        details.dispatchEvent(new Event('toggle'));
+        await wait(0);
+        expect(text('thead th')).toEqual(['Heure', 'Température', 'Humidité', 'Présence']);
+        expect(text('tbody td')).toEqual(['22,0 °C', '45 %', "Quelqu'un", '20,0 °C', '45 %', 'Personne']);
+    });
+
+    it('relit les mesures toutes les 5 s et l’historique chaque minute, sauf page cachée', async () => {
+        await answer(SALON);
+        api.expectOne(historyUrl()).flush(history());
+        for (let i = 0; i < 12; i++) {
+            await wait(5000);
+            await answer({ ...SALON, measures: { temperature: 21 } });
+        }
+        expect(text('.temperature')).toEqual(['21,0 °C']);
+        api.expectOne(historyUrl()).flush(history());
+
+        await setHidden(true);
+        await wait(120_000);
+        api.expectNone(URL);
+        await setHidden(false);
+        await answer(SALON);
+        api.expectOne(historyUrl());
+    });
+
+    it('panne : les dernières mesures restent, puis tout revient', async () => {
+        await answer(SALON);
+        api.expectOne(historyUrl()).error(new ProgressEvent('error'));
+        await wait(0);
+        expect(text('[role=alert]')[0]).toContain("L'historique n'a pas pu être lu");
+
+        await wait(5000);
+        api.expectOne(URL).error(new ProgressEvent('error'));
+        await wait(0);
+        expect(text('[role=alert]')).toEqual(["L'API ne répond pas. Nouvel essai toutes les 5 secondes."]);
+        expect(text('.temperature')).toEqual(['20,4 °C']);
+
+        await wait(5000);
+        await answer({ ...SALON, isOnline: false });
+        expect(text('.status')).toEqual(['Hors ligne : dernières mesures connues']);
+        for (let i = 0; i < 10; i++) {
+            await wait(5000);
+            await answer(SALON);
+        }
+        api.expectOne(historyUrl()).flush(history());
+        await wait(0);
+        expect(text('[role=alert]')).toEqual([]);
+    });
+
+    it("sans capteur, le dit et ne demande pas d'historique", async () => {
+        await answer();
+        expect(text('.empty')[0]).toContain('Aucun capteur');
+    });
+});
