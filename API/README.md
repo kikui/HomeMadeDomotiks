@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit ») et une règle (salon → plafonnier).
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier) et un robot aspirateur simulé, dont une minute passe en une seconde.
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -40,6 +40,8 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
+| `GET /robot` | compte connecté | robot aspirateur : état et batterie |
+| `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
@@ -123,14 +125,33 @@ Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles attein
 
 ```sh
 curl -X PUT http://127.0.0.1:7000/api/v1/absence \
-  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true,"simulates":true}'
-# {"isActive":true,"simulates":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}]}
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true,"simulates":true,"cleans":true}'
+# {"isActive":true,"simulates":true,"cleans":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}],"robotProblem":null}
 ```
 
 Tout s'éteint et les règles se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
 pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
 une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
 d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant.
+
+Avec `cleans` (`true` par défaut, gardé d'une fois sur l'autre), le robot aspirateur part au départ, une seule fois par absence.
+S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.
+
+## Robot aspirateur
+
+```sh
+curl http://127.0.0.1:7000/api/v1/robot -H 'Authorization: Bearer …'
+# {"name":"Robot aspirateur","isSimulated":true,"status":"docked","battery":100,"problem":null,"isOnline":true}
+curl -X POST http://127.0.0.1:7000/api/v1/robot/start -H 'Authorization: Bearer …'
+```
+
+- `status` : `cleaning` (nettoie), `returning` (rentre), `docked` (sur sa base), `idle` (arrêté ailleurs) ou `error` (bloqué,
+  `problem` dit par quoi) ;
+- `isOnline` : `false` si le robot ne répond pas ; le reste est alors son dernier état connu, ou `null`.
+
+Un ordre répond `202` avec le nouvel état ; `409` si le robot ne peut pas le suivre (batterie trop faible, bloqué, injoignable).
+Le robot simulé nettoie 45 minutes, rentre seul, et se recharge en 2 heures environ. Pour en piloter un vrai : l'interface à
+suivre est décrite dans [`src/robots/index.js`](src/robots/index.js).
 
 ## Une carte simulée de plus
 
@@ -160,6 +181,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
 | `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles et la présence simulée |
+| `ROBOT` | `simule` | robot aspirateur à piloter ; seul le robot simulé existe pour l'instant |
 | `PORT` | `7000` | port de l'API |
 | `HOST` | toutes les interfaces (`127.0.0.1` en démo) | adresse d'écoute |
 

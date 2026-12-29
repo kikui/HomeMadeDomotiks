@@ -18,7 +18,7 @@ cd BO && npm ci && npm start
 
 Ouvrir `http://localhost:4200` et se connecter avec `membre@exemple.test` ou `admin@exemple.test`, mot de passe `demo`.
 
-Le menu mène d'une page à l'autre et déconnecte. La page `/lumos` montre les deux lampes et la bande LED de la carte simulée et les commande (couleur et intensité de la bande, une fois allumée) ; chaque ordre s'écrit dans le premier terminal. La page `/ambiances` crée, modifie et lance les ambiances ; la démo en a deux. La page `/capteurs` montre la température, l'humidité et la présence de chaque pièce, et leur historique sur 24 heures ou 7 jours ; la démo invente une semaine de mesures. La page `/regles` crée les règles automatiques (quelqu'un entre, une lampe s'allume) et active le mode absence.
+Le menu mène d'une page à l'autre et déconnecte. La page `/lumos` montre les deux lampes et la bande LED de la carte simulée et les commande (couleur et intensité de la bande, une fois allumée) ; chaque ordre s'écrit dans le premier terminal. La page `/ambiances` crée, modifie et lance les ambiances ; la démo en a deux. La page `/capteurs` montre la température, l'humidité et la présence de chaque pièce, et leur historique sur 24 heures ou 7 jours ; la démo invente une semaine de mesures. La page `/regles` crée les règles automatiques (quelqu'un entre, une lampe s'allume) et active le mode absence, qui peut lancer le robot aspirateur. La page `/robot` montre l'état et la batterie du robot simulé, le lance, l'arrête et le renvoie à sa base ; dans la démo, une de ses minutes passe en une seconde.
 
 En développement, les appels à `/api` sont renvoyés vers `http://127.0.0.1:7000` (`proxy.conf.json`).
 
