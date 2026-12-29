@@ -97,13 +97,14 @@ exports.learn = async function (user, wav) {
 exports.forget = (user) => Voix.deleteOne({ user });
 
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
-// needsPhone : rien n'est encore fait, le téléphone doit confirmer. Seul « verrouille la porte » est accepté de n'importe quelle voix.
+// needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte.
+// Seul « verrouille la porte » est accepté de n'importe quelle voix.
 exports.order = async function (wav) {
     const { text, print } = await listen(wav, MIN_ORDER_SECONDS);
     const order = understand(text, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
     if (order.type === 'door' && order.action === 'lock') {
         await Porte.lock();
-        return { text, person: null, done: 'Porte verrouillée.', missed: [], needsPhone: false };
+        return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };
     }
 
     const voices = await Voix.find(learned).lean();
@@ -116,15 +117,14 @@ exports.order = async function (wav) {
     if (order.type === 'refused') fail(422, `« ${text} » : ${order.reason}`);
     if (order.type === 'door') {
         await Porte.request(person);
-        return { text, person: person.pseudo, done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], needsPhone: true };
+        return { text, person: person.pseudo, done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], isDoorLocked: null, needsPhone: true };
     }
-    const { ordered, missed } = order.type === 'ambiance' ? await Ambiance.launch(order.id) : Lumos.orderAll(order.orders);
+    if (order.type === 'ambiance') {
+        const { missed, isDoorLocked } = await Ambiance.launch(order.id);
+        const done = `Ambiance « ${order.name} » lancée${isDoorLocked ? ', porte verrouillée' : ''}.`;
+        return { text, person: person.pseudo, done, missed, isDoorLocked, needsPhone: false };
+    }
+    const { ordered, missed } = Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);
-    return {
-        text,
-        person: person.pseudo,
-        done: order.type === 'ambiance' ? `Ambiance « ${order.name} » lancée.` : order.done,
-        missed,
-        needsPhone: false,
-    };
+    return { text, person: person.pseudo, done: order.done, missed, isDoorLocked: null, needsPhone: false };
 };

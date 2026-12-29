@@ -1,7 +1,9 @@
-// Une ambiance : un nom et l'état voulu de plusieurs lampes. En base, contrairement aux lampes : aucune carte ne la connaît.
+// Une ambiance : un nom, l'état voulu de plusieurs lampes, et la porte à verrouiller ou non. En base, contrairement aux lampes :
+// aucune carte ne la connaît.
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const Lumos = require('./lumos.model');
+const Porte = require('./porte.model');
 
 const MAX_AMBIANCES = 50;
 const MAX_LAMPS = 64;
@@ -18,6 +20,8 @@ const lampSchema = new mongoose.Schema({
 const ambianceSchema = new mongoose.Schema({
     name: { type: String, required: true },
     lamps: [lampSchema],
+    // Un oui ou non, et rien d'autre : aucune valeur ne doit vouloir dire « ouvrir ». Ouvrir passe par la voix et le téléphone (porte.model.js).
+    locksDoor: { type: Boolean, default: false },
 });
 // strength 2 : « Bonne nuit » et « bonne nuit » sont le même nom.
 const BY_NAME = { locale: 'fr', strength: 2 };
@@ -25,18 +29,21 @@ ambianceSchema.index({ name: 1 }, { unique: true, collation: BY_NAME });
 
 const Ambiance = mongoose.model('ambiances', ambianceSchema);
 
-const toAmbiance = ({ _id, name, lamps }) => ({
+const toAmbiance = ({ _id, name, lamps, locksDoor = false }) => ({
     id: _id.toString(),
     name,
     lamps: lamps.map(({ card, id, isActive, color, brightness }) => ({ card, id, isActive, color, brightness })),
+    locksDoor,
 });
 
 // Ce que le client envoie, vérifié. Une lampe absente en ce moment est acceptée : sa carte peut être débranchée.
 function read(source) {
     const name = typeof source?.name === 'string' ? source.name.trim() : '';
     if (name === '' || name.length > MAX_NAME) fail(400, `Nom : 1 à ${MAX_NAME} caractères`);
-    const lamps = source.lamps;
-    if (!Array.isArray(lamps) || lamps.length === 0 || lamps.length > MAX_LAMPS) fail(400, `Lampes : 1 à ${MAX_LAMPS}`);
+    const { lamps, locksDoor = false } = source;
+    if (typeof locksDoor !== 'boolean') fail(400, 'locksDoor : true ou false');
+    if (!Array.isArray(lamps) || lamps.length > MAX_LAMPS) fail(400, `Lampes : ${MAX_LAMPS} au plus`);
+    if (lamps.length === 0 && !locksDoor) fail(400, 'Au moins une lampe, ou la porte à verrouiller');
     const seen = new Set();
     return {
         name,
@@ -49,6 +56,7 @@ function read(source) {
             if (settings.isActive === undefined) fail(400, 'lamps.isActive : true ou false');
             return { card, id, ...settings };
         }),
+        locksDoor,
     };
 }
 
@@ -87,10 +95,26 @@ exports.remove = async function (id) {
     found(await Ambiance.findOneAndDelete(byId(id)).lean());
 };
 
-// Donne l'ordre à chaque lampe ; `missed` : celles qui n'ont pas suivi.
+// false : la serrure n'a pas obéi. Les lampes, elles, sont déjà parties.
+async function lockDoor() {
+    try {
+        await Porte.lock();
+        return true;
+    } catch (err) {
+        if (!err.status) throw err;
+        return false;
+    }
+}
+
+// Donne l'ordre à chaque lampe, puis verrouille la porte si l'ambiance le veut. `missed` : les lampes qui n'ont pas suivi ;
+// `isDoorLocked` : null si l'ambiance ne touche pas à la porte.
 exports.launch = async function (id) {
-    const { lamps } = toAmbiance(found(await Ambiance.findOne(byId(id)).lean()));
+    const { lamps, locksDoor } = toAmbiance(found(await Ambiance.findOne(byId(id)).lean()));
     const { ordered, missed } = Lumos.orderAll(lamps);
-    if (ordered === 0) fail(409, "Aucune lampe de l'ambiance n'est joignable");
-    return { ordered, missed };
+    const isDoorLocked = locksDoor ? await lockDoor() : null;
+    if (ordered === 0 && !isDoorLocked) {
+        fail(409, [lamps.length > 0 && "Aucune lampe de l'ambiance n'est joignable", locksDoor && "La porte n'est pas verrouillée : la serrure ne répond pas"]
+            .filter(Boolean).join('. '));
+    }
+    return { ordered, missed, isDoorLocked };
 };

@@ -17,7 +17,7 @@ exports.remove = async function (req, res) {
     res.sendStatus(204);
 };
 
-// 202, comme pour une seule lampe : les ordres sont notés, chaque carte les exécute à son prochain passage.
+// 202, comme pour une seule lampe : les ordres sont notés, chaque carte les exécute à son prochain passage. La porte, elle, a déjà répondu.
 exports.launch = async function (req, res) {
     res.status(202).send(await Ambiance.launch(req.params.id));
 };

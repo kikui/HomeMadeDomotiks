@@ -35,7 +35,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer |
-| `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes |
+| `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
@@ -79,19 +79,21 @@ Refus d'un ordre : `400` valeur invalide ou réglage que la lampe n'a pas, `404`
 
 ## Ambiances
 
-Un nom et l'état voulu de plusieurs lampes, communs à toute la maison et gardés en base :
+Un nom, l'état voulu de plusieurs lampes et la porte à verrouiller ou non, communs à toute la maison et gardés en base :
 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/ambiances \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' \
-  -d '{"name":"Lecture","lamps":[{"card":"demo","id":"plafond","isActive":false},{"card":"demo","id":"bande","isActive":true,"brightness":80}]}'
+  -d '{"name":"Lecture","lamps":[{"card":"demo","id":"plafond","isActive":false},{"card":"demo","id":"bande","isActive":true,"brightness":80}],"locksDoor":true}'
 curl -X POST http://127.0.0.1:7000/api/v1/ambiances/…/launch -H 'Authorization: Bearer …'
-# {"ordered":2,"missed":[]}
+# {"ordered":2,"missed":[],"isDoorLocked":true}
 ```
 
 - `lamps` : `isActive` obligatoire, `color` et `brightness` au choix. Une lampe absente de la liste ne change pas ;
+- `locksDoor` (faux par défaut) : verrouiller aussi la porte ; `lamps` peut alors être vide. Aucune ambiance ne peut l'ouvrir ;
 - lancer répond `202` : les ordres sont notés, comme pour une lampe seule. `missed` nomme les lampes qui n'ont pas pu en
-  recevoir (carte hors ligne, lampe inconnue ou sans ce réglage) ; si c'est le cas de toutes, la réponse est `409`.
+  recevoir (carte hors ligne, lampe inconnue ou sans ce réglage) ; si c'est le cas de toutes, la réponse est `409`, sauf si la porte, elle, s'est verrouillée ;
+- `isDoorLocked` : `null` si l'ambiance ne touche pas à la porte, `false` si la serrure n'a pas répondu (les lampes suivent quand même).
 
 Autres refus : `400` ambiance mal formée, `404` ambiance inconnue, `409` nom déjà pris (majuscules ou pas) ou 50 ambiances atteintes.
 
@@ -166,7 +168,7 @@ suivre est décrite dans [`src/robots/index.js`](src/robots/index.js).
 
 ## Porte
 
-Verrouiller ne demande rien : un bouton, ou « verrouille la porte » de n'importe quelle voix. Ouvrir demande deux choses, dans la minute :
+Verrouiller ne demande rien : un bouton, une ambiance qui le prévoit, ou « verrouille la porte » de n'importe quelle voix. Ouvrir demande deux choses, dans la minute :
 
 1. « ouvre la porte », dit par la voix apprise d'un administrateur ;
 2. la confirmation du téléphone enregistré pour ce compte, avec l'empreinte, le visage ou le code de son propriétaire (WebAuthn).
@@ -209,7 +211,7 @@ curl -X POST http://127.0.0.1:7000/api/v1/voix/phrases \
   -H 'Authorization: Bearer …' -H 'Content-Type: audio/wav' --data-binary @phrase.wav      # cinq fois : les cinq phrases
 curl -X POST http://127.0.0.1:7000/api/v1/voix/ordre \
   -H 'Authorization: Bearer …' -H 'Content-Type: audio/wav' --data-binary @ordre.wav
-# {"text":"Éteint toutes les lumières","person":"membre","done":"Éteint : Plafonnier, Lampe de chevet, Bande LED.","missed":[],"needsPhone":false}
+# {"text":"Éteint toutes les lumières","person":"membre","done":"Éteint : Plafonnier, Lampe de chevet, Bande LED.","missed":[],"isDoorLocked":null,"needsPhone":false}
 ```
 
 Un enregistrement : WAV, 16 bits, mono, 16 kHz, 10 secondes au plus. Une voix est liée au compte qui l'apprend ; seule une voix apprise
@@ -219,7 +221,7 @@ Ce qui se dit :
 
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
-- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ;
+- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle verrouille aussi la porte si elle le prévoit ;
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est

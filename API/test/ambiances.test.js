@@ -12,9 +12,11 @@ process.env.CARD_KEY = KEY;
 const app = require('../src/app');
 const Ambiance = require('../src/models/ambiance.model');
 const Lumos = require('../src/models/lumos.model');
+const Porte = require('../src/models/porte.model');
+const { SimulatedLock } = require('../src/serrures/simule');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
-let mongo, server, url, salon, chambre;
+let mongo, server, url, salon, chambre, serrure;
 
 before(async () => {
     mongo = await MongoMemoryServer.create();
@@ -34,6 +36,10 @@ after(async () => {
 beforeEach(async () => {
     await Ambiance.clear();
     Lumos.clear();
+    await Porte.clear();
+    serrure = new SimulatedLock();
+    serrure.unlock();
+    Porte.use(serrure);
     salon = new SimulatedCard({ url, key: KEY, id: 'salon' });
     chambre = new SimulatedCard({ url, key: KEY, id: 'chambre' });
     await salon.sync();
@@ -59,21 +65,22 @@ const FILM = {
         { card: 'salon', id: 'plafond', isActive: false },
         { card: 'salon', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 },
         { card: 'chambre', id: 'chevet', isActive: true },
-    ],
+    ], locksDoor: false,
 };
+const fermee = () => serrure.read().isLocked;
 
 test('créer, lister par nom, remplacer, supprimer', async () => {
     const res = await appeler('POST', '', { ...FILM, name: '  Soirée film ' });
     assert.equal(res.status, 201);
     const film = await res.json();
     assert.deepEqual(film, { id: film.id, ...FILM });
-    const nuit = await creer({ name: 'bonne nuit', lamps: [FILM.lamps[0]] });
+    const nuit = await creer({ name: 'bonne nuit', lamps: [FILM.lamps[0]], locksDoor: true });
     assert.deepEqual(await lister(), [nuit, film]);
     assert.equal((await appeler('GET')).headers.get('cache-control'), 'no-store');
 
     const remplacee = await appeler('PUT', `/${film.id}`, { name: 'soirée film', lamps: [FILM.lamps[2]] });
     assert.equal(remplacee.status, 200, 'changer la casse de son propre nom est permis');
-    assert.deepEqual(await remplacee.json(), { id: film.id, name: 'soirée film', lamps: [FILM.lamps[2]] });
+    assert.deepEqual(await remplacee.json(), { id: film.id, name: 'soirée film', lamps: [FILM.lamps[2]], locksDoor: false });
     assert.equal((await lister())[1].lamps.length, 1);
 
     assert.equal((await appeler('DELETE', `/${film.id}`)).status, 204);
@@ -86,7 +93,8 @@ test('lancer : toutes les lampes, sur deux cartes, prennent leur état ; les aut
     const { id } = await creer(FILM);
     const res = await appeler('POST', `/${id}/launch`);
     assert.equal(res.status, 202);
-    assert.deepEqual(await res.json(), { ordered: 3, missed: [] });
+    assert.deepEqual(await res.json(), { ordered: 3, missed: [], isDoorLocked: null });
+    assert.equal(fermee(), false, 'une ambiance sans la porte n’y touche pas');
     await salon.sync();
     await chambre.sync();
     assert.deepEqual(etat(salon, 'plafond'), { isActive: false });
@@ -110,7 +118,7 @@ test('lancer avec des lampes injoignables : les autres changent, celles-ci sont 
         ordered: 1, missed: [
             { card: 'grenier', id: 'spot', message: 'Lampe inconnue' },
             { card: 'chambre', id: 'plafond', message: "brightness : cette lampe n'a pas ce réglage" },
-        ],
+        ], isDoorLocked: null,
     });
     await chambre.sync();
     assert.deepEqual([etat(chambre, 'chevet').isActive, etat(chambre, 'plafond').isActive], [true, false]);
@@ -127,6 +135,52 @@ test('lancer, toutes cartes hors ligne : 409', async () => {
     } finally {
         mock.timers.reset();
     }
+});
+
+test('verrouiller la porte : avec les lampes ou sans, même toutes cartes hors ligne', async () => {
+    const nuit = await creer({ ...FILM, name: 'Bonne nuit', locksDoor: true });
+    const porte = await creer({ name: 'Au lit', lamps: [], locksDoor: true });
+    const lancer = async (id, entetes) => {
+        const res = await appeler('POST', `/${id}/launch`, undefined, entetes);
+        return { status: res.status, ...await res.json() };
+    };
+    assert.deepEqual([await lancer(nuit.id), fermee()], [{ status: 202, ordered: 3, missed: [], isDoorLocked: true }, true]);
+    assert.equal((await lancer(nuit.id)).isDoorLocked, true, 'déjà verrouillée : rien de plus');
+    assert.equal(fermee(), true, 'relancer n’ouvre pas');
+    serrure.unlock();
+    assert.deepEqual([await lancer(porte.id), fermee()], [{ status: 202, ordered: 0, missed: [], isDoorLocked: true }, true]);
+
+    serrure.unlock();
+    const entetes = connexion();
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 5000 });
+    try {
+        const { status, missed, isDoorLocked } = await lancer(nuit.id, entetes);
+        assert.deepEqual([status, missed.length, isDoorLocked, fermee()], [202, 3, true, true]);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test('serrure muette : les lampes suivent quand même, et la réponse le dit', async (t) => {
+    t.mock.method(console, 'error', () => {});
+    serrure.lock = () => { throw new Error('débranchée'); };
+    const nuit = await creer({ ...FILM, name: 'Bonne nuit', locksDoor: true });
+    const res = await appeler('POST', `/${nuit.id}/launch`);
+    assert.deepEqual([res.status, await res.json()], [202, { ordered: 3, missed: [], isDoorLocked: false }]);
+    await chambre.sync();
+    assert.equal(etat(chambre, 'chevet').isActive, true);
+
+    Lumos.clear();
+    const rien = await appeler('POST', `/${nuit.id}/launch`);
+    assert.equal(rien.status, 409);
+    assert.match((await rien.json()).message, /Aucune lampe.*pas verrouillée/);
+});
+
+test('une ambiance d’avant la porte n’y touche pas', async () => {
+    const { insertedId } = await mongoose.connection.collection('ambiances').insertOne({ name: 'Ancienne', lamps: [FILM.lamps[2]] });
+    assert.equal((await lister())[0].locksDoor, false);
+    assert.equal((await (await appeler('POST', `/${insertedId}/launch`)).json()).isDoorLocked, null);
+    assert.equal(fermee(), false);
 });
 
 test('un nom ne sert qu’une fois, majuscules ou pas : 409 à la création et au renommage', async () => {
@@ -147,7 +201,8 @@ test('ambiance mal formée : 400, rien n’est créé ni changé', async () => {
     const [lampe] = FILM.lamps;
     const mauvais = [
         undefined, [], {}, { ...FILM, name: ' ' }, { ...FILM, name: 'x'.repeat(41) }, { ...FILM, name: { $gt: '' } },
-        { name: 'x' }, { name: 'x', lamps: [] }, { name: 'x', lamps: {} }, { name: 'x', lamps: [null] },
+        ...['true', 1, null, 'open', { open: true }].map((locksDoor) => ({ ...FILM, name: 'x', locksDoor })),
+        { name: 'x', locksDoor: true }, { name: 'x' }, { name: 'x', lamps: [] }, { name: 'x', lamps: [], locksDoor: false }, { name: 'x', lamps: {} }, { name: 'x', lamps: [null] },
         ...[
             [{ ...lampe, card: '../x' }], [{ ...lampe, id: undefined }], [{ ...lampe, isActive: undefined }],
             [{ ...lampe, isActive: 'true' }], [{ ...lampe, color: 'red' }], [{ ...lampe, brightness: 0 }], [lampe, lampe],

@@ -120,8 +120,9 @@ test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capt
         const ambiances = lumos.replace('lumos', 'ambiances');
         const liste = await (await fetch(ambiances, { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.deepEqual(liste.ambiances.map((a) => a.name), ['Bonne nuit', 'Soirée film']);
+        assert.deepEqual(liste.ambiances.map((a) => a.locksDoor), [true, false]);
         const lancee = await fetch(`${ambiances}/${liste.ambiances[1].id}/launch`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
-        assert.deepEqual(await lancee.json(), { ordered: 3, missed: [] });
+        assert.deepEqual(await lancee.json(), { ordered: 3, missed: [], isDoorLocked: null });
     } finally {
         const arrete = new Promise((resolve) => enfant.once('close', resolve));
         enfant.kill();

@@ -234,7 +234,7 @@ test('un ordre d’une voix connue : dit qui parle, et les lampes suivent', asyn
     await apprendre(lea, LEA);
     await apprendre(tom, TOM);
     assert.deepEqual(await dire('Allume le plafonnier.'),
-        { status: 202, text: 'Allume le plafonnier.', person: 'Léa', done: 'Allumé : Plafonnier.', missed: [], needsPhone: false });
+        { status: 202, text: 'Allume le plafonnier.', person: 'Léa', done: 'Allumé : Plafonnier.', missed: [], isDoorLocked: null, needsPhone: false });
     assert.deepEqual(await allumees(), ['plafond']);
     // La voix décide, pas le compte connecté : un seul micro pour toute la maison.
     assert.equal((await dire('Mets la bande en bleu à vingt pour cent', TOM)).person, 'Tom');

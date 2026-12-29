@@ -13,6 +13,7 @@ const SECRET = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
+const Ambiance = require('../src/models/ambiance.model');
 const Porte = require('../src/models/porte.model');
 const User = require('../src/models/user.model');
 const Voix = require('../src/models/voix.model');
@@ -27,7 +28,7 @@ let mongo, server, url, chef, chef2, membre, serrure, entendu;
 before(async () => {
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri('test'));
-    await Promise.all([User.init(), Voix.init()]);
+    await Promise.all([Ambiance.init(), User.init(), Voix.init()]);
     chef = await User.createUser('chef@exemple.test', 'Chef', 'x', true);
     chef2 = await User.createUser('chef2@exemple.test', 'Chef 2', 'x', true);
     membre = await User.createUser('membre@exemple.test', 'Membre', 'x');
@@ -43,7 +44,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence.clear(), Porte.clear(), Voix.clear()]);
+    await Promise.all([Absence.clear(), Ambiance.clear(), Porte.clear(), Voix.clear()]);
     serrure = new SimulatedLock();
     Porte.use(serrure);
     Voix.use({ isInstalled: () => true, wake: () => {}, listen: async () => entendu });
@@ -122,7 +123,7 @@ test('ouvrir : la voix, puis le téléphone ; l’ouverture est notée', async (
     });
     const telephone = await enregistrer();
     assert.deepEqual(await dire('Ouvre la porte.'), {
-        status: 202, text: 'Ouvre la porte.', person: 'Chef', done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], needsPhone: true,
+        status: 202, text: 'Ouvre la porte.', person: 'Chef', done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], isDoorLocked: null, needsPhone: true,
     });
     assert.equal(fermee(), true, 'la voix seule n’ouvre pas');
     const { request, phone } = await lire();
@@ -164,6 +165,41 @@ test('une voix inconnue, d’un compte simple ou sans téléphone ne demande rie
     assert.equal(simple.status, 403);
     assert.match(simple.message, /administrateur/);
     assert.equal((await lire()).request, null);
+});
+
+test('une ambiance à la voix verrouille la porte, si la voix est connue ; aucune ne l’ouvre', async (t) => {
+    await enregistrer();
+    await Ambiance.create({ name: 'Bonne nuit', lamps: [], locksDoor: true });
+    serrure.unlock();
+    assert.equal((await dire('Bonne nuit', INCONNU)).status, 403);
+    assert.equal(fermee(), false, 'une voix inconnue ne lance pas l’ambiance');
+    assert.deepEqual(await dire('Bonne nuit', MEMBRE), {
+        status: 202, text: 'Bonne nuit', person: 'Membre', done: 'Ambiance « Bonne nuit » lancée, porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false,
+    });
+    assert.equal(fermee(), true);
+
+    // Même nommée ainsi : la phrase demande l'ouverture, donc le téléphone.
+    await Ambiance.create({ name: 'Ouvre la porte', lamps: [], locksDoor: true });
+    assert.equal((await dire('Ouvre la porte')).needsPhone, true);
+    assert.equal(fermee(), true);
+
+    t.mock.method(console, 'error', () => {});
+    serrure.unlock();
+    serrure.lock = () => { throw new Error('débranchée'); };
+    const muette = await dire('Bonne nuit');
+    assert.equal(muette.status, 409);
+    assert.match(muette.message, /pas verrouillée/);
+});
+
+test('une ambiance verrouille avant l’heure : l’échéance de l’ouverture est tenue', async (t) => {
+    figer(t);
+    const telephone = await enregistrer();
+    await dire('Ouvre la porte');
+    await confirmer(telephone.signer((await lire()).request.challenge));
+    assert.notEqual((await lire()).lockAt, null);
+    const { id } = await Ambiance.create({ name: 'Au lit', lamps: [], locksDoor: true });
+    await Ambiance.launch(id);
+    assert.deepEqual([(await lire()).isLocked, (await lire()).lockAt, fermee()], [true, null, true]);
 });
 
 test('le téléphone sans demande, trop tard, annulé ou deux fois : la porte ne s’ouvre pas', async () => {

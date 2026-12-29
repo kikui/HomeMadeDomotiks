@@ -16,7 +16,7 @@ const AMBIANCES = [
             { card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 },
         ],
     },
-    { name: 'Bonne nuit', lamps: ['plafond', 'chevet', 'bande'].map((id) => ({ card: 'demo', id, isActive: false })) },
+    { name: 'Bonne nuit', lamps: ['plafond', 'chevet', 'bande'].map((id) => ({ card: 'demo', id, isActive: false })), locksDoor: true },
 ];
 // Quelqu'un entre au salon : le plafonnier s'allume ; éteint 5 minutes après son départ.
 const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 };
