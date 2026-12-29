@@ -18,7 +18,7 @@ cd BO && npm ci && npm start
 
 Ouvrir `http://localhost:4200` et se connecter avec `membre@exemple.test` ou `admin@exemple.test`, mot de passe `demo`.
 
-Le menu mène d'une page à l'autre et déconnecte. La page `/lumos` montre les deux lampes de la carte simulée et les commande ; chaque ordre s'écrit dans le premier terminal.
+Le menu mène d'une page à l'autre et déconnecte. La page `/lumos` montre les deux lampes et la bande LED de la carte simulée et les commande (couleur et intensité de la bande, une fois allumée) ; chaque ordre s'écrit dans le premier terminal.
 
 En développement, les appels à `/api` sont renvoyés vers `http://127.0.0.1:7000` (`proxy.conf.json`).
 

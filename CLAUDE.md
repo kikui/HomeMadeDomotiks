@@ -5,7 +5,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet`). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
@@ -19,7 +19,8 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - Le modèle stocke un mot de passe déjà haché ; toute réponse passe par `userMapper`, qui le retire.
 - Lampes : `src/models/lumos.model.js`, en mémoire et pas en base, car la carte fait foi et redonne tout chaque seconde.
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
-  carte annonce l'état voulu. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
+  carte annonce l'état voulu. Réglages (`isActive`, `color`, `brightness`) : tous décrits dans `SETTINGS`, chacun confirmé ou
+  oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
 - Un refus prévu se lève avec `err.status` en 4xx : `src/app.js` cache le message des 5xx et les écrit au journal.
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
 - `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
@@ -42,4 +43,5 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
 - `Core/lumos/` : les lampes, relues chaque seconde sauf page cachée. La page montre l'état demandé tout de suite, puis l'état
   réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
-  reconnaît à `card` et `id` ensemble. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
+  reconnaît à `card` et `id` ensemble. Un curseur envoie à chaque mouvement : `order()` espace les ordres d'une lampe de
+  200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.

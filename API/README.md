@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`) et une carte simulée de deux lampes.
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`) et une carte simulée (deux lampes et une bande LED).
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -31,7 +31,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /user/all` | administrateur | lister les comptes |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
 | `GET /lumos` | compte connecté | lister les lampes |
-| `PUT /lumos/:card/:id` | compte connecté | allumer ou éteindre : `{"isActive": true}` ou `false` |
+| `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
@@ -41,18 +41,22 @@ pas le droit.
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/lumos -H 'Authorization: Bearer …'
-# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","isActive":false,"wanted":null,"isOnline":true}, …]}
+# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","isActive":false,"color":null,"brightness":null,"wanted":null,"isOnline":true}, …]}
 curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/plafond \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true}'
+curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/bande \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"color":"#0040ff","brightness":25}'
 ```
 
 L'ordre est noté (`202`) et la carte le prend à son prochain passage, moins d'une seconde après d'habitude :
 
 - `isActive` : l'état réel, donné par la carte ;
-- `wanted` : l'état demandé et pas encore confirmé, sinon `null`. Un ordre sans réponse est oublié au bout de 5 s ;
-- `isOnline` : `false` si la carte se tait depuis 5 s. `isActive` est alors le dernier état connu.
+- `color` (`#rrggbb`, en minuscules) et `brightness` (1 à 100 %) : pareil, ou `null` si la lampe n'a pas ce réglage. Les
+  changer n'allume pas une lampe éteinte ;
+- `wanted` : les réglages demandés et pas encore confirmés, par exemple `{"brightness":25}`, sinon `null`. Un ordre sans réponse est oublié au bout de 5 s ;
+- `isOnline` : `false` si la carte se tait depuis 5 s. Le reste est alors le dernier état connu.
 
-Refus d'un ordre : `400` si `isActive` n'est pas un booléen, `404` lampe inconnue, `409` carte hors ligne.
+Refus d'un ordre : `400` valeur invalide ou réglage que la lampe n'a pas, `404` lampe inconnue, `409` carte hors ligne.
 
 Une carte simulée de plus, dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural) :
 

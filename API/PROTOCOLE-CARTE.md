@@ -19,13 +19,17 @@ X-Card-Key: <la clé CARD_KEY de l'API>
   "card": "salon",
   "lamps": [
     { "id": "plafond", "name": "Plafonnier", "isActive": false },
-    { "id": "chevet", "name": "Lampe de chevet", "isActive": true }
+    { "id": "chevet", "name": "Lampe de chevet", "isActive": true },
+    { "id": "bande", "name": "Bande LED", "isActive": true, "color": "#ffb066", "brightness": 60 }
   ]
 }
 ```
 
 ```json
-{ "orders": [{ "id": "plafond", "isActive": true }], "nextSyncMs": 1000 }
+{
+  "orders": [{ "id": "plafond", "isActive": true }, { "id": "bande", "color": "#0040ff", "brightness": 25 }],
+  "nextSyncMs": 1000
+}
 ```
 
 | Champ | Règle |
@@ -36,22 +40,29 @@ X-Card-Key: <la clé CARD_KEY de l'API>
 | `lamps[].id` | unique sur la carte, mêmes caractères que `card` |
 | `lamps[].name` | nom montré aux personnes, 1 à 40 caractères, en UTF-8 |
 | `lamps[].isActive` | état réel : `true` allumée, `false` éteinte |
-| `orders` | lampes à changer ; vide le plus souvent |
+| `lamps[].color` | seulement si la couleur se règle : `#rrggbb`, en minuscules |
+| `lamps[].brightness` | seulement si l'intensité se règle : entier de 1 à 100, en % ; éteindre, c'est `isActive` |
+| `orders` | lampes à changer ; vide le plus souvent. Chaque ordre donne `id` et seulement les réglages à changer |
 | `nextSyncMs` | délai avant le prochain échange, en millisecondes |
 
 ## Ce que fait la carte
 
 1. Envoyer l'état réel de ses lampes, dès le démarrage.
 2. Appliquer chaque ordre reçu. Un ordre donne l'état voulu, pas une bascule : le recevoir deux fois ne change rien.
+   Un réglage absent de l'ordre ne change pas : une couleur ou une intensité n'allume pas une lampe éteinte, qui la garde
+   pour son prochain allumage.
 3. Si elle a changé une lampe, refaire un échange tout de suite : c'est la confirmation. Sinon, attendre `nextSyncMs`.
 4. Sans réponse au bout de 3 s, ou sur une réponse autre que `200`, garder ses lampes comme elles sont et réessayer 5 s après.
+
+La couleur et l'intensité annoncées sont les valeurs reçues, exactes, même si le matériel les arrondit : c'est à elles que
+l'API reconnaît un ordre exécuté.
 
 Un interrupteur mural change la lampe directement ; l'API l'apprend à l'échange suivant et ne revient pas dessus.
 
 ## Ce que fait l'API
 
 - Elle répète un ordre à chaque échange jusqu'à ce que la carte annonce l'état voulu. Le dernier ordre donné remplace le
-  précédent.
+  précédent, réglage par réglage : une couleur n'annule pas une intensité en attente.
 - Un ordre non confirmé au bout de 5 s est oublié : une lampe ne s'allume pas seule au retour d'une carte.
 - Une carte muette depuis 5 s est hors ligne : ses lampes restent listées, les nouveaux ordres sont refusés.
 - Elle ne garde rien en base : après un redémarrage, les lampes reviennent au premier échange de chaque carte.
