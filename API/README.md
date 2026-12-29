@@ -9,8 +9,9 @@ npm ci
 npm run demo
 ```
 
-L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement) et deux
-comptes d'exemple : `admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`. Tout est perdu à l'arrêt.
+L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`) et une carte simulée de deux lampes.
+Tout est perdu à l'arrêt.
 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/user/login \
@@ -29,9 +30,36 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /user/create` | administrateur | créer un compte |
 | `GET /user/all` | administrateur | lister les comptes |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
+| `GET /lumos` | compte connecté | lister les lampes |
+| `PUT /lumos/:card/:id` | compte connecté | allumer ou éteindre : `{"isActive": true}` ou `false` |
+| `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
 pas le droit.
+
+## Lampes (Lumos)
+
+```sh
+curl http://127.0.0.1:7000/api/v1/lumos -H 'Authorization: Bearer …'
+# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","isActive":false,"wanted":null,"isOnline":true}, …]}
+curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/plafond \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true}'
+```
+
+L'ordre est noté (`202`) et la carte le prend à son prochain passage, moins d'une seconde après d'habitude :
+
+- `isActive` : l'état réel, donné par la carte ;
+- `wanted` : l'état demandé et pas encore confirmé, sinon `null`. Un ordre sans réponse est oublié au bout de 5 s ;
+- `isOnline` : `false` si la carte se tait depuis 5 s. `isActive` est alors le dernier état connu.
+
+Refus d'un ordre : `400` si `isActive` n'est pas un booléen, `404` lampe inconnue, `409` carte hors ligne.
+
+Une carte simulée de plus, dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural) :
+
+```sh
+CARD_KEY=essai npm run demo                    # terminal 1 : l'API avec une clé connue
+CARD_KEY=essai CARD_ID=salon npm run carte     # terminal 2 : la carte (API_URL si l'API est ailleurs)
+```
 
 ## Lancer avec une vraie base
 
@@ -40,6 +68,7 @@ Il faut un MongoDB. Le secret qui signe les jetons de connexion se lit dans la v
 ```sh
 export TOKEN_SECRET="$(openssl rand -hex 32)"
 MOT_DE_PASSE='…' npm run creer-admin -- moi@exemple.test moi   # une seule fois : le premier administrateur
+export CARD_KEY="$(openssl rand -hex 32)"                       # à donner aussi aux cartes
 npm start                                                      # npm run dev : relance à chaque modification
 ```
 
@@ -48,6 +77,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | Variable | Par défaut | Rôle |
 |---|---|---|
 | `TOKEN_SECRET` | aucune, obligatoire | signe les jetons |
+| `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
 | `PORT` | `7000` | port de l'API |
 | `HOST` | toutes les interfaces (`127.0.0.1` en démo) | adresse d'écoute |

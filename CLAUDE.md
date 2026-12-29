@@ -5,11 +5,11 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet`). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
-- Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login`. Une nouvelle route d'administrateur se
+- Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login` et `/card/sync` (clé des cartes, `cardOnly`). Une nouvelle route d'administrateur se
   teste avec les cas de `refus()` dans `test/connexion.test.js`.
 - Refus : 401 = pas de connexion valable (le back-office renvoie alors à la connexion), 403 = connecté sans le droit. Ne
   jamais répondre 401 à un compte bien connecté : il serait déconnecté.
@@ -17,6 +17,11 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - Mongoose 9 : plus de callbacks, seulement des promesses.
 - Le jeton porte `id`, `isAdmin` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office).
 - Le modèle stocke un mot de passe déjà haché ; toute réponse passe par `userMapper`, qui le retire.
+- Lampes : `src/models/lumos.model.js`, en mémoire et pas en base, car la carte fait foi et redonne tout chaque seconde.
+  C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
+  carte annonce l'état voulu. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
+- Un refus prévu se lève avec `err.status` en 4xx : `src/app.js` cache le message des 5xx et les écrit au journal.
+- `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
 - `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
