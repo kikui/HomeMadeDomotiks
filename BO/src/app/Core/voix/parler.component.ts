@@ -2,6 +2,7 @@ import { Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, timeout } from 'rxjs';
+import { NOT_LOCKED } from '../../Models/porte.model';
 import { Voix } from '../../Models/voix.model';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
@@ -58,10 +59,11 @@ export class ParlerComponent {
     }
 
     order(wav: Blob) {
-        this.action.run(this.voixService.order(wav), ({ text, person, done, missed, needsPhone }) => {
+        this.action.run(this.voixService.order(wav), ({ text, person, done, missed, isDoorLocked, needsPhone }) => {
             this.done.set(`${person ? person + ' : ' : ''}« ${text} ». ${done}`);
             this.needsPhone.set(needsPhone);
-            if (missed.length > 0) this.error.set(`Sans réponse : ${missed.map(({ card, id }) => `${id} (carte ${card})`).join(', ')}.`);
+            const silent = missed.map(({ card, id }) => `${id} (carte ${card})`).join(', ');
+            this.error.set([silent && `Sans réponse : ${silent}.`, isDoorLocked === false && NOT_LOCKED].filter(Boolean).join(' '));
             this.ordered.emit();
         }, VOIX_TIMEOUT_MS);
     }

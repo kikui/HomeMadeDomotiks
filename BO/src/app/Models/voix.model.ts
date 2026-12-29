@@ -19,6 +19,8 @@ export interface VoixOrder {
     done: string;
     // Les lampes qui n'ont pas suivi.
     missed: AmbianceLaunch['missed'];
+    // null : l'ordre ne verrouille pas la porte ; false : il le devait, la serrure n'a pas répondu.
+    isDoorLocked: AmbianceLaunch['isDoorLocked'];
     // Ouvrir la porte : rien n'est fait tant que le téléphone n'a pas confirmé, page Porte.
     needsPhone: boolean;
 }

@@ -1,3 +1,5 @@
+export const NOT_LOCKED = "La porte n'est pas verrouillée : la serrure ne répond pas.";
+
 export interface Porte {
     name: string;
     isSimulated: boolean;

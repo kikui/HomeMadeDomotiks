@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { catchError, EMPTY, forkJoin, fromEvent, merge, startWith, Subject, switchMap, timeout } from 'rxjs';
 import { Ambiance, AmbianceLamp } from '../../Models/ambiance.model';
 import { Lumos } from '../../Models/lumos.model';
+import { NOT_LOCKED } from '../../Models/porte.model';
 import { AmbianceService } from '../../Services/ambiance.service';
 import { LumosService } from '../../Services/lumos.service';
 import { Action, TIMEOUT_MS } from '../action';
@@ -25,6 +26,7 @@ interface Draft {
     id: string | null;
     name: string;
     lamps: DraftLamp[];
+    locksDoor: boolean;
 }
 
 const keyOf = ({ card, id }: { card: string; id: string }) => `${card}/${id}`;
@@ -55,7 +57,7 @@ export class AmbiancesComponent {
     readonly confirmingRemoval = signal(false);
     readonly canSave = computed(() => {
         const draft = this.draft();
-        return !!draft && draft.name.trim() !== '' && draft.lamps.some(lamp => lamp.included) && !this.busy();
+        return !!draft && draft.name.trim() !== '' && (draft.locksDoor || draft.lamps.some(lamp => lamp.included)) && !this.busy();
     });
 
     constructor() {
@@ -84,18 +86,20 @@ export class AmbiancesComponent {
     }
 
     // Ce que fait l'ambiance, en une ligne.
-    summary({ lamps }: Ambiance): string {
+    summary({ lamps, locksDoor }: Ambiance): string {
         const on = lamps.filter(lamp => lamp.isActive)
             .map(lamp => this.nameOf(lamp) + (lamp.brightness === undefined ? '' : ` (${lamp.brightness} %)`));
         const off = lamps.filter(lamp => !lamp.isActive).map(lamp => this.nameOf(lamp));
-        return [on.length && `Allume : ${on.join(', ')}`, off.length && `Éteint : ${off.join(', ')}`]
+        return [on.length && `Allume : ${on.join(', ')}`, off.length && `Éteint : ${off.join(', ')}`, locksDoor && 'Verrouille la porte']
             .filter(Boolean).join('. ');
     }
 
     launch(ambiance: Ambiance) {
-        this.action.run(this.ambianceService.launch(ambiance.id), ({ missed }) => {
-            if (missed.length === 0) this.done.set(`« ${ambiance.name} » est lancée.`);
-            else this.error.set(`« ${ambiance.name} » est lancée, sauf : ${missed.map(lamp => this.nameOf(lamp)).join(', ')}.`);
+        this.action.run(this.ambianceService.launch(ambiance.id), ({ missed, isDoorLocked }) => {
+            const except = missed.length === 0 ? '' : `, sauf : ${missed.map(lamp => this.nameOf(lamp)).join(', ')}`;
+            const door = isDoorLocked === null ? '' : isDoorLocked ? ' La porte est verrouillée.' : ` ${NOT_LOCKED}`;
+            const result = except || isDoorLocked === false ? this.error : this.done;
+            result.set(`« ${ambiance.name} » est lancée${except}.${door}`);
         });
     }
 
@@ -103,11 +107,11 @@ export class AmbiancesComponent {
     create() {
         this.action.run(this.lumosService.getAll(), lamps => {
             this.lamps.set(lamps);
-            this.open({ id: null, name: '', lamps: lamps.map(lamp => this.toDraft(lamp, true)) });
+            this.open({ id: null, name: '', lamps: lamps.map(lamp => this.toDraft(lamp, true)), locksDoor: false });
         });
     }
 
-    edit({ id, name, lamps }: Ambiance) {
+    edit({ id, name, lamps, locksDoor }: Ambiance) {
         const saved = new Map(lamps.map(lamp => [keyOf(lamp), lamp]));
         const known = this.lamps().map(lamp => this.toDraft(lamp, saved.has(keyOf(lamp)), saved.get(keyOf(lamp))));
         // Une lampe débranchée reste dans l'ambiance tant qu'on ne la retire pas.
@@ -116,7 +120,7 @@ export class AmbiancesComponent {
             ...lamp, name: this.nameOf(lamp), included: true, color: lamp.color ?? null, brightness: lamp.brightness ?? null
         }));
         this.action.clear();
-        this.open({ id, name, lamps: [...known, ...absent] });
+        this.open({ id, name, lamps: [...known, ...absent], locksDoor });
     }
 
     close() {
@@ -126,6 +130,10 @@ export class AmbiancesComponent {
 
     rename(name: string) {
         this.draft.update(draft => draft && { ...draft, name });
+    }
+
+    setLocksDoor(locksDoor: boolean) {
+        this.draft.update(draft => draft && { ...draft, locksDoor });
     }
 
     change(lamp: DraftLamp, changes: Partial<DraftLamp>) {
@@ -143,7 +151,7 @@ export class AmbiancesComponent {
             ...(isActive && color !== null && { color }),
             ...(isActive && brightness !== null && { brightness })
         }));
-        this.action.run(this.ambianceService.save(draft.id, { name: draft.name.trim(), lamps }), ({ name }) => {
+        this.action.run(this.ambianceService.save(draft.id, { name: draft.name.trim(), lamps, locksDoor: draft.locksDoor }), ({ name }) => {
             this.close();
             this.done.set(`« ${name} » est enregistrée.`);
             this.refresh.next();

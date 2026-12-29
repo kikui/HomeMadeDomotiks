@@ -11,10 +11,14 @@ export interface Ambiance {
     id: string;
     name: string;
     lamps: AmbianceLamp[];
+    // Verrouille aussi la porte. Rien ne permet de l'ouvrir.
+    locksDoor: boolean;
 }
 
-// Le résultat d'un lancement : combien de lampes ont reçu leur ordre, et celles qui n'ont pas pu.
+// Le résultat d'un lancement : combien de lampes ont reçu leur ordre, celles qui n'ont pas pu, et la porte.
 export interface AmbianceLaunch {
     ordered: number;
     missed: { card: string; id: string; message: string }[];
+    // null : l'ambiance ne touche pas à la porte ; false : la serrure n'a pas répondu.
+    isDoorLocked: boolean | null;
 }

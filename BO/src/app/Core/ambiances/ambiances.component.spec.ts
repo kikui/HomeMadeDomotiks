@@ -17,9 +17,9 @@ const FILM: Ambiance = {
     id: 'a1', name: 'Soirée film', lamps: [
         { card: 'demo', id: 'plafond', isActive: false },
         { card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 }
-    ]
+    ], locksDoor: false
 };
-const NUIT: Ambiance = { id: 'a2', name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }] };
+const NUIT: Ambiance = { id: 'a2', name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }], locksDoor: true };
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Page Ambiances', () => {
@@ -93,10 +93,10 @@ describe('Page Ambiances', () => {
 
     it('montre les ambiances et ce que chacune fait, lampe débranchée comprise', async () => {
         expect(page.textContent).toContain('Chargement');
-        await answer([NUIT, FILM, { id: 'a3', name: 'Grenier', lamps: [{ card: 'grenier', id: 'spot', isActive: true }] }]);
+        await answer([NUIT, FILM, { id: 'a3', name: 'Grenier', lamps: [{ card: 'grenier', id: 'spot', isActive: true }], locksDoor: false }]);
         expect([...page.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Bonne nuit', 'Soirée film', 'Grenier']);
         expect([...page.querySelectorAll('.summary')].map(p => p.textContent)).toEqual([
-            'Éteint : Bande LED', 'Allume : Bande LED (20 %). Éteint : Plafonnier', 'Allume : spot (carte grenier)'
+            'Éteint : Bande LED. Verrouille la porte', 'Allume : Bande LED (20 %). Éteint : Plafonnier', 'Allume : spot (carte grenier)'
         ]);
     });
 
@@ -106,7 +106,7 @@ describe('Page Ambiances', () => {
         await press('Lancer : Soirée film');
         const request = api.expectOne(`${URL}/a1/launch`);
         expect(request.request.method).toBe('POST');
-        request.flush({ ordered: 2, missed: [] });
+        request.flush({ ordered: 2, missed: [], isDoorLocked: null });
         await wait();
         expect(text('[role=status]')).toBe('« Soirée film » est lancée.');
         expect(text('[role=alert]')).toBeNull();
@@ -115,7 +115,7 @@ describe('Page Ambiances', () => {
     it('nomme les lampes qui n’ont pas pu suivre, et dit pourquoi rien n’est parti', async () => {
         await answer([FILM]);
         await press('Lancer : Soirée film');
-        api.expectOne(`${URL}/a1/launch`).flush({ ordered: 1, missed: [{ card: 'demo', id: 'plafond', message: 'Carte hors ligne' }] });
+        api.expectOne(`${URL}/a1/launch`).flush({ ordered: 1, missed: [{ card: 'demo', id: 'plafond', message: 'Carte hors ligne' }], isDoorLocked: null });
         await wait();
         expect(text('[role=alert]')).toBe('« Soirée film » est lancée, sauf : Plafonnier.');
 
@@ -130,6 +130,48 @@ describe('Page Ambiances', () => {
         expect(lost.cancelled).toBe(true);
         expect(text('[role=alert]')).toContain('ne répond pas');
         expect(text('[role=status]')).toBe('');
+    });
+
+    it('la porte : dit si elle est verrouillée, et le signale si la serrure n’a pas répondu', async () => {
+        await answer([NUIT]);
+        for (const [result, status, alert] of [
+            [{ ordered: 1, missed: [], isDoorLocked: true }, '« Bonne nuit » est lancée. La porte est verrouillée.', null],
+            [{ ordered: 1, missed: [], isDoorLocked: false }, '',
+                "« Bonne nuit » est lancée. La porte n'est pas verrouillée : la serrure ne répond pas."],
+            [{ ordered: 0, missed: [{ card: 'demo', id: 'bande', message: 'x' }], isDoorLocked: true }, '',
+                '« Bonne nuit » est lancée, sauf : Bande LED. La porte est verrouillée.']
+        ] as const) {
+            await press('Lancer : Bonne nuit');
+            api.expectOne(`${URL}/a2/launch`).flush(result);
+            await wait();
+            expect([text('[role=status]'), text('[role=alert]')]).toEqual([status, alert]);
+        }
+    });
+
+    it('verrouiller la porte se coche, sans lampe s’il le faut, et se décoche', async () => {
+        await answer([]);
+        await openNew([]);
+        await set(name(), 'Au lit');
+        expect((field('Verrouiller la porte') as HTMLInputElement).checked).toBe(false);
+        expect(button('Enregistrer').disabled).toBe(true);
+        await check('Verrouiller la porte');
+        await press('Enregistrer');
+        const created = api.expectOne(URL);
+        expect(created.request.body).toEqual({ name: 'Au lit', lamps: [], locksDoor: true });
+        created.flush({ id: 'a5', ...created.request.body });
+        await wait();
+        await answer([{ id: 'a5', ...created.request.body }, NUIT]);
+        expect(text('.summary')).toBe('Verrouille la porte');
+
+        await press('Modifier : Bonne nuit');
+        expect((field('Verrouiller la porte') as HTMLInputElement).checked).toBe(true);
+        await check('Verrouiller la porte');
+        await press('Enregistrer');
+        const changed = api.expectOne(`${URL}/a2`);
+        expect(changed.request.body).toEqual({ name: 'Bonne nuit', lamps: NUIT.lamps, locksDoor: false });
+        changed.flush({ ...NUIT, locksDoor: false });
+        await wait();
+        await answer([]);
     });
 
     it("crée une ambiance à partir de l'état actuel des lampes", async () => {
@@ -153,7 +195,7 @@ describe('Page Ambiances', () => {
             name: 'Lecture', lamps: [
                 { card: 'demo', id: 'plafond', isActive: true },
                 { card: 'demo', id: 'bande', isActive: true, color: '#ffffff', brightness: 80 }
-            ]
+            ], locksDoor: false
         });
         request.flush({ id: 'a4', ...request.request.body });
         await wait();
@@ -175,7 +217,7 @@ describe('Page Ambiances', () => {
         await check('Régler : Bande LED');
         await press('Enregistrer');
         const request = api.expectOne(URL);
-        expect(request.request.body).toEqual({ name: 'Nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }] });
+        expect(request.request.body).toEqual({ name: 'Nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }], locksDoor: false });
         request.flush({ message: "Une ambiance s'appelle déjà « Nuit »" }, { status: 409, statusText: 'Conflict' });
         await wait();
         expect(text('[role=alert]')).toContain("s'appelle déjà");
@@ -193,7 +235,7 @@ describe('Page Ambiances', () => {
         await press('Enregistrer');
         const request = api.expectOne(`${URL}/a1`);
         expect(request.request.method).toBe('PUT');
-        expect(request.request.body).toEqual({ name: 'Cinéma', lamps: saved.lamps });
+        expect(request.request.body).toEqual({ name: 'Cinéma', lamps: saved.lamps, locksDoor: false });
         request.flush({ ...saved, name: 'Cinéma' });
         await wait();
         await answer([{ ...saved, name: 'Cinéma' }]);

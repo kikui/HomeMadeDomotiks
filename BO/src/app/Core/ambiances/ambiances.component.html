@@ -48,6 +48,13 @@
                 } @empty {
                     <li>Aucune lampe : aucune carte ne s'est annoncée à l'API.</li>
                 }
+                <li>
+                    <label class="lamp">
+                        <input #locks type="checkbox" aria-label="Verrouiller la porte" [checked]="draft.locksDoor"
+                            (change)="setLocksDoor(locks.checked)">
+                        <span>Verrouiller la porte<small>Une ambiance ne peut pas l'ouvrir.</small></span>
+                    </label>
+                </li>
             </ul>
             @if (error(); as message) {
                 <p class="error" role="alert">{{ message }}</p>

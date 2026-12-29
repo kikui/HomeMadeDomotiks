@@ -21,7 +21,7 @@ const FERMEE: Porte = {
 };
 const DEMANDE = { challenge: 'defi', person: 'Léa' };
 const OUVERTURE = { at: '2030-01-15T11:05:00Z', person: 'Léa', isConfirmed: true };
-const ORDRE = { text: 'Ouvre la porte', person: 'Léa', done: 'Confirmez sur votre téléphone.', missed: [], needsPhone: true };
+const ORDRE = { text: 'Ouvre la porte', person: 'Léa', done: 'Confirmez sur votre téléphone.', missed: [], isDoorLocked: null, needsPhone: true };
 
 // La page dans l'application, avec ses vraies routes ; l'API, l'horloge, le micro et le téléphone sont simulés.
 describe('Page Porte', () => {
@@ -236,7 +236,7 @@ describe('Page Porte', () => {
         await reply(VOIX, { isInstalled: true, phrases: ['a'], learned: 1, voices: 1 });
         await speak(ORDRE);
         expect(page.querySelector('app-parler a[href="/porte"]')!.textContent).toBe("Confirmer l'ouverture");
-        await speak({ text: 'Ferme la porte', person: null, done: 'Porte verrouillée.', missed: [], needsPhone: false });
+        await speak({ text: 'Ferme la porte', person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false });
         expect(text('app-parler [role=status]')).toBe('« Ferme la porte ». Porte verrouillée.');
         expect(page.querySelector('app-parler a[href="/porte"]')).toBeNull();
         api.match(LUMOS);
