@@ -1,6 +1,7 @@
 # HomeMadeDomotiks
 
-Domotique maison, l'application « Maison » : une API (`API/`, Node 26, Express 5, Mongoose 9) et un back-office (`BO/`, Angular 22).
+Domotique maison, l'application « Maison » : une API (`API/`, Node 26, Express 5, Mongoose 9) et un back-office (`BO/`, Angular 22) ;
+leurs essais communs dans un vrai navigateur (`E2E/`, Playwright).
 Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en `@exemple.test`. Commits en français.
 
 ## API
@@ -136,3 +137,16 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   « Parler » y est ; depuis Lumos, un lien y mène. `Services/telephone.service.ts` parle à WebAuthn (HTTPS ou `localhost`, pas `127.0.0.1`) ;
   les tests le remplacent. Essai réel : Chromium, `WebAuthn.addVirtualAuthenticator` (CDP), et le faux micro ci-dessus.
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.
+
+## Essais de bout en bout (`E2E/`)
+- Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 1 min).
+  `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
+- `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
+  `read(route)`, `lamps()` et `hears(texte, voix)` ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
+  communs : `login`, `open` (par le menu), `lamp`, `speak`.
+- Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
+- `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les
+  changer ensemble. L'heure y est fixée à 14 h par le fuseau (`TZ`, `TIME_ZONE`), sinon la règle du salon allumerait une lampe selon l'heure.
+- Micro : `--use-fake-ui-for-media-stream` est indispensable à Chromium sans fenêtre. L'adresse est `localhost`, pas `127.0.0.1` (WebAuthn).
+- Conteneur sans droits d'administrateur : `install-deps` ne marche pas ; extraire les paquets Debian qu'il demande dans un dossier et le
+  donner dans `LD_LIBRARY_PATH`.

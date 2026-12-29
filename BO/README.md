@@ -33,7 +33,7 @@ npm test            # une fois
 npm run test:watch  # relance à chaque modification
 ```
 
-Les tests tournent sans navigateur (Vitest et jsdom).
+Les tests tournent sans navigateur (Vitest et jsdom). Pour essayer l'application entière dans un vrai navigateur : [`../E2E/README.md`](../E2E/README.md).
 
 ## Construire
 
