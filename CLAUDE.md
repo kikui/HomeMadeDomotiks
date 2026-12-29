@@ -39,3 +39,6 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - `src/app/auth.interceptor.ts` joint le jeton aux appels à l'API ; sur un 401, il efface le jeton et ramène à la connexion.
 - `Core/infoServer/` : le modèle d'une page qui se relit seule (toutes les 30 s) et garde ses derniers chiffres en panne. Son
   test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
+- `Core/lumos/` : les lampes, relues chaque seconde sauf page cachée. La page montre l'état demandé tout de suite, puis l'état
+  réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
+  reconnaît à `card` et `id` ensemble. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.

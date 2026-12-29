@@ -18,6 +18,8 @@ cd BO && npm ci && npm start
 
 Ouvrir `http://localhost:4200` et se connecter avec `membre@exemple.test` ou `admin@exemple.test`, mot de passe `demo`.
 
+La page `/lumos` montre les deux lampes de la carte simulée et les commande ; chaque ordre s'écrit dans le premier terminal.
+
 En développement, les appels à `/api` sont renvoyés vers `http://127.0.0.1:7000` (`proxy.conf.json`).
 
 ## Tester
@@ -38,4 +40,4 @@ npm run build
 Le résultat est dans `dist/BO/browser`. Le serveur qui le publie doit :
 
 - renvoyer `/api` vers l'API ;
-- répondre `index.html` aux adresses inconnues, comme `/infos`.
+- répondre `index.html` aux adresses inconnues, comme `/infos` ou `/lumos`.
