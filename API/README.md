@@ -226,7 +226,7 @@ Ce qui se dit :
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
-apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compris.
+apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compris. Une phrase pas comprise est réécoutée une fois, autrement, avant ce refus.
 
 ### Erreurs mesurées
 
@@ -234,18 +234,26 @@ apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compr
 
 | | Bon ordre | Rien fait, à redire | Mauvais ordre |
 |---|---|---|---|
-| vraies personnes, 34 phrases de lampes | 91 % (31) | 9 % (3) | 0 |
-| voix de synthèse, 92 ordres de la démo, souvent de 2 à 4 mots | 80 % (74) | 20 % (18) | 0 |
-| dont la porte, 16 ordres | 81 % (13) | 19 % (3) | 0 |
-| vraies personnes, 100 phrases sans rapport, de 6 mots au plus | | 100 | 0 |
+| vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
+| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 95 % (261) | 5 % (15) | 0 |
+| dont la porte, 48 ordres | 92 % (44) | 8 % (4) | 0 |
+| voix de synthèse, 252 ordres dits autrement | 92 % (232) | 8 % (20) | 0 |
+| vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
+| voix de synthèse, 104 phrases pièges (« éteins la radio », « la banque est fermée ») | | 104 | 0 |
+
+Sans la seconde écoute ni les corrections de mots mal entendus, les mêmes 276 enregistrements donnaient 37 ordres à redire (13 %) et un mauvais :
+« déverrouille la porte », entendu « je verrouille la porte », la verrouillait. La synthèse tire sa prononciation au sort : une seule prise des 92 ordres
+donne de 11 à 18 ordres à redire avec le même code, d'où les trois prises. Refaire la mesure sur des sons neufs : effacer `API/modeles/mesure/piper`.
 
 | Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |
 |---|---|---|
 | phrases de moins de 2,5 s | 0 sur 53 | 2 sur 1 113 (0,2 %) |
 | toutes | 0 sur 264 | 23 sur 5 544 (0,4 %) |
 
-- Les phrases des vraies personnes ont servi à corriger quelques confusions (« éteins » entendu « était ») ; sur une autre partie du même
-  jeu, jamais écoutée avant : 29 bons ordres sur 32, aucun mauvais, 3 bonnes voix refusées sur 228 et 0,4 % de voix étrangères acceptées.
+- Les phrases de ce tableau ont servi à la mise au point. Sur des personnes jamais écoutées avant (une autre partie du même jeu) : 35 bons ordres
+  sur 36, aucun mauvais, et aucun ordre déclenché par 507 phrases sans rapport. Sur 120 ordres de synthèse d'abord inconnus, les ordres à redire
+  passent seulement de 20 à 16 : les corrections de mots servent surtout aux phrases déjà rencontrées, la seconde écoute à toutes.
+- Reconnaître qui parle, sur des voix jamais écoutées : 3 bonnes voix refusées sur 228 et 0,4 % de voix étrangères acceptées.
 - Ces personnes parlent chacune dans leur micro, au calme : dans une pièce, de loin ou avec de la musique, ce sera moins bon. Une voix
   enregistrée ou imitée n'est pas détectée.
 - La moitié des phrases de lampes du jeu, même écrites, sont refusées : autre assistant, « il fait sombre », pièce inconnue.

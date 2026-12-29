@@ -50,14 +50,18 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   (`simule`, seule valeur et valeur par défaut) ; `src/robots/simule.js` calcule tout depuis l'heure, sans minuterie ni base.
   Un vrai robot (Dreame D10 Plus Gen 2) : une classe et une ligne là, rien d'autre à changer. `src/models/robot.model.js` borne
   l'attente à 4 s, garde le dernier état connu et cache le détail des pannes ; `Robot.use(robot)` en change (démo, tests).
-- Commande vocale : `src/models/voix.model.js` (une voix par compte, empreintes en base, jamais de son ni de texte), en trois morceaux :
-  `src/voix/comprendre.js` (texte → ordre, sans modèle), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
+- Commande vocale : `src/models/voix.model.js` (une voix par compte, empreintes en base, jamais de son ni de texte), en quatre morceaux :
+  `src/voix/comprendre.js` (texte → ordre, sans modèle ; `entendre.js` y joint la seconde écoute), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
   l'arrête après 10 min sans servir ; 400 Mo de mémoire, 5 à 10 s au premier ordre) et `src/voix/modeles.js` (adresses et empreintes des
   fichiers, dans `API/modeles`, hors dépôt). Modèles absents : l'API marche, la page Lumos ne montre rien de la voix.
   - Un ordre n'est fait que d'une voix apprise (`recognize`, cosinus ≥ `SAME_VOICE`), quel que soit le compte connecté ; seule exception,
     « verrouille la porte ». Pour ouvrir la porte, une voix ne suffit pas : elle s'enregistre et s'imite, et une voix étrangère passe 4 fois sur 1 000.
   - `comprendre.js` : chaque mot doit avoir une place, sinon refus (« Je ne connais pas… »). Garder cette règle : c'est elle qui donne
     0 mauvais ordre. Un mot de plus : dans les listes du haut, écrit normalement (`list` retire accents et lettres doublées).
+  - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`).
+  - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
+    qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
+  - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
   - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
     d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
   - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
