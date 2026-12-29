@@ -30,6 +30,8 @@ async function main() {
     process.env.CARD_KEY ||= crypto.randomBytes(32).toString('hex');
     // Mot de passe public : ne pas écouter le réseau, sauf demande explicite.
     process.env.HOST ||= '127.0.0.1';
+    // Une maison inventée, au centre de Paris.
+    process.env.POSITION ||= '48.85,2.35';
 
     for (const signal of ['SIGINT', 'SIGTERM']) {
         process.once(signal, async () => {

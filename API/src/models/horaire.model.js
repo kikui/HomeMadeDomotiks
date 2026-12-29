@@ -1,8 +1,9 @@
-// Les horaires : une ambiance lancée seule, à une heure fixe, certains jours. En base, et tous en mémoire (load).
+// Les horaires : une ambiance lancée seule, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
 // Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
 const mongoose = require('mongoose');
-const { houseTime, isTime } = require('../helpers/clock');
+const { momentOf } = require('../helpers/clock');
 const fail = require('../helpers/fail');
+const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
 const Lumos = require('./lumos.model');
@@ -12,10 +13,11 @@ const MAX_HORAIRES = 50;
 // API arrêtée ou carte débranchée à l'heure dite : l'ambiance part encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 const Horaire = mongoose.model('horaires', new mongoose.Schema({
     ambiance: { type: String, required: true },
-    // « HH:MM », heure de la maison.
+    // « HH:MM », heure de la maison, ou « sunset+15 » : voir helpers/soleil.js.
     time: { type: String, required: true },
     // 1 : lundi … 7 : dimanche.
     days: { type: [Number], required: true },
@@ -42,23 +44,20 @@ function keep({ _id, ambiance, time, days, isEnabled, handled, last }) {
 const toHoraire = ({ id, ambiance, time, days, isEnabled, last }) =>
     ({ id, ambiance, time, days, isEnabled, last: last && { at: last.at.toISOString(), problem: last.problem } });
 
-const pad = (number) => String(number).padStart(2, '0');
-// « AAAA-MM-JJ HH:MM » à l'heure de la maison : deux moments se comparent comme du texte.
-function momentOf(date) {
-    const { day, minute } = houseTime(date);
-    return `${day} ${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
-}
 const weekday = (day) => new Date(day).getUTCDay() || 7;
+const shiftDay = (day, days) => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
 
 async function read(source) {
     const { ambiance, time, days, isEnabled = true } = source ?? {};
     if (typeof ambiance !== 'string') fail(400, "ambiance : l'identifiant d'une ambiance");
-    if (!isTime(time)) fail(400, 'Heure : HH:MM');
+    if (!Soleil.isMoment(time)) fail(400, 'Heure : HH:MM, ou sunrise ou sunset, à 180 minutes près (sunset+15)');
     if (!Array.isArray(days) || days.length === 0 || new Set(days).size !== days.length
         || !days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)) {
         fail(400, 'Jours : au moins un, de 1 (lundi) à 7 (dimanche)');
     }
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
+    // Éteint, il s'enregistre quand même : c'est ainsi qu'on l'arrête.
+    if (isEnabled) Soleil.requirePosition(time);
     if (!await Ambiance.exists(ambiance)) fail(400, "Cette ambiance n'existe plus");
     // L'heure déjà passée aujourd'hui attend le prochain jour : enregistrer ne lance jamais rien.
     return { ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()) };
@@ -100,12 +99,13 @@ exports.forgetAmbiance = async function (ambiance) {
 // Le moment prévu qui vient d'arriver et n'est pas encore réglé, ou null.
 function dueMoment({ time, days, isEnabled, handled }, from, now) {
     if (!isEnabled) return null;
-    // Deux jours possibles : le délai de retard peut passer minuit. Au passage à l'heure d'été, 02:30 n'existe pas,
-    // mais tombe bien entre 01:50 et 03:00.
-    const due = [now, from].map((moment) => moment.slice(0, 10))
+    // La veille aussi : le délai de retard peut passer minuit, et « 3 h après le coucher » aussi. Le lendemain : « 3 h avant
+    // le lever ». Au passage à l'heure d'été, 02:30 n'existe pas, mais tombe bien entre 01:50 et 03:00.
+    const today = now.slice(0, 10);
+    const due = [today, shiftDay(today, -1), shiftDay(today, 1)]
         .filter((day) => days.includes(weekday(day)))
-        .map((day) => `${day} ${time}`)
-        .find((moment) => moment > from && moment <= now);
+        .map((day) => Soleil.momentOn(day, time))
+        .find((moment) => moment && moment > from && moment <= now);
     return due && due > handled ? due : null;
 }
 

@@ -10,6 +10,8 @@ const KEY = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 process.env.CARD_KEY = KEY;
 process.env.TIME_ZONE = 'Europe/Paris';
+process.env.POSITION = '48.85,2.35';
+const config = require('../config');
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Ambiance = require('../src/models/ambiance.model');
@@ -117,7 +119,7 @@ test('horaire mal formé 400, inconnu 404, trop nombreux 409, sans connexion 401
     const mauvais = [
         undefined, [], {}, { ...bon, isEnabled: 'oui' },
         ...[null, 'x', '0123456789abcdef01234567', { $ne: null }].map((ambiance) => ({ ...bon, ambiance })),
-        ...[null, '24:00', '7:00', 23, ['23:00']].map((time) => ({ ...bon, time })),
+        ...[null, '24:00', '7:00', 23, ['23:00'], 'sunset+0', 'sunset+181', 'noon'].map((time) => ({ ...bon, time })),
         ...[null, [], [0], [8], [1, 1], [1.5], ['1'], 1].map((days) => ({ ...bon, days })),
     ];
     for (const corps of mauvais) {
@@ -258,4 +260,45 @@ test('changement d’heure : 02:30 part une fois, qu’il n’existe pas ou qu�
     assert.equal(await aller('2030-10-27T00:30:00Z'), true, '02:30, la première fois');
     await veiller();
     assert.equal(await aller('2030-10-27T01:30:00Z'), false, '02:30, la seconde');
+});
+
+// À Paris le 15 janvier 2030, le soleil se couche à 17:21.
+test('d’après le soleil : 15 minutes après le coucher, une fois par jour, et plus tard le mois suivant', async () => {
+    const { time } = await creer({ time: 'sunset+15' });
+    assert.equal(time, 'sunset+15');
+    await Horaire.load();
+    await veiller();
+    assert.equal(await aller('2030-01-15T16:32:00Z'), false, '17:32');
+    assert.equal(await aller('2030-01-15T16:39:00Z'), true, '17:39');
+    await veiller();
+    assert.equal(await aller('2030-01-15T16:41:00Z'), false, 'une seule fois');
+    assert.equal(await aller('2030-02-15T16:41:00Z'), false, 'un mois après, le soleil se couche vers 18:11');
+    assert.equal(await aller('2030-02-15T17:29:00Z'), true);
+});
+
+test('d’après le soleil : le jour choisi est celui du coucher, même si l’heure passe minuit', async () => {
+    // Vendredi 21 juin, coucher à 21:58 : trois heures après, il est 0:58 samedi.
+    mock.timers.setTime(Date.parse('2030-06-20T10:00:00Z'));
+    await creer({ time: 'sunset+180', days: [5] });
+    await veiller();
+    assert.equal(await aller('2030-06-20T23:00:00Z'), false, 'dans la nuit de jeudi');
+    assert.equal(await aller('2030-06-21T23:00:00Z'), true, 'dans la nuit de vendredi');
+    await veiller();
+    assert.equal(await aller('2030-06-22T23:00:00Z'), false, 'dans la nuit de samedi');
+});
+
+test('position pas réglée : l’horaire est refusé, sauf éteint ; déjà en base, il ne part pas et n’empêche pas les autres', async (t) => {
+    const soir = await creer({ time: 'sunset' });
+    const position = config.POSITION;
+    config.POSITION = null;
+    t.after(() => { config.POSITION = position; });
+    const corps = { ambiance: nuit.id, time: 'sunset', days: TOUS };
+    const res = await appeler('POST', '/horaires', corps);
+    assert.equal(res.status, 409);
+    assert.match((await res.json()).message, /POSITION/);
+    await veiller();
+    assert.equal(await aller('2030-01-15T16:25:00Z'), false);
+    await creer({ time: '18:00' });
+    assert.equal(await aller('2030-01-15T17:00:00Z'), true);
+    assert.equal((await appeler('PUT', `/horaires/${soir.id}`, { ...corps, isEnabled: false })).status, 200);
 });

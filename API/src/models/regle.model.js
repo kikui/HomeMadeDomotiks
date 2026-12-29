@@ -1,8 +1,8 @@
 // Les règles automatiques : quelqu'un entre dans une pièce, une lampe s'allume ; la pièce reste vide, elle s'éteint.
 // En base, et toutes en mémoire (load) : elles servent à chaque échange avec une carte, base arrêtée comprise.
 const mongoose = require('mongoose');
-const { houseTime, isTime } = require('../helpers/clock');
 const fail = require('../helpers/fail');
+const Soleil = require('../helpers/soleil');
 const Lumos = require('./lumos.model');
 
 const MINUTE_MS = 60_000;
@@ -21,7 +21,7 @@ const Regle = mongoose.model('regles', new mongoose.Schema({
     lamp: { type: targetSchema, required: true },
     // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
     offAfterMinutes: { type: Number, default: null },
-    // « HH:MM », heure de la maison ; null tous les deux : à toute heure.
+    // « HH:MM », heure de la maison, ou « sunset+15 » (helpers/soleil.js) ; null tous les deux : à toute heure.
     from: { type: String, default: null },
     to: { type: String, default: null },
     isEnabled: { type: Boolean, required: true },
@@ -55,10 +55,12 @@ function read(source) {
         fail(400, `offAfterMinutes : entier de 1 à ${MAX_OFF_MINUTES}, ou null`);
     }
     if (from !== null || to !== null) {
-        if (![from, to].every(isTime)) fail(400, 'Heures : début et fin, HH:MM');
+        if (![from, to].every(Soleil.isMoment)) fail(400, 'Heures : début et fin, HH:MM, ou sunrise ou sunset, à 180 minutes près (sunset+15)');
         if (from === to) fail(400, 'Heures : le début et la fin doivent être différents');
     }
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
+    // Éteinte, elle s'enregistre quand même : c'est ainsi qu'on l'arrête.
+    if (isEnabled) Soleil.requirePosition(from, to);
     return { sensor, lamp, offAfterMinutes, from, to, isEnabled };
 }
 
@@ -109,22 +111,13 @@ exports.notice = function (card, sensors) {
     return arrivals;
 };
 
-const minuteOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-function isInHours({ from, to }, minute) {
-    if (from === null) return true;
-    const [start, end] = [minuteOf(from), minuteOf(to)];
-    // 18:00 → 08:00 passe minuit.
-    return start < end ? minute >= start && minute < end : minute >= start || minute < end;
-}
-
 const isOn = (lamp) => lamp.wanted?.isActive ?? lamp.isActive;
 
 function lightUp(arrivals, lamps) {
     if (arrivals.size === 0) return;
-    const { minute } = houseTime();
     const lighted = new Set();
-    for (const { sensor, lamp: target, offAfterMinutes, isEnabled, ...hours } of regles.values()) {
-        if (!isEnabled || !arrivals.has(keyOf(sensor)) || !isInHours(hours, minute)) continue;
+    for (const { sensor, lamp: target, offAfterMinutes, isEnabled, from, to } of regles.values()) {
+        if (!isEnabled || !arrivals.has(keyOf(sensor)) || (from !== null && !Soleil.isBetween(from, to))) continue;
         const key = keyOf(target);
         const lamp = lamps.get(key);
         if (!lamp?.isOnline || (isOn(lamp) && !lighted.has(key))) continue;

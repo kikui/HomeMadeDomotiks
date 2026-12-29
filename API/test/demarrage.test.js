@@ -18,6 +18,7 @@ before(async () => {
         HOST: '127.0.0.1',
     };
     delete env.MAISON_CONNEXION_AUTO;
+    delete env.POSITION;
     delete env.NODE_TEST_CONTEXT;
 });
 after(() => mongo?.stop());
@@ -89,6 +90,15 @@ test('sans TOKEN_SECRET ou sans MongoDB, server.js s’arrête en disant pourquo
     assert.match(sansBase.sortie, /MongoDB injoignable/);
 });
 
+test('POSITION mal écrite : server.js s’arrête en disant comment l’écrire, sans la répéter', async () => {
+    for (const POSITION of ['48.85', '48,85 2,35', '2.35;48.85', '70.1,20', '48.85,181']) {
+        const { code, sortie } = await lancer('server.js', { variables: { POSITION } });
+        assert.equal(code, 1, POSITION);
+        assert.match(sortie, /POSITION mal écrite.*48\.85,2\.35/);
+        assert.doesNotMatch(sortie, /70\.1|181/);
+    }
+});
+
 test('carte-simulee.js : sans CARD_KEY, s’arrête en disant pourquoi', async () => {
     const { code, sortie } = await lancer('scripts/carte-simulee.js', { variables: { CARD_KEY: '' } });
     assert.equal(code, 2);
@@ -115,6 +125,8 @@ test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capt
         assert.ok(semaine.points.length >= 336, `${semaine.points.length} points`);
         const { regles } = await (await fetch(lumos.replace('lumos', 'regles'), { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.deepEqual(regles.map((r) => [r.sensor.id, r.lamp.id, r.isEnabled]), [['salon', 'plafond', true]]);
+        const soleil = await (await fetch(lumos.replace('lumos', 'soleil'), { headers: { Authorization: `Bearer ${token}` } })).json();
+        assert.match(soleil.sunset, /^\d\d:\d\d$/);
         const robot = await (await fetch(lumos.replace('lumos', 'robot'), { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.deepEqual([robot.isSimulated, robot.status, robot.isOnline], [true, 'docked', true]);
         const ambiances = lumos.replace('lumos', 'ambiances');

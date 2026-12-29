@@ -10,6 +10,8 @@ const KEY = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 process.env.CARD_KEY = KEY;
 process.env.TIME_ZONE = 'Europe/Paris';
+process.env.POSITION = '48.85,2.35';
+const config = require('../config');
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Capteur = require('../src/models/capteur.model');
@@ -119,7 +121,7 @@ test('règle mal formée 400, inconnue 404, trop nombreuses 409', async () => {
     const mauvais = [
         undefined, [], {}, { ...REGLE, sensor: null }, { ...REGLE, lamp: { card: '../x', id: 'a' } }, { ...REGLE, lamp: { card: 'demo' } },
         ...[0, 241, 1.5, '5'].map((offAfterMinutes) => ({ ...REGLE, offAfterMinutes })),
-        ...[['18:00', null], [null, '08:00'], ['24:00', '08:00'], ['8:00', '09:00'], ['18:00', '18:00'], [18, 20], [{ $gt: '' }, '08:00']]
+        ...[['18:00', null], [null, '08:00'], ['24:00', '08:00'], ['8:00', '09:00'], ['18:00', '18:00'], [18, 20], [{ $gt: '' }, '08:00'], ['sunset', null], ['sunset', 'sunset'], ['sunset+0', '08:00'], ['noon', '08:00']]
             .map(([from, to]) => ({ ...REGLE, from, to })),
         { ...REGLE, isEnabled: 'oui' },
     ];
@@ -459,4 +461,32 @@ test('sans connexion valable : ni règles ni absence ne se lisent ou ne changent
         }
     }
     assert.deepEqual([Absence.isActive(), Regle.findAll().length], [false, 1]);
+});
+
+// À Paris le 15 janvier 2030, le soleil se couche à 17:21 et se lève à 8:38.
+test('du coucher au lever du soleil : la règle attend la nuit, et se tait sans position', async (t) => {
+    const regle = await creer({ from: 'sunset+15', to: 'sunrise', offAfterMinutes: 1 });
+    assert.deepEqual([regle.from, regle.to], ['sunset+15', 'sunrise']);
+    await Regle.load();
+    // Entre dans la pièce à cette heure (UTC), et dit si la lampe s'allume.
+    const entrer = async (date) => {
+        await occuper('salon', false);
+        await passer(5 * MINUTE);
+        mock.timers.setTime(Date.parse(date));
+        await passer();
+        await occuper('salon', true);
+        return allumees().includes('plafond');
+    };
+    assert.equal(await entrer('2030-01-15T16:30:00Z'), false, '17:30');
+    assert.equal(await entrer('2030-01-15T16:45:00Z'), true, '17:45');
+    assert.equal(await entrer('2030-01-16T07:20:00Z'), true, '8:20');
+    assert.equal(await entrer('2030-01-16T07:50:00Z'), false, '8:50');
+
+    const position = config.POSITION;
+    config.POSITION = null;
+    t.after(() => { config.POSITION = position; });
+    assert.equal(await entrer('2030-01-16T20:00:00Z'), false);
+    const corps = { ...REGLE, from: 'sunset', to: '23:00' };
+    assert.equal((await appeler('POST', '/regles', corps)).status, 409);
+    assert.equal((await appeler('PUT', `/regles/${regle.id}`, { ...corps, isEnabled: false })).status, 200);
 });
