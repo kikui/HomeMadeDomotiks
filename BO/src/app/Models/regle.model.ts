@@ -10,7 +10,7 @@ export interface Regle {
     lamp: Target;
     // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
     offAfterMinutes: number | null;
-    // « HH:MM », heure de la maison ; null tous les deux : à toute heure.
+    // « HH:MM », heure de la maison, ou « sunset+15 » (Core/regles/moments.ts) ; null tous les deux : à toute heure.
     from: string | null;
     to: string | null;
     isEnabled: boolean;

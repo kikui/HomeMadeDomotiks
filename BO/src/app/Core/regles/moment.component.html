@@ -1,0 +1,29 @@
+<div class="moment" role="group" [attr.aria-label]="label()">
+    <span>{{ label() }}</span>
+    <div>
+        <select #kind [attr.aria-label]="'Heure ou soleil : ' + label()" (change)="choose(kind.value)">
+            <option value="" [selected]="!sun()">Heure fixe</option>
+            @for (one of events; track one.event) {
+                <option [value]="one.event" [selected]="one.event === sun()?.event" [disabled]="!canFollowSun()">{{ one.name }}</option>
+            }
+        </select>
+        @if (sun(); as sun) {
+            <select #offset [attr.aria-label]="'Avant ou après : ' + label()" (change)="shift(+offset.value)">
+                @for (one of offsets(); track one.offset) {
+                    <option [value]="one.offset" [selected]="one.offset === sun.offset">{{ one.name }}</option>
+                }
+            </select>
+        } @else {
+            <input #fixedTime type="time" [attr.aria-label]="label()" [value]="time()" (input)="changed.emit(fixedTime.value)">
+        }
+    </div>
+    @if (sun()) {
+        @if (today(); as today) {
+            <p class="hint">Aujourd'hui à {{ today }}.</p>
+        } @else {
+            <p class="offline">La position de la maison n'est pas réglée sur le serveur : impossible de suivre le soleil.</p>
+        }
+    } @else if (soleil() && !canFollowSun()) {
+        <p class="hint">Pour suivre le soleil, réglez la position de la maison sur le serveur.</p>
+    }
+</div>

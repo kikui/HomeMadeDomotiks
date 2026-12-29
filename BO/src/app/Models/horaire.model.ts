@@ -1,9 +1,9 @@
-// Une ambiance lancée seule, à heure fixe, certains jours ; jamais pendant une absence.
+// Une ambiance lancée seule, à heure fixe ou d'après le soleil, certains jours ; jamais pendant une absence.
 export interface Horaire {
     id: string;
     // L'identifiant de l'ambiance.
     ambiance: string;
-    // « HH:MM », heure de la maison.
+    // « HH:MM », heure de la maison, ou « sunset+15 » (Core/regles/moments.ts).
     time: string;
     // 1 : lundi … 7 : dimanche.
     days: number[];

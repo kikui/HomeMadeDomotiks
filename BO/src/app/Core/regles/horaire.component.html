@@ -8,10 +8,7 @@
             }
         </select>
     </label>
-    <label>
-        <span>À</span>
-        <input #time type="time" [value]="draft().time" (input)="change({ time: time.value })">
-    </label>
+    <app-moment label="À" [time]="draft().time" [fixed]="defaultTime" [soleil]="soleil()" (changed)="change({ time: $event })" />
     <fieldset>
         <legend>Les jours</legend>
         <div>

@@ -1,0 +1,20 @@
+.moment {
+    margin-bottom: 0.75rem;
+
+    > div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.25rem;
+    }
+
+    // Côte à côte, ou l'un sous l'autre si la place manque.
+    select,
+    input {
+        flex: 1 1 9rem;
+    }
+
+    p {
+        margin: 0.25rem 0 0;
+    }
+}

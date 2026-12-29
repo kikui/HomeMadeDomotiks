@@ -1,5 +1,6 @@
 import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
+import { atText } from './moments';
 
 // Dans l'ordre de l'API : 1 est lundi.
 export const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
@@ -15,4 +16,4 @@ export function daysText(days: number[]): string {
 }
 
 export const horaireTitle = ({ ambiance, time }: Pick<Horaire, 'ambiance' | 'time'>, ambiances: Ambiance[]) =>
-    `${ambiances.find(({ id }) => id === ambiance)?.name ?? 'Ambiance supprimée'} à ${time}`;
+    `${ambiances.find(({ id }) => id === ambiance)?.name ?? 'Ambiance supprimée'} ${atText(time)}`;

@@ -6,14 +6,18 @@ import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWi
 import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
 import { Absence, Regle, Target } from '../../Models/regle.model';
+import { Soleil } from '../../Models/soleil.model';
 import { AmbianceService } from '../../Services/ambiance.service';
 import { CapteurService } from '../../Services/capteur.service';
 import { HoraireService } from '../../Services/horaire.service';
 import { LumosService } from '../../Services/lumos.service';
 import { RegleService } from '../../Services/regle.service';
+import { SoleilService } from '../../Services/soleil.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
+import { MomentComponent } from './moment.component';
+import { parseSun, rangeText, todayTime } from './moments';
 
 const REFRESH_MS = 5000;
 // Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
@@ -58,7 +62,7 @@ const toChoices = (all: (Target & { name: string })[]): Choice[] => all.map(one 
 
 @Component({
     selector: 'app-regles',
-    imports: [HoraireComponent, MatButtonModule],
+    imports: [HoraireComponent, MatButtonModule, MomentComponent],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']
@@ -70,6 +74,7 @@ export class ReglesComponent {
     private horaireService = inject(HoraireService);
     private ambianceService = inject(AmbianceService);
     private lumosService = inject(LumosService);
+    private soleilService = inject(SoleilService);
     private document = inject(DOCUMENT);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -86,6 +91,8 @@ export class ReglesComponent {
     readonly ambiances = signal<Ambiance[]>([]);
     // Le formulaire d'un horaire, à la place de la page ; horaire null : un nouveau.
     readonly horaireForm = signal<{ horaire: Horaire | null } | null>(null);
+    readonly soleil = signal<Soleil | null>(null);
+    readonly evening = EVENING;
     readonly absence = signal<Absence | null>(null);
     // Seules les pièces qui détectent une présence peuvent déclencher une règle.
     readonly rooms = signal<Choice[]>([]);
@@ -118,7 +125,8 @@ export class ReglesComponent {
                 ambiances: this.ambianceService.getAll(),
                 absence: this.regleService.getAbsence(),
                 capteurs: this.capteurService.getAll(),
-                lamps: this.lumosService.getAll()
+                lamps: this.lumosService.getAll(),
+                soleil: this.soleilService.get()
             }).pipe(
                 timeout(TIMEOUT_MS),
                 catchError(() => {
@@ -127,11 +135,12 @@ export class ReglesComponent {
                 })
             )))),
             takeUntilDestroyed()
-        ).subscribe(({ regles, horaires, ambiances, absence, capteurs, lamps }) => {
+        ).subscribe(({ regles, horaires, ambiances, absence, capteurs, lamps, soleil }) => {
             this.regles.set(regles);
             this.horaires.set(horaires);
             this.ambiances.set(ambiances);
             this.absence.set(absence);
+            this.soleil.set(soleil);
             this.rooms.set(toChoices(capteurs.filter(({ measures }) => measures.presence !== undefined)
                 .map(({ card, id, room }) => ({ card, id, name: room }))));
             this.lamps.set(toChoices(lamps));
@@ -166,8 +175,20 @@ export class ReglesComponent {
     }
 
     summary({ offAfterMinutes, from, to }: Regle): string {
-        return "Quelqu'un entre : la lampe s'allume" + (from ? `, de ${from} à ${to}. ` : '. ')
+        return "Quelqu'un entre : la lampe s'allume" + (from && to ? `, ${rangeText(from, to)}${this.todayRange(from, to)}. ` : '. ')
             + (offAfterMinutes ? `Elle s'éteint ${offAfterMinutes} min après le départ.` : "Elle ne s'éteint pas seule.");
+    }
+
+    // Suit le soleil, alors que le serveur ne sait plus où est la maison : ne se déclenche pas.
+    lostSun(...times: (string | null)[]): boolean {
+        const soleil = this.soleil();
+        return !!soleil && times.some(time => time && !todayTime(time, soleil));
+    }
+
+    // « (17:36 à 08:38 aujourd'hui) », seulement si le soleil en décide.
+    private todayRange(from: string, to: string): string {
+        const [start, end] = [from, to].map(time => todayTime(time, this.soleil()));
+        return start && end && (parseSun(from) || parseSun(to)) ? ` (aujourd'hui, de ${start} à ${end})` : '';
     }
 
     enable(regle: Regle, isEnabled: boolean) {
@@ -183,8 +204,9 @@ export class ReglesComponent {
         return horaireTitle(horaire, this.ambiances());
     }
 
-    horaireSummary({ days, last }: Horaire): string {
-        return `${daysText(days)}.` + (last ? ` Dernier lancement : ${dateText(last.at)}.` : '');
+    horaireSummary({ time, days, last }: Horaire): string {
+        const today = parseSun(time) && todayTime(time, this.soleil());
+        return `${daysText(days)}.` + (today ? ` Aujourd'hui, ce serait à ${today}.` : '') + (last ? ` Dernier lancement : ${dateText(last.at)}.` : '');
     }
 
     enableHoraire({ id, ambiance, time, days }: Horaire, isEnabled: boolean) {

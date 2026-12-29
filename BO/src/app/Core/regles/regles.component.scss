@@ -75,16 +75,9 @@ form {
 }
 
 .check > span:first-child,
-.check > span,
-.hours span:first-child {
+.check > span {
     flex: 0 1 auto;
     width: auto;
-}
-
-.hours {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
 }
 
 input[type=time] {

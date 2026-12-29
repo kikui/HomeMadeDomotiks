@@ -8,6 +8,7 @@ import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Horaire } from '../../Models/horaire.model';
 import { Absence, Regle } from '../../Models/regle.model';
+import { Soleil } from '../../Models/soleil.model';
 
 const URL = 'api/v1/regles';
 const HORAIRES = 'api/v1/horaires';
@@ -15,6 +16,8 @@ const AMBIANCES = 'api/v1/ambiances';
 const ABSENCE = 'api/v1/absence';
 const CAPTEURS = 'api/v1/capteurs';
 const LUMOS = 'api/v1/lumos';
+const SOLEIL = 'api/v1/soleil';
+const HIVER: Soleil = { sunrise: '08:38', sunset: '17:21' };
 const SALON: Regle = {
     id: 'r1', sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' },
     offAfterMinutes: 5, from: null, to: null, isEnabled: true
@@ -62,7 +65,7 @@ describe('Page Règles', () => {
     }
 
     async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')],
-        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')]) {
+        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER) {
         api.expectOne(URL).flush({ regles });
         api.expectOne(HORAIRES).flush({ horaires });
         api.expectOne(AMBIANCES).flush({ ambiances });
@@ -71,6 +74,7 @@ describe('Page Règles', () => {
             capteur('salon', 'Salon', { presence: false }), capteur('cave', 'Cave', { temperature: 12 }), capteur('chambre', 'Chambre', { presence: null })
         ] });
         api.expectOne(LUMOS).flush({ lumos });
+        api.expectOne(SOLEIL).flush(soleil);
         await wait();
     }
 
@@ -326,6 +330,65 @@ describe('Page Règles', () => {
         expect(text('li h3')).toBe('Bonne nuit à 23:00');
     });
 
+    it('un horaire suit le soleil : avant ou après le coucher, et la page dit à quelle heure ce sera', async () => {
+        await answerHoraires([]);
+        await press('Nouvel horaire');
+        await set('Heure ou soleil', 'sunset');
+        expect(text('.moment .hint')).toBe("Aujourd'hui à 17:21.");
+        expect(field<HTMLSelectElement>('Avant ou après').selectedOptions[0].text).toBe("À l'instant même");
+        await set('Avant ou après', '15');
+        expect(text('.moment .hint')).toBe("Aujourd'hui à 17:36.");
+        await press('Enregistrer');
+        const body = { ambiance: 'a1', time: 'sunset+15', days: NUIT.days, isEnabled: true };
+        const saved = { id: 'h2', ...body, last: null };
+        expectCall('POST', HORAIRES, body).flush(saved);
+        await wait();
+        await answerHoraires([saved]);
+        expect(text('[role=status]')).toBe('« Bonne nuit 15 min après le coucher du soleil » est enregistré.');
+        expect(text('li h3')).toBe('Bonne nuit 15 min après le coucher du soleil');
+        expect(text('li .summary')).toBe("Tous les jours. Aujourd'hui, ce serait à 17:36.");
+
+        // Un décalage venu d'ailleurs reste au choix ; revenir à une heure fixe en propose une.
+        await wait(5000);
+        await answerHoraires([{ ...saved, time: 'sunrise-100' }]);
+        expect(text('li h3')).toBe('Bonne nuit 1 h 40 avant le lever du soleil');
+        await press('Modifier : Bonne nuit 1 h 40 avant le lever du soleil');
+        expect(field('Avant ou après').value).toBe('-100');
+        await set('Heure ou soleil', '');
+        expect(field('À').value).toBe('23:00');
+    });
+
+    it('une règle suit le soleil, du coucher au lever', async () => {
+        await answer([SALON]);
+        await press('Modifier : Salon → Plafonnier');
+        field('Seulement').click();
+        await wait();
+        await set('Heure ou soleil : De', 'sunset');
+        await set('Heure ou soleil : à', 'sunset');
+        expect(button('Enregistrer').disabled).toBe(true);
+        await set('Heure ou soleil : à', 'sunrise');
+        await set('Avant ou après : à', '-30');
+        await press('Enregistrer');
+        const { id, ...rest } = SALON;
+        const body = { ...rest, from: 'sunset', to: 'sunrise-30' };
+        expectCall('PUT', `${URL}/r1`, body).flush({ id, ...body });
+        await wait();
+        await answer([{ id, ...body }]);
+        expect(text('li .summary')).toContain(
+            "la lampe s'allume, du coucher du soleil à 30 min avant le lever du soleil (aujourd'hui, de 17:21 à 08:08).");
+    });
+
+    it('sans position réglée : le soleil ne se choisit pas, et ce qui le suivait est dit suspendu', async () => {
+        const sans: Soleil = { sunrise: null, sunset: null };
+        await answer([{ ...SALON, from: 'sunset', to: '23:00' }, GRENIER], MAISON, [], [{ ...NUIT, time: 'sunset' }, NUIT], undefined, sans);
+        expect([...page.querySelectorAll('li')].map(li => li.querySelector('.offline')?.textContent?.split(' :')[0] ?? null))
+            .toEqual(['Suspendue', null, 'Suspendu', null]);
+        expect(text('li h3')).toBe('Bonne nuit au coucher du soleil');
+        await press('Nouvel horaire');
+        expect([...field<HTMLSelectElement>('Heure ou soleil').options].map(o => o.disabled)).toEqual([false, true, true]);
+        expect(text('.moment .hint')).toContain('réglez la position');
+    });
+
     it('active, désactive et supprime un horaire', async () => {
         await answerHoraires([NUIT]);
         field('Actif').click();
@@ -359,7 +422,7 @@ describe('Page Règles', () => {
         await answer([SALON]);
         await wait(5000);
         api.expectOne(URL).error(new ProgressEvent('error'));
-        [HORAIRES, AMBIANCES, ABSENCE, CAPTEURS, LUMOS].forEach(url => api.expectOne(url));
+        [HORAIRES, AMBIANCES, ABSENCE, CAPTEURS, LUMOS, SOLEIL].forEach(url => api.expectOne(url));
         await wait();
         expect(text('[role=alert]')).toContain('ne répond pas');
         expect(text('li h2')).toBe('Salon → Plafonnier');
