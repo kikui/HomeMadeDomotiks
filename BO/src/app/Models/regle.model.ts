@@ -20,7 +20,11 @@ export interface Absence {
     isActive: boolean;
     // Le soir, une lampe à la fois s'allume comme si quelqu'un était là.
     simulates: boolean;
+    // Lancer le robot aspirateur au départ.
+    cleans: boolean;
     since: string | null;
     // Lampes que le départ n'a pas encore pu éteindre.
     stillOn: (Target & { name: string })[];
+    // Ce qui empêche le robot de partir ; il réessaie seul.
+    robotProblem: string | null;
 }

@@ -33,7 +33,7 @@ export class RegleService {
         return this.httpClient.get<Absence>(ABSENCE_URL);
     }
 
-    setAbsence(absence: Pick<Absence, 'isActive' | 'simulates'>): Observable<Absence> {
+    setAbsence(absence: Pick<Absence, 'isActive' | 'simulates' | 'cleans'>): Observable<Absence> {
         return this.httpClient.put<Absence>(ABSENCE_URL, absence);
     }
 }

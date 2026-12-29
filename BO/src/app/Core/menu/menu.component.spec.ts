@@ -17,8 +17,8 @@ describe('Menu', () => {
     let api: HttpTestingController;
     let router: Router;
 
-    const link = (label: string) => [...page.querySelectorAll('nav a')].find(a => a.textContent?.trim() === label) as HTMLElement;
-    const current = () => [...page.querySelectorAll('nav [aria-current=page]')].map(a => a.textContent?.trim());
+    const link = (label: string) => [...page.querySelectorAll('header a')].find(a => a.textContent?.trim() === label) as HTMLElement;
+    const current = () => [...page.querySelectorAll('header [aria-current=page]')].map(a => a.textContent?.trim());
     const logout = () => page.querySelector<HTMLButtonElement>('header button')!;
 
     async function wait(ms: number) {
@@ -58,7 +58,8 @@ describe('Menu', () => {
         api.expectOne(INFOS).flush({ uptime: 5, database: 'up' });
         expect(current()).toEqual(['Infos']);
         expect(page.querySelector('header .brand')!.textContent).toBe('Maison');
-        expect(page.querySelectorAll('nav a svg path[d^=M]').length).toBe(page.querySelectorAll('nav a').length);
+        expect(page.querySelectorAll('header a svg path[d^=M]').length).toBe(page.querySelectorAll('header a').length);
+        expect([...page.querySelectorAll('nav a')].map(a => a.textContent?.trim())).toEqual(['Lumos', 'Ambiances', 'Capteurs', 'Règles', 'Robot']);
 
         link('Lumos').click();
         await wait(10);

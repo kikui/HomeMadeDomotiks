@@ -7,6 +7,7 @@ import { LoginComponent } from './Core/login/login.component';
 import { LumosComponent } from './Core/lumos/lumos.component';
 import { MenuComponent } from './Core/menu/menu.component';
 import { ReglesComponent } from './Core/regles/regles.component';
+import { RobotComponent } from './Core/robot/robot.component';
 
 export const routes: Routes = [
     { path: '', pathMatch: 'full', redirectTo: 'login' },
@@ -21,7 +22,8 @@ export const routes: Routes = [
             { path: 'lumos', component: LumosComponent },
             { path: 'ambiances', component: AmbiancesComponent },
             { path: 'capteurs', component: CapteursComponent },
-            { path: 'regles', component: ReglesComponent }
+            { path: 'regles', component: ReglesComponent },
+            { path: 'robot', component: RobotComponent }
         ]
     },
     { path: '**', redirectTo: 'login' }

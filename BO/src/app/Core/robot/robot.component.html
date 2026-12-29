@@ -1,0 +1,41 @@
+<main>
+    <h1>Robot</h1>
+    @if (failed()) {
+        <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 5 secondes.</p>
+    }
+    @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+    }
+    @if (robot(); as robot) {
+        <section aria-labelledby="robot">
+            <h2 id="robot">{{ robot.name }}@if (robot.isSimulated) {<small>simulé</small>}</h2>
+            <p class="status" role="status" [class.working]="robot.status === 'cleaning'" [class.old]="failed() || !robot.isOnline">{{ status() }}</p>
+            @if (robot.problem) {
+                <p class="error">{{ robot.problem }}</p>
+            }
+            @if (!robot.isOnline) {
+                <p class="offline">Le robot ne répond pas{{ robot.status ? ' : voici son dernier état connu' : '' }}.</p>
+            }
+            @if (robot.battery !== null) {
+                <div class="battery" [class.old]="failed() || !robot.isOnline">
+                    <span id="battery">Batterie</span>
+                    <div class="gauge" role="meter" aria-labelledby="battery" aria-valuemin="0" aria-valuemax="100"
+                        [attr.aria-valuenow]="robot.battery" [class.low]="robot.battery < lowBattery">
+                        <div [style.width.%]="robot.battery"></div>
+                    </div>
+                    <span class="level">{{ robot.battery }} %</span>
+                </div>
+            }
+            <!-- disabledInteractive : le bouton touché garde le focus au clavier. -->
+            <div class="actions">
+                @for (button of buttons; track button.order) {
+                    <button [matButton]="button.order === 'start' ? 'filled' : 'outlined'" type="button" disabledInteractive
+                        [disabled]="!can(button.order)" (click)="send(button.order)">{{ button.label }}</button>
+                }
+            </div>
+        </section>
+        <p class="hint">Il rentre seul quand il a fini ou que sa batterie est faible. Le mode absence, page Règles, peut le lancer au départ.</p>
+    } @else if (!failed()) {
+        <p>Chargement…</p>
+    }
+</main>

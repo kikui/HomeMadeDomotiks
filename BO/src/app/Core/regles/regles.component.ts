@@ -117,11 +117,11 @@ export class ReglesComponent {
         });
     }
 
-    setAbsence(changes: Partial<Pick<Absence, 'isActive' | 'simulates'>>) {
+    setAbsence(changes: Partial<Pick<Absence, 'isActive' | 'simulates' | 'cleans'>>) {
         const absence = this.absence();
         if (!absence) return;
-        const { isActive, simulates } = { ...absence, ...changes };
-        this.action.run(this.regleService.setAbsence({ isActive, simulates }), saved => {
+        const { isActive, simulates, cleans } = { ...absence, ...changes };
+        this.action.run(this.regleService.setAbsence({ isActive, simulates, cleans }), saved => {
             // Les lampes s'éteignent en ce moment même : ne nommer que celles qui le seraient encore à la relecture.
             this.absence.set({ ...saved, stillOn: [] });
             if (saved.isActive !== absence.isActive) {

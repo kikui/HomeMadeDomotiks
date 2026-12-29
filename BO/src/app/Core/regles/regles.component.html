@@ -81,6 +81,14 @@
                 @if (absence.stillOn.length > 0) {
                     <p class="offline">Pas encore éteint : {{ stillOn(absence) }}. Une carte hors ligne éteindra à son retour.</p>
                 }
+                @if (absence.robotProblem; as problem) {
+                    <p class="offline">Le robot n'est pas encore parti. {{ problem }}. Nouvel essai chaque minute.</p>
+                }
+                <label class="check">
+                    <input #cleans type="checkbox" [checked]="absence.cleans" [disabled]="busy()"
+                        (change)="setAbsence({ cleans: cleans.checked }); cleans.checked = absence.cleans">
+                    <span>Lancer le robot au départ<small>Il nettoie une fois, puis rentre à sa base.</small></span>
+                </label>
                 <label class="check">
                     <input #simulates type="checkbox" [checked]="absence.simulates" [disabled]="busy()"
                         (change)="setAbsence({ simulates: simulates.checked }); simulates.checked = absence.simulates">

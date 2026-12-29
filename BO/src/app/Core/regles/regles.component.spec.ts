@@ -20,7 +20,7 @@ const GRENIER: Regle = {
     id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' },
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
-const MAISON: Absence = { isActive: false, simulates: true, since: null, stillOn: [] };
+const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null };
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
 const capteur = (id: string, room: string, measures: object) => ({ card: 'demo', id, room, measures, presenceAt: null, isOnline: true });
 const lampe = (id: string, name: string) =>
@@ -194,7 +194,7 @@ describe('Page Règles', () => {
         button('Je pars : tout éteindre').click();
         await press('Je pars : tout éteindre');
         const stillOn = [{ card: 'demo', id: 'plafond', name: 'Plafonnier' }];
-        expectCall('PUT', ABSENCE, { isActive: true, simulates: true }).flush({ ...PARTI, stillOn });
+        expectCall('PUT', ABSENCE, { isActive: true, simulates: true, cleans: true }).flush({ ...PARTI, stillOn });
         await wait();
         expect(text('section .summary')).toContain('Activé depuis le 15 janvier à');
         expect(page.querySelector('section .offline')).toBeNull();
@@ -206,18 +206,31 @@ describe('Page Règles', () => {
         expect(page.querySelector('section .offline')).toBeNull();
 
         await press('Je suis de retour');
-        expectCall('PUT', ABSENCE, { isActive: false, simulates: true }).flush(MAISON);
+        expectCall('PUT', ABSENCE, { isActive: false, simulates: true, cleans: true }).flush(MAISON);
         await wait(2000);
         await answer([SALON]);
         expect(button('Je pars : tout éteindre')).toBeDefined();
         expect(text('[role=status]')).toContain('arrêté');
     });
 
+    it('mode absence : le robot part ou non au départ, et la page dit ce qui le retient', async () => {
+        await answer([], { ...PARTI, robotProblem: 'Batterie trop faible (8 %)' });
+        expect(text('section .offline')).toBe("Le robot n'est pas encore parti. Batterie trop faible (8 %). Nouvel essai chaque minute.");
+        field('Lancer le robot').click();
+        await wait();
+        expectCall('PUT', ABSENCE, { isActive: true, simulates: true, cleans: false }).flush({ ...PARTI, cleans: false });
+        await wait();
+        expect(field('Lancer le robot').checked).toBe(false);
+        expect(page.querySelector('section .offline')).toBeNull();
+        await wait(2000);
+        await answer([], { ...PARTI, cleans: false });
+    });
+
     it('la simulation se coupe sans partir, et la case suit la réponse de l’API', async () => {
         await answer([]);
         field('Simuler').click();
         await wait();
-        const request = expectCall('PUT', ABSENCE, { isActive: false, simulates: false });
+        const request = expectCall('PUT', ABSENCE, { isActive: false, simulates: false, cleans: true });
         await wait(5000);
         expect(request.cancelled).toBe(true);
         expect(text('[role=alert]')).toContain('ne répond pas');
@@ -226,7 +239,7 @@ describe('Page Règles', () => {
 
         field('Simuler').click();
         await wait();
-        expectCall('PUT', ABSENCE, { isActive: false, simulates: false }).flush({ ...MAISON, simulates: false });
+        expectCall('PUT', ABSENCE, { isActive: false, simulates: false, cleans: true }).flush({ ...MAISON, simulates: false });
         await wait(2000);
         await answer([], { ...MAISON, simulates: false });
         expect(field('Simuler').checked).toBe(false);

@@ -17,10 +17,6 @@ export class MenuComponent {
     // icon : le tracé du pictogramme, au trait, dans une case de 24 sur 24.
     readonly links = [
         {
-            path: '/infos', label: 'Infos',
-            icon: 'M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM8 7.5h.01M8 16.5h.01'
-        },
-        {
             path: '/lumos', label: 'Lumos',
             icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2v.1h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'
         },
@@ -35,8 +31,14 @@ export class MenuComponent {
         {
             path: '/regles', label: 'Règles',
             icon: 'M13 3 5 13.5h6L10 21l8-10.5h-6z'
+        },
+        {
+            path: '/robot', label: 'Robot',
+            icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7.5a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM5 16.5h14'
         }
     ];
+    // Hors des onglets : peu ouverte, et la barre du téléphone n'a de place que pour cinq.
+    readonly infosIcon = 'M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM8 7.5h.01M8 16.5h.01';
 
     logout() {
         this.authService.logout();
