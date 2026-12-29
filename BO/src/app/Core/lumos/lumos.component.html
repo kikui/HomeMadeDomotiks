@@ -1,0 +1,37 @@
+<main>
+    <h1>Lumos</h1>
+    @if (failed()) {
+        <p class="error" role="alert">L'API ne répond pas. Nouvel essai chaque seconde.</p>
+    }
+    @if (orderError(); as message) {
+        <p class="error order-error" role="alert">{{ message }}</p>
+    }
+    @if (cards(); as cards) {
+        @for (card of cards; track card.id) {
+            <section [class.old]="failed() || !card.isOnline">
+                <h2>Carte {{ card.id }}</h2>
+                @if (!card.isOnline) {
+                    <p class="offline">Hors ligne : dernier état connu.</p>
+                }
+                <ul>
+                    @for (lamp of card.lamps; track lamp.id) {
+                        <li>
+                            <button type="button" role="switch" [attr.aria-checked]="target(lamp)"
+                                [attr.aria-label]="lamp.name" [attr.aria-disabled]="!canOrder(lamp)" (click)="toggle(lamp)">
+                                <span class="lamp">
+                                    <span class="name">{{ lamp.name }}</span>
+                                    <span class="status">{{ status(lamp) }}</span>
+                                </span>
+                                <span class="track"></span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </section>
+        } @empty {
+            <p class="empty">Aucune lampe : aucune carte ne s'est annoncée à l'API.</p>
+        }
+    } @else if (!failed()) {
+        <p>Chargement…</p>
+    }
+</main>
