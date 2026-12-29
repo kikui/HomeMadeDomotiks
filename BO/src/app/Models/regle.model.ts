@@ -1,0 +1,26 @@
+export interface Target {
+    card: string;
+    id: string;
+}
+
+// Quelqu'un entre dans la pièce du capteur : la lampe s'allume.
+export interface Regle {
+    id: string;
+    sensor: Target;
+    lamp: Target;
+    // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
+    offAfterMinutes: number | null;
+    // « HH:MM », heure de la maison ; null tous les deux : à toute heure.
+    from: string | null;
+    to: string | null;
+    isEnabled: boolean;
+}
+
+export interface Absence {
+    isActive: boolean;
+    // Le soir, une lampe à la fois s'allume comme si quelqu'un était là.
+    simulates: boolean;
+    since: string | null;
+    // Lampes que le départ n'a pas encore pu éteindre.
+    stillOn: (Target & { name: string })[];
+}

@@ -56,7 +56,7 @@ describe('Menu', () => {
     it("mène d'une page à l'autre et marque la page ouverte", async () => {
         await open('/infos');
         api.expectOne(INFOS).flush({ uptime: 5, database: 'up' });
-        expect(current()).toEqual(['Infos serveur']);
+        expect(current()).toEqual(['Infos']);
         expect(page.querySelector('header .brand')!.textContent).toBe('Maison');
         expect(page.querySelectorAll('nav a svg path[d^=M]').length).toBe(page.querySelectorAll('nav a').length);
 
@@ -68,9 +68,9 @@ describe('Menu', () => {
         expect(current()).toEqual(['Lumos']);
         api.expectOne(LUMOS).flush({ lumos: [] });
 
-        link('Infos serveur').click();
+        link('Infos').click();
         await wait(10);
-        expect(current()).toEqual(['Infos serveur']);
+        expect(current()).toEqual(['Infos']);
         api.expectOne(INFOS).flush({ uptime: 5, database: 'up' });
     });
 

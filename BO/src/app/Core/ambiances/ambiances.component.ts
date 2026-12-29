@@ -1,16 +1,13 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { catchError, EMPTY, forkJoin, fromEvent, merge, Observable, startWith, Subject, switchMap, timeout } from 'rxjs';
+import { catchError, EMPTY, forkJoin, fromEvent, merge, startWith, Subject, switchMap, timeout } from 'rxjs';
 import { Ambiance, AmbianceLamp } from '../../Models/ambiance.model';
 import { Lumos } from '../../Models/lumos.model';
 import { AmbianceService } from '../../Services/ambiance.service';
 import { LumosService } from '../../Services/lumos.service';
-
-// Sur un téléphone qui change de réseau, un appel peut rester sans réponse ni erreur.
-const TIMEOUT_MS = 5000;
+import { Action, TIMEOUT_MS } from '../action';
 
 // Une lampe dans le formulaire ; color et brightness valent null si elle n'a pas ce réglage.
 interface DraftLamp {
@@ -43,7 +40,6 @@ export class AmbiancesComponent {
     private ambianceService = inject(AmbianceService);
     private lumosService = inject(LumosService);
     private document = inject(DOCUMENT);
-    private destroyRef = inject(DestroyRef);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     private readonly lamps = signal<Lumos[]>([]);
@@ -51,11 +47,10 @@ export class AmbiancesComponent {
 
     readonly ambiances = signal<Ambiance[] | null>(null);
     readonly failed = signal(false);
-    // Ce que la dernière action a donné.
-    readonly done = signal('');
-    readonly error = signal('');
-    // Un appel est en cours : un double appui ne compte que pour un.
-    readonly busy = signal(false);
+    private readonly action = new Action(inject(DestroyRef), () => this.refresh.next());
+    readonly done = this.action.done;
+    readonly error = this.action.error;
+    readonly busy = this.action.busy;
     readonly draft = signal<Draft | null>(null);
     readonly confirmingRemoval = signal(false);
     readonly canSave = computed(() => {
@@ -98,7 +93,7 @@ export class AmbiancesComponent {
     }
 
     launch(ambiance: Ambiance) {
-        this.call(this.ambianceService.launch(ambiance.id), ({ missed }) => {
+        this.action.run(this.ambianceService.launch(ambiance.id), ({ missed }) => {
             if (missed.length === 0) this.done.set(`« ${ambiance.name} » est lancée.`);
             else this.error.set(`« ${ambiance.name} » est lancée, sauf : ${missed.map(lamp => this.nameOf(lamp)).join(', ')}.`);
         });
@@ -106,7 +101,7 @@ export class AmbiancesComponent {
 
     // Une nouvelle ambiance part de l'état actuel de toutes les lampes, relu pour l'occasion.
     create() {
-        this.call(this.lumosService.getAll(), lamps => {
+        this.action.run(this.lumosService.getAll(), lamps => {
             this.lamps.set(lamps);
             this.open({ id: null, name: '', lamps: lamps.map(lamp => this.toDraft(lamp, true)) });
         });
@@ -120,8 +115,7 @@ export class AmbiancesComponent {
         const absent = lamps.filter(lamp => !knownKeys.has(keyOf(lamp))).map(lamp => ({
             ...lamp, name: this.nameOf(lamp), included: true, color: lamp.color ?? null, brightness: lamp.brightness ?? null
         }));
-        this.done.set('');
-        this.error.set('');
+        this.action.clear();
         this.open({ id, name, lamps: [...known, ...absent] });
     }
 
@@ -149,7 +143,7 @@ export class AmbiancesComponent {
             ...(isActive && color !== null && { color }),
             ...(isActive && brightness !== null && { brightness })
         }));
-        this.call(this.ambianceService.save(draft.id, { name: draft.name.trim(), lamps }), ({ name }) => {
+        this.action.run(this.ambianceService.save(draft.id, { name: draft.name.trim(), lamps }), ({ name }) => {
             this.close();
             this.done.set(`« ${name} » est enregistrée.`);
             this.refresh.next();
@@ -159,7 +153,7 @@ export class AmbiancesComponent {
     remove() {
         const draft = this.draft();
         if (!draft?.id) return;
-        this.call(this.ambianceService.remove(draft.id), () => {
+        this.action.run(this.ambianceService.remove(draft.id), () => {
             this.close();
             this.done.set('Ambiance supprimée.');
             this.refresh.next();
@@ -190,26 +184,5 @@ export class AmbiancesComponent {
             color: now.color && (saved?.color ?? now.color),
             brightness: now.brightness && (saved?.brightness ?? now.brightness)
         };
-    }
-
-    private call<T>(request: Observable<T>, next: (result: T) => void) {
-        if (this.busy()) return;
-        this.busy.set(true);
-        this.done.set('');
-        this.error.set('');
-        request.pipe(timeout(TIMEOUT_MS), takeUntilDestroyed(this.destroyRef)).subscribe({
-            next: result => {
-                this.busy.set(false);
-                next(result);
-            },
-            error: (err: HttpErrorResponse) => {
-                this.busy.set(false);
-                // Un refus de l'API (4xx) dit pourquoi ; le reste est une panne.
-                const refused = err.status >= 400 && err.status < 500;
-                this.error.set(refused && err.error?.message || "L'API ne répond pas, réessayez dans un instant.");
-                // Supprimée depuis un autre appareil : la liste n'est plus à jour.
-                if (err.status === 404) this.refresh.next();
-            }
-        });
     }
 }

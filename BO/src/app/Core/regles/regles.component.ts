@@ -1,0 +1,226 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
+import { Absence, Regle, Target } from '../../Models/regle.model';
+import { CapteurService } from '../../Services/capteur.service';
+import { LumosService } from '../../Services/lumos.service';
+import { RegleService } from '../../Services/regle.service';
+import { Action, TIMEOUT_MS } from '../action';
+
+const REFRESH_MS = 5000;
+// Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
+const SETTLE_MS = 2000;
+const DELAYS = [1, 2, 5, 10, 15, 30, 60];
+const EVENING = { from: '18:00', to: '08:00' };
+
+interface Choice {
+    key: string;
+    name: string;
+}
+
+// Le formulaire : sensor et lamp sont des « carte/id », vides tant que rien n'est choisi.
+interface Draft {
+    // null : une nouvelle règle.
+    id: string | null;
+    sensor: string;
+    lamp: string;
+    offAfterMinutes: number | null;
+    hasHours: boolean;
+    from: string;
+    to: string;
+    isEnabled: boolean;
+}
+
+const keyOf = ({ card, id }: Target) => `${card}/${id}`;
+const toTarget = (key: string): Target => {
+    const [card, id] = key.split('/');
+    return { card, id };
+};
+
+// Deux cartes peuvent avoir chacune son « Plafonnier » : dire alors laquelle.
+const toChoices = (all: (Target & { name: string })[]): Choice[] => all.map(one => ({
+    key: keyOf(one),
+    name: all.filter(({ name }) => name === one.name).length > 1 ? `${one.name} (carte ${one.card})` : one.name
+}));
+
+@Component({
+    selector: 'app-regles',
+    imports: [MatButtonModule],
+    templateUrl: './regles.component.html',
+    // Même liste et même formulaire que les ambiances.
+    styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']
+})
+export class ReglesComponent {
+
+    private regleService = inject(RegleService);
+    private capteurService = inject(CapteurService);
+    private lumosService = inject(LumosService);
+    private document = inject(DOCUMENT);
+    private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+    // Relire la page, dans tant de millisecondes.
+    private readonly refresh = new Subject<number>();
+    private readonly action = new Action(inject(DestroyRef), () => this.refresh.next(0));
+    readonly done = this.action.done;
+    readonly error = this.action.error;
+    readonly busy = this.action.busy;
+
+    readonly regles = signal<Regle[] | null>(null);
+    readonly absence = signal<Absence | null>(null);
+    // Seules les pièces qui détectent une présence peuvent déclencher une règle.
+    readonly rooms = signal<Choice[]>([]);
+    readonly lamps = signal<Choice[]>([]);
+    readonly failed = signal(false);
+    readonly draft = signal<Draft | null>(null);
+    readonly confirmingRemoval = signal(false);
+
+    // Les choix du formulaire, avec ce que la règle prévoit déjà : une carte débranchée ne la change pas.
+    readonly roomChoices = computed(() => this.withCurrent(this.rooms(), this.draft()?.sensor));
+    readonly lampChoices = computed(() => this.withCurrent(this.lamps(), this.draft()?.lamp));
+    readonly delays = computed(() => {
+        const current = this.draft()?.offAfterMinutes;
+        return current && !DELAYS.includes(current) ? [...DELAYS, current].sort((a, b) => a - b) : DELAYS;
+    });
+    readonly canSave = computed(() => {
+        const draft = this.draft();
+        return !!draft && !!draft.sensor && !!draft.lamp && !this.busy()
+            && (!draft.hasHours || (!!draft.from && !!draft.to && draft.from !== draft.to));
+    });
+
+    constructor() {
+        // Relue sans arrêt, sauf page cachée : le départ éteint les lampes l'une après l'autre. Après un geste, la lecture
+        // en cours est abandonnée : elle montrerait l'ancien état.
+        merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh).pipe(
+            startWith(0),
+            switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(exhaustMap(() => forkJoin({
+                regles: this.regleService.getAll(),
+                absence: this.regleService.getAbsence(),
+                capteurs: this.capteurService.getAll(),
+                lamps: this.lumosService.getAll()
+            }).pipe(
+                timeout(TIMEOUT_MS),
+                catchError(() => {
+                    this.failed.set(true);
+                    return EMPTY;
+                })
+            )))),
+            takeUntilDestroyed()
+        ).subscribe(({ regles, absence, capteurs, lamps }) => {
+            this.regles.set(regles);
+            this.absence.set(absence);
+            this.rooms.set(toChoices(capteurs.filter(({ measures }) => measures.presence !== undefined)
+                .map(({ card, id, room }) => ({ card, id, name: room }))));
+            this.lamps.set(toChoices(lamps));
+            this.failed.set(false);
+        });
+    }
+
+    setAbsence(changes: Partial<Pick<Absence, 'isActive' | 'simulates'>>) {
+        const absence = this.absence();
+        if (!absence) return;
+        const { isActive, simulates } = { ...absence, ...changes };
+        this.action.run(this.regleService.setAbsence({ isActive, simulates }), saved => {
+            // Les lampes s'éteignent en ce moment même : ne nommer que celles qui le seraient encore à la relecture.
+            this.absence.set({ ...saved, stillOn: [] });
+            if (saved.isActive !== absence.isActive) {
+                this.done.set(saved.isActive ? 'Mode absence activé.' : 'Mode absence arrêté, les règles reprennent.');
+            }
+            this.refresh.next(SETTLE_MS);
+        });
+    }
+
+    since({ since }: Absence): string {
+        if (!since) return '';
+        const date = new Date(since);
+        return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    stillOn({ stillOn }: Absence): string {
+        return stillOn.map(({ name }) => name).join(', ');
+    }
+
+    title({ sensor, lamp }: Regle): string {
+        return `${this.nameOf(this.rooms(), keyOf(sensor))} → ${this.nameOf(this.lamps(), keyOf(lamp))}`;
+    }
+
+    summary({ offAfterMinutes, from, to }: Regle): string {
+        return "Quelqu'un entre : la lampe s'allume" + (from ? `, de ${from} à ${to}. ` : '. ')
+            + (offAfterMinutes ? `Elle s'éteint ${offAfterMinutes} min après le départ.` : "Elle ne s'éteint pas seule.");
+    }
+
+    enable(regle: Regle, isEnabled: boolean) {
+        const { id, ...rest } = regle;
+        this.action.run(this.regleService.save(id, { ...rest, isEnabled }), saved => {
+            this.regles.update(regles => regles && regles.map(r => r.id === id ? saved : r));
+            this.done.set(`« ${this.title(saved)} » est ${isEnabled ? 'activée' : 'désactivée'}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    create() {
+        this.open({
+            id: null, sensor: this.rooms().at(0)?.key ?? '', lamp: this.lamps().at(0)?.key ?? '',
+            offAfterMinutes: 5, hasHours: false, ...EVENING, isEnabled: true
+        });
+    }
+
+    edit({ id, sensor, lamp, offAfterMinutes, from, to, isEnabled }: Regle) {
+        this.open({
+            id, sensor: keyOf(sensor), lamp: keyOf(lamp), offAfterMinutes, isEnabled,
+            hasHours: from !== null, from: from ?? EVENING.from, to: to ?? EVENING.to
+        });
+    }
+
+    close() {
+        this.draft.set(null);
+        this.error.set('');
+    }
+
+    change(changes: Partial<Draft>) {
+        this.draft.update(draft => draft && { ...draft, ...changes });
+    }
+
+    save() {
+        const draft = this.draft();
+        if (!draft || !this.canSave()) return;
+        const { id, sensor, lamp, offAfterMinutes, hasHours, from, to, isEnabled } = draft;
+        this.action.run(this.regleService.save(id, {
+            sensor: toTarget(sensor), lamp: toTarget(lamp), offAfterMinutes, isEnabled,
+            from: hasHours ? from : null, to: hasHours ? to : null
+        }), saved => {
+            this.close();
+            this.done.set(`« ${this.title(saved)} » est enregistrée.`);
+            this.refresh.next(0);
+        });
+    }
+
+    remove() {
+        const draft = this.draft();
+        if (!draft?.id) return;
+        this.action.run(this.regleService.remove(draft.id), () => {
+            this.close();
+            this.done.set('Règle supprimée.');
+            this.refresh.next(0);
+        });
+    }
+
+    private open(draft: Draft) {
+        this.action.clear();
+        this.confirmingRemoval.set(false);
+        this.draft.set(draft);
+        // Le formulaire remplace la liste : revenir en haut de la page, où il commence.
+        this.host.nativeElement.scrollIntoView?.();
+    }
+
+    private withCurrent(choices: Choice[], key = ''): Choice[] {
+        return !key || choices.some(choice => choice.key === key) ? choices : [...choices, { key, name: this.nameOf(choices, key) }];
+    }
+
+    // Le nom donné par la carte ; à défaut (carte débranchée), les identifiants.
+    private nameOf(choices: Choice[], key: string): string {
+        const { card, id } = toTarget(key);
+        return choices.find(choice => choice.key === key)?.name ?? `${id} (carte ${card})`;
+    }
+}

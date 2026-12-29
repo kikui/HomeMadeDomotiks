@@ -1,0 +1,77 @@
+// En plus des styles de la page Ambiances.
+section {
+    margin: 1rem 0;
+    padding: 1.25rem;
+    border: 1px solid var(--trait);
+    border-radius: 16px;
+    background: var(--carte);
+
+    &.away {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+    }
+
+    .check {
+        margin-bottom: 0.75rem;
+    }
+
+    button {
+        min-height: 44px;
+    }
+}
+
+small {
+    display: block;
+}
+
+form {
+    max-width: 480px;
+    margin-top: 1rem;
+
+    > label:not(.check) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.25rem;
+        margin-bottom: 0.75rem;
+
+        > span:first-child {
+            width: auto;
+        }
+
+        // En colonne, flex: 1 porterait sur la hauteur.
+        > select {
+            flex: none;
+        }
+    }
+}
+
+.check > span:first-child,
+.check > span,
+.hours span:first-child {
+    flex: 0 1 auto;
+    width: auto;
+}
+
+.hours {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
+input[type=time] {
+    height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--doux);
+    border-radius: 10px;
+    background: var(--carte);
+    color: var(--texte);
+}
+
+li .actions {
+    justify-content: space-between;
+}
+
+// Une règle désactivée : le texte reste lisible.
+.off h2 {
+    color: var(--doux);
+}
