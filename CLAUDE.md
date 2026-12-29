@@ -1,6 +1,6 @@
 # HomeMadeDomotiks
 
-Domotique maison : une API (`API/`, Node 26, Express 5, Mongoose 9) et un back-office (`BO/`, Angular 22).
+Domotique maison, l'application « Maison » : une API (`API/`, Node 26, Express 5, Mongoose 9) et un back-office (`BO/`, Angular 22).
 Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en `@exemple.test`. Commits en français.
 
 ## API
@@ -29,13 +29,24 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - Essayer : l'API de démo d'un côté, `cd BO && npm ci && npm start` de l'autre, puis `http://localhost:4200`. Depuis
   l'extérieur d'un conteneur : `npm start -- --host 0.0.0.0`.
 - Tester : `npm test` (Vitest et jsdom, sans navigateur, environ 10 s). Construire : `npm run build`.
-- L'API est appelée à la même adresse que la page (`src/app/api.ts`) ; en développement, `proxy.conf.json` renvoie `/api` vers
+- L'API est appelée à la même adresse que la page, relative à `<base href>` (`src/app/api.ts`, sans `/` au début) : l'application
+  se publie aussi sous un sous-chemin (`npm run build -- --base-href /maison/`). Aucun lien absolu, aucun fichier pris sur Internet ; en développement, `proxy.conf.json` renvoie `/api` vers
   le port 7000.
 - Composants autonomes (pas de NgModule), chacun importe les modules Material qu'il utilise. Pas de zone.js : tout état
   modifié après une réponse de l'API doit être un `signal`, sinon la page ne se redessine pas.
 - `src/app/app.routes.ts` : les pages, enfants de `Core/menu/` (le menu et la déconnexion), derrière `authGuard`. Une nouvelle
-  page : une route enfant ici et une ligne dans `links` de `menu.component.ts`. `Core/` : les pages ; `Services/` ; `Models/` (majuscules : Linux
+  page : une route enfant ici et une ligne dans `links` de `menu.component.ts` (nom court et pictogramme au trait). `Core/` : les pages ; `Services/` ; `Models/` (majuscules : Linux
   distingue la casse).
+- Charte, commune à toutes les pages : `src/styles.scss`. Toute couleur vient de ses variables, claires ou sombres selon
+  l'appareil : `--bg` (fond), `--fond2` (fond secondaire), `--carte`, `--texte`, `--doux` (texte secondaire), `--trait`
+  (bordures), `--accent` (vert : ouvert, actif, en marche), `--orange` (lampe allumée, attention), `--rouge` (panne). Jamais de
+  couleur en dur dans une page. L'orange n'est pas assez lisible pour du texte. Angular Material reçoit les mêmes par `mat.theme`.
+  Une case : fond `--carte`, bordure `--trait`, coins de 16 px ; un bouton : `matButton`, coins de 10 px. `main`, `h1`, `.error`
+  et `.offline` y ont déjà leur style. Pictogrammes : SVG au trait, case de 24, `currentColor`.
+- Onglets (`Core/menu/`) : fixés en bas jusqu'à 720 px, dans l'en-tête au-delà. Vérifier une page en 320, 390 et 1280 px,
+  en clair et en sombre.
+- Icône : `public/icone.svg`, d'où viennent `icone-192.png` et `icone-512.png` (à refaire ensemble : une capture du SVG à ces
+  tailles dans un navigateur) ; `public/manifest.webmanifest` rend l'application installable. Pas de service worker : rien hors ligne.
 - `src/app/app.component.spec.ts` : l'application entière avec ses vraies routes, API simulée. `src/testing/fake-token.ts` :
   un jeton de test.
 - `src/app/auth.interceptor.ts` joint le jeton aux appels à l'API ; sur un 401, il efface le jeton et ramène à la connexion.

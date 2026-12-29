@@ -1,6 +1,6 @@
 # Back-office
 
-L'interface de HomeMadeDomotiks : Angular 22 et Angular Material, sous Node 22, 24 ou 26.
+L'interface de HomeMadeDomotiks, nommée « Maison » : Angular 22 et Angular Material, sous Node 22, 24 ou 26.
 
 ## Essayer
 
@@ -40,4 +40,11 @@ npm run build
 Le résultat est dans `dist/BO/browser`. Le serveur qui le publie doit :
 
 - renvoyer `/api` vers l'API ;
+- passer par HTTPS, sans quoi un téléphone ne propose pas d'installer l'application ;
 - répondre `index.html` aux adresses inconnues, comme `/infos` ou `/lumos`.
+
+Sous un sous-chemin, par exemple `/maison/` : `npm run build -- --base-href /maison/`. L'API est alors appelée sous `/maison/api`, à renvoyer vers `/api`.
+
+## Installer sur un téléphone
+
+Ouvrir l'adresse publiée, puis « Installer l'application » (Chrome) ou « Sur l'écran d'accueil » (Safari). L'application suit le thème clair ou sombre du téléphone.
