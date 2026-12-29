@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const { MongoClient } = require('mongoose').mongo;
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
 let mongo, env;
@@ -125,5 +126,20 @@ test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capt
         const arrete = new Promise((resolve) => enfant.once('close', resolve));
         enfant.kill();
         assert.equal(await arrete, 0);
+    }
+});
+
+test('server.js verrouille seul la porte dont l’heure est passée pendant un arrêt', async () => {
+    const client = await new MongoClient(env.MONGO_URL).connect();
+    const portes = client.db().collection('portes');
+    await portes.insertOne({ _id: 'maison', lockAt: new Date(Date.now() - 1000) });
+    const { sortie, enfant } = await lancer('server.js', { jusqua: DEMARRE });
+    try {
+        assert.match(sortie, DEMARRE);
+        for (let i = 0; i < 100 && (await portes.findOne()).lockAt; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.equal((await portes.findOne()).lockAt, null);
+    } finally {
+        enfant.kill();
+        await client.close();
     }
 });

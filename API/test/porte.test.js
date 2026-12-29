@@ -12,6 +12,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 const SECRET = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 const app = require('../src/app');
+const Absence = require('../src/models/absence.model');
 const Porte = require('../src/models/porte.model');
 const User = require('../src/models/user.model');
 const Voix = require('../src/models/voix.model');
@@ -42,7 +43,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Porte.clear(), Voix.clear()]);
+    await Promise.all([Absence.clear(), Porte.clear(), Voix.clear()]);
     serrure = new SimulatedLock();
     Porte.use(serrure);
     Voix.use({ isInstalled: () => true, wake: () => {}, listen: async () => entendu });
@@ -116,7 +117,8 @@ const fermee = () => serrure.read().isLocked;
 
 test('ouvrir : la voix, puis le téléphone ; l’ouverture est notée', async () => {
     assert.deepEqual(await lire(), {
-        status: 200, name: "Porte d'entrée", isSimulated: true, isLocked: true, isOnline: true, canOpen: true, phone: null, request: null, openings: [],
+        status: 200, name: "Porte d'entrée", isSimulated: true, isLocked: true, isOnline: true, lockAfterMinutes: 5, lockAt: null, lockProblem: null, canOpen: true,
+        phone: null, request: null, openings: [],
     });
     const telephone = await enregistrer();
     assert.deepEqual(await dire('Ouvre la porte.'), {
@@ -298,7 +300,7 @@ test('un compte simple voit la porte et ses ouvertures, pas celles des autres, e
     await dire('Ouvre la porte');
     const { canOpen, phone, request, openings, isLocked } = await lire(membre);
     assert.deepEqual({ canOpen, phone, request, openings, isLocked }, { canOpen: false, phone: null, request: null, openings: [], isLocked: false });
-    for (const [method, chemin] of [['POST', '/confirm'], ['DELETE', '/request'], ['POST', '/phone/challenge'], ['POST', '/phone'], ['POST', '/phone/remove']]) {
+    for (const [method, chemin] of [['PUT', '/settings'], ['POST', '/confirm'], ['DELETE', '/request'], ['POST', '/phone/challenge'], ['POST', '/phone'], ['POST', '/phone/remove']]) {
         assert.equal((await appeler(method, chemin, { compte: membre })).status, 403, chemin);
     }
     assert.notEqual((await lire()).request, null);
@@ -306,9 +308,166 @@ test('un compte simple voit la porte et ses ouvertures, pas celles des autres, e
 
 test('sans connexion valable : rien ne se lit ni ne se commande', async () => {
     for (const entetes of [{}, jeton(chef, { expiresAt: Date.now() - 1 }), jeton(chef, {}, 'autre')]) {
-        for (const [method, chemin] of [['GET', ''], ['POST', '/lock'], ['POST', '/confirm'], ['DELETE', '/request'], ['POST', '/phone/challenge'], ['POST', '/phone'], ['POST', '/phone/remove']]) {
+        for (const [method, chemin] of [['GET', ''], ['PUT', '/settings'], ['POST', '/lock'], ['POST', '/confirm'], ['DELETE', '/request'], ['POST', '/phone/challenge'], ['POST', '/phone'], ['POST', '/phone/remove']]) {
             assert.equal((await appeler(method, chemin, { entetes })).status, 401, `${method} ${chemin}`);
         }
     }
     assert.equal((await appeler('POST', '/unlock')).status, 404, 'aucune route n’ouvre directement');
+});
+
+const MINUTE = 60_000;
+const reglerDelai = (lockAfterMinutes, compte) => appeler('PUT', '/settings', { corps: { lockAfterMinutes }, compte });
+async function ouvrir(telephone) {
+    await dire('Ouvre la porte');
+    const res = await confirmer(telephone.signer((await lire()).request.challenge));
+    assert.equal(res.status, 200, res.message);
+    return res;
+}
+async function partir(isActive = true) {
+    const res = await fetch(`${url}/absence`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', ...jeton(membre) }, body: JSON.stringify({ isActive, cleans: false }),
+    });
+    assert.equal(res.status, 200);
+}
+const lireAbsence = async () => (await fetch(`${url}/absence`, { headers: jeton(membre) })).json();
+const echeance = async () => (await mongoose.model('portes').findById('maison').lean())?.lockAt ?? null;
+// L'heure figée ; avancer(durée) l'avance puis fait ce que server.js fait chaque seconde.
+function figer(t) {
+    mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    t.after(() => mock.timers.reset());
+    return async (duree) => {
+        mock.timers.tick(duree);
+        await Porte.run();
+    };
+}
+
+test('après une ouverture, la porte se verrouille seule au bout de 5 minutes, une seule fois', async (t) => {
+    const avancer = figer(t);
+    const telephone = await enregistrer();
+    const debut = Date.now();
+    assert.equal((await ouvrir(telephone)).lockAt, new Date(debut + 5 * MINUTE).toISOString());
+    await avancer(5 * MINUTE - 1);
+    assert.equal(fermee(), false);
+    await avancer(1);
+    assert.deepEqual([fermee(), (await lire()).lockAt, await echeance()], [true, null, null]);
+    serrure.unlock();
+    await avancer(60 * MINUTE);
+    assert.equal(fermee(), false, 'une ouverture à la clé n’est pas la sienne');
+});
+
+test('verrouillée à la main puis rouverte : le délai repart de la dernière ouverture', async (t) => {
+    const avancer = figer(t);
+    const telephone = await enregistrer();
+    await ouvrir(telephone);
+    await avancer(3 * MINUTE);
+    await appeler('POST', '/lock');
+    assert.equal(await echeance(), null);
+    await ouvrir(telephone);
+    await avancer(4 * MINUTE);
+    assert.equal(fermee(), false);
+    await avancer(MINUTE);
+    assert.equal(fermee(), true);
+});
+
+test('le délai se règle, repart de maintenant porte ouverte, et survit à un redémarrage ; « jamais » laisse ouvert', async (t) => {
+    const avancer = figer(t);
+    const telephone = await enregistrer();
+    await ouvrir(telephone);
+    await avancer(4 * MINUTE);
+    const { lockAfterMinutes, lockAt } = await reglerDelai(2);
+    assert.deepEqual([lockAfterMinutes, lockAt], [2, new Date(Date.now() + 2 * MINUTE).toISOString()]);
+    await avancer(2 * MINUTE);
+    assert.equal(fermee(), true);
+
+    await ouvrir(telephone);
+    assert.equal((await reglerDelai(null)).lockAt, null);
+    await Porte.load();
+    assert.equal((await lire()).lockAfterMinutes, null);
+    await avancer(60 * MINUTE);
+    assert.equal(fermee(), false);
+    assert.notEqual((await reglerDelai(1)).lockAt, null, 'remettre un délai compte aussi pour la porte déjà ouverte');
+    await avancer(MINUTE);
+    assert.equal(fermee(), true);
+
+    for (const faux of [0, 61, 1.5, '5', undefined, true]) assert.equal((await reglerDelai(faux)).status, 400, String(faux));
+    assert.equal((await reglerDelai(3, membre)).status, 403);
+    assert.equal((await lire()).lockAfterMinutes, 1);
+});
+
+test('l’API redémarre porte ouverte : l’échéance tient toujours', async (t) => {
+    const avancer = figer(t);
+    await ouvrir(await enregistrer());
+    await Porte.load();
+    await avancer(5 * MINUTE - 1);
+    assert.equal(fermee(), false);
+    await avancer(1);
+    assert.equal(fermee(), true);
+});
+
+test('départ en mode absence : verrouillée aussitôt ; ni un réglage ni le retour n’y touchent', async (t) => {
+    const avancer = figer(t);
+    await reglerDelai(null);
+    serrure.unlock();
+    await partir();
+    await avancer(0);
+    assert.deepEqual([fermee(), await echeance(), (await lireAbsence()).doorProblem], [true, null, null]);
+    serrure.unlock();
+    await partir();
+    await avancer(MINUTE);
+    assert.equal(fermee(), false, 'déjà parti');
+    await partir(false);
+    await avancer(MINUTE);
+    assert.equal(fermee(), false, 'le retour ne verrouille pas');
+});
+
+test('pendant l’absence, « jamais » ne vaut pas : une porte ouverte se verrouille au bout de 5 minutes', async (t) => {
+    const avancer = figer(t);
+    const telephone = await enregistrer();
+    await reglerDelai(null);
+    await partir();
+    await avancer(0);
+    await ouvrir(telephone);
+    await avancer(5 * MINUTE);
+    assert.equal(fermee(), true);
+});
+
+test('serrure muette au départ : l’absence le dit, un nouvel essai toutes les 10 secondes, redémarrage compris', async (t) => {
+    const avancer = figer(t);
+    const journal = t.mock.method(console, 'error', () => {});
+    serrure.unlock();
+    let essais = 0;
+    const panne = () => { throw new Error('détail interne'); };
+    Porte.use({ name: 'Vraie', isSimulated: false, read: panne, unlock: panne, lock: () => { essais++; panne(); } });
+    await partir();
+    await avancer(0);
+    assert.equal(essais, 1);
+    assert.equal((await lireAbsence()).doorProblem, 'La serrure ne répond pas');
+    assert.equal((await lire()).lockProblem, 'La serrure ne répond pas');
+    await avancer(9_000);
+    assert.equal(essais, 1);
+    await avancer(1_000);
+    assert.equal(essais, 2);
+    assert.equal(journal.mock.callCount(), 1, 'une panne qui dure ne remplit pas le journal');
+    assert.equal((await reglerDelai(null)).status, 200);
+
+    await Porte.load();
+    Porte.use(serrure);
+    await avancer(0);
+    assert.deepEqual([fermee(), (await lireAbsence()).doorProblem, await echeance()], [true, null, null]);
+});
+
+test('un verrouillage encore en route quand la porte est ouverte n’annule pas l’échéance de cette ouverture', async (t) => {
+    const avancer = figer(t);
+    const telephone = await enregistrer();
+    let finir;
+    Porte.use({ name: 'Lente', isSimulated: false, read: () => serrure.read(), unlock: () => serrure.unlock(), lock: () => new Promise((resolve) => { finir = resolve; }) });
+    const verrouiller = appeler('POST', '/lock');
+    while (!finir) await new Promise((resolve) => setTimeout(resolve, 5));
+    await ouvrir(telephone);
+    finir();
+    await verrouiller;
+    assert.notEqual(await echeance(), null);
+    Porte.use(serrure);
+    await avancer(5 * MINUTE);
+    assert.equal(fermee(), true);
 });

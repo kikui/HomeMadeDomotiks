@@ -1,3 +1,4 @@
+const Absence = require('../models/absence.model');
 const Porte = require('../models/porte.model');
 const User = require('../models/user.model');
 
@@ -12,8 +13,13 @@ exports.lock = async function (req, res) {
     await sendDoor(req, res);
 };
 
+exports.setSettings = async function (req, res) {
+    await Porte.setLockAfter(req.body, Absence.isActive());
+    await sendDoor(req, res);
+};
+
 exports.confirm = async function (req, res) {
-    await Porte.confirm(req.user.id, req.body);
+    await Porte.confirm(req.user.id, req.body, Absence.isActive());
     await sendDoor(req, res);
 };
 

@@ -272,7 +272,7 @@ test('supprimer une règle laisse sa lampe comme elle est', async () => {
 
 test('absence : tout s’éteint, les règles se taisent, elles reprennent au retour', async () => {
     assert.deepEqual(await lire('/absence'), {
-        isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null,
+        isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null,
     });
     await creer();
     await occuper('salon', true);

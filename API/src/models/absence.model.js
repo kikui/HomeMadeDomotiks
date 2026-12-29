@@ -1,11 +1,12 @@
 // Le mode absence : tout s'éteint, les règles se taisent, et le soir une lampe à la fois s'allume, comme si quelqu'un
-// passait d'une pièce à l'autre. Le robot aspirateur, lui, part une fois, au départ. En base : un redémarrage de l'API
+// passait d'une pièce à l'autre. La porte se verrouille et le robot aspirateur part, une fois, au départ. En base : un redémarrage de l'API
 // pendant les vacances n'arrête pas l'absence et ne relance pas le robot.
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const { houseTime } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Lumos = require('./lumos.model');
+const Porte = require('./porte.model');
 const Robot = require('./robot.model');
 
 const ONLY_ID = 'maison';
@@ -82,6 +83,8 @@ exports.get = () => ({
         : [],
     // Ce qui empêche le robot de partir, ou null.
     robotProblem: state.robotDue ? launch.problem : null,
+    // Ce qui empêche la porte de se verrouiller, ou null.
+    doorProblem: state.isActive ? Porte.lockProblem() : null,
 });
 
 exports.set = async function (source) {
@@ -100,6 +103,7 @@ exports.set = async function (source) {
     await Absence.updateOne({ _id: ONLY_ID }, { $set: changes }, { upsert: true });
     if (!isSame) forget();
     state = { ...state, ...changes };
+    if (isActive && !isSame) await Porte.leave();
     if (isActive) exports.run();
     return exports.get();
 };

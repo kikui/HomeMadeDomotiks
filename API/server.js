@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const config = require('./config');
 const app = require('./src/app');
 const Absence = require('./src/models/absence.model');
+const Porte = require('./src/models/porte.model');
 const Regle = require('./src/models/regle.model');
 
 async function start() {
@@ -13,7 +14,8 @@ async function start() {
     }
     console.log('Database Connected');
     // Avant la première carte : après un redémarrage, une absence en cours continue.
-    await Promise.all([Absence.load(), Regle.load()]);
+    await Promise.all([Absence.load(), Regle.load(), Porte.load()]);
+    setInterval(Porte.run, 1000).unref();
 
     return new Promise((resolve) => {
         const server = app.listen(config.PORT, config.HOST, (err) => {

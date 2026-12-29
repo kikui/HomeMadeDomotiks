@@ -45,6 +45,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
 | `GET /porte` | compte connecté | porte : état ; pour un administrateur, demande en attente, téléphone et toutes les ouvertures ; sinon les siennes |
 | `POST /porte/lock` | compte connecté | verrouiller |
+| `PUT /porte/settings` | administrateur | délai avant le verrouillage automatique |
 | `POST /porte/confirm`, `DELETE /porte/request` | administrateur | confirmer avec son téléphone, ou refuser, l'ouverture demandée à voix haute |
 | `POST /porte/phone/challenge`, `/porte/phone`, `/porte/phone/remove` | administrateur | enregistrer, retirer son téléphone |
 | `GET /voix`, `DELETE /voix` | compte connecté | commande vocale : où en est sa voix, l'effacer |
@@ -134,7 +135,7 @@ Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles attein
 ```sh
 curl -X PUT http://127.0.0.1:7000/api/v1/absence \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true,"simulates":true,"cleans":true}'
-# {"isActive":true,"simulates":true,"cleans":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}],"robotProblem":null}
+# {"isActive":true,"simulates":true,"cleans":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}],"robotProblem":null,"doorProblem":null}
 ```
 
 Tout s'éteint et les règles se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
@@ -144,6 +145,8 @@ d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'a
 
 Avec `cleans` (`true` par défaut, gardé d'une fois sur l'autre), le robot aspirateur part au départ, une seule fois par absence.
 S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.
+
+La porte se verrouille au départ. Si la serrure ne répond pas, `doorProblem` le dit et l'API réessaie toutes les 10 secondes.
 
 ## Robot aspirateur
 
@@ -170,18 +173,29 @@ Verrouiller ne demande rien : un bouton, ou « verrouille la porte » de n'impor
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/porte -H 'Authorization: Bearer …'
-# {"name":"Porte d'entrée","isSimulated":true,"isLocked":true,"isOnline":true,"canOpen":true,"phone":{"id":"…","addedAt":"…"},
+# {"name":"Porte d'entrée","isSimulated":true,"isLocked":true,"isOnline":true,"lockAfterMinutes":5,"lockAt":null,"lockProblem":null,"canOpen":true,"phone":{"id":"…","addedAt":"…"},
 #  "request":{"challenge":"…","person":"admin"},"openings":[{"at":"…","person":"admin","isConfirmed":true}]}
 ```
 
 - `request` : l'ouverture qui attend le téléphone, ou `null` ; `challenge` est ce qu'il doit signer ;
 - `openings` : les 20 dernières, notées avant d'ouvrir ; `isConfirmed` : `false` si la serrure n'a pas répondu.
 
+Elle se verrouille seule au départ en mode absence, et `lockAfterMinutes` minutes après chaque ouverture (5 par défaut) :
+
+```sh
+curl -X PUT http://127.0.0.1:7000/api/v1/porte/settings \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"lockAfterMinutes":10}'
+```
+
+- `lockAfterMinutes` : de 1 à 60, ou `null` pour jamais ; pendant une absence, `null` vaut 5 minutes. Changé porte ouverte, le délai repart de maintenant ;
+- `lockAt` : quand la porte ouverte se verrouillera, ou `null` ; gardé en base, donc tenu même si l'API redémarre ;
+- `lockProblem` : pourquoi la serrure ne s'est pas verrouillée seule, ou `null` ; nouvel essai toutes les 10 secondes.
+
 Un compte a un seul téléphone, enregistré depuis la page Porte. **À faire dès la mise en service** : tant qu'il n'y en a pas, qui est connecté
 comme administrateur peut enregistrer le sien. Le changer demande sa confirmation ; perdu, l'oublier depuis le serveur :
 `npm run oublier-telephone -- moi@exemple.test`. Il est lié à l'adresse de l'application : si elle change, l'oublier aussi.
 
-Refus : `403` confirmation fausse ou compte simple, `409` aucune demande en cours, aucun téléphone, déjà un téléphone, ou serrure muette.
+Refus : `400` délai mal formé, `403` confirmation fausse ou compte simple, `409` aucune demande en cours, aucun téléphone, déjà un téléphone, ou serrure muette.
 
 ## Commande vocale
 
