@@ -1,0 +1,169 @@
+// Les horaires : une ambiance lancée seule, à une heure fixe, certains jours. En base, et tous en mémoire (load).
+// Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
+const mongoose = require('mongoose');
+const { houseTime, isTime } = require('../helpers/clock');
+const fail = require('../helpers/fail');
+const Absence = require('./absence.model');
+const Ambiance = require('./ambiance.model');
+const Lumos = require('./lumos.model');
+const Porte = require('./porte.model');
+
+const MAX_HORAIRES = 50;
+// API arrêtée ou carte débranchée à l'heure dite : l'ambiance part encore si le retard ne dépasse pas ce délai.
+const LATE_MS = 10 * 60_000;
+const RETRY_MS = 30_000;
+
+const Horaire = mongoose.model('horaires', new mongoose.Schema({
+    ambiance: { type: String, required: true },
+    // « HH:MM », heure de la maison.
+    time: { type: String, required: true },
+    // 1 : lundi … 7 : dimanche.
+    days: { type: [Number], required: true },
+    isEnabled: { type: Boolean, required: true },
+    // « AAAA-MM-JJ HH:MM » : tout ce qui était prévu jusque-là est réglé, lancé ou passé.
+    handled: { type: String, required: true },
+    // Le dernier lancement, ou null. problem : ce qui n'a pas suivi, ou null.
+    last: { type: new mongoose.Schema({ at: Date, problem: String }, { _id: false }), default: null },
+}, { versionKey: false }));
+
+// id → horaire, avec nextTryAt (en mémoire seulement).
+const horaires = new Map();
+let isRunning = false;
+
+function keep({ _id, ambiance, time, days, isEnabled, handled, last }) {
+    const horaire = {
+        id: _id.toString(), ambiance, time, days: [...days], isEnabled, handled, nextTryAt: 0,
+        last: last && { at: last.at, problem: last.problem ?? null },
+    };
+    horaires.set(horaire.id, horaire);
+    return toHoraire(horaire);
+}
+
+const toHoraire = ({ id, ambiance, time, days, isEnabled, last }) =>
+    ({ id, ambiance, time, days, isEnabled, last: last && { at: last.at.toISOString(), problem: last.problem } });
+
+const pad = (number) => String(number).padStart(2, '0');
+// « AAAA-MM-JJ HH:MM » à l'heure de la maison : deux moments se comparent comme du texte.
+function momentOf(date) {
+    const { day, minute } = houseTime(date);
+    return `${day} ${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+}
+const weekday = (day) => new Date(day).getUTCDay() || 7;
+
+async function read(source) {
+    const { ambiance, time, days, isEnabled = true } = source ?? {};
+    if (typeof ambiance !== 'string') fail(400, "ambiance : l'identifiant d'une ambiance");
+    if (!isTime(time)) fail(400, 'Heure : HH:MM');
+    if (!Array.isArray(days) || days.length === 0 || new Set(days).size !== days.length
+        || !days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)) {
+        fail(400, 'Jours : au moins un, de 1 (lundi) à 7 (dimanche)');
+    }
+    if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
+    if (!await Ambiance.exists(ambiance)) fail(400, "Cette ambiance n'existe plus");
+    // L'heure déjà passée aujourd'hui attend le prochain jour : enregistrer ne lance jamais rien.
+    return { ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()) };
+}
+
+const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
+const found = (horaire) => horaire ?? fail(404, "Cet horaire n'existe plus");
+
+exports.load = async function () {
+    const saved = await Horaire.find().sort({ _id: 1 }).lean();
+    horaires.clear();
+    saved.forEach(keep);
+};
+
+exports.findAll = () => [...horaires.values()].map(toHoraire);
+
+exports.create = async function (source) {
+    const horaire = await read(source);
+    if (horaires.size >= MAX_HORAIRES) fail(409, `${MAX_HORAIRES} horaires au plus`);
+    return keep(await Horaire.create(horaire));
+};
+
+exports.replace = async function (id, source) {
+    const horaire = await read(source);
+    return keep(found(await Horaire.findOneAndUpdate(byId(id), { $set: horaire }, { returnDocument: 'after' }).lean()));
+};
+
+exports.remove = async function (id) {
+    found(await Horaire.findOneAndDelete(byId(id)).lean());
+    horaires.delete(id);
+};
+
+// Une ambiance supprimée emporte ses horaires.
+exports.forgetAmbiance = async function (ambiance) {
+    await Horaire.deleteMany({ ambiance });
+    for (const horaire of horaires.values()) if (horaire.ambiance === ambiance) horaires.delete(horaire.id);
+};
+
+// Le moment prévu qui vient d'arriver et n'est pas encore réglé, ou null.
+function dueMoment({ time, days, isEnabled, handled }, from, now) {
+    if (!isEnabled) return null;
+    // Deux jours possibles : le délai de retard peut passer minuit. Au passage à l'heure d'été, 02:30 n'existe pas,
+    // mais tombe bien entre 01:50 et 03:00.
+    const due = [now, from].map((moment) => moment.slice(0, 10))
+        .filter((day) => days.includes(weekday(day)))
+        .map((day) => `${day} ${time}`)
+        .find((moment) => moment > from && moment <= now);
+    return due && due > handled ? due : null;
+}
+
+// Ce qui n'a pas suivi, en une phrase, ou null.
+function problemOf({ missed, isDoorLocked }) {
+    const names = new Map(Lumos.findAll().map(({ card, id, name }) => [`${card}/${id}`, name]));
+    const lamps = missed.map(({ card, id }) => names.get(`${card}/${id}`) ?? `${id} (carte ${card})`);
+    return [lamps.length > 0 && `Pas réglé : ${lamps.join(', ')}`, isDoorLocked === false && 'La serrure ne répondait pas']
+        .filter(Boolean).join('. ') || null;
+}
+
+async function note(horaire, changes) {
+    Object.assign(horaire, changes);
+    const { handled, last } = horaire;
+    try {
+        // Seulement si personne ne l'a remplacé entre-temps.
+        if (horaires.get(horaire.id) === horaire) await Horaire.updateOne({ _id: horaire.id }, { $set: { handled, last } });
+    } catch (err) {
+        // Gardé en mémoire : au pire, un redémarrage dans les dix minutes relance l'ambiance.
+        console.error(err);
+    }
+}
+
+async function launch(horaire, moment) {
+    const at = new Date();
+    try {
+        const result = await Ambiance.launch(horaire.ambiance);
+        await note(horaire, { handled: moment, last: { at, problem: problemOf(result) } });
+        // Personne ne regarde : la porte continue d'essayer seule, comme au départ en mode absence.
+        if (result.isDoorLocked === false) await Porte.leave();
+    } catch (err) {
+        if (!err.status) console.error(err);
+        horaire.nextTryAt = Date.now() + RETRY_MS;
+        await note(horaire, { last: { at, problem: err.status ? err.message : "L'ambiance n'a pas pu être lancée" } });
+    }
+}
+
+// Lance ce dont l'heure est venue. Appelé chaque seconde par server.js, et pas par les échanges des cartes : une ambiance
+// peut verrouiller la porte, une carte débranchée ne doit pas l'en empêcher.
+exports.run = async function () {
+    if (isRunning) return;
+    isRunning = true;
+    try {
+        const now = momentOf(Date.now());
+        const from = momentOf(Date.now() - LATE_MS);
+        for (const horaire of [...horaires.values()]) {
+            const moment = dueMoment(horaire, from, now);
+            // Supprimé ou remplacé pendant le lancement d'un autre.
+            if (!moment || horaires.get(horaire.id) !== horaire) continue;
+            if (Absence.isActive()) await note(horaire, { handled: moment });
+            else if (Date.now() >= horaire.nextTryAt) await launch(horaire, moment);
+        }
+    } finally {
+        isRunning = false;
+    }
+};
+
+exports.clear = async function () {
+    horaires.clear();
+    await Horaire.deleteMany({});
+};

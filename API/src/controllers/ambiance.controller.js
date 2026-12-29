@@ -1,4 +1,5 @@
 const Ambiance = require('../models/ambiance.model');
+const Horaire = require('../models/horaire.model');
 
 exports.getAll = async function (req, res) {
     res.set('Cache-Control', 'no-store').send({ ambiances: await Ambiance.findAll() });
@@ -14,6 +15,7 @@ exports.replace = async function (req, res) {
 
 exports.remove = async function (req, res) {
     await Ambiance.remove(req.params.id);
+    await Horaire.forgetAmbiance(req.params.id);
     res.sendStatus(204);
 };
 

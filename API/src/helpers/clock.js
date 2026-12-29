@@ -6,6 +6,10 @@ const format = new Intl.DateTimeFormat('en-US', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 });
 
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+// « HH:MM », de 00:00 à 23:59.
+exports.isTime = (time) => typeof time === 'string' && TIME.test(time);
+
 // { day: 'AAAA-MM-JJ', minute: minutes écoulées depuis minuit }
 exports.houseTime = function (date = Date.now()) {
     const part = Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));

@@ -78,6 +78,8 @@ exports.clear = () => Ambiance.deleteMany({});
 
 exports.findAll = async () => (await Ambiance.find().sort({ name: 1 }).collation(BY_NAME).lean()).map(toAmbiance);
 
+exports.exists = async (id) => await Ambiance.exists(byId(id)) !== null;
+
 exports.create = async function (source) {
     const ambiance = read(source);
     if (await Ambiance.countDocuments() >= MAX_AMBIANCES) fail(409, `${MAX_AMBIANCES} ambiances au plus`);

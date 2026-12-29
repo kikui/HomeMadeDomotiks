@@ -1,5 +1,5 @@
-// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances, une règle et une semaine
-// de mesures d'exemple, une carte et un robot aspirateur simulés, perdus à l'arrêt. Les essais de bout en bout (../E2E) la lancent aussi.
+// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances, une règle, un horaire et une
+// semaine de mesures d'exemple, une carte et un robot aspirateur simulés, perdus à l'arrêt. Les essais de bout en bout (../E2E) la lancent aussi.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -20,6 +20,8 @@ const AMBIANCES = [
 ];
 // Quelqu'un entre au salon : le plafonnier s'allume ; éteint 5 minutes après son départ.
 const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 };
+// Tous les soirs, « Bonne nuit » part seule.
+const HORAIRE = { ambiance: 'Bonne nuit', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] };
 
 async function main() {
     const mongo = await MongoMemoryServer.create();
@@ -39,6 +41,7 @@ async function main() {
     const bcrypt = require('bcryptjs');
     const Ambiance = require('../src/models/ambiance.model');
     const Capteur = require('../src/models/capteur.model');
+    const Horaire = require('../src/models/horaire.model');
     const Regle = require('../src/models/regle.model');
     const Robot = require('../src/models/robot.model');
     const User = require('../src/models/user.model');
@@ -52,6 +55,8 @@ async function main() {
     }
 
     for (const ambiance of AMBIANCES) await Ambiance.create(ambiance);
+    const { id } = (await Ambiance.findAll()).find(({ name }) => name === HORAIRE.ambiance);
+    await Horaire.create({ ...HORAIRE, ambiance: id });
     await Regle.create(REGLE);
     const { SimulatedCard, SENSORS } = require('./carte-simulee');
     for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, read);

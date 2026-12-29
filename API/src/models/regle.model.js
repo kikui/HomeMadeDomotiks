@@ -1,14 +1,13 @@
 // Les règles automatiques : quelqu'un entre dans une pièce, une lampe s'allume ; la pièce reste vide, elle s'éteint.
 // En base, et toutes en mémoire (load) : elles servent à chaque échange avec une carte, base arrêtée comprise.
 const mongoose = require('mongoose');
-const { houseTime } = require('../helpers/clock');
+const { houseTime, isTime } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Lumos = require('./lumos.model');
 
 const MINUTE_MS = 60_000;
 const MAX_REGLES = 50;
 const MAX_OFF_MINUTES = 240;
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 // Un capteur muet depuis plus longtemps ne dit plus si quelqu'un vient d'entrer ou était déjà là.
 const LOST_AFTER_MS = MINUTE_MS;
 
@@ -56,7 +55,7 @@ function read(source) {
         fail(400, `offAfterMinutes : entier de 1 à ${MAX_OFF_MINUTES}, ou null`);
     }
     if (from !== null || to !== null) {
-        if (![from, to].every((time) => typeof time === 'string' && TIME.test(time))) fail(400, 'Heures : début et fin, HH:MM');
+        if (![from, to].every(isTime)) fail(400, 'Heures : début et fin, HH:MM');
         if (from === to) fail(400, 'Heures : le début et la fin doivent être différents');
     }
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
