@@ -9,6 +9,8 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
+- Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login`. Une nouvelle route d'administrateur se
+  teste avec les cas de `refus()` dans `test/connexion.test.js`.
 - Express 5 : une fonction `async` qui lève une erreur arrive seule au gestionnaire d'erreurs de `src/app.js` (500 sans détail).
 - Mongoose 9 : plus de callbacks, seulement des promesses.
 - Le jeton porte `id`, `isAdmin` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office).

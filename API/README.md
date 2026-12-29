@@ -17,6 +17,18 @@ curl -X POST http://127.0.0.1:7000/api/v1/user/login \
   -H 'Content-Type: application/json' -d '{"email":"admin@exemple.test","password":"demo"}'
 ```
 
+La réponse contient un `token`, à renvoyer dans l'en-tête `Authorization` des routes protégées :
+
+```sh
+curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
+```
+
+| Route (`/api/v1/user`) | Qui | Rôle |
+|---|---|---|
+| `POST /login` | tout le monde | se connecter |
+| `POST /create` | administrateur | créer un compte |
+| `GET /all` | administrateur | lister les comptes |
+
 ## Lancer avec une vraie base
 
 Il faut un MongoDB. Le secret qui signe les jetons de connexion se lit dans la variable d'environnement `TOKEN_SECRET` :
