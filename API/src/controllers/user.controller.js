@@ -1,11 +1,21 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const config = require('../../config');
+const fail = require('../helpers/fail');
 const User = require('../models/user.model');
 const { userMapper } = require('../mappers/user.mapper');
 
 const TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const WRONG_CREDENTIALS = 'Email or Password is wrong';
+
+// extra : ce que le jeton dit de plus que le compte.
+const sendToken = (res, user, extra) => {
+    const token = jwt.sign(
+        { id: user._id.toString(), isAdmin: user.isAdmin, expiresAt: Date.now() + TOKEN_LIFETIME_MS, ...extra },
+        config.TOKEN_SECRET
+    );
+    res.header('auth-token', token).send({ token, user: userMapper(user) });
+};
 
 const isFilledString = (value) => typeof value === 'string' && value !== '';
 
@@ -32,11 +42,19 @@ exports.login = async function (req, res) {
     const user = await User.findUserByEmail(email);
     if (!user || !(await bcrypt.compare(password, user.password))) return res.status(400).send(WRONG_CREDENTIALS);
 
-    const token = jwt.sign(
-        { id: user._id.toString(), isAdmin: user.isAdmin, expiresAt: Date.now() + TOKEN_LIFETIME_MS },
-        config.TOKEN_SECRET
-    );
-    res.header('auth-token', token).send({ token, user: userMapper(user) });
+    sendToken(res, user);
+};
+
+// Sans mot de passe, le compte du premier administrateur, si le serveur l'autorise.
+exports.autoLogin = async function (req, res) {
+    // Aucun autre site ouvert dans le même navigateur ne doit obtenir ce jeton : pas de CORS ici, et un refus si le navigateur
+    // dit que la demande vient d'ailleurs (un proxy pourrait remettre l'en-tête CORS).
+    res.removeHeader('Access-Control-Allow-Origin');
+    if ((req.get('Sec-Fetch-Site') || 'same-origin') !== 'same-origin') fail(403, 'Demande venue d’un autre site');
+    if (!config.CONNEXION_AUTO) fail(403, 'Connexion automatique désactivée');
+    const user = await User.findFirstAdmin();
+    if (!user) fail(409, "Aucun compte administrateur : le créer d'abord sur le serveur (npm run creer-admin)");
+    sendToken(res, user, { isAuto: true });
 };
 
 exports.getAll = async function (req, res) {

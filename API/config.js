@@ -7,6 +7,8 @@ if (!process.env.TOKEN_SECRET) {
 
 module.exports = {
     TOKEN_SECRET: process.env.TOKEN_SECRET,
+    // « 1 », et rien d'autre : quiconque joint l'API est administrateur, sans mot de passe (voir README.md).
+    CONNEXION_AUTO: process.env.MAISON_CONNEXION_AUTO === '1',
     // La clé que les cartes présentent. Vide : aucune carte acceptée.
     CARD_KEY: process.env.CARD_KEY || '',
     // 127.0.0.1 et pas localhost : Node peut lire localhost en IPv6, où MongoDB n'écoute pas par défaut.

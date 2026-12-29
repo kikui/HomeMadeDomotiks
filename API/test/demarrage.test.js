@@ -16,6 +16,7 @@ before(async () => {
         PORT: '0',
         HOST: '127.0.0.1',
     };
+    delete env.MAISON_CONNEXION_AUTO;
     delete env.NODE_TEST_CONTEXT;
 });
 after(() => mongo?.stop());
@@ -59,6 +60,22 @@ test('creer-admin puis server.js : le premier administrateur se connecte', async
         assert.equal((await res.json()).user.isAdmin, true);
     } finally {
         enfant.kill();
+    }
+});
+
+test('MAISON_CONNEXION_AUTO : seul « 1 » ouvre la connexion sans mot de passe, et le journal le dit', async () => {
+    const admin = { args: ['auto@exemple.test', 'auto'], variables: { MOT_DE_PASSE: 'mdp-auto' } };
+    await lancer('scripts/creer-admin.js', admin);
+    for (const [valeur, statut] of [['', 403], ['0', 403], ['1', 200]]) {
+        const { sortie, enfant } = await lancer('server.js', { variables: { MAISON_CONNEXION_AUTO: valeur }, jusqua: DEMARRE });
+        try {
+            assert.match(sortie, DEMARRE);
+            const res = await fetch(`http://127.0.0.1:${sortie.match(DEMARRE)[1]}/api/v1/user/login/auto`, { method: 'POST' });
+            assert.equal(res.status, statut, `« ${valeur} »`);
+            assert.equal(/Connexion automatique/.test(sortie), statut === 200);
+        } finally {
+            enfant.kill();
+        }
     }
 });
 

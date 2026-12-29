@@ -27,6 +27,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | Route (`/api/v1`) | Qui | Rôle |
 |---|---|---|
 | `POST /user/login` | tout le monde | se connecter |
+| `POST /user/login/auto` | tout le monde, si `MAISON_CONNEXION_AUTO=1` | se connecter sans mot de passe, comme le premier administrateur ; sinon `403` |
 | `POST /user/create` | administrateur | créer un compte |
 | `GET /user/all` | administrateur | lister les comptes |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
@@ -234,6 +235,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | Variable | Par défaut | Rôle |
 |---|---|---|
 | `TOKEN_SECRET` | aucune, obligatoire | signe les jetons |
+| `MAISON_CONNEXION_AUTO` | aucune : mot de passe obligatoire | `1` : connexion automatique, voir plus bas |
 | `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
 | `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles et la présence simulée |
@@ -241,6 +243,15 @@ Changer de secret déconnecte tous les utilisateurs.
 | `VOIX_MODELES` | `API/modeles` | dossier des modèles de la commande vocale |
 | `PORT` | `7000` | port de l'API |
 | `HOST` | toutes les interfaces (`127.0.0.1` en démo) | adresse d'écoute |
+
+### Connexion automatique
+
+Avec `MAISON_CONNEXION_AUTO=1`, le back-office n'affiche jamais l'écran de connexion : l'API lui donne un jeton du plus ancien
+administrateur. **Quiconque joint l'API commande alors la maison** : à réserver à une adresse déjà protégée (réseau privé,
+proxy qui vérifie l'identité), en HTTPS. Aucun autre site ouvert dans le navigateur ne peut lire ce jeton. Retirer la variable et
+relancer l'API rend le mot de passe obligatoire aussitôt, même pour les jetons déjà donnés.
+
+Pour essayer : `MAISON_CONNEXION_AUTO=1 npm run demo`.
 
 ## Tester
 

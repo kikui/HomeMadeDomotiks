@@ -15,6 +15,8 @@ exports.loggedIn = function (req, res, next) {
     }
 
     if (!(Date.now() < verified.expiresAt)) return res.status(401).send('Unauthorized!');
+    // Retirer MAISON_CONNEXION_AUTO rend aussitôt le mot de passe obligatoire, sans attendre la fin des jetons donnés seuls.
+    if (verified.isAuto && !config.CONNEXION_AUTO) return res.status(401).send('Unauthorized!');
     if (verified.isAdmin === false) {
         const req_url = req.baseUrl + req.route.path;
         if (req_url.includes('user/:id') && req.params.id !== verified.id) {

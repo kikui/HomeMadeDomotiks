@@ -21,6 +21,9 @@ async function start() {
                 console.error('Le serveur ne peut pas écouter :', err.message);
                 process.exit(1);
             }
+            if (config.CONNEXION_AUTO) {
+                console.log('Connexion automatique : quiconque joint cette adresse est administrateur (MAISON_CONNEXION_AUTO).');
+            }
             console.log('Serveur démarré sur le port :', server.address().port);
             resolve(server);
         });

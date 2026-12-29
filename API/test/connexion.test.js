@@ -1,6 +1,7 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const http = require('node:http');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
@@ -8,6 +9,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 
 const SECRET = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
+const config = require('../config');
 const app = require('../src/app');
 const User = require('../src/models/user.model');
 
@@ -30,6 +32,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
+    config.CONNEXION_AUTO = false;
     await User.deleteMany({});
     const hash = await bcrypt.hash('bon-mdp', 4);
     admin = await User.createUser('admin@exemple.test', 'admin', hash, true);
@@ -134,6 +137,62 @@ test('liste des comptes : l’administrateur connecté la lit, un membre connect
     const { users } = await res.json();
     assert.equal(users.length, 2);
     for (const u of users) assert.deepEqual(Object.keys(u).sort(), ['email', 'id', 'isAdmin', 'pseudo']);
+});
+
+test('connexion automatique : fermée par défaut, aucun jeton donné', async () => {
+    const res = await post('/login/auto', {});
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get('auth-token'), null);
+    assert.deepEqual(await res.json(), { message: 'Connexion automatique désactivée', status: 403 });
+});
+
+test('connexion automatique autorisée : un jeton d’un jour, au nom du premier administrateur', async () => {
+    config.CONNEXION_AUTO = true;
+    await User.createUser('second@exemple.test', 'second', 'x', true);
+    const res = await post('/login/auto', {});
+    assert.equal(res.status, 200);
+    const { token, user } = await res.json();
+    assert.deepEqual(user, { id: admin.id.toString(), pseudo: 'admin', email: 'admin@exemple.test', isAdmin: true });
+    const contenu = jwt.verify(token, SECRET);
+    assert.equal(contenu.isAuto, true);
+    assert.ok(Math.abs(contenu.expiresAt - Date.now() - JOUR_MS) < 60_000);
+    assert.equal((await fetch(url + '/all', { headers: bearer(token) })).status, 200);
+    // Le reste ne s'ouvre pas pour autant : il faut toujours un jeton, et le mot de passe marche encore.
+    assert.equal((await fetch(url + '/all')).status, 401);
+    assert.equal((await post('/login', { email: admin.email, password: 'mauvais' })).status, 400);
+    assert.equal((await post('/login', { email: admin.email, password: 'bon-mdp' })).status, 200);
+});
+
+test('connexion automatique : un autre site ne peut pas lire le jeton', async () => {
+    config.CONNEXION_AUTO = true;
+    const res = await post('/login/auto', {}, { Origin: 'https://autre-site.test' });
+    assert.equal(res.headers.get('access-control-allow-origin'), null);
+    // http.request plutôt que fetch : l'en-tête part tel quel.
+    const statut = (site) => new Promise((resolve, reject) => {
+        http.request(url + '/login/auto', { method: 'POST', headers: { 'Sec-Fetch-Site': site } }, (r) => {
+            r.resume();
+            resolve(r.statusCode);
+        }).on('error', reject).end();
+    });
+    assert.equal(await statut('cross-site'), 403);
+    assert.equal(await statut('same-site'), 403);
+    assert.equal(await statut('same-origin'), 200);
+});
+
+test('connexion automatique retirée : ses jetons sont refusés aussitôt, ceux du mot de passe non', async () => {
+    config.CONNEXION_AUTO = true;
+    const { token } = await (await post('/login/auto', {})).json();
+    config.CONNEXION_AUTO = false;
+    assert.equal((await fetch(url + '/all', { headers: bearer(token) })).status, 401);
+    assert.equal((await fetch(url + '/all', { headers: bearer(jeton()) })).status, 200);
+});
+
+test('connexion automatique sans administrateur : 409 qui dit quoi faire, jamais un compte simple', async () => {
+    config.CONNEXION_AUTO = true;
+    await User.deleteOne({ _id: admin.id });
+    const res = await post('/login/auto', {});
+    assert.equal(res.status, 409);
+    assert.match((await res.json()).message, /creer-admin/);
 });
 
 test('modèle : modifier ne touche que les champs donnés, supprimer retire le compte', async () => {
