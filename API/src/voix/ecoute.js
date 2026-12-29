@@ -24,7 +24,8 @@ function transcribe(samples) {
     for (const part of [LEAD, samples, TAIL]) stream.acceptWaveform({ samples: part, sampleRate: SAMPLE_RATE });
     stream.inputFinished();
     while (recognizer.isReady(stream)) recognizer.decode(stream);
-    return recognizer.getResult(stream).text.trim();
+    // Le point final, mis ou pas selon les fois, ne dit rien.
+    return recognizer.getResult(stream).text.trim().replace(/[\s.,]+$/, '');
 }
 
 function printOf(samples) {

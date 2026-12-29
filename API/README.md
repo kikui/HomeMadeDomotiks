@@ -42,6 +42,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
+| `GET /voix`, `DELETE /voix` | compte connecté | commande vocale : où en est sa voix, l'effacer |
+| `POST /voix/phrases` | compte connecté | apprendre la phrase suivante de sa voix (WAV) |
+| `POST /voix/ordre` | compte connecté | dire un ordre (WAV) |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
@@ -153,6 +156,59 @@ Un ordre répond `202` avec le nouvel état ; `409` si le robot ne peut pas le s
 Le robot simulé nettoie 45 minutes, rentre seul, et se recharge en 2 heures environ. Pour en piloter un vrai : l'interface à
 suivre est décrite dans [`src/robots/index.js`](src/robots/index.js).
 
+## Commande vocale
+
+Tout se passe sur le serveur : aucun son ne part ailleurs, aucun enregistrement n'est gardé. À installer une fois, puis relancer l'API :
+
+```sh
+npm run voix:installer        # 100 Mo, dans API/modeles
+curl http://127.0.0.1:7000/api/v1/voix -H 'Authorization: Bearer …'
+# {"isInstalled":true,"phrases":["Allume toutes les lumières de la maison", …],"learned":0,"voices":0}
+curl -X POST http://127.0.0.1:7000/api/v1/voix/phrases \
+  -H 'Authorization: Bearer …' -H 'Content-Type: audio/wav' --data-binary @phrase.wav      # cinq fois : les cinq phrases
+curl -X POST http://127.0.0.1:7000/api/v1/voix/ordre \
+  -H 'Authorization: Bearer …' -H 'Content-Type: audio/wav' --data-binary @ordre.wav
+# {"text":"Éteint toutes les lumières","person":"membre","done":"Éteint : Plafonnier, Lampe de chevet, Bande LED.","missed":[]}
+```
+
+Un enregistrement : WAV, 16 bits, mono, 16 kHz, 10 secondes au plus. Une voix est liée au compte qui l'apprend ; seule une voix apprise
+commande, quel que soit le compte connecté. L'API garde cinq empreintes de 192 nombres par voix, effacées par `DELETE /voix`.
+
+Ce qui se dit :
+
+- allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
+- régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
+- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film ».
+
+Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
+fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
+apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compris.
+
+### Erreurs mesurées
+
+`npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper) :
+
+| | Bon ordre | Rien fait, à redire | Mauvais ordre |
+|---|---|---|---|
+| vraies personnes, 34 phrases de lampes | 91 % (31) | 9 % (3) | 0 |
+| voix de synthèse, 76 ordres de la démo, souvent de 2 à 4 mots | 83 % (63) | 17 % (13) | 0 |
+| vraies personnes, 100 phrases sans rapport, de 6 mots au plus | | 100 | 0 |
+
+| Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |
+|---|---|---|
+| phrases de moins de 2,5 s | 0 sur 53 | 2 sur 1 113 (0,2 %) |
+| toutes | 0 sur 264 | 23 sur 5 544 (0,4 %) |
+
+- Les phrases des vraies personnes ont servi à corriger quelques confusions (« éteins » entendu « était ») ; sur une autre partie du même
+  jeu, jamais écoutée avant : 29 bons ordres sur 32, aucun mauvais, 3 bonnes voix refusées sur 228 et 0,4 % de voix étrangères acceptées.
+- Ces personnes parlent chacune dans leur micro, au calme : dans une pièce, de loin ou avec de la musique, ce sera moins bon. Une voix
+  enregistrée ou imitée n'est pas détectée.
+- La moitié des phrases de lampes du jeu, même écrites, sont refusées : autre assistant, « il fait sombre », pièce inconnue.
+
+Modèles et voix, téléchargés et jamais dans le dépôt : Kroko ASR français (Banafo, CC BY-SA), 3D-Speaker CAM++ (Apache 2.0), par
+sherpa-onnx (Apache 2.0) ; pour la mesure seulement, Speech-MASSIVE (FBK, CC BY-NC-SA 4.0, pas d'usage commercial) et Piper (voix
+siwis CC BY 4.0, upmc CC BY-SA 4.0, gilles CC0).
+
 ## Une carte simulée de plus
 
 Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural ; `salon`, quelqu'un y entre ou en sort) :
@@ -182,6 +238,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
 | `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles et la présence simulée |
 | `ROBOT` | `simule` | robot aspirateur à piloter ; seul le robot simulé existe pour l'instant |
+| `VOIX_MODELES` | `API/modeles` | dossier des modèles de la commande vocale |
 | `PORT` | `7000` | port de l'API |
 | `HOST` | toutes les interfaces (`127.0.0.1` en démo) | adresse d'écoute |
 
@@ -191,4 +248,4 @@ Changer de secret déconnecte tous les utilisateurs.
 npm test
 ```
 
-Les tests lancent leur propre MongoDB en mémoire.
+Les tests lancent leur propre MongoDB en mémoire et n'ont pas besoin des modèles de la commande vocale.

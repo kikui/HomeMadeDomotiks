@@ -38,6 +38,17 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   (`simule`, seule valeur et valeur par défaut) ; `src/robots/simule.js` calcule tout depuis l'heure, sans minuterie ni base.
   Un vrai robot (Dreame D10 Plus Gen 2) : une classe et une ligne là, rien d'autre à changer. `src/models/robot.model.js` borne
   l'attente à 4 s, garde le dernier état connu et cache le détail des pannes ; `Robot.use(robot)` en change (démo, tests).
+- Commande vocale : `src/models/voix.model.js` (une voix par compte, empreintes en base, jamais de son ni de texte), en trois morceaux :
+  `src/voix/comprendre.js` (texte → ordre, sans modèle), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
+  l'arrête après 10 min sans servir ; 400 Mo de mémoire, 5 à 10 s au premier ordre) et `src/voix/modeles.js` (adresses et empreintes des
+  fichiers, dans `API/modeles`, hors dépôt). Modèles absents : l'API marche, la page Lumos ne montre rien de la voix.
+  - Un ordre n'est fait que d'une voix apprise (`recognize`, cosinus ≥ `SAME_VOICE`), quel que soit le compte connecté. Pour ouvrir une
+    porte, une voix ne suffira pas : elle s'enregistre et s'imite, et une voix étrangère passe 4 fois sur 1 000.
+  - `comprendre.js` : chaque mot doit avoir une place, sinon refus (« Je ne connais pas… »). Garder cette règle : c'est elle qui donne
+    0 mauvais ordre. Un mot de plus : dans les listes du haut, écrit normalement (`list` retire accents et lettres doublées).
+  - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
+    d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
+  - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
 - Un refus prévu se lève avec `helpers/fail.js` (`err.status` en 4xx), en français : la page Ambiances montre ce message tel quel ; `src/app.js` cache le message des 5xx et les écrit au journal.
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
@@ -45,6 +56,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un.
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
+- `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
 - `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
@@ -86,4 +98,8 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
 - `Core/regles/` : le mode absence et les règles, relus toutes les 5 s ; reprend la feuille de style des ambiances (la modifier touche les deux).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
+- `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (dans Lumos, à
+  poser ailleurs tel quel) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
+  `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
+  `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne), pour toute page qui en envoie.

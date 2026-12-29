@@ -18,7 +18,8 @@ const { LocalEar } = require('../src/voix/local');
 
 const DATA = path.join(config.VOIX_MODELES, 'mesure');
 const MASSIVE = 'https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE/resolve/ff792febc16187a21e5bca38fb02a55daf91dc05/fr-FR';
-// La partie « validation » : comprendre.js a été écrit en lisant seulement les phrases de la partie « train ».
+// La partie « validation » : la grammaire de comprendre.js vient des phrases écrites de la partie « train ». Pour des voix jamais
+// écoutées pendant la mise au point, prendre un morceau de « train » (train-0000N-of-00009).
 const SHARDS = ['validation-00000-of-00002', 'validation-00001-of-00002'];
 const PIPER = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models';
 const SYNTHETIC = [
