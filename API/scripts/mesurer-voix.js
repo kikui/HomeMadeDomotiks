@@ -1,7 +1,7 @@
 // Mesure les erreurs de la commande vocale, avec les vrais modèles et le vrai code, sur des voix d'exemple :
 //   - Speech-MASSIVE (FBK, CC BY-NC-SA 4.0) : de vraies personnes, chacune avec son micro, qui parlent à un assistant ;
 //   - Piper : trois modèles de voix de synthèse libres (CC0, CC BY, CC BY-SA) qui disent les ordres de cette maison.
-//   npm run voix:installer && npm run voix:mesurer      2 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
+//   npm run voix:installer && npm run voix:mesurer      7 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
 // Rien de tout cela n'est dans le dépôt : Speech-MASSIVE n'est pas pour un usage commercial.
 const { execFile } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -14,6 +14,7 @@ const config = require('../config');
 const { readWav, SAMPLE_RATE } = require('../src/helpers/wav');
 const Voix = require('../src/models/voix.model');
 const { understand } = require('../src/voix/comprendre');
+const { hear } = require('../src/voix/entendre');
 const { LocalEar } = require('../src/voix/local');
 
 const DATA = path.join(config.VOIX_MODELES, 'mesure');
@@ -31,7 +32,7 @@ const SYNTHETIC = [
 const TUNING_SPEAKERS = 30;
 const MIN_PHRASES = 25;
 const ORDERS_PER_SPEAKER = 12;
-const OFF_TOPIC = 100;
+const OFF_TOPIC = 200;
 
 const lamp = (id, name, isActive = true) => ({ card: 'maison', id, name, isActive, color: '#ffffff', brightness: 50, wanted: null, isOnline: true });
 // Les pièces dont parle Speech-MASSIVE.
@@ -72,6 +73,46 @@ const ORDERS = [
     ['Verrouille la porte.', 'vɛʁˈuj la pˈɔʁt.', 'porte:lock'],
     ['Ferme la porte.', 'fˈɛʁm la pˈɔʁt.', 'porte:lock'],
 ];
+
+// D'autres façons de le dire. À partir de « Allume la bande en jaune », jamais écoutées pendant la mise au point : si elles vont nettement
+// moins bien, c'est que la grammaire a appris la liste par cœur.
+const OTHER_ORDERS = [
+    ['Éteins la lampe de chevet.', 'etˈɛ̃ la lˈɑ̃p də ʃəvˈɛ.', { chevet: off }],
+    ['Allume le chevet.', 'alˈym lə ʃəvˈɛ.', { chevet: on }],
+    ['Allume toutes les lumières.', 'alˈym tˈut le lymjˈɛʁ.', { plafond: on, chevet: on, bande: on }],
+    ['Mets la bande en vert.', 'mˈɛ la bˈɑ̃d ɑ̃ vˈɛʁ.', { bande: { ...on, color: '#00ff00' } }],
+    ['Mets la bande à cinquante pour cent.', 'mˈɛ la bˈɑ̃d a sɛ̃kˈɑ̃t puʁ sˈɑ̃.', { bande: { ...on, brightness: 50 } }],
+    ['Baisse la bande.', 'bˈɛs la bˈɑ̃d.', { bande: { ...on, brightness: 25 } }],
+    ['Augmente la lumière.', 'oɡmˈɑ̃t la lymjˈɛʁ.', { chevet: { ...on, brightness: 75 }, bande: { ...on, brightness: 75 } }],
+    ['Éteins la bande et le plafonnier.', 'etˈɛ̃ la bˈɑ̃d e lə plafɔnjˈe.', { bande: off, plafond: off }],
+    ['Lance l’ambiance bonne nuit.', 'lˈɑ̃s lɑ̃bjˈɑ̃s bˈɔn nyˈi.', 'nuit'],
+    ['Ferme la porte à clé.', 'fˈɛʁm la pˈɔʁt a klˈe.', 'porte:lock'],
+    ['Ouvre la porte d’entrée.', 'ˈuvʁ la pˈɔʁt dɑ̃tʁˈe.', 'porte:open'],
+    ['Allume la bande en jaune.', 'alˈym la bˈɑ̃d ɑ̃ ʒˈon.', { bande: { ...on, color: '#ffd000' } }],
+    ['Mets les lumières en violet.', 'mˈɛ le lymjˈɛʁ ɑ̃ vjolˈɛ.', { chevet: { ...on, color: '#7a00ff' }, bande: { ...on, color: '#7a00ff' } }],
+    ['Le chevet à dix pour cent.', 'lə ʃəvˈɛ a dˈis puʁ sˈɑ̃.', { chevet: { ...on, brightness: 10 } }],
+    ['Augmente le chevet.', 'oɡmˈɑ̃t lə ʃəvˈɛ.', { chevet: { ...on, brightness: 75 } }],
+    ['Allume le plafonnier et la bande.', 'alˈym lə plafɔnjˈe e la bˈɑ̃d.', { plafond: on, bande: on }],
+    ['Éteins toutes les lampes.', 'etˈɛ̃ tˈut le lˈɑ̃p.', { plafond: off, chevet: off, bande: off }],
+    ['Mode soirée film.', 'mˈɔd swaʁˈe fˈilm.', 'film'],
+    ['Peux-tu éteindre le plafonnier ?', 'pˈø ty etˈɛ̃dʁ lə plafɔnjˈe?', { plafond: off }],
+    ['Verrouille la porte d’entrée.', 'vɛʁˈuj la pˈɔʁt dɑ̃tʁˈe.', 'porte:lock'],
+    ['Peux-tu ouvrir la porte ?', 'pˈø ty uvʁˈiʁ la pˈɔʁt?', 'porte:open'],
+];
+// Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
+const TRAPS = [
+    ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
+    ['Éteins le salon.', 'etˈɛ̃ lə salˈɔ̃.'], ['Allume la lampe du salon.', 'alˈym la lˈɑ̃p dy salˈɔ̃.'], ['Allume le four.', 'alˈym lə fˈuʁ.'],
+    ['Éteins le chauffage.', 'etˈɛ̃ lə ʃofˈaʒ.'], ['Ouvre la fenêtre.', 'ˈuvʁ la fənˈɛtʁ.'], ['Ouvre le garage.', 'ˈuvʁ lə ɡaʁˈaʒ.'],
+    ['Ferme les volets.', 'fˈɛʁm le volˈɛ.'], ['Ferme la bouche.', 'fˈɛʁm la bˈuʃ.'], ['N’éteins pas le chevet.', 'netˈɛ̃ pa lə ʃəvˈɛ.'],
+    ['N’ouvre pas la porte.', 'nˈuvʁ pa la pˈɔʁt.'], ['Éteins tout sauf la bande.', 'etˈɛ̃ tˈu sˈof la bˈɑ̃d.'],
+    ['La banque est fermée.', 'la bˈɑ̃k ɛ fɛʁmˈe.'], ['Le cheval est blanc.', 'lə ʃəvˈal ɛ blˈɑ̃.'], ['Bonne journée.', 'bˈɔn ʒuʁnˈe.'],
+    ['Bonne année.', 'bˈɔn anˈe.'], ['Soirée foot.', 'swaʁˈe fˈut.'], ['Cette nuit.', 'sˈɛt nyˈi.'], ['Il fait nuit.', 'il fˈɛ nyˈi.'],
+    ['La porte est ouverte.', 'la pˈɔʁt ɛt uvˈɛʁt.'], ['Apporte la lampe.', 'apˈɔʁt la lˈɑ̃p.'], ['Baisse le volume.', 'bˈɛs lə volˈym.'],
+    ['Monte le son.', 'mˈɔ̃t lə sˈɔ̃.'], ['Je regarde un film ce soir.', 'ʒə ʁəɡˈaʁd œ̃ fˈilm sə swˈaʁ.'],
+];
+// La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
+const TAKES = 3;
 
 const digest = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const percent = (part, total) => `${part}/${total} (${(100 * part / total).toFixed(1).replace('.', ',')} %)`;
@@ -130,17 +171,18 @@ async function readMassive() {
     return all;
 }
 
-// Les ordres de la maison, dits par les voix de synthèse : { text, expected, file }.
-async function readSynthetic() {
+// Des phrases [texte, sons, effet attendu] dites par les voix de synthèse, `takes` fois chacune : { text, expected, file }.
+async function readSynthetic(list, takes = TAKES) {
     const phrases = [];
     for (const { name, sha256, speakers } of SYNTHETIC) {
         const folder = path.join(DATA, name);
         let tts = null;
         for (let sid = 0; sid < speakers; sid++) {
-            for (const [i, [text, sounds, expected]] of ORDERS.entries()) {
-                // Le texte dans le nom : une phrase changée est redite.
-                const file = path.join('piper', `${name}-${sid}-${i}-${digest(sounds).slice(0, 8)}.wav`);
-                phrases.push({ text, expected, file });
+            for (const [text, sounds, expected = null] of list.flatMap((phrase) => Array(takes).fill(phrase))) {
+                // Les sons dans le nom : une phrase changée est redite.
+                const take = phrases.filter((phrase) => phrase.sid === `${name}-${sid}` && phrase.text === text).length;
+                const file = path.join('piper', `${name}-${sid}-${digest(sounds).slice(0, 8)}-${take}.wav`);
+                phrases.push({ text, expected, file, sid: `${name}-${sid}` });
                 if (fs.existsSync(path.join(DATA, file))) continue;
                 if (!fs.existsSync(folder)) await fetchPiper(name, sha256);
                 tts ??= createTts(name, folder);
@@ -183,8 +225,9 @@ function createTts(name, folder) {
     });
 }
 
-// Écoute toutes les phrases, sur deux processus.
-async function listenAll(phrases, options) {
+// Écoute toutes les phrases, sur deux processus. Celles qui ont une maison (`house`) comme un ordre, réécoute comprise ; les autres
+// pour l'empreinte seule.
+async function listenAll(phrases) {
     const left = [...phrases];
     const ears = [new LocalEar(), new LocalEar()];
     const started = Date.now();
@@ -192,7 +235,8 @@ async function listenAll(phrases, options) {
         for (let phrase; (phrase = left.shift());) {
             const samples = readWav(fs.readFileSync(path.join(DATA, phrase.file)).subarray(0, 44 + 10 * 2 * SAMPLE_RATE));
             phrase.seconds = samples.length / SAMPLE_RATE;
-            Object.assign(phrase, await ear.listen(samples, options).then(({ text, print: voice }) => ({ heard: text, voice })));
+            const { text, print: voice, order } = phrase.house ? await hear(ear, samples, phrase.house) : await ear.listen(samples, { needsText: false });
+            Object.assign(phrase, { heard: text, voice, order });
         }
     }));
     ears.forEach((ear) => ear.stop());
@@ -227,9 +271,9 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-function report(title, phrases, house) {
+function report(title, phrases) {
     const results = phrases.map((phrase) => {
-        const done = effect(understand(phrase.heard, house));
+        const done = effect(phrase.order);
         return { ...phrase, outcome: done === phrase.wanted ? 'juste' : done === null ? 'rien' : 'faux' };
     });
     const count = (outcome) => percent(results.filter((r) => r.outcome === outcome).length, results.length);
@@ -241,30 +285,36 @@ function report(title, phrases, house) {
 async function main() {
     fs.mkdirSync(DATA, { recursive: true });
     if (!new LocalEar().isInstalled()) throw new Error("Modèles absents : npm run voix:installer d'abord");
-    const [massive, synthetic] = [await readMassive(), await readSynthetic()];
+    const massive = await readMassive();
 
     // Un nom d'assistant au début n'est pas un ordre de cette maison : on y parle après avoir appuyé sur un bouton.
     const lights = massive.filter(({ intent, text }) => /^iot_hue/.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
-        .map((phrase) => ({ ...phrase, wanted: effect(understand(phrase.text, BIG_HOUSE)) }));
+        .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: effect(understand(phrase.text, BIG_HOUSE)) }));
     const clear = lights.filter(({ wanted }) => wanted !== null);
-    const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC);
-    const spoken = synthetic.map((phrase) => ({ ...phrase, wanted: toEffect(phrase.expected) }));
-    const heard = [...clear, ...others, ...spoken];
+    const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
+        .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
+    const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
+    const [spoken, reworded, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...others, ...spoken, ...reworded, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
     print(`\nPhrases de lampes de Speech-MASSIVE, écrites : ${percent(clear.length, lights.length)} donnent un ordre ; les autres sont refusées.`);
-    report('Les mêmes, dites par de vraies personnes', clear, BIG_HOUSE);
-    report('Ordres de la démo, dits par quatre voix de synthèse', spoken, DEMO);
-    const wrong = others.filter((phrase) => understand(phrase.heard, BIG_HOUSE).type !== 'refused');
-    print(`\nPhrases sans rapport avec les lampes : ${percent(wrong.length, others.length)} déclenchent un ordre`);
-    for (const { text, heard: h } of wrong) print(`    « ${text} » entendu « ${h} »`);
+    report('Les mêmes, dites par de vraies personnes', clear);
+    report(`Ordres de la démo, dits ${TAKES} fois par quatre voix de synthèse`, spoken);
+    report('  dont la porte', spoken.filter(({ wanted }) => wanted.startsWith('porte')));
+    report('Les mêmes ordres, dits autrement', reworded);
+    for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
+        const wrong = phrases.filter(({ order }) => order.type !== 'refused');
+        print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
+        for (const { text, heard: h } of wrong) print(`    « ${text} » entendu « ${h} »`);
+    }
 
     const bySpeaker = Map.groupBy(massive, ({ speaker }) => speaker);
     const lessons = Voix.PHRASES.length;
     const people = [...bySpeaker.values()].filter((phrases) => phrases.length >= MIN_PHRASES).slice(TUNING_SPEAKERS)
         .map((phrases) => phrases.slice(0, lessons + ORDERS_PER_SPEAKER));
-    await listenAll(people.flat(), { needsText: false });
+    await listenAll(people.flat());
     const trials = [];
     for (const [i, owner] of people.entries()) {
         const voices = [{ prints: owner.slice(0, lessons).map(({ voice }) => voice) }];
@@ -281,7 +331,10 @@ async function main() {
     }
 }
 
-main().catch((err) => {
-    console.error(err.message);
-    process.exitCode = 1;
-});
+if (require.main === module) {
+    main().catch((err) => {
+        console.error(err.message);
+        process.exitCode = 1;
+    });
+}
+module.exports = { ORDERS, OTHER_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, readSynthetic, readMassive, effect, toEffect };
