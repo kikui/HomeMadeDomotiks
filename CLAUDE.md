@@ -1,6 +1,6 @@
 # HomeMadeDomotiks
 
-Domotique maison : une API (`API/`, Node 26, Express 5, Mongoose 9) et un back-office (`BO/`, Angular 8 de 2019).
+Domotique maison : une API (`API/`, Node 26, Express 5, Mongoose 9) et un back-office (`BO/`, Angular 22).
 Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en `@exemple.test`. Commits en français.
 
 ## API
@@ -16,5 +16,16 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - `test/connexion.test.js` : les routes ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
-- Ne compile pas encore sous Linux : des imports écrivent `models` pour le dossier `Models`.
-- Il appelle l'API sur `http://localhost:7000` (`src/environments/environment.ts`).
+- Essayer : l'API de démo d'un côté, `cd BO && npm ci && npm start` de l'autre, puis `http://localhost:4200`. Depuis
+  l'extérieur d'un conteneur : `npm start -- --host 0.0.0.0`.
+- Tester : `npm test` (Vitest et jsdom, sans navigateur, environ 10 s). Construire : `npm run build`.
+- L'API est appelée à la même adresse que la page (`src/app/api.ts`) ; en développement, `proxy.conf.json` renvoie `/api` vers
+  le port 7000.
+- Composants autonomes (pas de NgModule), chacun importe les modules Material qu'il utilise. Pas de zone.js : tout état
+  modifié après une réponse de l'API doit être un `signal`, sinon la page ne se redessine pas.
+- `src/app/app.routes.ts` : les pages, derrière `authGuard`. `Core/` : les pages ; `Services/` ; `Models/` (majuscules : Linux
+  distingue la casse).
+- `src/app/app.component.spec.ts` : l'application entière avec ses vraies routes, API simulée. `src/testing/fake-token.ts` :
+  un jeton de test.
+- Rien n'ajoute encore le jeton aux appels : la première page qui lit une route protégée devra créer un intercepteur HTTP
+  (`Authorization: Bearer …`).
