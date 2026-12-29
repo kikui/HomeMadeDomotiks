@@ -5,4 +5,9 @@ if (!process.env.TOKEN_SECRET) {
 
 module.exports = {
     TOKEN_SECRET: process.env.TOKEN_SECRET,
+    // 127.0.0.1 et pas localhost : Node peut lire localhost en IPv6, où MongoDB n'écoute pas par défaut.
+    MONGO_URL: process.env.MONGO_URL || 'mongodb://127.0.0.1:27017/api',
+    PORT: process.env.PORT || 7000,
+    // Vide : toutes les interfaces.
+    HOST: process.env.HOST || undefined,
 };

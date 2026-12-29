@@ -1,35 +1,44 @@
-﻿var User = require('../models/user.model');
-var bcrypt = require('bcryptjs');
-var jwt = require('jsonwebtoken');
-var config = require("../../config");
-const moment = require("moment")
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const config = require('../../config');
+const User = require('../models/user.model');
 const { userMapper } = require('../mappers/user.mapper');
 
-exports.create = function(req, res) {
-    var salt = bcrypt.genSaltSync(10);
-    var hasPassword = bcrypt.hashSync(req.body.password, salt);
-    User.createUser(req.body.email, req.body.pseudo, hasPassword).then((user) => {
+const TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
+const WRONG_CREDENTIALS = 'Email or Password is wrong';
+
+const isFilledString = (value) => typeof value === 'string' && value !== '';
+
+// Express 5 passe seul au gestionnaire d'erreurs une promesse rejetée.
+exports.create = async function (req, res) {
+    const { email, pseudo, password } = req.body || {};
+    if (!isFilledString(email) || !isFilledString(password)) {
+        return res.status(400).send('Email and Password are required');
+    }
+    try {
+        const user = await User.createUser(email, pseudo, await bcrypt.hash(password, 10));
         res.send(user);
-    }).catch((err) => {
-        res.status(500).send(err);
-    })
+    } catch (err) {
+        if (err.code === 11000) return res.status(409).send('Email already used');
+        if (err.name === 'ValidationError') return res.status(400).send(err.message);
+        throw err;
+    }
 };
 
-exports.login = function(req, res) {
-    User.findUserByEmail(req.body.email).then((user) => {
-        var isValidCredentials = bcrypt.compareSync(req.body.password, user.password);
-        if (!isValidCredentials) return res.status(400).send("Email or Password is wrong")
-        var token = jwt.sign({ id: user._id, isAdmin: user.isAdmin, expiresAt: moment().add(1, 'days').valueOf() }, config.TOKEN_SECRET);
-        res.header("auth-token", token).send({ "token": token, "user": userMapper(user)});
-    }).catch((e) => {
-        console.log("mange tes morts !!")
-        console.log(e)
-        res.status(400).send("Email or Password is wrong")
-    })
+exports.login = async function (req, res) {
+    const { email, password } = req.body || {};
+    if (!isFilledString(email) || !isFilledString(password)) return res.status(400).send(WRONG_CREDENTIALS);
+
+    const user = await User.findUserByEmail(email);
+    if (!user || !(await bcrypt.compare(password, user.password))) return res.status(400).send(WRONG_CREDENTIALS);
+
+    const token = jwt.sign(
+        { id: user._id.toString(), isAdmin: user.isAdmin, expiresAt: Date.now() + TOKEN_LIFETIME_MS },
+        config.TOKEN_SECRET
+    );
+    res.header('auth-token', token).send({ token, user: userMapper(user) });
 };
 
-exports.getAll = function(req, res) {
-    User.findAll().then((users) => {
-        res.send({"users": users });
-    })
-}
+exports.getAll = async function (req, res) {
+    res.send({ users: await User.findAll() });
+};

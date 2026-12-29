@@ -1,0 +1,33 @@
+const express = require('express');
+const userRoute = require('./routes/user.routes');
+
+const app = express();
+
+app.use(express.json());
+
+// Le back-office de développement tourne sur un autre port : le navigateur demande d'abord la permission (OPTIONS).
+function cors(req, res, next) {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+}
+
+app.use('/api/v1/user', cors, userRoute);
+
+app.use(function (req, res, next) {
+    const err = new Error('Not Found');
+    err.status = 404;
+    next(err);
+});
+
+app.use(function (err, req, res, next) {
+    if (res.headersSent) return next(err);
+    const status = err.status || 500;
+    // Le détail d'une panne reste dans le journal du serveur.
+    if (status >= 500) console.error(err);
+    res.status(status).json({ message: status >= 500 ? 'Internal Server Error' : err.message, status });
+});
+
+module.exports = app;

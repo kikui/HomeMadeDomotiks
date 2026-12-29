@@ -3,18 +3,27 @@
   "version": "1.0.0",
   "description": "Api de communication entre le BO et l'arduino",
   "main": "server.js",
+  "private": true,
   "author": {
     "name": "kikui"
   },
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "demo": "node scripts/demo.js",
+    "creer-admin": "node scripts/creer-admin.js",
+    "test": "node --test \"test/*.test.js\""
+  },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
-    "body-parser": "^1.19.0",
-    "express": "^4.16.3",
-    "jsonwebtoken": "^8.5.1",
-    "moment": "^2.29.1",
-    "mongoose": "^5.11.4"
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.7"
   },
   "devDependencies": {
-    "nodemon": "^1.17.2"
+    "mongodb-memory-server": "^12.1.0"
   }
 }
