@@ -60,6 +60,10 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   1. `POST /voix/ordre`, voix reconnue d'un **administrateur** qui a un téléphone enregistré → `Porte.request`, un défi valable 60 s, en mémoire ;
   2. `POST /porte/confirm`, ce défi signé par le téléphone de **ce** compte (WebAuthn, `src/helpers/passkey.js`, sans bibliothèque) ;
   3. l'ouverture est écrite en base (`ouvertures`), puis la serrure ouvre. Base en panne : elle n'ouvre pas.
+  - Verrouillage automatique : une échéance (`due`), en mémoire et en base (`portes`, recopiée par `load`), tenue par `Porte.run()`, que `server.js`
+    appelle chaque seconde : jamais par les échanges des cartes, une carte débranchée laisserait la porte ouverte. `confirm` la pose avant d'ouvrir ;
+    `Absence.set` appelle `Porte.leave()` au départ. Une échéance n'est effacée que par le verrouillage commencé après elle (`settle` compare l'objet).
+    « Jamais » (`lockAfterMinutes: null`) ne vaut pas pendant une absence. `porte.model.js` ne connaît pas l'absence (`isAway` vient du contrôleur) : pas de boucle d'imports.
   - Règles à ne pas casser : aucune route n'ouvre sans ces étapes ; pas de « garder la connexion » ni de réglage qui les saute ; un téléphone par
     compte, jamais remplacé sans la signature de l'ancien ou `npm run oublier-telephone` sur le serveur ; la personne vérifiée (`USER_VERIFIED`) ;
     un compte simple n'ouvre pas (l'administrateur automatique pourrait sinon créer un compte, lui apprendre sa voix et son téléphone).
@@ -73,7 +77,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
-- `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies).
+- `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies) ; `figer(t)` fige l'heure et rend `avancer(durée)`, qui appelle `Porte.run()`.
 - `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
@@ -128,7 +132,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   poser ailleurs tel quel) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
   `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
   `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
-- `Core/porte/` : l'état de la porte, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. Le bouton
+- `Core/porte/` : l'état de la porte, son verrouillage automatique, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. Le bouton
   « Parler » y est ; depuis Lumos, un lien y mène. `Services/telephone.service.ts` parle à WebAuthn (HTTPS ou `localhost`, pas `127.0.0.1`) ;
   les tests le remplacent. Essai réel : Chromium, `WebAuthn.addVirtualAuthenticator` (CDP), et le faux micro ci-dessus.
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.
