@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées et deux ambiances (« Soirée film », « Bonne nuit »).
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit ») et une règle (salon → plafonnier).
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -37,6 +37,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
+| `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
+| `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
+| `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
@@ -98,6 +101,37 @@ curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H '
 Les mesures sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
 une panne de la base, les points attendent en mémoire, un jour au plus. Refus : `400` période inconnue, `404` capteur inconnu.
 
+## Règles automatiques
+
+Quelqu'un entre dans une pièce, une lampe s'allume ; la pièce reste vide, elle s'éteint :
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/regles \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' \
+  -d '{"sensor":{"card":"demo","id":"chambre"},"lamp":{"card":"demo","id":"chevet"},"offAfterMinutes":5,"from":"18:00","to":"08:00"}'
+```
+
+- `offAfterMinutes` : minutes sans personne avant d'éteindre, de 1 à 240 ; `null` (par défaut) : ne jamais éteindre ;
+- `from`, `to` : heures où la règle allume, à l'heure de la maison (`TIME_ZONE`), minuit compris ; `null` : toujours ;
+- `isEnabled` : `true` par défaut.
+
+Une lampe allumée à la main n'est jamais éteinte par une règle. Une lampe servie par plusieurs pièces attend que toutes
+soient vides. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
+Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
+
+## Mode absence
+
+```sh
+curl -X PUT http://127.0.0.1:7000/api/v1/absence \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true,"simulates":true}'
+# {"isActive":true,"simulates":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}]}
+```
+
+Tout s'éteint et les règles se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
+pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
+une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
+d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant.
+
 ## Une carte simulée de plus
 
 Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural ; `salon`, quelqu'un y entre ou en sort) :
@@ -125,6 +159,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | `TOKEN_SECRET` | aucune, obligatoire | signe les jetons |
 | `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
+| `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles et la présence simulée |
 | `PORT` | `7000` | port de l'API |
 | `HOST` | toutes les interfaces (`127.0.0.1` en démo) | adresse d'écoute |
 

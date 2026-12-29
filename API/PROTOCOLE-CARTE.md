@@ -52,7 +52,7 @@ X-Card-Key: <la clé CARD_KEY de l'API>
 | `sensors[].temperature` | en °C, de -40 à 85 ; arrondie au dixième par l'API |
 | `sensors[].humidity` | humidité de l'air en %, de 0 à 100 ; arrondie au dixième par l'API |
 | `orders` | lampes à changer ; vide le plus souvent. Chaque ordre donne `id` et seulement les réglages à changer |
-| `nextSyncMs` | délai avant le prochain échange, en millisecondes |
+| `nextSyncMs` | délai avant le prochain échange, en millisecondes ; `0` si un ordre attend déjà, par exemple d'une règle automatique |
 
 ## Ce que fait la carte
 
