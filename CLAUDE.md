@@ -4,6 +4,9 @@ Domotique maison, l'application « Maison » : une API (`API/`, Node 26, Express
 leurs essais communs dans un vrai navigateur (`E2E/`, Playwright).
 Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en `@exemple.test`. Commits en français.
 
+Vrai matériel : rien n'est branché. `MATERIEL.md` dit quoi brancher d'abord (bande LED sur une ESP32), comment une carte joint l'API (HTTPS, une
+porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le robot. Ne pas élargir cette porte : la connexion automatique est derrière.
+
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
   mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un robot aspirateur simulé dont une minute passe en une seconde, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.

@@ -1,7 +1,8 @@
 # Protocole entre l'API et une carte (version 1)
 
-Une carte ESP8266 pilote des lampes, lit des capteurs, ou les deux. **C'est toujours elle qui appelle l'API**, en HTTP et en JSON : elle n'a
-besoin ni d'adresse fixe ni de port ouvert, et l'API peut être ailleurs que dans la maison.
+Une carte Wi-Fi (la première sera une ESP32, voir [MATERIEL.md](../MATERIEL.md)) pilote des lampes, lit des capteurs, ou les deux.
+**C'est toujours elle qui appelle l'API**, en HTTP et en JSON : elle n'a besoin ni d'adresse fixe ni de port ouvert, et l'API peut être
+ailleurs que dans la maison.
 
 La carte fait foi : l'API montre l'état qu'elle annonce, et ne fait que lui transmettre des ordres.
 
@@ -90,7 +91,7 @@ Un interrupteur mural change la lampe directement ; l'API l'apprend à l'échang
 ## Limites
 
 - La clé est la même pour toutes les cartes et circule en clair en HTTP : à garder sur le réseau de la maison, ou passer
-  par du HTTPS si l'API est dehors.
+  par du HTTPS si l'API est dehors. Le montage retenu et essayé est dans [MATERIEL.md](../MATERIEL.md).
 - Deux cartes du même nom s'écrasent l'une l'autre.
 
 ## Essayer sans carte
