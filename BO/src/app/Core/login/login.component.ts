@@ -1,6 +1,5 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
-import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService } from 'src/app/Services/auth.service';
@@ -12,7 +11,7 @@ import { saveToken, TokenUser } from 'src/app/models/token.model';
     styleUrls: ['./login.component.scss']
 })
 
-export class LoginComponent implements OnInit, OnDestroy {
+export class LoginComponent implements OnInit {
 
     appVersion = environment.version;
 
@@ -21,8 +20,6 @@ export class LoginComponent implements OnInit, OnDestroy {
     hide = true;
 
     private returnUrl: string;
-
-    private rememberMeSubscription: Subscription;
 
     constructor(private fb: FormBuilder, private authService: AuthService,
         private router: Router, private route: ActivatedRoute) {
@@ -35,20 +32,19 @@ export class LoginComponent implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         this.returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/infos';
-        this.rememberMeSubscription = this.authService.loginData.subscribe((data: FormGroup) => {
-            if (data) {
-                this.loginForm = data
-                this.login(data);
-            }
-        }, error => console.error(error));
-        this.authService.rememberMe();
+        const email = this.authService.getRememberedEmail();
+        if (email) {
+            this.loginForm.patchValue({ login: email, rememberMe: true });
+        }
     }
 
     login(loginForm: FormGroup) {
         this.error = '';
         if (loginForm.valid) {
-            if (loginForm.value['rememberMe'] == true || loginForm.value['rememberMe'] == "true") {
-                this.authService.rememberMe(loginForm);
+            if (loginForm.value.rememberMe) {
+                this.authService.rememberEmail(loginForm.value.login);
+            } else {
+                this.authService.forgetEmail();
             }
             this.authService.login(loginForm.value.login, loginForm.value.password).subscribe((data: TokenUser) => {
                 saveToken(data.token);
@@ -58,9 +54,5 @@ export class LoginComponent implements OnInit, OnDestroy {
                 this.error = 'Veuillez vérifier vos informations de connexion';
             })
         }
-    }
-
-    ngOnDestroy() {
-        this.rememberMeSubscription.unsubscribe();
     }
 }
