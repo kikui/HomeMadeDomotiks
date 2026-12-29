@@ -13,10 +13,12 @@ const app = require('../src/app');
 const Ambiance = require('../src/models/ambiance.model');
 const Lumos = require('../src/models/lumos.model');
 const Porte = require('../src/models/porte.model');
+const User = require('../src/models/user.model');
 const { SimulatedLock } = require('../src/serrures/simule');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
 let mongo, server, url, salon, chambre, serrure;
+User.trust({ x: false, chef: true });
 
 before(async () => {
     mongo = await MongoMemoryServer.create();

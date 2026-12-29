@@ -10,10 +10,12 @@ process.env.CARD_KEY = KEY;
 const config = require('../config');
 const app = require('../src/app');
 const Lumos = require('../src/models/lumos.model');
+const User = require('../src/models/user.model');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
 // Aucune base ici : les lampes n'en ont pas besoin.
 let server, url, carte;
+User.trust({ x: false, chef: true });
 
 before(async () => {
     // Seule l'heure est simulée : les délais du réseau restent réels.
@@ -58,7 +60,7 @@ test('une carte annonce ses lampes : tout compte connecté les voit', async () =
     assert.deepEqual(await lampes(), []);
     await carte.sync();
     for (const isAdmin of [false, true]) {
-        const res = await lister(connexion({ isAdmin }));
+        const res = await lister(connexion({ id: isAdmin ? 'chef' : 'x', isAdmin }));
         assert.equal(res.status, 200);
         assert.equal(res.headers.get('cache-control'), 'no-store');
         assert.deepEqual((await res.json()).lumos, [
@@ -254,7 +256,7 @@ test('sans connexion valable : ni liste ni ordre, et la clé d’une carte n’y
 });
 
 test('carte refusée : sans clé, mauvaise clé, jeton d’administrateur, ou API sans CARD_KEY', async () => {
-    for (const entetes of [{}, { 'X-Card-Key': 'autre' }, connexion({ isAdmin: true })]) {
+    for (const entetes of [{}, { 'X-Card-Key': 'autre' }, connexion({ id: 'chef', isAdmin: true })]) {
         assert.equal((await synchroniser(message(), entetes)).status, 401);
     }
     config.CARD_KEY = '';

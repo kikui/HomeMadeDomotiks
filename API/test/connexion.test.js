@@ -33,7 +33,7 @@ after(async () => {
 
 beforeEach(async () => {
     config.CONNEXION_AUTO = false;
-    await User.deleteMany({});
+    await User.clear();
     const hash = await bcrypt.hash('bon-mdp', 4);
     admin = await User.createUser('admin@exemple.test', 'admin', hash, true);
     membre = await User.createUser('membre@exemple.test', 'membre', hash);
@@ -45,9 +45,9 @@ const post = (chemin, corps, headers = {}) => fetch(url + chemin, {
     body: typeof corps === 'string' ? corps : JSON.stringify(corps),
 });
 const jeton = (contenu, secret = SECRET, options) =>
-    jwt.sign({ id: 'x', isAdmin: true, expiresAt: Date.now() + JOUR_MS, ...contenu }, secret, options);
+    jwt.sign({ id: String(admin.id), isAdmin: true, expiresAt: Date.now() + JOUR_MS, ...contenu }, secret, options);
 const bearer = (token) => ({ Authorization: `Bearer ${token}` });
-const nouveau = { email: 'nouveau@exemple.test', pseudo: 'nouveau', password: 'un-mdp' };
+const nouveau = { email: 'nouveau@exemple.test', pseudo: 'nouveau', password: 'mdp-neuf' };
 
 test('connexion : un jeton valable un jour et le compte, sans le mot de passe', async () => {
     const res = await post('/login', { email: 'membre@exemple.test', password: 'bon-mdp' });
@@ -104,14 +104,25 @@ test('création : e-mail déjà pris 409, champ manquant 400', async () => {
     const entetes = bearer(jeton());
     assert.equal((await post('/create', { ...nouveau, email: admin.email }, entetes)).status, 409);
     assert.equal((await post('/create', { email: nouveau.email }, entetes)).status, 400);
-    assert.equal((await post('/create', { password: 'x' }, entetes)).status, 400);
+    for (const [champ, valeur] of [
+        ['email', undefined], ['email', 'sans-arobase'], ['email', 'deux mots@exemple.test'], ['email', { $gt: '' }], ['email', `${'a'.repeat(250)}@b.fr`],
+        ['pseudo', undefined], ['pseudo', '  '], ['pseudo', 'a'.repeat(41)],
+        ['password', undefined], ['password', 'sept-7c'], ['password', 'é'.repeat(40)], ['password', 12345678],
+    ]) {
+        const res = await post('/create', { ...nouveau, [champ]: valeur }, entetes);
+        assert.equal(res.status, 400, `${champ} ${JSON.stringify(valeur)}`);
+        assert.ok((await res.json()).message);
+    }
+    assert.equal(await User.countDocuments(), 2);
 });
 
 // Les routes réservées aux administrateurs refusent tous ces appels.
 const refus = () => [
     ['sans jeton', {}, 401],
-    ['compte simple', bearer(jeton({ isAdmin: false })), 403],
-    ['jeton sans rôle', bearer(jeton({ isAdmin: undefined })), 403],
+    ['compte simple', bearer(jeton({ id: String(membre.id), isAdmin: false })), 403],
+    ['compte simple au jeton d’administrateur', bearer(jeton({ id: String(membre.id) })), 403],
+    ['compte inconnu', bearer(jeton({ id: '0123456789abcdef01234567' })), 401],
+    ['jeton sans compte', bearer(jeton({ id: undefined })), 401],
     ['jeton expiré', bearer(jeton({ expiresAt: Date.now() - 1 })), 401],
     ['jeton sans date de fin', bearer(jeton({ expiresAt: undefined })), 401],
     ['autre secret', bearer(jeton({}, 'autre-secret')), 401],
@@ -197,19 +208,122 @@ test('connexion automatique retirée : ses jetons sont refusés aussitôt, ceux 
 
 test('connexion automatique sans administrateur : 409 qui dit quoi faire, jamais un compte simple', async () => {
     config.CONNEXION_AUTO = true;
-    await User.deleteOne({ _id: admin.id });
+    await User.deleteUser(admin.id);
     const res = await post('/login/auto', {});
     assert.equal(res.status, 409);
     assert.match((await res.json()).message, /creer-admin/);
 });
 
-test('modèle : modifier ne touche que les champs donnés, supprimer retire le compte', async () => {
-    await User.updateUser(membre.id, { pseudo: 'renommé' });
-    const lu = await User.findUserByEmail('membre@exemple.test');
-    assert.equal(lu.pseudo, 'renommé');
-    assert.equal(lu.isAdmin, false);
-    await User.deleteUser(membre.id);
-    assert.equal(await User.findUserByEmail('membre@exemple.test'), null);
+const ouvrir = async (email, password = 'bon-mdp', remember) => (await (await post('/login', { email, password, remember })).json()).token;
+const lire = (token) => fetch(url + '/all', { headers: bearer(token) });
+const envoyer = (method, chemin, token, corps) => fetch(url + chemin, {
+    method, headers: { 'Content-Type': 'application/json', ...(token && bearer(token)) }, body: corps && JSON.stringify(corps),
+});
+const changer = (id, token, corps) => envoyer('PUT', `/${id}/password`, token, corps);
+const supprimer = (id, token) => envoyer('DELETE', `/${id}`, token);
+
+test('changer un mot de passe, supprimer un compte : refusés sans jeton d’administrateur valable', async () => {
+    for (const [nom, entetes, statut] of refus()) {
+        for (const [method, chemin] of [['PUT', `/${membre.id}/password`], ['DELETE', `/${membre.id}`]]) {
+            const res = await fetch(url + chemin, {
+                method, headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify({ password: 'nouveau-mdp' }),
+            });
+            assert.equal(res.status, statut, `${method} ${nom}`);
+        }
+    }
+    assert.equal((await post('/login', { email: membre.email, password: 'bon-mdp' })).status, 200);
+});
+
+test('mot de passe d’un membre changé : l’ancien et ses jetons sont refusés aussitôt, les autres comptes gardent les leurs', async () => {
+    const [chef, avant] = [await ouvrir(admin.email), await ouvrir(membre.email, 'bon-mdp', true)];
+    assert.equal((await lire(avant)).status, 403);
+    const res = await changer(membre.id, chef, { password: 'nouveau-mdp' });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { token: null });
+    assert.equal((await lire(avant)).status, 401);
+    assert.equal((await post('/login', { email: membre.email, password: 'bon-mdp' })).status, 400);
+    assert.equal((await lire(await ouvrir(membre.email, 'nouveau-mdp'))).status, 403);
+    assert.equal((await lire(chef)).status, 200);
+});
+
+test('son propre mot de passe : l’actuel est demandé, cet appareil reste connecté et pas les autres', async () => {
+    const [ici, ailleurs] = [await ouvrir(admin.email, 'bon-mdp', true), await ouvrir(admin.email)];
+    for (const current of [undefined, 'mauvais', { $gt: '' }]) {
+        const res = await changer(admin.id, ici, { password: 'nouveau-mdp', current });
+        assert.equal(res.status, 403);
+        assert.match((await res.json()).message, /actuel/);
+    }
+    assert.equal((await lire(ailleurs)).status, 200);
+    const { token } = await (await changer(admin.id, ici, { password: 'nouveau-mdp', current: 'bon-mdp' })).json();
+    assert.equal(jwt.verify(token, SECRET).expiresAt, jwt.verify(ici, SECRET).expiresAt);
+    assert.equal((await lire(token)).status, 200);
+    for (const vieux of [ici, ailleurs]) assert.equal((await lire(vieux)).status, 401);
+});
+
+test('connexion automatique : changer le mot de passe demande aussi l’actuel, et le jeton rendu reste automatique', async () => {
+    config.CONNEXION_AUTO = true;
+    const { token: auto } = await (await post('/login/auto', {})).json();
+    assert.equal((await changer(admin.id, auto, { password: 'nouveau-mdp' })).status, 403);
+    const { token } = await (await changer(admin.id, auto, { password: 'nouveau-mdp', current: 'bon-mdp' })).json();
+    assert.equal((await lire(token)).status, 200);
+    config.CONNEXION_AUTO = false;
+    assert.equal((await lire(token)).status, 401, 'il ne survit pas à la connexion automatique');
+});
+
+test('mot de passe refusé : autre administrateur 403, trop court ou trop long 400, compte inconnu 404', async () => {
+    const second = await User.createUser('second@exemple.test', 'second', await bcrypt.hash('mdp-second', 4), true);
+    const chef = await ouvrir(admin.email);
+    assert.equal((await changer(second.id, chef, { password: 'nouveau-mdp', current: 'bon-mdp' })).status, 403);
+    assert.equal((await post('/login', { email: second.email, password: 'mdp-second' })).status, 200);
+    for (const password of [undefined, '', 'court', 'a'.repeat(73), { $gt: '' }]) {
+        assert.equal((await changer(membre.id, chef, { password })).status, 400, JSON.stringify(password));
+    }
+    for (const id of ['0123456789abcdef01234567', 'nimporte-quoi']) {
+        assert.equal((await changer(id, chef, { password: 'nouveau-mdp' })).status, 404);
+        assert.equal((await supprimer(id, chef)).status, 404);
+    }
+});
+
+test('suppression : le compte perd aussitôt sa connexion, même après un redémarrage de l’API', async () => {
+    const [chef, sien] = [await ouvrir(admin.email), await ouvrir(membre.email, 'bon-mdp', true)];
+    assert.equal((await supprimer(membre.id, chef)).status, 204);
+    assert.equal((await lire(sien)).status, 401);
+    assert.equal((await post('/login', { email: membre.email, password: 'bon-mdp' })).status, 400);
+    assert.equal((await supprimer(membre.id, chef)).status, 404);
+    assert.deepEqual((await (await lire(chef)).json()).users.map((u) => u.pseudo), ['admin']);
+    User.restart();
+    await User.load();
+    assert.equal((await lire(sien)).status, 401);
+    // L'adresse est libre : un compte recréé avec elle n'hérite de rien.
+    assert.equal((await post('/create', { ...nouveau, email: membre.email }, bearer(chef))).status, 200);
+    assert.equal((await lire(sien)).status, 401);
+});
+
+test('suppression : jamais son propre compte, même écrit en majuscules', async () => {
+    const chef = await ouvrir(admin.email);
+    for (const id of [String(admin.id), String(admin.id).toUpperCase()]) assert.equal((await supprimer(id, chef)).status, 409);
+    assert.equal((await lire(chef)).status, 200);
+});
+
+test('deux administrateurs qui se suppriment en même temps : il en reste un', async () => {
+    const second = await User.createUser('second@exemple.test', 'second', await bcrypt.hash('bon-mdp', 4), true);
+    const [a, b] = [await ouvrir(admin.email), await ouvrir(second.email)];
+    const statuts = (await Promise.all([supprimer(second.id, a), supprimer(admin.id, b)])).map((r) => r.status);
+    assert.deepEqual(statuts.sort(), [204, 401]);
+    assert.equal(await User.countDocuments({ isAdmin: true }), 1);
+});
+
+test('suppression ratée en route : le compte reste entier, à supprimer de nouveau', async () => {
+    await assert.rejects(User.deleteUser(membre.id, String(admin.id), async () => { throw new Error('base en panne'); }), /en panne/);
+    const sien = await ouvrir(membre.email);
+    assert.equal((await lire(sien)).status, 403);
+});
+
+test('compte créé par un autre processus (creer-admin) : reconnu sans redémarrer l’API', async () => {
+    const { insertedId } = await User.collection.insertOne({ email: 'tiers@exemple.test', pseudo: 'tiers', password: await bcrypt.hash('bon-mdp', 4), isAdmin: true });
+    assert.equal((await lire(await ouvrir('tiers@exemple.test'))).status, 200);
+    // Un jeton d'avant les numéros de session, sur un compte d'avant eux.
+    assert.equal((await lire(jeton({ id: String(insertedId) }))).status, 200);
 });
 
 test('le navigateur peut appeler l’API depuis le back-office (CORS)', async () => {

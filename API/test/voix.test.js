@@ -292,6 +292,19 @@ test('une voix inconnue, à moitié apprise, effacée ou d’un compte supprimé
     assert.ok(Lumos.findAll().every((l) => l.wanted === null));
 });
 
+test('compte supprimé pendant l’écoute d’une phrase : aucune empreinte ne reste', async () => {
+    const parti = await User.createUser('parti@exemple.test', 'Parti', 'x');
+    const entetes = jeton(parti);
+    Voix.use({
+        isInstalled: () => true, wake: () => {}, listen: async () => {
+            await User.deleteUser(parti.id, null, () => Voix.forget(String(parti.id)));
+            return { text: null, print: INCONNU };
+        },
+    });
+    assert.equal((await appeler('POST', '/phrases', { corps: wav(), entetes })).status, 401);
+    assert.equal(await mongoose.connection.collection('voix').countDocuments({ user: String(parti.id) }), 0);
+});
+
 test('un ordre pas compris ou impossible : rien ne bouge, et dit pourquoi', async () => {
     await apprendre(lea, LEA);
     const inconnu = await dire('Éteins le ventilateur');

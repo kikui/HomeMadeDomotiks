@@ -7,12 +7,14 @@ const SECRET = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 const app = require('../src/app');
 const Robot = require('../src/models/robot.model');
+const User = require('../src/models/user.model');
 const { createRobot } = require('../src/robots');
 const { SimulatedRobot } = require('../src/robots/simule');
 
 const MINUTE = 60_000;
 const HEURE = 60 * MINUTE;
 let server, url, robot;
+User.trust({ x: false, chef: true });
 
 before(async () => {
     // Seule l'heure est simulée : les délais du réseau restent réels.

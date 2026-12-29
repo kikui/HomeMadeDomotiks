@@ -16,6 +16,7 @@ const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
 const Regle = require('../src/models/regle.model');
 const Robot = require('../src/models/robot.model');
+const User = require('../src/models/user.model');
 const { SimulatedRobot } = require('../src/robots/simule');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
@@ -27,6 +28,7 @@ const JOUR = 24 * HEURE;
 const MIDI = Date.parse('2030-01-15T11:00:00Z');
 
 let mongo, server, url, carte, presence, robot;
+User.trust({ x: false, chef: true });
 
 before(async () => {
     mongo = await MongoMemoryServer.create();

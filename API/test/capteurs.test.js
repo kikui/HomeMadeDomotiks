@@ -12,6 +12,7 @@ process.env.CARD_KEY = KEY;
 const app = require('../src/app');
 const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
+const User = require('../src/models/user.model');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
 const MINUTE = 60_000;
@@ -19,6 +20,7 @@ const MINUTE = 60_000;
 const DEBUT = Date.now() - Date.now() % (30 * MINUTE);
 
 let mongo, server, url, carte, mesures;
+User.trust({ x: false, chef: true });
 
 before(async () => {
     mongo = await MongoMemoryServer.create();

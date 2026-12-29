@@ -507,3 +507,26 @@ test('un verrouillage encore en route quand la porte est ouverte n’annule pas 
     await avancer(5 * MINUTE);
     assert.equal(fermee(), true);
 });
+
+test('compte supprimé : plus de jeton, de voix, de téléphone ni d’ouverture en attente ; celui qui reste ouvre toujours', async () => {
+    const parti = await User.createUser('parti@exemple.test', 'Parti', 'x', true);
+    await mongoose.connection.collection('voix').insertOne({
+        user: idDe(parti), speakerModel: require('../src/voix/modeles').SPEAKER_MODEL, prints: Voix.PHRASES.map(() => INCONNU),
+    });
+    const [sien, mien] = [await enregistrer(new Telephone(), parti), await enregistrer()];
+    assert.equal((await dire('Ouvre la porte.', INCONNU)).person, 'Parti');
+    const { challenge } = (await lire(parti)).request;
+
+    const res = await fetch(`${url}/user/${idDe(parti)}`, { method: 'DELETE', headers: jeton(chef) });
+    assert.equal(res.status, 204);
+    assert.equal((await confirmer(sien.signer(challenge), parti)).status, 401);
+    assert.equal((await lire(parti)).status, 401);
+    assert.equal((await dire('Ouvre la porte.', INCONNU)).status, 403);
+    assert.equal(fermee(), true);
+    for (const [table, filtre] of [['voix', { user: idDe(parti) }], ['telephones', { _id: idDe(parti) }]]) {
+        assert.equal(await mongoose.connection.collection(table).countDocuments(filtre), 0, table);
+    }
+
+    await dire('Ouvre la porte.');
+    assert.equal((await confirmer(mien.signer((await lire()).request.challenge))).isLocked, false);
+});

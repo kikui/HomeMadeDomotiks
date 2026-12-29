@@ -16,6 +16,7 @@ const Ambiance = require('../src/models/ambiance.model');
 const Horaire = require('../src/models/horaire.model');
 const Lumos = require('../src/models/lumos.model');
 const Porte = require('../src/models/porte.model');
+const User = require('../src/models/user.model');
 const { SimulatedLock } = require('../src/serrures/simule');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
@@ -28,6 +29,7 @@ const MIDI = Date.parse('2030-01-15T11:00:00Z');
 const TOUS = [1, 2, 3, 4, 5, 6, 7];
 
 let mongo, server, url, carte, serrure, nuit;
+User.trust({ x: false, chef: true });
 
 before(async () => {
     mongo = await MongoMemoryServer.create();

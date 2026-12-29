@@ -91,6 +91,11 @@ exports.learn = async function (user, wav) {
         if (err.code === 11000) fail(409, 'Votre voix est déjà apprise ; effacez-la pour recommencer.');
         throw err;
     }
+    // Le compte a pu être supprimé pendant l'écoute : ne garder aucune empreinte de quelqu'un qui est parti.
+    if (!await User.access(user)) {
+        await exports.forget(user);
+        fail(401, 'Ce compte n’existe plus.');
+    }
     return exports.read(user);
 };
 
