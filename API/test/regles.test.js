@@ -1,0 +1,386 @@
+const { test, before, after, beforeEach, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+const SECRET = crypto.randomBytes(32).toString('hex');
+const KEY = crypto.randomBytes(32).toString('hex');
+process.env.TOKEN_SECRET = SECRET;
+process.env.CARD_KEY = KEY;
+process.env.TIME_ZONE = 'Europe/Paris';
+const app = require('../src/app');
+const Absence = require('../src/models/absence.model');
+const Capteur = require('../src/models/capteur.model');
+const Lumos = require('../src/models/lumos.model');
+const Regle = require('../src/models/regle.model');
+const { SimulatedCard } = require('../scripts/carte-simulee');
+
+const SECONDE = 1000;
+const MINUTE = 60 * SECONDE;
+const HEURE = 60 * MINUTE;
+const JOUR = 24 * HEURE;
+// Un jour d'hiver à midi, heure de Paris (UTC+1).
+const MIDI = Date.parse('2030-01-15T11:00:00Z');
+
+let mongo, server, url, carte, presence;
+
+before(async () => {
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri('test'));
+    await Capteur.init();
+    // Seule l'heure est simulée : les délais du réseau et de la base restent réels.
+    mock.timers.enable({ apis: ['Date'], now: MIDI });
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    url = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+    mock.timers.reset();
+    server?.close();
+    await mongoose.disconnect();
+    await mongo?.stop();
+});
+
+beforeEach(async () => {
+    mock.timers.setTime(MIDI);
+    Lumos.clear();
+    await Promise.all([Capteur.clear(), Regle.clear(), Absence.clear()]);
+    presence = { salon: false, chambre: false };
+    carte = nouvelleCarte('demo');
+    await passer();
+});
+
+const nouvelleCarte = (id) => new SimulatedCard({
+    url, key: KEY, id,
+    sensors: ['salon', 'chambre'].map((piece) => ({ id: piece, room: piece, read: () => ({ presence: presence[piece] }) })),
+});
+const connexion = (contenu, secret = SECRET) => ({
+    Authorization: `Bearer ${jwt.sign({ id: 'x', isAdmin: false, expiresAt: Date.now() + 365 * JOUR, ...contenu }, secret)}`,
+});
+const appeler = (method, chemin, corps, headers = connexion()) => fetch(`${url}/api/v1${chemin}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: corps === undefined ? undefined : JSON.stringify(corps),
+});
+const lire = async (chemin) => (await appeler('GET', chemin)).json();
+const REGLE = {
+    sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' },
+    offAfterMinutes: 5, from: null, to: null, isEnabled: true,
+};
+const CHAMBRE = { ...REGLE, sensor: { card: 'demo', id: 'chambre' } };
+async function creer(modifs) {
+    const res = await appeler('POST', '/regles', { ...REGLE, ...modifs });
+    assert.equal(res.status, 201);
+    return res.json();
+}
+const allumees = (c = carte) => c.lamps.filter((l) => l.isActive).map((l) => l.id);
+// Avance l'heure puis laisse la carte échanger : annoncer, recevoir l'ordre, le confirmer.
+async function passer(duree = 0) {
+    mock.timers.tick(duree);
+    for (let i = 0; i < 3; i++) await carte.sync();
+}
+async function occuper(piece, quelquUn) {
+    presence[piece] = quelquUn;
+    await passer(SECONDE);
+}
+const partir = async (corps) => {
+    const res = await appeler('PUT', '/absence', { isActive: true, ...corps });
+    assert.equal(res.status, 200);
+    return res.json();
+};
+
+test('règles : créer, lister, remplacer, supprimer ; gardées après un redémarrage', async () => {
+    const regle = await creer();
+    assert.deepEqual(regle, { id: regle.id, ...REGLE });
+    const autre = await creer({ lamp: { card: 'demo', id: 'bande' }, offAfterMinutes: null, from: '18:00', to: '08:00' });
+    await Regle.load();
+    assert.deepEqual((await lire('/regles')).regles, [regle, autre]);
+
+    const res = await appeler('PUT', `/regles/${regle.id}`, { ...REGLE, isEnabled: false });
+    assert.deepEqual(await res.json(), { ...regle, isEnabled: false });
+    assert.equal((await appeler('DELETE', `/regles/${autre.id}`)).status, 204);
+    const avant = await lire('/regles');
+    assert.deepEqual(avant.regles, [{ ...regle, isEnabled: false }]);
+    await Regle.load();
+    assert.deepEqual(await lire('/regles'), avant);
+});
+
+test('règle mal formée 400, inconnue 404, trop nombreuses 409', async () => {
+    const regle = await creer();
+    const mauvais = [
+        undefined, [], {}, { ...REGLE, sensor: null }, { ...REGLE, lamp: { card: '../x', id: 'a' } }, { ...REGLE, lamp: { card: 'demo' } },
+        ...[0, 241, 1.5, '5'].map((offAfterMinutes) => ({ ...REGLE, offAfterMinutes })),
+        ...[['18:00', null], [null, '08:00'], ['24:00', '08:00'], ['8:00', '09:00'], ['18:00', '18:00'], [18, 20], [{ $gt: '' }, '08:00']]
+            .map(([from, to]) => ({ ...REGLE, from, to })),
+        { ...REGLE, isEnabled: 'oui' },
+    ];
+    for (const corps of mauvais) {
+        assert.equal((await appeler('POST', '/regles', corps)).status, 400, JSON.stringify(corps));
+        assert.equal((await appeler('PUT', `/regles/${regle.id}`, corps)).status, 400, JSON.stringify(corps));
+    }
+    for (const id of ['0123456789abcdef01234567', 'x']) {
+        assert.equal((await appeler('PUT', `/regles/${id}`, REGLE)).status, 404);
+        assert.equal((await appeler('DELETE', `/regles/${id}`)).status, 404);
+    }
+    assert.deepEqual((await lire('/regles')).regles, [regle]);
+    for (let i = 1; i < 50; i++) await creer();
+    assert.equal((await appeler('POST', '/regles', REGLE)).status, 409);
+});
+
+test('quelqu’un entre : la lampe s’allume ; elle s’éteint une fois la pièce vide depuis 5 minutes', async () => {
+    await creer();
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond']);
+    for (let i = 0; i < 20; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond'], 'toujours là');
+    await occuper('salon', false);
+    await passer(4 * MINUTE + 50 * SECONDE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await passer(10 * SECONDE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('une arrivée fait revenir la carte tout de suite chercher son ordre', async () => {
+    await creer();
+    assert.equal(await carte.sync(), 1000);
+    presence.salon = true;
+    assert.equal(await carte.sync(), 0);
+    await carte.sync();
+    assert.deepEqual(allumees(), ['plafond']);
+    assert.equal(await carte.sync(), 1000);
+});
+
+test('revenir avant la fin du délai le remet à zéro', async () => {
+    await creer();
+    await occuper('salon', true);
+    await occuper('salon', false);
+    for (let i = 0; i < 4; i++) await passer(MINUTE);
+    await occuper('salon', true);
+    await occuper('salon', false);
+    for (let i = 0; i < 4; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('sans délai, la lampe reste allumée ; règle désactivée ou autre pièce : rien', async () => {
+    await creer({ offAfterMinutes: null });
+    await creer({ lamp: { card: 'demo', id: 'chevet' }, isEnabled: false });
+    await creer({ ...CHAMBRE, lamp: { card: 'demo', id: 'bande' } });
+    await occuper('salon', true);
+    await occuper('salon', false);
+    for (let i = 0; i < 10; i++) await passer(HEURE);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('la main garde le dernier mot : lampe allumée à la main jamais éteinte, lampe éteinte à la main pas rallumée', async () => {
+    await creer();
+    carte.press('plafond');
+    await passer();
+    await occuper('salon', true);
+    await occuper('salon', false);
+    for (let i = 0; i < 10; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond'], 'allumée avant d’entrer');
+
+    carte.press('plafond');
+    await passer();
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond']);
+    carte.press('plafond');
+    for (let i = 0; i < 3; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), [], 'éteinte à l’interrupteur, avec quelqu’un dans la pièce');
+    carte.press('plafond');
+    await occuper('salon', false);
+    for (let i = 0; i < 10; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond'], 'rallumée à la main : elle n’est plus à la règle');
+});
+
+test('deux pièces pour une lampe : elle attend que les deux soient vides', async () => {
+    await creer();
+    await creer({ ...CHAMBRE, offAfterMinutes: 1 });
+    await occuper('salon', true);
+    await occuper('chambre', true);
+    await occuper('salon', false);
+    for (let i = 0; i < 10; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await occuper('chambre', false);
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('les heures d’une règle suivent la maison, et passent minuit', async () => {
+    await creer({ from: '18:00', to: '08:00' });
+    // Heure de Paris → s'allume ou non. En été, Paris est à UTC+2.
+    for (const [date, attendu] of [
+        ['2030-01-15T16:59:00Z', []], ['2030-01-15T17:00:00Z', ['plafond']], ['2030-01-16T02:00:00Z', ['plafond']],
+        ['2030-01-16T07:00:00Z', []], ['2030-07-15T16:00:00Z', ['plafond']], ['2030-07-16T06:00:00Z', []],
+    ]) {
+        mock.timers.setTime(Date.parse(date));
+        await passer();
+        await occuper('salon', true);
+        assert.deepEqual(allumees(), attendu, date);
+        await occuper('salon', false);
+        await passer(5 * MINUTE);
+        assert.deepEqual(allumees(), [], date);
+    }
+});
+
+test('dans le doute, ne pas allumer : quelqu’un déjà là au démarrage, ou capteur muet entre-temps', async () => {
+    await creer();
+    mock.timers.tick(HEURE);
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), [], 'carte muette depuis une heure');
+    await occuper('salon', false);
+    await occuper('salon', null);
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond'], 'une mesure ratée ne cache pas une arrivée');
+});
+
+test('capteur sur une carte, lampe sur une autre ; carte de la lampe hors ligne : rien, même à son retour', async () => {
+    const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [] });
+    await garage.sync();
+    await creer({ lamp: { card: 'garage', id: 'plafond' } });
+    await occuper('salon', true);
+    await garage.sync();
+    await garage.sync();
+    assert.deepEqual(allumees(garage), ['plafond']);
+    garage.press('plafond');
+    await garage.sync();
+    await occuper('salon', false);
+    await passer(MINUTE);
+    await occuper('salon', true);
+    await garage.sync();
+    await garage.sync();
+    assert.deepEqual(allumees(garage), []);
+});
+
+test('supprimer une règle laisse sa lampe comme elle est', async () => {
+    const { id } = await creer();
+    await occuper('salon', true);
+    await appeler('DELETE', `/regles/${id}`);
+    await occuper('salon', false);
+    for (let i = 0; i < 10; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('absence : tout s’éteint, les règles se taisent, elles reprennent au retour', async () => {
+    assert.deepEqual(await lire('/absence'), { isActive: false, simulates: true, since: null, stillOn: [] });
+    await creer();
+    await occuper('salon', true);
+    carte.press('bande');
+    await passer();
+    const depart = await partir();
+    assert.deepEqual([depart.isActive, depart.since], [true, new Date(Date.now()).toISOString()]);
+    assert.deepEqual(depart.stillOn.map((l) => l.name), ['Plafonnier', 'Bande LED']);
+    await passer();
+    assert.deepEqual(allumees(), []);
+    assert.deepEqual((await lire('/absence')).stillOn, []);
+
+    await occuper('salon', false);
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), [], 'présence pendant l’absence');
+
+    await appeler('PUT', '/absence', { isActive: false });
+    await passer();
+    assert.deepEqual(allumees(), []);
+    await occuper('salon', false);
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('absence : une lampe injoignable est nommée, puis éteinte au retour de sa carte', async () => {
+    const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [] });
+    garage.press('chevet');
+    await garage.sync();
+    await passer(MINUTE);
+    await partir();
+    await passer(HEURE);
+    assert.deepEqual((await lire('/absence')).stillOn, [{ card: 'garage', id: 'chevet', name: 'Lampe de chevet' }]);
+    for (let i = 0; i < 3; i++) await garage.sync();
+    assert.deepEqual(allumees(garage), []);
+    assert.deepEqual((await lire('/absence')).stillOn, []);
+});
+
+test('absence : un visiteur peut allumer, la lampe ne lui est pas reprise', async () => {
+    await partir({ simulates: false });
+    await passer();
+    carte.press('chevet');
+    for (let i = 0; i < 5; i++) await passer(HEURE);
+    assert.deepEqual(allumees(), ['chevet']);
+});
+
+test('présence simulée : le soir, une lampe à la fois, dans plusieurs pièces ; la nuit et le jour, aucune', async () => {
+    await partir();
+    const vues = new Set();
+    const debuts = new Set();
+    for (let jour = 0; jour < 4; jour++) {
+        let debut = null;
+        for (let minute = 0; minute < 24 * 60; minute += 10) {
+            mock.timers.setTime(MIDI + jour * JOUR + minute * MINUTE);
+            await passer();
+            const paris = (12 * 60 + minute) % (24 * 60);
+            const ids = allumees();
+            assert.ok(ids.length <= 1, ids.join());
+            if (paris >= 18 * 60 + 45 && paris < 22 * 60 + 30) assert.equal(ids.length, 1, `allumée à ${paris / 60} h`);
+            if (paris < 18 * 60 || paris >= 23 * 60 + 15) assert.equal(ids.length, 0, `éteinte à ${paris / 60} h`);
+            if (ids.length > 0) debut ??= paris;
+            ids.forEach((id) => vues.add(id));
+        }
+        debuts.add(debut);
+    }
+    assert.ok(vues.size > 1, [...vues].join());
+    assert.equal(debuts.has(null), false);
+});
+
+test('partir en pleine soirée : tout reste éteint 15 minutes avant la simulation ; la couper éteint', async () => {
+    mock.timers.setTime(Date.parse('2030-01-15T19:00:00Z'));
+    await passer();
+    const { since } = await partir();
+    for (let i = 0; i < 14; i++) {
+        await passer(MINUTE);
+        assert.deepEqual(allumees(), []);
+    }
+    await passer(MINUTE);
+    assert.equal(allumees().length, 1);
+    const sans = await partir({ simulates: false });
+    assert.deepEqual([sans.simulates, sans.since], [false, since], 'la même absence continue');
+    await passer();
+    assert.deepEqual(allumees(), []);
+});
+
+test('un redémarrage de l’API pendant l’absence ne l’arrête pas et garde la même soirée', async () => {
+    await partir();
+    mock.timers.setTime(Date.parse('2030-01-15T20:00:00Z'));
+    await passer();
+    const [avant, lampe] = [await lire('/absence'), allumees()];
+    assert.equal(lampe.length, 1);
+    Lumos.clear();
+    await Absence.load();
+    await passer();
+    assert.deepEqual([await lire('/absence'), allumees()], [avant, lampe]);
+});
+
+test('absence mal demandée : 400, rien ne change', async () => {
+    for (const corps of [undefined, {}, { isActive: 'true' }, { isActive: 1 }, { isActive: true, simulates: null }]) {
+        assert.equal((await appeler('PUT', '/absence', corps)).status, 400, JSON.stringify(corps));
+    }
+    assert.equal((await lire('/absence')).isActive, false);
+});
+
+test('sans connexion valable : ni règles ni absence ne se lisent ou ne changent', async () => {
+    const { id } = await creer();
+    for (const entetes of [{}, connexion({ expiresAt: Date.now() - 1 }), connexion({}, 'autre'), { 'X-Card-Key': KEY }]) {
+        for (const [method, chemin, corps] of [
+            ['GET', '/regles'], ['POST', '/regles', REGLE], ['PUT', `/regles/${id}`, CHAMBRE], ['DELETE', `/regles/${id}`],
+            ['GET', '/absence'], ['PUT', '/absence', { isActive: true }],
+        ]) {
+            const res = await appeler(method, chemin, corps, entetes);
+            assert.equal(res.status, 401, `${method} ${chemin}`);
+            assert.doesNotMatch(await res.text(), /salon|since/);
+        }
+    }
+    assert.deepEqual([Absence.isActive(), Regle.findAll().length], [false, 1]);
+});

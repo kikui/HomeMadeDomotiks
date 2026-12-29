@@ -1,5 +1,5 @@
-// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances et une semaine de mesures
-// d'exemple, et une carte simulée, perdus à l'arrêt.
+// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances, une règle et une semaine
+// de mesures d'exemple, et une carte simulée, perdus à l'arrêt.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -18,6 +18,8 @@ const AMBIANCES = [
     },
     { name: 'Bonne nuit', lamps: ['plafond', 'chevet', 'bande'].map((id) => ({ card: 'demo', id, isActive: false })) },
 ];
+// Quelqu'un entre au salon : le plafonnier s'allume ; éteint 5 minutes après son départ.
+const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 };
 
 async function main() {
     const mongo = await MongoMemoryServer.create();
@@ -37,6 +39,7 @@ async function main() {
     const bcrypt = require('bcryptjs');
     const Ambiance = require('../src/models/ambiance.model');
     const Capteur = require('../src/models/capteur.model');
+    const Regle = require('../src/models/regle.model');
     const User = require('../src/models/user.model');
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
@@ -45,6 +48,7 @@ async function main() {
     }
 
     for (const ambiance of AMBIANCES) await Ambiance.create(ambiance);
+    await Regle.create(REGLE);
     const { SimulatedCard, SENSORS } = require('./carte-simulee');
     for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, read);
 

@@ -9,6 +9,8 @@ module.exports = {
     CARD_KEY: process.env.CARD_KEY || '',
     // 127.0.0.1 et pas localhost : Node peut lire localhost en IPv6, où MongoDB n'écoute pas par défaut.
     MONGO_URL: process.env.MONGO_URL || 'mongodb://127.0.0.1:27017/api',
+    // Le fuseau de la maison, pour les heures des règles et de la présence simulée.
+    TIME_ZONE: process.env.TIME_ZONE || 'Europe/Paris',
     PORT: process.env.PORT || 7000,
     // Vide : toutes les interfaces.
     HOST: process.env.HOST || undefined,

@@ -77,7 +77,7 @@ test('carte-simulee.js : sans CARD_KEY, s’arrête en disant pourquoi', async (
     assert.match(sortie, /CARD_KEY manquante/);
 });
 
-test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capteurs et ses ambiances marchent', async () => {
+test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capteurs, sa règle et ses ambiances marchent', async () => {
     const { sortie, enfant } = await lancer('scripts/demo.js', {
         jusqua: /Carte simulée en ligne/,
     });
@@ -95,6 +95,8 @@ test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capt
         assert.deepEqual(mesures.capteurs.map((c) => c.room), ['Salon', 'Chambre', 'Salle de bain']);
         const semaine = await (await fetch(`${capteurs}/demo/salon/history?period=week`, { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.ok(semaine.points.length >= 336, `${semaine.points.length} points`);
+        const { regles } = await (await fetch(lumos.replace('lumos', 'regles'), { headers: { Authorization: `Bearer ${token}` } })).json();
+        assert.deepEqual(regles.map((r) => [r.sensor.id, r.lamp.id, r.isEnabled]), [['salon', 'plafond', true]]);
         const ambiances = lumos.replace('lumos', 'ambiances');
         const liste = await (await fetch(ambiances, { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.deepEqual(liste.ambiances.map((a) => a.name), ['Bonne nuit', 'Soirée film']);

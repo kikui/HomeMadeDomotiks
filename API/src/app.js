@@ -1,8 +1,10 @@
 const express = require('express');
+const absenceRoute = require('./routes/absence.routes');
 const ambianceRoute = require('./routes/ambiance.routes');
 const capteurRoute = require('./routes/capteur.routes');
 const cardRoute = require('./routes/card.routes');
 const lumosRoute = require('./routes/lumos.routes');
+const regleRoute = require('./routes/regle.routes');
 const serverRoute = require('./routes/server.routes');
 const userRoute = require('./routes/user.routes');
 
@@ -25,6 +27,8 @@ app.use('/api/v1/server', serverRoute);
 app.use('/api/v1/lumos', lumosRoute);
 app.use('/api/v1/ambiances', ambianceRoute);
 app.use('/api/v1/capteurs', capteurRoute);
+app.use('/api/v1/regles', regleRoute);
+app.use('/api/v1/absence', absenceRoute);
 app.use('/api/v1/card', cardRoute);
 
 app.use(function (req, res, next) {

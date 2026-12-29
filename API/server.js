@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const config = require('./config');
 const app = require('./src/app');
+const Absence = require('./src/models/absence.model');
+const Regle = require('./src/models/regle.model');
 
 async function start() {
     try {
@@ -10,6 +12,8 @@ async function start() {
         process.exit(1);
     }
     console.log('Database Connected');
+    // Avant la première carte : après un redémarrage, une absence en cours continue.
+    await Promise.all([Absence.load(), Regle.load()]);
 
     return new Promise((resolve) => {
         const server = app.listen(config.PORT, config.HOST, (err) => {
@@ -24,4 +28,7 @@ async function start() {
 }
 
 // Le serveur, une fois à l'écoute (utilisé par scripts/demo.js).
-module.exports = start();
+module.exports = start().catch((err) => {
+    console.error('Le serveur ne peut pas démarrer :', err.message);
+    process.exit(1);
+});

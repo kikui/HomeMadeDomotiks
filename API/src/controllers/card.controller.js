@@ -1,5 +1,7 @@
+const Absence = require('../models/absence.model');
 const Capteur = require('../models/capteur.model');
 const Lumos = require('../models/lumos.model');
+const Regle = require('../models/regle.model');
 
 // Tout vérifier avant de noter quoi que ce soit : un message refusé ne change ni les lampes ni les capteurs.
 exports.sync = function (req, res) {
@@ -7,5 +9,19 @@ exports.sync = function (req, res) {
     const sensors = Capteur.read(message);
     const answer = Lumos.sync(message);
     Capteur.record(message.card, sensors);
-    res.send(answer);
+    automate(message.card, sensors);
+    // Un ordre vient de naître pour cette carte : qu'elle revienne le chercher tout de suite. Entrer dans le noir n'attend pas.
+    const isAwaited = answer.orders.length === 0 && Lumos.findAll().some((lamp) => lamp.card === message.card && lamp.wanted);
+    res.send(isAwaited ? { ...answer, nextSyncMs: 0 } : answer);
 };
+
+// Les ordres déposés ici partent à l'échange suivant de chaque carte.
+function automate(card, sensors) {
+    const arrivals = Regle.notice(card, sensors);
+    if (Absence.isActive()) {
+        Regle.pause();
+        Absence.run();
+    } else {
+        Regle.run(arrivals);
+    }
+}
