@@ -6,10 +6,13 @@ import { fakeToken } from '../../../testing/fake-token';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Lumos } from '../../Models/lumos.model';
+import { Lumos, LumosSettings } from '../../Models/lumos.model';
 
 const URL = '/api/v1/lumos';
-const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', isActive: false, wanted: null, isOnline: true };
+// Délai entre deux ordres à une même lampe.
+const GAP = 200;
+const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
+const BANDE: Lumos = { ...PLAFOND, id: 'bande', name: 'Bande LED', isActive: true, color: '#ffb066', brightness: 60 };
 const CHEVET: Lumos = { ...PLAFOND, id: 'chevet', name: 'Lampe de chevet', isActive: true };
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
@@ -22,11 +25,31 @@ describe('Page Lumos', () => {
     const lamp = (name: string) => page.querySelector<HTMLButtonElement>(`[role=switch][aria-label="${name}"]`)!;
     const shown = (name: string) =>
         [lamp(name).getAttribute('aria-checked'), lamp(name).querySelector('.status')!.textContent];
+    const field = (label: string) => page.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const level = () => [field('Intensité : Bande LED').value, page.querySelector('.level')!.textContent];
     const alert = () => page.querySelector('[role=alert]')?.textContent ?? null;
 
     async function wait(ms: number) {
         await vi.advanceTimersByTimeAsync(ms);
         fixture.detectChanges();
+    }
+
+    async function set(label: string, value: string) {
+        field(label).value = value;
+        field(label).dispatchEvent(new Event('input'));
+        await wait(0);
+    }
+
+    function expectOrder(id: string, changes: Partial<LumosSettings>) {
+        const order = api.expectOne(`${URL}/demo/${id}`);
+        expect(order.request.body).toEqual(changes);
+        return order;
+    }
+
+    // Après un ordre accepté : le délai passe, puis la page se relit (l'horloge simulée ajoute 1 ms à cette relecture).
+    async function gap() {
+        await wait(GAP);
+        await wait(1);
     }
 
     async function answer(...lumos: Lumos[]) {
@@ -87,9 +110,9 @@ describe('Page Lumos', () => {
         const order = api.expectOne(`${URL}/demo/plafond`);
         expect(order.request.method).toBe('PUT');
         expect(order.request.body).toEqual({ isActive: true });
-        order.flush({ ...PLAFOND, wanted: true });
-        await wait(0);
-        await answer({ ...PLAFOND, wanted: true }, CHEVET);
+        order.flush({ ...PLAFOND, wanted: { isActive: true } });
+        await gap();
+        await answer({ ...PLAFOND, wanted: { isActive: true } }, CHEVET);
         expect(shown('Plafonnier')).toEqual(['true', 'Allumage…']);
 
         await wait(1000);
@@ -104,8 +127,8 @@ describe('Page Lumos', () => {
         expect(shown('Lampe de chevet')).toEqual(['false', 'Extinction…']);
         const order = api.expectOne(`${URL}/demo/chevet`);
         expect(order.request.body).toEqual({ isActive: false });
-        order.flush({ ...CHEVET, wanted: false });
-        await wait(0);
+        order.flush({ ...CHEVET, wanted: { isActive: false } });
+        await gap();
         await answer({ ...CHEVET, isActive: false });
         expect(shown('Lampe de chevet')).toEqual(['false', 'Éteinte']);
     });
@@ -116,11 +139,101 @@ describe('Page Lumos', () => {
         const stale = api.expectOne(URL);
         lamp('Plafonnier').click();
         lamp('Plafonnier').click();
-        api.expectOne(`${URL}/demo/plafond`).flush({ ...PLAFOND, wanted: true });
-        await wait(0);
+        api.expectOne(`${URL}/demo/plafond`).flush({ ...PLAFOND, wanted: { isActive: true } });
+        await gap();
         expect(stale.cancelled).toBe(true);
         await answer({ ...PLAFOND, isActive: true });
         expect(shown('Plafonnier')).toEqual(['true', 'Allumée']);
+    });
+
+    it('bande LED allumée : montre couleur et intensité ; éteinte ou lampe simple, aucun réglage', async () => {
+        await answer(BANDE, CHEVET);
+        expect(page.querySelectorAll('.settings').length).toBe(1);
+        expect(field('Couleur : Bande LED').value).toBe('#ffb066');
+        expect(level()).toEqual(['60', '60 %']);
+        await wait(1000);
+        await answer({ ...BANDE, isActive: false }, CHEVET);
+        expect(page.querySelector('.settings')).toBeNull();
+    });
+
+    it("règle la couleur : seul ce réglage part, puis la carte le confirme", async () => {
+        await answer(BANDE);
+        await set('Couleur : Bande LED', '#0040ff');
+        expect(shown('Bande LED')).toEqual(['true', 'Réglage…']);
+        expectOrder('bande', { color: '#0040ff' }).flush({ ...BANDE, wanted: { color: '#0040ff' } });
+        await gap();
+        await answer({ ...BANDE, wanted: { color: '#0040ff' } });
+        expect(field('Couleur : Bande LED').value).toBe('#0040ff');
+        expect(shown('Bande LED')).toEqual(['true', 'Réglage…']);
+        await wait(1000);
+        await answer({ ...BANDE, color: '#0040ff' });
+        expect(shown('Bande LED')).toEqual(['true', 'Allumée']);
+    });
+
+    it("curseur qui glisse : un ordre à la fois, le dernier réglage finit par partir", async () => {
+        await answer(BANDE);
+        await set('Intensité : Bande LED', '50');
+        await set('Intensité : Bande LED', '40');
+        await set('Intensité : Bande LED', '30');
+        await set('Couleur : Bande LED', '#ff0000');
+        expect(level()).toEqual(['30', '30 %']);
+        expectOrder('bande', { brightness: 50 }).flush({ ...BANDE, wanted: { brightness: 50 } });
+        await wait(GAP - 1);
+        api.expectNone(`${URL}/demo/bande`);
+        expect(level()).toEqual(['30', '30 %']);
+        await wait(1);
+        const wanted = { brightness: 30, color: '#ff0000' };
+        expectOrder('bande', wanted).flush({ ...BANDE, wanted });
+        await gap();
+        await answer({ ...BANDE, ...wanted });
+        expect(level()).toEqual(['30', '30 %']);
+        await wait(500);
+        api.expectNone(`${URL}/demo/bande`);
+    });
+
+    it("curseur qui glisse, API plus rapide que lui : les ordres restent espacés", async () => {
+        await answer(BANDE);
+        await set('Intensité : Bande LED', '50');
+        expectOrder('bande', { brightness: 50 }).flush({ ...BANDE, wanted: { brightness: 50 } });
+        for (const value of ['45', '40', '35']) {
+            await set('Intensité : Bande LED', value);
+            await wait(50);
+            api.expectNone(`${URL}/demo/bande`);
+        }
+        await wait(50);
+        expectOrder('bande', { brightness: 35 }).flush({ ...BANDE, brightness: 50, wanted: { brightness: 35 } });
+        await gap();
+        await answer({ ...BANDE, brightness: 35 });
+        expect(level()).toEqual(['35', '35 %']);
+    });
+
+    it("éteindre pendant un réglage n'est pas perdu", async () => {
+        await answer(BANDE);
+        await set('Intensité : Bande LED', '50');
+        lamp('Bande LED').click();
+        await wait(0);
+        expect(shown('Bande LED')).toEqual(['false', 'Extinction…']);
+        expectOrder('bande', { brightness: 50 }).flush({ ...BANDE, wanted: { brightness: 50 } });
+        await wait(GAP);
+        expectOrder('bande', { isActive: false }).flush({ ...BANDE, wanted: { brightness: 50, isActive: false } });
+        await gap();
+        await answer({ ...BANDE, isActive: false, brightness: 50 });
+        expect(shown('Bande LED')).toEqual(['false', 'Éteinte']);
+    });
+
+    it("réglage refusé : le curseur revient à l'état réel et rien d'autre ne part", async () => {
+        await answer(BANDE);
+        await set('Intensité : Bande LED', '50');
+        await set('Intensité : Bande LED', '40');
+        expectOrder('bande', { brightness: 50 }).flush('Carte hors ligne', { status: 409, statusText: 'Conflict' });
+        await wait(0);
+        expect(alert()).toContain('Bande LED : la carte est hors ligne');
+        expect(level()).toEqual(['60', '60 %']);
+        await answer({ ...BANDE, isOnline: false });
+        expect(field('Couleur : Bande LED').disabled).toBe(true);
+        expect(field('Intensité : Bande LED').disabled).toBe(true);
+        await wait(500);
+        api.expectNone(`${URL}/demo/bande`);
     });
 
     it("suit l'interrupteur mural", async () => {

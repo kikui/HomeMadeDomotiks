@@ -15,8 +15,9 @@
                 }
                 <ul>
                     @for (lamp of card.lamps; track lamp.id) {
-                        <li>
-                            <button type="button" role="switch" [attr.aria-checked]="target(lamp)"
+                        @let shown = target(lamp);
+                        <li [class.on]="shown.isActive">
+                            <button type="button" role="switch" [attr.aria-checked]="shown.isActive"
                                 [attr.aria-label]="lamp.name" [attr.aria-disabled]="!canOrder(lamp)" (click)="toggle(lamp)">
                                 <span class="lamp">
                                     <span class="name">{{ lamp.name }}</span>
@@ -24,6 +25,29 @@
                                 </span>
                                 <span class="track"></span>
                             </button>
+                            @if (shown.isActive && (shown.color !== null || shown.brightness !== null)) {
+                                <div class="settings">
+                                    @if (shown.color !== null) {
+                                        <label>
+                                            <span>Couleur</span>
+                                            <input #color type="color" [attr.aria-label]="'Couleur : ' + lamp.name"
+                                                [value]="shown.color" [disabled]="!canOrder(lamp)"
+                                                (input)="order(lamp, { color: color.value })">
+                                        </label>
+                                    }
+                                    @if (shown.brightness !== null) {
+                                        <label>
+                                            <span>Intensité</span>
+                                            <input #level type="range" min="1" max="100"
+                                                [attr.aria-label]="'Intensité : ' + lamp.name"
+                                                [attr.aria-valuetext]="shown.brightness + ' %'"
+                                                [value]="shown.brightness" [disabled]="!canOrder(lamp)"
+                                                (input)="order(lamp, { brightness: level.valueAsNumber })">
+                                            <span class="level">{{ shown.brightness }} %</span>
+                                        </label>
+                                    }
+                                </div>
+                            }
                         </li>
                     }
                 </ul>

@@ -1,3 +1,12 @@
+// Ce qui se règle sur une lampe.
+export interface LumosSettings {
+    isActive: boolean;
+    // « #rrggbb », en minuscules.
+    color: string;
+    // En %, de 1 à 100.
+    brightness: number;
+}
+
 // Une lampe, telle que la donne l'API (voir API/PROTOCOLE-CARTE.md).
 export interface Lumos {
     // Uniques à elles deux : deux cartes peuvent avoir une lampe du même id.
@@ -6,7 +15,10 @@ export interface Lumos {
     name: string;
     // État réel, annoncé par la carte.
     isActive: boolean;
-    // Ordre que la carte n'a pas encore confirmé, sinon null.
-    wanted: boolean | null;
+    // null : la lampe n'a pas ce réglage.
+    color: string | null;
+    brightness: number | null;
+    // Réglages demandés que la carte n'a pas encore confirmés, sinon null.
+    wanted: Partial<LumosSettings> | null;
     isOnline: boolean;
 }

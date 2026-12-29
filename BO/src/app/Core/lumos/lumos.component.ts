@@ -3,15 +3,17 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-    catchError, defer, EMPTY, exhaustMap, finalize, fromEvent, merge, startWith, Subject, switchMap, timeout, timer
+    catchError, EMPTY, exhaustMap, fromEvent, merge, startWith, Subject, switchMap, timeout, timer
 } from 'rxjs';
-import { Lumos } from '../../Models/lumos.model';
+import { Lumos, LumosSettings } from '../../Models/lumos.model';
 import { LumosService } from '../../Services/lumos.service';
 
 // Le rythme des cartes : un ordre se voit confirmé en une à deux secondes.
 const REFRESH_MS = 1000;
 // Sur un téléphone qui change de réseau, un appel peut rester sans réponse ni erreur.
 const TIMEOUT_MS = 5000;
+// Un curseur qu'on fait glisser change sans arrêt : au plus un ordre par lampe dans ce délai.
+const ORDER_GAP_MS = 200;
 
 const keyOf = ({ card, id }: Lumos) => `${card}/${id}`;
 
@@ -27,8 +29,10 @@ export class LumosComponent {
     private destroyRef = inject(DestroyRef);
 
     private readonly lamps = signal<Lumos[] | null>(null);
-    // Ordres partis, sans réponse de l'API pour l'instant : lampe → état demandé.
-    private readonly sending = signal<ReadonlyMap<string, boolean>>(new Map());
+    // Lampes dont un ordre vient de partir : lampe → réglages demandés, ceux qui attendent leur tour compris.
+    private readonly sending = signal<ReadonlyMap<string, Partial<LumosSettings>>>(new Map());
+    // Réglages changés trop tôt après un ordre, à envoyer ensuite.
+    private readonly queued = new Map<string, Partial<LumosSettings>>();
     private readonly restart = new Subject<void>();
 
     readonly failed = signal(false);
@@ -62,15 +66,16 @@ export class LumosComponent {
         });
     }
 
-    // L'état à montrer : le dernier demandé, sinon le réel.
-    target(lamp: Lumos): boolean {
-        return this.sending().get(keyOf(lamp)) ?? lamp.wanted ?? lamp.isActive;
+    // La lampe à montrer : pour chaque réglage, le dernier demandé, sinon le réel.
+    target(lamp: Lumos): Lumos {
+        return { ...lamp, ...lamp.wanted, ...this.sending().get(keyOf(lamp)) };
     }
 
     status(lamp: Lumos): string {
         const target = this.target(lamp);
-        if (target !== lamp.isActive) return target ? 'Allumage…' : 'Extinction…';
-        return target ? 'Allumée' : 'Éteinte';
+        if (target.isActive !== lamp.isActive) return target.isActive ? 'Allumage…' : 'Extinction…';
+        if (!target.isActive) return 'Éteinte';
+        return target.color !== lamp.color || target.brightness !== lamp.brightness ? 'Réglage…' : 'Allumée';
     }
 
     canOrder(lamp: Lumos): boolean {
@@ -78,26 +83,53 @@ export class LumosComponent {
     }
 
     toggle(lamp: Lumos) {
-        const key = keyOf(lamp);
-        if (!this.canOrder(lamp) || this.sending().has(key)) return;
+        // Un double appui ne compte que pour un.
+        if (this.sending().get(keyOf(lamp))?.isActive !== undefined) return;
+        this.order(lamp, { isActive: !this.target(lamp).isActive });
+    }
 
-        const isActive = !this.target(lamp);
+    order(lamp: Lumos, changes: Partial<LumosSettings>) {
+        if (!this.canOrder(lamp)) return;
+        const key = keyOf(lamp);
+        const sending = this.sending().get(key);
+        this.sending.update(all => new Map(all).set(key, { ...sending, ...changes }));
+        if (sending) {
+            this.queued.set(key, { ...this.queued.get(key), ...changes });
+        } else {
+            this.send(lamp, changes);
+        }
+    }
+
+    private send(lamp: Lumos, changes: Partial<LumosSettings>) {
+        const key = keyOf(lamp);
         this.orderError.set('');
-        defer(() => {
-            this.sending.update(sending => new Map(sending).set(key, isActive));
-            return this.lumosService.order(lamp, isActive);
-        }).pipe(
+        this.lumosService.order(lamp, changes).pipe(
             timeout(TIMEOUT_MS),
-            finalize(() => {
-                this.sending.update(sending => new Map([...sending].filter(([k]) => k !== key)));
-                this.restart.next();
-            }),
             takeUntilDestroyed(this.destroyRef)
         ).subscribe({
-            next: updated => this.lamps.update(lamps => lamps && lamps.map(l => keyOf(l) === key ? updated : l)),
-            error: (err: HttpErrorResponse) => this.orderError.set(err.status === 409
-                ? `${lamp.name} : la carte est hors ligne, l'ordre n'est pas passé.`
-                : `${lamp.name} : l'ordre n'est pas passé, réessayez.`)
+            next: updated => {
+                this.lamps.update(lamps => lamps && lamps.map(l => keyOf(l) === key ? updated : l));
+                // Attendre même sans rien en file : l'API répond souvent avant le mouvement suivant du curseur.
+                timer(ORDER_GAP_MS).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+                    const next = this.queued.get(key);
+                    this.queued.delete(key);
+                    if (next) this.send(lamp, next);
+                    else this.release(key);
+                });
+            },
+            error: (err: HttpErrorResponse) => {
+                this.queued.delete(key);
+                this.release(key);
+                this.orderError.set(err.status === 409
+                    ? `${lamp.name} : la carte est hors ligne, l'ordre n'est pas passé.`
+                    : `${lamp.name} : l'ordre n'est pas passé, réessayez.`);
+            }
         });
+    }
+
+    // Plus rien à envoyer à cette lampe : la page montre de nouveau ce que dit l'API, relue tout de suite.
+    private release(key: string) {
+        this.sending.update(all => new Map([...all].filter(([k]) => k !== key)));
+        this.restart.next();
     }
 }
