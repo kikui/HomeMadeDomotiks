@@ -4,9 +4,9 @@ exports.getAll = function (req, res) {
     res.set('Cache-Control', 'no-store').send({ lumos: Lumos.findAll() });
 };
 
-// 202 : l'ordre est noté, la lampe ne change (isActive) qu'une fois la carte passée.
+// 202 : l'ordre est noté, la lampe ne change qu'une fois la carte passée.
 exports.order = function (req, res) {
-    res.status(202).send(Lumos.order(req.params.card, req.params.id, req.body?.isActive));
+    res.status(202).send(Lumos.order(req.params.card, req.params.id, req.body));
 };
 
 exports.sync = function (req, res) {

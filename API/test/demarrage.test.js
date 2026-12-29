@@ -89,7 +89,7 @@ test('demo.js : démarre sans base installée et ses comptes et sa carte marchen
         const { token } = await membre.json();
         const lumos = `http://127.0.0.1:${sortie.match(DEMARRE)[1]}/api/v1/lumos`;
         const { lumos: lampes } = await (await fetch(lumos, { headers: { Authorization: `Bearer ${token}` } })).json();
-        assert.deepEqual(lampes.map((l) => `${l.card}/${l.id}`), ['demo/plafond', 'demo/chevet']);
+        assert.deepEqual(lampes.map((l) => `${l.card}/${l.id}`), ['demo/plafond', 'demo/chevet', 'demo/bande']);
     } finally {
         const arrete = new Promise((resolve) => enfant.once('close', resolve));
         enfant.kill();

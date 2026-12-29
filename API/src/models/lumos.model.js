@@ -9,7 +9,16 @@ const MAX_CARDS = 32;
 const MAX_LAMPS = 16;
 const ID = /^[a-z0-9-]{1,32}$/;
 
-// card id → { lastSeen, lamps: Map(lamp id → { name, isActive, order: null | { isActive, expiresAt } }) }
+// Ce qui se règle sur une lampe. Toutes ont isActive ; une lampe a les autres réglages que sa carte annonce.
+const SETTINGS = {
+    isActive: { isValid: (value) => typeof value === 'boolean', expected: 'true ou false' },
+    color: { isValid: (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value), expected: '#rrggbb, en minuscules' },
+    brightness: { isValid: (value) => Number.isInteger(value) && value >= 1 && value <= 100, expected: 'entier de 1 à 100' },
+};
+const SETTING_NAMES = Object.keys(SETTINGS);
+
+// card id → { lastSeen, lamps: Map(lamp id → { name, state: { isActive, color?, brightness? }, orders }) }
+// orders : réglage → { value, expiresAt }, chacun confirmé ou oublié séparément.
 const cards = new Map();
 
 function fail(status, message) {
@@ -19,17 +28,32 @@ function fail(status, message) {
 const isId = (value) => typeof value === 'string' && ID.test(value);
 const isOnline = (card) => Date.now() - card.lastSeen < OFFLINE_AFTER_MS;
 
-function pendingOrder(lamp) {
-    if (lamp.order && Date.now() >= lamp.order.expiresAt) lamp.order = null;
-    return lamp.order;
+// Les réglages demandés et pas encore confirmés, sinon null.
+function wanted(lamp) {
+    const pending = Object.entries(lamp.orders).filter(([, order]) => Date.now() < order.expiresAt);
+    return pending.length > 0 ? Object.fromEntries(pending.map(([setting, { value }]) => [setting, value])) : null;
+}
+
+// Les réglages présents dans un message, vérifiés.
+function readSettings(source, prefix = '') {
+    const settings = {};
+    for (const name of SETTING_NAMES) {
+        const value = source?.[name];
+        if (value === undefined) continue;
+        if (!SETTINGS[name].isValid(value)) fail(400, `${prefix}${name} : ${SETTINGS[name].expected}`);
+        settings[name] = value;
+    }
+    return settings;
 }
 
 const toLumos = (cardId, card, lampId, lamp) => ({
     card: cardId,
     id: lampId,
     name: lamp.name,
-    isActive: lamp.isActive,
-    wanted: pendingOrder(lamp)?.isActive ?? null,
+    isActive: lamp.state.isActive,
+    color: lamp.state.color ?? null,
+    brightness: lamp.state.brightness ?? null,
+    wanted: wanted(lamp),
     isOnline: isOnline(card),
 });
 
@@ -45,7 +69,7 @@ function checkSync({ protocol, card, lamps }) {
         if (typeof lamp.name !== 'string' || lamp.name.trim() === '' || lamp.name.length > 40) {
             fail(400, 'lamps.name : 1 à 40 caractères');
         }
-        if (typeof lamp.isActive !== 'boolean') fail(400, 'lamps.isActive : true ou false');
+        if (readSettings(lamp, 'lamps.').isActive === undefined) fail(400, 'lamps.isActive : true ou false');
     }
 }
 
@@ -57,12 +81,14 @@ exports.sync = function (message) {
 
     const orders = [];
     const lamps = new Map();
-    for (const { id, name, isActive } of message.lamps) {
-        const before = known?.lamps.get(id);
-        let order = before ? pendingOrder(before) : null;
-        if (order?.isActive === isActive) order = null; // exécuté
-        if (order) orders.push({ id, isActive: order.isActive });
-        lamps.set(id, { name, isActive, order });
+    for (const { id, name, ...rest } of message.lamps) {
+        const state = readSettings(rest);
+        // Reste à faire : ni oublié, ni exécuté, ni sur un réglage que la lampe n'a plus.
+        const left = Object.entries(known?.lamps.get(id)?.orders ?? {}).filter(([setting, { value, expiresAt }]) =>
+            Date.now() < expiresAt && setting in state && state[setting] !== value);
+        const lamp = { name, state, orders: Object.fromEntries(left) };
+        if (left.length > 0) orders.push({ id, ...wanted(lamp) });
+        lamps.set(id, lamp);
     }
     cards.set(message.card, { lastSeen: Date.now(), lamps });
     return { orders, nextSyncMs: NEXT_SYNC_MS };
@@ -71,15 +97,20 @@ exports.sync = function (message) {
 exports.findAll = () =>
     [...cards].flatMap(([cardId, card]) => [...card.lamps].map(([id, lamp]) => toLumos(cardId, card, id, lamp)));
 
-// Dépose un ordre que la carte prendra à sa prochaine synchronisation.
-exports.order = function (cardId, lampId, isActive) {
-    if (typeof isActive !== 'boolean') fail(400, 'isActive : true ou false');
+// Dépose un ordre que la carte prendra à sa prochaine synchronisation. Un réglage absent ne change pas.
+exports.order = function (cardId, lampId, changes) {
+    const settings = readSettings(changes);
+    const names = Object.keys(settings);
+    if (names.length === 0) fail(400, `Au moins un réglage attendu : ${SETTING_NAMES.join(', ')}`);
     const card = cards.get(cardId);
     const lamp = card?.lamps.get(lampId);
     if (!lamp) fail(404, 'Lampe inconnue');
+    const missing = names.find((name) => !(name in lamp.state));
+    if (missing) fail(400, `${missing} : cette lampe n'a pas ce réglage`);
     if (!isOnline(card)) fail(409, 'Carte hors ligne');
     // Même déjà dans cet état, l'ordre est gardé : la carte peut être en train d'en exécuter un contraire.
-    lamp.order = { isActive, expiresAt: Date.now() + ORDER_LIFETIME_MS };
+    const expiresAt = Date.now() + ORDER_LIFETIME_MS;
+    for (const name of names) lamp.orders[name] = { value: settings[name], expiresAt };
     return toLumos(cardId, card, lampId, lamp);
 };
 

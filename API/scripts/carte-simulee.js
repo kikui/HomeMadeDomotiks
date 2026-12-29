@@ -6,6 +6,7 @@ const RETRY_MS = 5000;
 const LAMPS = [
     { id: 'plafond', name: 'Plafonnier', isActive: false },
     { id: 'chevet', name: 'Lampe de chevet', isActive: false },
+    { id: 'bande', name: 'Bande LED', isActive: false, color: '#ffb066', brightness: 60 },
 ];
 
 class SimulatedCard {
@@ -26,7 +27,7 @@ class SimulatedCard {
         });
         if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
         const { orders, nextSyncMs } = await res.json();
-        for (const { id, isActive } of orders) this.#set(id, isActive, 'ordre de l’API');
+        for (const { id, ...changes } of orders) this.#set(id, changes, 'ordre de l’API');
         // Un ordre vient d'être exécuté : le confirmer tout de suite.
         return orders.length > 0 ? 0 : nextSyncMs;
     }
@@ -35,7 +36,7 @@ class SimulatedCard {
     press(id) {
         const lamp = this.lamps.find((l) => l.id === id);
         if (!lamp) return false;
-        this.#set(id, !lamp.isActive, 'interrupteur');
+        this.#set(id, { isActive: !lamp.isActive }, 'interrupteur');
         return true;
     }
 
@@ -59,11 +60,18 @@ class SimulatedCard {
         clearTimeout(this.#timer);
     }
 
-    #set(id, isActive, why) {
+    // Ne change que les réglages donnés : une bande éteinte garde sa couleur et son intensité.
+    #set(id, changes, why) {
         const lamp = this.lamps.find((l) => l.id === id);
-        if (!lamp || lamp.isActive === isActive) return;
-        lamp.isActive = isActive;
-        this.log(`${lamp.name} ${isActive ? 'allumée' : 'éteinte'} (${why})`);
+        if (!lamp) return;
+        const changed = Object.keys(changes).filter((setting) => setting in lamp && lamp[setting] !== changes[setting]);
+        for (const setting of changed) lamp[setting] = changes[setting];
+        const done = {
+            isActive: () => (lamp.isActive ? 'allumée' : 'éteinte'),
+            color: () => `couleur ${lamp.color}`,
+            brightness: () => `intensité ${lamp.brightness} %`,
+        };
+        if (changed.length > 0) this.log(`${lamp.name} : ${changed.map((setting) => done[setting]()).join(', ')} (${why})`);
     }
 }
 
