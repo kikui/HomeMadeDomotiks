@@ -7,6 +7,8 @@ import { AppComponent } from './app.component';
 import { routes } from './app.routes';
 import { authInterceptor } from './auth.interceptor';
 
+const AUTO = 'api/v1/user/login/auto';
+
 // L'application entière, avec ses vraies routes ; seule l'API est simulée.
 describe('Connexion au back-office', () => {
     let fixture: ComponentFixture<AppComponent>;
@@ -17,7 +19,9 @@ describe('Connexion au back-office', () => {
     async function open(url: string) {
         fixture = TestBed.createComponent(AppComponent);
         page = fixture.nativeElement;
-        await router.navigateByUrl(url);
+        const opened = router.navigateByUrl(url);
+        await vi.waitFor(() => api.expectOne(AUTO).flush({ message: 'Connexion automatique désactivée' }, { status: 403, statusText: 'Forbidden' }));
+        await opened;
         await fixture.whenStable();
     }
 

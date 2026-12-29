@@ -10,6 +10,7 @@ import { authInterceptor } from '../../auth.interceptor';
 const INFOS = 'api/v1/server/infos';
 const LUMOS = 'api/v1/lumos';
 const VOIX = 'api/v1/voix';
+const AUTO = 'api/v1/user/login/auto';
 
 // Le menu dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Menu', () => {
@@ -25,6 +26,12 @@ describe('Menu', () => {
     async function wait(ms: number) {
         await vi.advanceTimersByTimeAsync(ms);
         fixture.detectChanges();
+    }
+
+    // Le serveur veut un mot de passe.
+    async function refuseAuto() {
+        api.expectOne(AUTO).flush({ message: 'Connexion automatique désactivée' }, { status: 403, statusText: 'Forbidden' });
+        await wait(10);
     }
 
     async function open(url: string) {
@@ -84,6 +91,7 @@ describe('Menu', () => {
         api.expectOne(VOIX);
         logout().click();
         await wait(10);
+        await refuseAuto();
 
         expect(router.url).toBe('/login');
         expect(sessionStorage.getItem('token')).toBeNull();
@@ -104,12 +112,14 @@ describe('Menu', () => {
         sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() - 1 }));
         link('Lumos').click();
         await wait(10);
+        await refuseAuto();
         expect(router.url).toBe('/login?returnUrl=%2Flumos');
         api.expectNone(LUMOS);
     });
 
     it("n'apparaît pas sur la page de connexion", async () => {
         await open('/login');
+        await refuseAuto();
         expect(page.querySelector('app-login')).not.toBeNull();
         expect(page.querySelector('nav')).toBeNull();
     });

@@ -1,33 +1,37 @@
 <main>
     <h1><img src="icone.svg" alt="" width="72" height="72">Maison</h1>
-    <form [formGroup]="loginForm" (ngSubmit)="login()" novalidate>
-        <mat-form-field appearance="outline">
-            <mat-label>Adresse e-mail</mat-label>
-            <input matInput formControlName="login" type="email" autocomplete="username">
-            @if (loginForm.controls.login.hasError('required')) {
-                <mat-error>L'adresse e-mail est <strong>obligatoire</strong></mat-error>
+    @if (outage()) {
+        <p class="outage" role="status">{{ outage() }} Nouvel essai dans un instant…</p>
+    } @else {
+        <form [formGroup]="loginForm" (ngSubmit)="login()" novalidate>
+            <mat-form-field appearance="outline">
+                <mat-label>Adresse e-mail</mat-label>
+                <input matInput formControlName="login" type="email" autocomplete="username">
+                @if (loginForm.controls.login.hasError('required')) {
+                    <mat-error>L'adresse e-mail est <strong>obligatoire</strong></mat-error>
+                }
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+                <mat-label>Mot de passe</mat-label>
+                <input matInput formControlName="password" [type]="hide() ? 'password' : 'text'"
+                    autocomplete="current-password">
+                <button matIconButton matSuffix type="button" (click)="hide.set(!hide())"
+                    aria-label="Afficher le mot de passe" [attr.aria-pressed]="!hide()">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
+                        @if (hide()) { <path d="M4 4l16 16" /> }
+                    </svg>
+                </button>
+                @if (loginForm.controls.password.hasError('required')) {
+                    <mat-error>Le mot de passe est <strong>obligatoire</strong></mat-error>
+                }
+            </mat-form-field>
+            @if (error()) {
+                <p class="error" role="alert">{{ error() }}</p>
             }
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-            <mat-label>Mot de passe</mat-label>
-            <input matInput formControlName="password" [type]="hide() ? 'password' : 'text'"
-                autocomplete="current-password">
-            <button matIconButton matSuffix type="button" (click)="hide.set(!hide())"
-                aria-label="Afficher le mot de passe" [attr.aria-pressed]="!hide()">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
-                    @if (hide()) { <path d="M4 4l16 16" /> }
-                </svg>
-            </button>
-            @if (loginForm.controls.password.hasError('required')) {
-                <mat-error>Le mot de passe est <strong>obligatoire</strong></mat-error>
-            }
-        </mat-form-field>
-        @if (error()) {
-            <p class="error" role="alert">{{ error() }}</p>
-        }
-        <mat-checkbox labelPosition="before" formControlName="rememberMe">Se souvenir de moi</mat-checkbox>
-        <button matButton="filled" type="submit" [disabled]="!loginForm.valid">Connexion</button>
-    </form>
+            <mat-checkbox labelPosition="before" formControlName="rememberMe">Se souvenir de moi</mat-checkbox>
+            <button matButton="filled" type="submit" [disabled]="!loginForm.valid">Connexion</button>
+        </form>
+    }
     <p class="version">Version : {{ appVersion }}</p>
 </main>

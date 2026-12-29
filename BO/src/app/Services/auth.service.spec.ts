@@ -39,6 +39,12 @@ describe('AuthService', () => {
         expect(service.isAdmin()).toBe(false);
     });
 
+    it("un jeton automatique expiré garde la page : l'API le fera renouveler", () => {
+        sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() - 1, isAuto: true }));
+        expect(service.isLoggedIn()).toBe(true);
+        expect(service.isAuto()).toBe(true);
+    });
+
     it('efface le mot de passe gardé par les anciennes versions', () => {
         localStorage.setItem('encryptedPwd', 'x');
         service.rememberEmail('membre@exemple.test');

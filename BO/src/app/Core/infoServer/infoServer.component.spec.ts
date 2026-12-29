@@ -99,6 +99,8 @@ describe('Page Infos serveur', () => {
     it('jeton refusé : retour à la connexion, qui ramènera ici, et plus aucun appel', async () => {
         api.expectOne(URL).flush('Invalid Token', { status: 401, statusText: 'Unauthorized' });
         await wait(10);
+        api.expectOne('api/v1/user/login/auto').flush('', { status: 403, statusText: 'Forbidden' });
+        await wait(10);
         expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Finfos');
         expect(sessionStorage.getItem('token')).toBeNull();
         await wait(60_000);

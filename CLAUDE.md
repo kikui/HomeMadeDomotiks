@@ -9,8 +9,13 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
-- Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login` et `/card/sync` (clé des cartes, `cardOnly`). Une nouvelle route d'administrateur se
+- Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login`, `/login/auto` et `/card/sync` (clé des cartes, `cardOnly`). Une nouvelle route d'administrateur se
   teste avec les cas de `refus()` dans `test/connexion.test.js`.
+- Connexion automatique (`MAISON_CONNEXION_AUTO=1`, lue dans `config.js`, éteinte par défaut ; la mise en service s'en sert : ne pas la renommer) :
+  `POST /user/login/auto` donne sans mot de passe un jeton du plus ancien administrateur, marqué `isAuto` ; sinon 403, et `loggedIn` refuse
+  aussitôt les jetons `isAuto` déjà donnés. Cette route ne répond jamais à un autre site (pas de CORS, `Sec-Fetch-Site`) : c'est ce qui
+  empêche une page quelconque, ouverte dans le même navigateur, de commander la maison. Garder ces deux protections. Conséquence pour une
+  action sensible (porte) : être connecté ne prouve alors plus qui tient l'appareil.
 - Refus : 401 = pas de connexion valable (le back-office renvoie alors à la connexion), 403 = connecté sans le droit. Ne
   jamais répondre 401 à un compte bien connecté : il serait déconnecté.
 - Express 5 : une fonction `async` qui lève une erreur arrive seule au gestionnaire d'erreurs de `src/app.js` (500 sans détail).
@@ -84,7 +89,12 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   tailles dans un navigateur) ; `public/manifest.webmanifest` rend l'application installable. Pas de service worker : rien hors ligne.
 - `src/app/app.component.spec.ts` : l'application entière avec ses vraies routes, API simulée. `src/testing/fake-token.ts` :
   un jeton de test.
-- `src/app/auth.interceptor.ts` joint le jeton aux appels à l'API ; sur un 401, il efface le jeton et ramène à la connexion.
+- `src/app/auth.interceptor.ts` joint le jeton aux appels à l'API ; sur un 401, il efface le jeton et ramène à la connexion, sauf un
+  jeton automatique (`isAuto`) : il en demande un autre et renvoie l'appel, une seule fois, sans rien montrer.
+- Connexion automatique : `loginGuard` interroge le serveur (`AuthService.autoLogin()`) avant d'ouvrir `/login` ; `ok` mène à la page
+  voulue sans dessiner la connexion, `off` montre le formulaire, `down` (panne) une phrase d'attente qui réessaie toutes les 3 s. Un
+  test qui passe par `/login` doit donc répondre d'abord à `api/v1/user/login/auto` (403 : mot de passe voulu). « Déconnexion » n'apparaît
+  pas dans ce mode. Tests : `src/app/auto-login.spec.ts`. Essayer : `MAISON_CONNEXION_AUTO=1 npm run demo`.
 - `Core/infoServer/` : le modèle d'une page qui se relit seule (toutes les 30 s) et garde ses derniers chiffres en panne. Son
   test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
 - `Core/lumos/` : les lampes, relues chaque seconde sauf page cachée. La page montre l'état demandé tout de suite, puis l'état

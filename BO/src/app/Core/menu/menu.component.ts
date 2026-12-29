@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../Services/auth.service';
 
@@ -13,6 +13,9 @@ export class MenuComponent {
 
     private authService = inject(AuthService);
     private router = inject(Router);
+
+    // Connecté sans mot de passe : se déconnecter reconnecterait aussitôt.
+    readonly canLogout = computed(() => !this.authService.allowed() && !this.authService.isAuto());
 
     // icon : le tracé du pictogramme, au trait, dans une case de 24 sur 24.
     readonly links = [

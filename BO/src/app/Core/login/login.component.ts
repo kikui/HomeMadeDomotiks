@@ -1,14 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
+import { exhaustMap, takeWhile, timer } from 'rxjs';
 import { version } from '../../../../package.json';
 import { saveToken } from '../../Models/token.model';
 import { AuthService } from '../../Services/auth.service';
+
+const RETRY_MS = 3000;
 
 @Component({
     selector: 'app-login',
@@ -25,6 +29,8 @@ export class LoginComponent {
     private route = inject(ActivatedRoute);
 
     readonly appVersion = version;
+    // Le serveur n'a pas dit s'il veut un mot de passe : pas de formulaire, on redemande jusqu'à le savoir.
+    readonly outage = this.authService.outage;
     readonly error = signal('');
     readonly hide = signal(true);
 
@@ -39,6 +45,13 @@ export class LoginComponent {
         if (email) {
             this.loginForm.patchValue({ login: email, rememberMe: true });
         }
+        timer(RETRY_MS, RETRY_MS).pipe(
+            takeWhile(() => this.outage() !== ''),
+            exhaustMap(() => this.authService.autoLogin()),
+            takeUntilDestroyed()
+        ).subscribe(result => {
+            if (result === 'ok') this.openPage();
+        });
     }
 
     login() {
@@ -54,7 +67,7 @@ export class LoginComponent {
         this.authService.login(login, password).subscribe({
             next: ({ token }) => {
                 saveToken(token);
-                this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || '/infos');
+                this.openPage();
             },
             error: (err: HttpErrorResponse) => {
                 // L'API répond 400 à un mauvais e-mail ou mot de passe ; le reste est une panne.
@@ -63,5 +76,9 @@ export class LoginComponent {
                     : "L'API ne répond pas, réessayez dans un instant");
             }
         });
+    }
+
+    private openPage() {
+        this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || '/infos');
     }
 }

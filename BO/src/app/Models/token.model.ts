@@ -4,6 +4,8 @@ export interface Token {
     id: string;
     isAdmin: boolean;
     expiresAt: number;
+    // Donné sans mot de passe (MAISON_CONNEXION_AUTO sur le serveur) : se renouvelle seul.
+    isAuto?: boolean;
 }
 
 export interface TokenUser {

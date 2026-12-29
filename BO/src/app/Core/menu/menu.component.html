@@ -13,7 +13,9 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="infosIcon" /></svg>
             <span>Infos</span>
         </a>
-        <button type="button" (click)="logout()">Déconnexion</button>
+        @if (canLogout()) {
+            <button type="button" (click)="logout()">Déconnexion</button>
+        }
     </div>
 </header>
 <router-outlet />

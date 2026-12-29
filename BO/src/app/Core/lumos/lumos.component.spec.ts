@@ -309,6 +309,8 @@ describe('Page Lumos', () => {
     it('jeton refusé : retour à la connexion, qui ramènera ici', async () => {
         api.expectOne(URL).flush('Invalid Token', { status: 401, statusText: 'Unauthorized' });
         await wait(10);
+        api.expectOne('api/v1/user/login/auto').flush('', { status: 403, statusText: 'Forbidden' });
+        await wait(10);
         expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Flumos');
         await wait(10_000);
         api.expectNone(URL);

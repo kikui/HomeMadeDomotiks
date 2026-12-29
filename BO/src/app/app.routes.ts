@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './auth.guard';
+import { authGuard, loginGuard } from './auth.guard';
 import { AmbiancesComponent } from './Core/ambiances/ambiances.component';
 import { CapteursComponent } from './Core/capteurs/capteurs.component';
 import { InfoServerComponent } from './Core/infoServer/infoServer.component';
@@ -12,7 +12,7 @@ import { VoixComponent } from './Core/voix/voix.component';
 
 export const routes: Routes = [
     { path: '', pathMatch: 'full', redirectTo: 'login' },
-    { path: 'login', component: LoginComponent },
+    { path: 'login', component: LoginComponent, canActivate: [loginGuard] },
     {
         path: '',
         component: MenuComponent,
