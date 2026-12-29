@@ -6,9 +6,12 @@ import { fakeToken } from '../../../testing/fake-token';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
+import { Horaire } from '../../Models/horaire.model';
 import { Absence, Regle } from '../../Models/regle.model';
 
 const URL = 'api/v1/regles';
+const HORAIRES = 'api/v1/horaires';
+const AMBIANCES = 'api/v1/ambiances';
 const ABSENCE = 'api/v1/absence';
 const CAPTEURS = 'api/v1/capteurs';
 const LUMOS = 'api/v1/lumos';
@@ -20,6 +23,8 @@ const GRENIER: Regle = {
     id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' },
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
+const NUIT: Horaire = { id: 'h1', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
+const ambiance = (id: string, name: string) => ({ id, name, lamps: [], locksDoor: true });
 const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null };
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
 const capteur = (id: string, room: string, measures: object) => ({ card: 'demo', id, room, measures, presenceAt: null, isOnline: true });
@@ -56,8 +61,11 @@ describe('Page Règles', () => {
         await wait();
     }
 
-    async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')]) {
+    async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')],
+        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')]) {
         api.expectOne(URL).flush({ regles });
+        api.expectOne(HORAIRES).flush({ horaires });
+        api.expectOne(AMBIANCES).flush({ ambiances });
         api.expectOne(ABSENCE).flush(absence);
         api.expectOne(CAPTEURS).flush({ capteurs: [
             capteur('salon', 'Salon', { presence: false }), capteur('cave', 'Cave', { temperature: 12 }), capteur('chambre', 'Chambre', { presence: null })
@@ -65,6 +73,8 @@ describe('Page Règles', () => {
         api.expectOne(LUMOS).flush({ lumos });
         await wait();
     }
+
+    const answerHoraires = (horaires: Horaire[], ambiances?: ReturnType<typeof ambiance>[]) => answer([], MAISON, [], horaires, ambiances);
 
     function expectCall(method: string, url: string, body: unknown = null) {
         const request = api.expectOne(r => r.method === method && r.url === url);
@@ -251,11 +261,105 @@ describe('Page Règles', () => {
         expect(field('Simuler').checked).toBe(false);
     });
 
+    it('dit ce que fait chaque horaire, et ce qui n’a pas suivi la dernière fois', async () => {
+        await answerHoraires([
+            NUIT,
+            { ...NUIT, id: 'h2', ambiance: 'a2', time: '20:30', days: [6, 7], isEnabled: false },
+            { ...NUIT, id: 'h3', time: '22:00', days: [1, 3, 5], last: { at: '2030-01-14T21:00:00Z', problem: 'Pas réglé : Plafonnier' } },
+            { ...NUIT, id: 'h4', ambiance: 'disparue', days: [2] }
+        ]);
+        expect([...page.querySelectorAll('li h3')].map(h => h.textContent))
+            .toEqual(['Bonne nuit à 23:00', 'Soirée film à 20:30', 'Bonne nuit à 22:00', 'Ambiance supprimée à 23:00']);
+        const summaries = [...page.querySelectorAll('li .summary')].map(p => p.textContent);
+        expect(summaries.filter((_, i) => i !== 2)).toEqual(['Tous les jours.', 'Le samedi et le dimanche.', 'Le mardi.']);
+        expect(summaries[2]).toMatch(/^Le lundi, mercredi et vendredi\. Dernier lancement : 14 janvier à \d\d:00\.$/);
+        expect([...page.querySelectorAll('li .offline')].map(p => p.textContent)).toEqual(['Pas réglé : Plafonnier.']);
+        expect(field('Actif : Bonne nuit à 23:00').checked).toBe(true);
+        expect(field('Actif : Soirée film').checked).toBe(false);
+    });
+
+    it('crée un horaire : une ambiance, une heure, au moins un jour', async () => {
+        await answerHoraires([]);
+        expect(page.textContent).toContain('Aucun horaire');
+        await press('Nouvel horaire');
+        expect(text('h1')).toBe('Nouvel horaire');
+        expect([...field<HTMLSelectElement>("Lancer l'ambiance").options].map(o => o.text)).toEqual(['Bonne nuit', 'Soirée film']);
+        expect(field('À').value).toBe('23:00');
+        const days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+        for (const day of days) {
+            expect(field(day).checked).toBe(true);
+            field(day).click();
+            await wait();
+        }
+        expect(button('Enregistrer').disabled).toBe(true);
+        for (const day of ['samedi', 'lundi']) field(day).click();
+        await set('À', '');
+        expect(button('Enregistrer').disabled).toBe(true);
+        await set('À', '21:15');
+        await set("Lancer l'ambiance", 'a2');
+        // La page se relit pendant la saisie, sans la défaire.
+        await wait(5000);
+        await answerHoraires([]);
+        await press('Enregistrer');
+        const body = { ambiance: 'a2', time: '21:15', days: [1, 6], isEnabled: true };
+        const saved = { id: 'h2', ...body, last: null };
+        expectCall('POST', HORAIRES, body).flush(saved);
+        await wait();
+        await answerHoraires([saved]);
+        expect(text('[role=status]')).toBe('« Soirée film à 21:15 » est enregistré.');
+        expect(text('li h3')).toBe('Soirée film à 21:15');
+    });
+
+    it('modifie un horaire sans le réactiver ; un refus reste dans le formulaire', async () => {
+        const off = { ...NUIT, isEnabled: false };
+        await answerHoraires([off]);
+        await press('Modifier : Bonne nuit à 23:00');
+        await set('À', '22:45');
+        await press('Enregistrer');
+        const body = { ambiance: 'a1', time: '22:45', days: NUIT.days, isEnabled: false };
+        expectCall('PUT', `${HORAIRES}/h1`, body).flush({ message: "Cette ambiance n'existe plus" }, { status: 400, statusText: 'Bad Request' });
+        await wait();
+        expect(text('[role=alert]')).toBe("Cette ambiance n'existe plus");
+        expect(field('À').value).toBe('22:45');
+        await press('Annuler');
+        expect(text('[role=alert]')).toBeNull();
+        expect(text('li h3')).toBe('Bonne nuit à 23:00');
+    });
+
+    it('active, désactive et supprime un horaire', async () => {
+        await answerHoraires([NUIT]);
+        field('Actif').click();
+        await wait();
+        const { id, last, ...body } = NUIT;
+        const off = { ...NUIT, isEnabled: false };
+        expectCall('PUT', `${HORAIRES}/h1`, { ...body, isEnabled: false }).flush(off);
+        await wait();
+        await answerHoraires([off]);
+        expect(field('Actif').checked).toBe(false);
+        expect(text('[role=status]')).toBe('« Bonne nuit à 23:00 » est désactivé.');
+
+        await press('Modifier : Bonne nuit à 23:00');
+        await press('Supprimer');
+        await press('Confirmer la suppression');
+        expectCall('DELETE', `${HORAIRES}/h1`).flush(null, { status: 204, statusText: 'No Content' });
+        await wait();
+        await answerHoraires([]);
+        expect(text('[role=status]')).toBe('Horaire supprimé.');
+        expect(page.querySelector('li h3')).toBeNull();
+    });
+
+    it('sans ambiance, dit d’en créer une d’abord', async () => {
+        await answerHoraires([], []);
+        await press('Nouvel horaire');
+        expect(text('form .offline')).toContain("d'abord une ambiance");
+        expect(button('Enregistrer').disabled).toBe(true);
+    });
+
     it('API en panne : le dit, garde ce qui était affiché, et se remet seule', async () => {
         await answer([SALON]);
         await wait(5000);
         api.expectOne(URL).error(new ProgressEvent('error'));
-        [ABSENCE, CAPTEURS, LUMOS].forEach(url => api.expectOne(url));
+        [HORAIRES, AMBIANCES, ABSENCE, CAPTEURS, LUMOS].forEach(url => api.expectOne(url));
         await wait();
         expect(text('[role=alert]')).toContain('ne répond pas');
         expect(text('li h2')).toBe('Salon → Plafonnier');

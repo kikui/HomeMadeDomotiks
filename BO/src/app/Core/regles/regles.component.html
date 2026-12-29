@@ -61,6 +61,9 @@
                 </div>
             }
         </form>
+    } @else if (horaireForm(); as form) {
+        <app-horaire [horaire]="form.horaire" [ambiances]="ambiances()" [action]="action"
+            (saved)="closeHoraire($event)" (closed)="closeHoraire()" />
     } @else {
         <h1>Règles</h1>
         @if (failed()) {
@@ -74,9 +77,9 @@
             <section [class.away]="absence.isActive" aria-labelledby="absence">
                 <h2 id="absence">Mode absence</h2>
                 @if (absence.isActive) {
-                    <p class="summary">Activé depuis le {{ since(absence) }}. Les règles sont suspendues.</p>
+                    <p class="summary">Activé depuis le {{ since(absence) }}. Les règles et les horaires sont suspendus.</p>
                 } @else {
-                    <p class="summary">Éteint toutes les lampes, verrouille la porte et suspend les règles jusqu'au retour.</p>
+                    <p class="summary">Éteint toutes les lampes, verrouille la porte et suspend les règles et les horaires jusqu'au retour.</p>
                 }
                 @if (absence.stillOn.length > 0) {
                     <p class="offline">Pas encore éteint : {{ stillOn(absence) }}. Une carte hors ligne éteindra à son retour.</p>
@@ -124,6 +127,31 @@
                 <p>Aucune règle. Une règle allume une lampe quand quelqu'un entre dans une pièce.</p>
             }
             <button class="new" matButton="outlined" type="button" (click)="create()">Nouvelle règle</button>
+            <h2 class="part">Horaires</h2>
+            <ul>
+                @for (horaire of horaires(); track horaire.id) {
+                    <li [class.off]="!horaire.isEnabled">
+                        <h3>{{ horaireTitle(horaire) }}</h3>
+                        <p class="summary">{{ horaireSummary(horaire) }}</p>
+                        @if (horaire.last?.problem; as problem) {
+                            <p class="offline">{{ problem }}.</p>
+                        }
+                        <div class="actions">
+                            <label class="check">
+                                <input #enabled type="checkbox" [attr.aria-label]="'Actif : ' + horaireTitle(horaire)" [checked]="horaire.isEnabled"
+                                    [disabled]="busy()" (change)="enableHoraire(horaire, enabled.checked); enabled.checked = horaire.isEnabled">
+                                Actif
+                            </label>
+                            <button matButton="outlined" type="button" [attr.aria-label]="'Modifier : ' + horaireTitle(horaire)"
+                                (click)="openHoraire(horaire)">Modifier</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (horaires().length === 0) {
+                <p>Aucun horaire. Un horaire lance une ambiance tout seul, à heure fixe, les jours choisis.</p>
+            }
+            <button class="new" matButton="outlined" type="button" (click)="openHoraire(null)">Nouvel horaire</button>
         } @else if (!failed()) {
             <p>Chargement…</p>
         }

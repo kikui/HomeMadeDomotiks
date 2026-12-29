@@ -3,11 +3,17 @@ import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@an
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
+import { Ambiance } from '../../Models/ambiance.model';
+import { Horaire } from '../../Models/horaire.model';
 import { Absence, Regle, Target } from '../../Models/regle.model';
+import { AmbianceService } from '../../Services/ambiance.service';
 import { CapteurService } from '../../Services/capteur.service';
+import { HoraireService } from '../../Services/horaire.service';
 import { LumosService } from '../../Services/lumos.service';
 import { RegleService } from '../../Services/regle.service';
 import { Action, TIMEOUT_MS } from '../action';
+import { HoraireComponent } from './horaire.component';
+import { daysText, horaireTitle } from './horaires';
 
 const REFRESH_MS = 5000;
 // Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
@@ -39,6 +45,11 @@ const toTarget = (key: string): Target => {
     return { card, id };
 };
 
+const dateText = (iso: string) => {
+    const date = new Date(iso);
+    return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+};
+
 // Deux cartes peuvent avoir chacune son « Plafonnier » : dire alors laquelle.
 const toChoices = (all: (Target & { name: string })[]): Choice[] => all.map(one => ({
     key: keyOf(one),
@@ -47,7 +58,7 @@ const toChoices = (all: (Target & { name: string })[]): Choice[] => all.map(one 
 
 @Component({
     selector: 'app-regles',
-    imports: [MatButtonModule],
+    imports: [HoraireComponent, MatButtonModule],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']
@@ -56,18 +67,25 @@ export class ReglesComponent {
 
     private regleService = inject(RegleService);
     private capteurService = inject(CapteurService);
+    private horaireService = inject(HoraireService);
+    private ambianceService = inject(AmbianceService);
     private lumosService = inject(LumosService);
     private document = inject(DOCUMENT);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     // Relire la page, dans tant de millisecondes.
     private readonly refresh = new Subject<number>();
-    private readonly action = new Action(inject(DestroyRef), () => this.refresh.next(0));
+    // Partagée avec le formulaire d'un horaire : un seul geste à la fois sur toute la page.
+    readonly action = new Action(inject(DestroyRef), () => this.refresh.next(0));
     readonly done = this.action.done;
     readonly error = this.action.error;
     readonly busy = this.action.busy;
 
     readonly regles = signal<Regle[] | null>(null);
+    readonly horaires = signal<Horaire[]>([]);
+    readonly ambiances = signal<Ambiance[]>([]);
+    // Le formulaire d'un horaire, à la place de la page ; horaire null : un nouveau.
+    readonly horaireForm = signal<{ horaire: Horaire | null } | null>(null);
     readonly absence = signal<Absence | null>(null);
     // Seules les pièces qui détectent une présence peuvent déclencher une règle.
     readonly rooms = signal<Choice[]>([]);
@@ -96,6 +114,8 @@ export class ReglesComponent {
             startWith(0),
             switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(exhaustMap(() => forkJoin({
                 regles: this.regleService.getAll(),
+                horaires: this.horaireService.getAll(),
+                ambiances: this.ambianceService.getAll(),
                 absence: this.regleService.getAbsence(),
                 capteurs: this.capteurService.getAll(),
                 lamps: this.lumosService.getAll()
@@ -107,8 +127,10 @@ export class ReglesComponent {
                 })
             )))),
             takeUntilDestroyed()
-        ).subscribe(({ regles, absence, capteurs, lamps }) => {
+        ).subscribe(({ regles, horaires, ambiances, absence, capteurs, lamps }) => {
             this.regles.set(regles);
+            this.horaires.set(horaires);
+            this.ambiances.set(ambiances);
             this.absence.set(absence);
             this.rooms.set(toChoices(capteurs.filter(({ measures }) => measures.presence !== undefined)
                 .map(({ card, id, room }) => ({ card, id, name: room }))));
@@ -125,16 +147,14 @@ export class ReglesComponent {
             // Les lampes s'éteignent en ce moment même : ne nommer que celles qui le seraient encore à la relecture.
             this.absence.set({ ...saved, stillOn: [] });
             if (saved.isActive !== absence.isActive) {
-                this.done.set(saved.isActive ? 'Mode absence activé.' : 'Mode absence arrêté, les règles reprennent.');
+                this.done.set(saved.isActive ? 'Mode absence activé.' : 'Mode absence arrêté, les règles et les horaires reprennent.');
             }
             this.refresh.next(SETTLE_MS);
         });
     }
 
     since({ since }: Absence): string {
-        if (!since) return '';
-        const date = new Date(since);
-        return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+        return since ? dateText(since) : '';
     }
 
     stillOn({ stillOn }: Absence): string {
@@ -157,6 +177,37 @@ export class ReglesComponent {
             this.done.set(`« ${this.title(saved)} » est ${isEnabled ? 'activée' : 'désactivée'}.`);
             this.refresh.next(0);
         });
+    }
+
+    horaireTitle(horaire: Horaire): string {
+        return horaireTitle(horaire, this.ambiances());
+    }
+
+    horaireSummary({ days, last }: Horaire): string {
+        return `${daysText(days)}.` + (last ? ` Dernier lancement : ${dateText(last.at)}.` : '');
+    }
+
+    enableHoraire({ id, ambiance, time, days }: Horaire, isEnabled: boolean) {
+        this.action.run(this.horaireService.save(id, { ambiance, time, days, isEnabled }), saved => {
+            this.horaires.update(horaires => horaires.map(h => h.id === id ? saved : h));
+            this.done.set(`« ${this.horaireTitle(saved)} » est ${isEnabled ? 'activé' : 'désactivé'}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    openHoraire(horaire: Horaire | null) {
+        this.action.clear();
+        this.horaireForm.set({ horaire });
+        this.host.nativeElement.scrollIntoView?.();
+    }
+
+    // done : ce qui vient d'être fait ; sans lui, le formulaire est annulé.
+    closeHoraire(done = '') {
+        this.horaireForm.set(null);
+        this.error.set('');
+        if (!done) return;
+        this.done.set(done);
+        this.refresh.next(0);
     }
 
     create() {

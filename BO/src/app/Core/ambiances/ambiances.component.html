@@ -71,7 +71,7 @@
             <!-- Sur sa propre ligne : un double appui sur « Supprimer » ne doit pas tomber dessus. -->
             @if (confirmingRemoval()) {
                 <div class="removal">
-                    <p>Supprimer cette ambiance ?</p>
+                    <p>Supprimer cette ambiance ? Ses horaires, page Règles, le seront aussi.</p>
                     <button class="remove" matButton="outlined" type="button" [disabled]="busy()" (click)="remove()">
                         Confirmer la suppression
                     </button>

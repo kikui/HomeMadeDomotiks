@@ -20,6 +20,34 @@ section {
     }
 }
 
+// Le titre de la seconde liste de la page.
+.part {
+    margin-top: 2rem;
+}
+
+h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+// Les jours d'un horaire : sept cases, sur deux lignes ou plus au téléphone.
+fieldset {
+    margin: 0 0 0.75rem;
+    padding: 0;
+    border: 0;
+
+    legend {
+        padding: 0;
+    }
+
+    div {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    }
+}
+
 small {
     display: block;
 }
@@ -39,7 +67,8 @@ form {
         }
 
         // En colonne, flex: 1 porterait sur la hauteur.
-        > select {
+        > select,
+        > input {
             flex: none;
         }
     }
@@ -71,7 +100,8 @@ li .actions {
     justify-content: space-between;
 }
 
-// Une règle désactivée : le texte reste lisible.
-.off h2 {
+// Une règle ou un horaire désactivé : le texte reste lisible.
+.off h2,
+.off h3 {
     color: var(--doux);
 }
