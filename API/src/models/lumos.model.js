@@ -112,6 +112,20 @@ exports.order = function (cardId, lampId, changes) {
     return toLumos(cardId, card, lampId, lamp);
 };
 
+// Plusieurs lampes d'un coup : [{ card, id, …réglages }]. Une lampe injoignable n'empêche pas les autres : elle est rendue dans `missed`.
+exports.orderAll = function (orders) {
+    const missed = [];
+    for (const { card, id, ...settings } of orders) {
+        try {
+            exports.order(card, id, settings);
+        } catch (err) {
+            if (!err.status) throw err;
+            missed.push({ card, id, message: err.message });
+        }
+    }
+    return { ordered: orders.length - missed.length, missed };
+};
+
 // Les capteurs viennent des mêmes cartes.
 exports.isCardOnline = (cardId) => cards.has(cardId) && isOnline(cards.get(cardId));
 

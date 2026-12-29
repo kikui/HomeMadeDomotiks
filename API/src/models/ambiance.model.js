@@ -87,18 +87,10 @@ exports.remove = async function (id) {
     found(await Ambiance.findOneAndDelete(byId(id)).lean());
 };
 
-// Donne l'ordre à chaque lampe. Une lampe injoignable n'empêche pas les autres : elle est rendue dans `missed`.
+// Donne l'ordre à chaque lampe ; `missed` : celles qui n'ont pas suivi.
 exports.launch = async function (id) {
     const { lamps } = toAmbiance(found(await Ambiance.findOne(byId(id)).lean()));
-    const missed = [];
-    for (const { card, id: lamp, ...settings } of lamps) {
-        try {
-            Lumos.order(card, lamp, settings);
-        } catch (err) {
-            if (!err.status) throw err;
-            missed.push({ card, id: lamp, message: err.message });
-        }
-    }
-    if (missed.length === lamps.length) fail(409, "Aucune lampe de l'ambiance n'est joignable");
-    return { ordered: lamps.length - missed.length, missed };
+    const { ordered, missed } = Lumos.orderAll(lamps);
+    if (ordered === 0) fail(409, "Aucune lampe de l'ambiance n'est joignable");
+    return { ordered, missed };
 };
