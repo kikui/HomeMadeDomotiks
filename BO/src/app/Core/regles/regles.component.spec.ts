@@ -20,7 +20,7 @@ const GRENIER: Regle = {
     id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' },
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
-const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null };
+const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null };
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
 const capteur = (id: string, room: string, measures: object) => ({ card: 'demo', id, room, measures, presenceAt: null, isOnline: true });
 const lampe = (id: string, name: string) =>
@@ -212,6 +212,11 @@ describe('Page Règles', () => {
         await answer([SALON]);
         expect(button('Je pars : tout éteindre')).toBeDefined();
         expect(text('[role=status]')).toContain('arrêté');
+    });
+
+    it('mode absence : dit que la porte n’est pas encore verrouillée', async () => {
+        await answer([], { ...PARTI, doorProblem: 'La serrure ne répond pas' });
+        expect(text('section .offline')).toBe("La porte n'est pas encore verrouillée. La serrure ne répond pas. Nouvel essai toutes les 10 secondes.");
     });
 
     it('mode absence : le robot part ou non au départ, et la page dit ce qui le retient', async () => {

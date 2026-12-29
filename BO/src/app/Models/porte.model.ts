@@ -5,6 +5,12 @@ export interface Porte {
     isLocked: boolean | null;
     // false : le reste est le dernier état connu.
     isOnline: boolean;
+    // Minutes entre une ouverture et le verrouillage automatique ; null : jamais.
+    lockAfterMinutes: number | null;
+    // Porte ouverte : quand elle se verrouillera seule ; null : elle ne le fera pas.
+    lockAt: string | null;
+    // Ce qui empêche ce verrouillage ; l'API réessaie seule.
+    lockProblem: string | null;
     // false : ce compte ne peut que verrouiller.
     canOpen: boolean;
     // Le téléphone qui confirme les ouvertures de ce compte.

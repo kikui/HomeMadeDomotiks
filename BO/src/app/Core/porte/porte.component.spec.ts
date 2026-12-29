@@ -16,7 +16,8 @@ const VOIX = 'api/v1/voix';
 const LUMOS = 'api/v1/lumos';
 const PHONE = { id: 'cle', addedAt: '2030-01-15T11:00:00Z' };
 const FERMEE: Porte = {
-    name: "Porte d'entrée", isSimulated: true, isLocked: true, isOnline: true, canOpen: true, phone: PHONE, request: null, openings: []
+    name: "Porte d'entrée", isSimulated: true, isLocked: true, isOnline: true, lockAfterMinutes: 5, lockAt: null, lockProblem: null,
+    canOpen: true, phone: PHONE, request: null, openings: []
 };
 const DEMANDE = { challenge: 'defi', person: 'Léa' };
 const OUVERTURE = { at: '2030-01-15T11:05:00Z', person: 'Léa', isConfirmed: true };
@@ -161,6 +162,35 @@ describe('Page Porte', () => {
         expect(telephone.sign).not.toHaveBeenCalled();
     });
 
+    it('ouverte : dit à quelle heure elle se verrouillera seule, ou ce qui l’en empêche', async () => {
+        await open({ isLocked: false, lockAt: '2030-01-15T11:10:00Z' });
+        expect(text('.auto')).toMatch(/^Se verrouillera seule à \d\d:10\.$/);
+        await wait(2000);
+        await reply(URL, { ...FERMEE, isLocked: false, lockAt: '2030-01-15T11:10:00Z', lockProblem: 'La serrure ne répond pas' });
+        expect([text('.auto'), text('.offline')]).toEqual([null, "Elle n'a pas pu se verrouiller seule. Nouvel essai toutes les 10 secondes."]);
+    });
+
+    it('règle le délai ; « Jamais » s’envoie aussi, et un refus remet la liste au vrai réglage', async () => {
+        await open({ lockAfterMinutes: 7 });
+        const list = page.querySelector<HTMLSelectElement>('main select')!;
+        const choose = async (value: string) => {
+            list.value = value;
+            list.dispatchEvent(new Event('change'));
+            await wait();
+        };
+        expect([...list.options].map(option => option.text)).toEqual(['1 min', '2 min', '5 min', '7 min', '10 min', '30 min', 'Jamais']);
+        expect(list.value).toBe('7');
+        await choose('10');
+        const sent = await reply(URL + '/settings', { ...FERMEE, lockAfterMinutes: 10 });
+        expect([sent.method, sent.body, list.value]).toEqual(['PUT', { lockAfterMinutes: 10 }, '10']);
+        await choose('');
+        expect((await reply(URL + '/settings', { ...FERMEE, lockAfterMinutes: null })).body).toEqual({ lockAfterMinutes: null });
+        expect([list.value, text('section[aria-labelledby=auto] .hint')]).toEqual(['', expect.stringContaining("Ouverte pendant l'absence")]);
+        await choose('1');
+        await reply(URL + '/settings', { message: 'Refusé' }, 403);
+        expect([list.value, text('[role=alert]')]).toEqual(['', 'Refusé']);
+    });
+
     it('enregistre ce téléphone, puis le retire avec son accord', async () => {
         await open({ phone: null });
         const setup = { challenge: 'neuf', user: { id: 'u', name: 'Léa' } };
@@ -182,6 +212,8 @@ describe('Page Porte', () => {
         await open({ canOpen: false, phone: null, isLocked: false });
         expect([...page.querySelectorAll('main button')].map(b => b.textContent!.trim())).toEqual(['Verrouiller']);
         expect(text('.hint')).toContain('administrateur');
+        expect(page.querySelector('main select')).toBeNull();
+        expect(text('section[aria-labelledby=auto] p')).toBe('Après chaque ouverture : 5 min.');
     });
 
     it('serrure ou API muette : le dit, bloque les gestes, et se remet seule', async () => {

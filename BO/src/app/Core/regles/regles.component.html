@@ -76,10 +76,13 @@
                 @if (absence.isActive) {
                     <p class="summary">Activé depuis le {{ since(absence) }}. Les règles sont suspendues.</p>
                 } @else {
-                    <p class="summary">Éteint toutes les lampes et suspend les règles jusqu'au retour.</p>
+                    <p class="summary">Éteint toutes les lampes, verrouille la porte et suspend les règles jusqu'au retour.</p>
                 }
                 @if (absence.stillOn.length > 0) {
                     <p class="offline">Pas encore éteint : {{ stillOn(absence) }}. Une carte hors ligne éteindra à son retour.</p>
+                }
+                @if (absence.doorProblem; as problem) {
+                    <p class="offline">La porte n'est pas encore verrouillée. {{ problem }}. Nouvel essai toutes les 10 secondes.</p>
                 }
                 @if (absence.robotProblem; as problem) {
                     <p class="offline">Le robot n'est pas encore parti. {{ problem }}. Nouvel essai chaque minute.</p>

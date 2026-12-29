@@ -26,6 +26,11 @@
             @if (!porte.isOnline) {
                 <p class="offline">La serrure ne répond pas.</p>
             }
+            @if (porte.lockProblem) {
+                <p class="offline">Elle n'a pas pu se verrouiller seule. Nouvel essai toutes les 10 secondes.</p>
+            } @else if (porte.lockAt; as at) {
+                <p class="auto">Se verrouillera seule à {{ time(at) }}.</p>
+            }
             <!-- Même déjà verrouillée : un doute se lève en appuyant. -->
             <button matButton="outlined" type="button" disabledInteractive [disabled]="isStuck()" (click)="lock()">Verrouiller</button>
             @if (porte.canOpen) {
@@ -51,6 +56,25 @@
         } @else {
             <p class="hint">Seul un administrateur peut ouvrir la porte.</p>
         }
+        <section aria-labelledby="auto">
+            <h2 id="auto">Verrouillage automatique</h2>
+            @if (porte.canOpen) {
+                <label>
+                    <span>Après chaque ouverture</span>
+                    <!-- Refusé ou en panne : la liste revient au réglage de l'API. -->
+                    <select #delay [disabled]="busy() || failed()" (change)="setLockAfter(delay.value); delay.value = '' + (porte.lockAfterMinutes ?? '')">
+                        @for (minutes of delays(); track minutes) {
+                            <option [value]="minutes" [selected]="minutes === porte.lockAfterMinutes">{{ minutes }} min</option>
+                        }
+                        <option value="" [selected]="porte.lockAfterMinutes === null">Jamais</option>
+                    </select>
+                </label>
+            } @else {
+                <p>Après chaque ouverture : {{ porte.lockAfterMinutes === null ? 'jamais' : porte.lockAfterMinutes + ' min' }}.</p>
+            }
+            <p class="hint">Au départ en mode absence, la porte se verrouille aussitôt.@if (porte.lockAfterMinutes === null) {
+                Ouverte pendant l'absence, elle se verrouille au bout de 5 min.}</p>
+        </section>
         <section aria-labelledby="openings">
             <h2 id="openings">Dernières ouvertures</h2>
             @if (porte.openings.length > 0) {

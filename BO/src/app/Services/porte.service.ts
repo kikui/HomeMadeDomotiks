@@ -27,6 +27,10 @@ export class PorteService {
         return this.httpClient.post<Porte>(URL + '/lock', null);
     }
 
+    setLockAfter(lockAfterMinutes: number | null): Observable<Porte> {
+        return this.httpClient.put<Porte>(URL + '/settings', { lockAfterMinutes });
+    }
+
     cancel(): Observable<Porte> {
         return this.httpClient.delete<Porte>(URL + '/request');
     }

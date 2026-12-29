@@ -27,4 +27,6 @@ export interface Absence {
     stillOn: (Target & { name: string })[];
     // Ce qui empêche le robot de partir ; il réessaie seul.
     robotProblem: string | null;
+    // Ce qui empêche la porte de se verrouiller ; l'API réessaie seule.
+    doorProblem: string | null;
 }

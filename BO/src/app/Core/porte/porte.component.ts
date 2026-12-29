@@ -10,6 +10,8 @@ import { ParlerComponent } from '../voix/parler.component';
 
 // Une demande faite à voix haute sur un autre appareil doit vite apparaître ici.
 const REFRESH_MS = 2000;
+// Délais proposés avant le verrouillage automatique, en minutes.
+const DELAYS = [1, 2, 5, 10, 30];
 
 @Component({
     selector: 'app-porte',
@@ -41,6 +43,12 @@ export class PorteComponent {
         return isLocked === null ? 'État inconnu' : isLocked ? 'Verrouillée' : 'Ouverte';
     });
 
+    // Avec celui de l'API, même s'il n'est pas proposé : la liste montre toujours le vrai réglage.
+    readonly delays = computed(() => {
+        const current = this.porte()?.lockAfterMinutes ?? null;
+        return current === null || DELAYS.includes(current) ? DELAYS : [...DELAYS, current].sort((a, b) => a - b);
+    });
+
     constructor() {
         // Relu sans arrêt, sauf page cachée. Après un geste, la lecture en cours est abandonnée : elle montrerait l'ancien état.
         merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh).pipe(
@@ -69,6 +77,10 @@ export class PorteComponent {
         if (!this.isStuck()) this.send(this.porteService.lock());
     }
 
+    setLockAfter(minutes: string) {
+        this.send(this.porteService.setLockAfter(minutes ? +minutes : null));
+    }
+
     confirm({ request, phone }: Porte) {
         if (request && phone && !this.isStuck()) this.send(this.porteService.confirm(request.challenge, phone.id), PHONE_TIMEOUT_MS);
     }
@@ -85,9 +97,12 @@ export class PorteComponent {
         if (phone) this.send(this.porteService.removePhone(phone.id), PHONE_TIMEOUT_MS);
     }
 
+    time(at: string): string {
+        return new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+
     when(at: string): string {
-        const date = new Date(at);
-        return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+        return `${new Date(at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${this.time(at)}`;
     }
 
     private send(request: Observable<Porte>, timeoutMs?: number) {
