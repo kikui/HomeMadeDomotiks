@@ -20,5 +20,10 @@
     } @else if (!failed()) {
         <p>Chargement…</p>
     }
-    <button matButton="outlined" type="button" [disabled]="loading()" (click)="refresh.next()">Actualiser</button>
+    <div class="actions">
+        <button matButton="outlined" type="button" [disabled]="loading()" (click)="refresh.next()">Actualiser</button>
+        @if (isAdmin) {
+            <a matButton="outlined" routerLink="/comptes">Gérer les comptes</a>
+        }
+    </div>
 </main>

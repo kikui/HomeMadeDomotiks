@@ -1,7 +1,12 @@
 export interface User {
-    id?: string;
+    id: string;
     email: string;
-    password?: string;
     pseudo: string;
     isAdmin: boolean;
+}
+
+export interface NewUser {
+    email: string;
+    pseudo: string;
+    password: string;
 }

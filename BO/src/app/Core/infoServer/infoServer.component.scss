@@ -41,3 +41,13 @@ dd {
     color: var(--doux);
     font-size: 14px;
 }
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+
+    > * {
+        min-height: 44px;
+    }
+}

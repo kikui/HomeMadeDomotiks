@@ -1,0 +1,38 @@
+// En plus des styles de la page Ambiances.
+form {
+    max-width: 480px;
+    margin-top: 1rem;
+
+    > p {
+        overflow-wrap: anywhere;
+    }
+
+    > label:not(.check) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.25rem;
+        margin-bottom: 0.75rem;
+
+        > span:first-child {
+            width: auto;
+        }
+
+        // En colonne, flex: 1 porterait sur la hauteur.
+        > input {
+            flex: none;
+        }
+    }
+}
+
+.hint {
+    margin: 0 0 0.5rem;
+}
+
+input[type=password] {
+    height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--doux);
+    border-radius: 10px;
+    background: var(--carte);
+    color: var(--texte);
+}

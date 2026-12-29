@@ -9,6 +9,10 @@ export const authGuard: CanActivateFn = (route, state) =>
     inject(AuthService).isLoggedIn()
     || inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 
+// Les pages d'administrateur, après authGuard. L'API refuserait de toute façon : c'est seulement pour ne pas montrer une page vide.
+export const adminGuard: CanActivateFn = () =>
+    inject(AuthService).isAdmin() || inject(Router).createUrlTree(['/infos']);
+
 // Devant la page de connexion, où mène aussi l'ouverture de l'application : elle ne se montre que sans connexion gardée, et si
 // le serveur veut un mot de passe ou ne répond pas.
 export const loginGuard: CanActivateFn = (route) => {

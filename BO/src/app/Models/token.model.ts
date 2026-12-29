@@ -19,6 +19,11 @@ export function saveToken(token: string, keep: boolean) {
     (keep ? localStorage : sessionStorage).setItem('token', token);
 }
 
+// Un jeton qui en remplace un autre, là où l'ancien était gardé.
+export function replaceToken(token: string) {
+    saveToken(token, sessionStorage.getItem('token') === null);
+}
+
 export function getToken(): string | null {
     return sessionStorage.getItem('token') ?? localStorage.getItem('token');
 }

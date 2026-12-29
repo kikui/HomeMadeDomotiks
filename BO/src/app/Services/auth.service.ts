@@ -84,6 +84,10 @@ export class AuthService {
         return decodeToken(getToken())?.isAuto === true;
     }
 
+    userId(): string | null {
+        return decodeToken(getToken())?.id ?? null;
+    }
+
     isAdmin(): boolean {
         return decodeToken(getToken())?.isAdmin === true;
     }
