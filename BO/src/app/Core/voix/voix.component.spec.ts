@@ -121,12 +121,12 @@ describe('Commande vocale', () => {
         // Le premier ordre attend les modèles : plus long que les autres appels.
         await wait(30_000);
         expect(order.cancelled).toBe(false);
-        order.flush({ text: 'Éteins tout', person: 'Léa', done: 'Éteint : Plafonnier.', missed: [] });
+        order.flush({ text: 'Éteins tout', person: 'Léa', done: 'Éteint : Plafonnier.', missed: [], needsPhone: false });
         await wait();
         expect([text('[role=status]'), button('Parler') !== undefined]).toEqual(['Léa : « Éteins tout ». Éteint : Plafonnier.', true]);
 
         (await speak('Parler', `${URL}/ordre`)).flush({
-            text: 'Bonne nuit', person: 'Léa', done: 'Ambiance « Bonne nuit » lancée.', missed: [{ card: 'grenier', id: 'spot', message: 'x' }]
+            text: 'Bonne nuit', person: 'Léa', done: 'Ambiance « Bonne nuit » lancée.', missed: [{ card: 'grenier', id: 'spot', message: 'x' }], needsPhone: false
         });
         await wait();
         expect(text('app-parler [role=alert]')).toBe('Sans réponse : spot (carte grenier).');

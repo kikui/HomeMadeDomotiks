@@ -1,0 +1,95 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { catchError, EMPTY, exhaustMap, fromEvent, map, merge, Observable, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
+import { Porte } from '../../Models/porte.model';
+import { PHONE_TIMEOUT_MS, PorteService } from '../../Services/porte.service';
+import { Action, TIMEOUT_MS } from '../action';
+import { ParlerComponent } from '../voix/parler.component';
+
+// Une demande faite à voix haute sur un autre appareil doit vite apparaître ici.
+const REFRESH_MS = 2000;
+
+@Component({
+    selector: 'app-porte',
+    imports: [MatButtonModule, ParlerComponent],
+    templateUrl: './porte.component.html',
+    styleUrl: './porte.component.scss'
+})
+export class PorteComponent {
+
+    private porteService = inject(PorteService);
+    private document = inject(DOCUMENT);
+
+    // Relire la page, dans tant de millisecondes.
+    private readonly refresh = new Subject<number>();
+    private readonly action = new Action(inject(DestroyRef), () => this.refresh.next(0));
+    readonly error = this.action.error;
+    readonly busy = this.action.busy;
+
+    readonly porte = signal<Porte | null>(null);
+    readonly failed = signal(false);
+    readonly isStuck = computed(() => this.failed() || this.busy() || !this.porte()?.isOnline);
+
+    readonly status = computed(() => {
+        const isLocked = this.porte()?.isLocked ?? null;
+        return isLocked === null ? 'État inconnu' : isLocked ? 'Verrouillée' : 'Ouverte';
+    });
+
+    constructor() {
+        // Relu sans arrêt, sauf page cachée. Après un geste, la lecture en cours est abandonnée : elle montrerait l'ancien état.
+        merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh).pipe(
+            startWith(0),
+            switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(
+                exhaustMap(() => this.porteService.get().pipe(
+                    timeout(TIMEOUT_MS),
+                    catchError(() => {
+                        this.failed.set(true);
+                        return EMPTY;
+                    })
+                ))
+            )),
+            takeUntilDestroyed()
+        ).subscribe(porte => {
+            this.porte.set(porte);
+            this.failed.set(false);
+        });
+    }
+
+    reload() {
+        this.refresh.next(0);
+    }
+
+    lock() {
+        if (!this.isStuck()) this.send(this.porteService.lock());
+    }
+
+    confirm({ request, phone }: Porte) {
+        if (request && phone && !this.isStuck()) this.send(this.porteService.confirm(request.challenge, phone.id), PHONE_TIMEOUT_MS);
+    }
+
+    cancel() {
+        this.send(this.porteService.cancel());
+    }
+
+    addPhone() {
+        this.send(this.porteService.addPhone(), PHONE_TIMEOUT_MS);
+    }
+
+    removePhone({ phone }: Porte) {
+        if (phone) this.send(this.porteService.removePhone(phone.id), PHONE_TIMEOUT_MS);
+    }
+
+    when(at: string): string {
+        const date = new Date(at);
+        return `${date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    }
+
+    private send(request: Observable<Porte>, timeoutMs?: number) {
+        this.action.run(request, porte => {
+            this.porte.set(porte);
+            this.refresh.next(REFRESH_MS);
+        }, timeoutMs);
+    }
+}

@@ -6,6 +6,9 @@ import { Observable, timeout } from 'rxjs';
 // Sur un téléphone qui change de réseau, un appel peut rester sans réponse ni erreur.
 export const TIMEOUT_MS = 5000;
 
+// Un refus de l'appareil lui-même, avant ou sans l'API : son message se montre tel quel.
+export class Refusal extends Error { }
+
 // Un geste de l'utilisateur envoyé à l'API, et ce qu'il a donné, à montrer dans la page.
 export class Action {
 
@@ -31,8 +34,9 @@ export class Action {
                 this.busy.set(false);
                 next(result);
             },
-            error: (err: HttpErrorResponse) => {
+            error: (err: HttpErrorResponse | Refusal) => {
                 this.busy.set(false);
+                if (err instanceof Refusal) return this.error.set(err.message);
                 // Un refus de l'API (4xx) dit pourquoi ; le reste est une panne.
                 const refused = err.status >= 400 && err.status < 500;
                 this.error.set(refused && err.error?.message || "L'API ne répond pas, réessayez dans un instant.");

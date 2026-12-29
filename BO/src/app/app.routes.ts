@@ -6,6 +6,7 @@ import { InfoServerComponent } from './Core/infoServer/infoServer.component';
 import { LoginComponent } from './Core/login/login.component';
 import { LumosComponent } from './Core/lumos/lumos.component';
 import { MenuComponent } from './Core/menu/menu.component';
+import { PorteComponent } from './Core/porte/porte.component';
 import { ReglesComponent } from './Core/regles/regles.component';
 import { RobotComponent } from './Core/robot/robot.component';
 import { VoixComponent } from './Core/voix/voix.component';
@@ -25,6 +26,7 @@ export const routes: Routes = [
             { path: 'capteurs', component: CapteursComponent },
             { path: 'regles', component: ReglesComponent },
             { path: 'robot', component: RobotComponent },
+            { path: 'porte', component: PorteComponent },
             { path: 'voix', component: VoixComponent }
         ]
     },

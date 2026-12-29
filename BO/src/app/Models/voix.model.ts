@@ -14,8 +14,11 @@ export interface Voix {
 export interface VoixOrder {
     // Ce qui a été entendu, par qui, et ce qui est fait.
     text: string;
-    person: string;
+    // null : verrouiller la porte ne demande pas qui parle.
+    person: string | null;
     done: string;
     // Les lampes qui n'ont pas suivi.
     missed: AmbianceLaunch['missed'];
+    // Ouvrir la porte : rien n'est fait tant que le téléphone n'a pas confirmé, page Porte.
+    needsPhone: boolean;
 }

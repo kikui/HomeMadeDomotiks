@@ -87,7 +87,7 @@ svg {
     color: var(--texte);
 }
 
-// Tout ne tient pas dans l'en-tête : Infos n'y garde que son pictogramme, le nom reste pour les lecteurs d'écran.
+// Tout ne tient pas dans l'en-tête : Porte et Infos n'y gardent que leur pictogramme, le nom reste pour les lecteurs d'écran.
 @media (max-width: 860px) {
     .bar {
         gap: 0.5rem;
@@ -98,7 +98,7 @@ svg {
         padding: 0 0.5rem;
     }
 
-    .infos {
+    .aside {
         flex: none;
         justify-content: center;
         width: 44px;

@@ -1,6 +1,6 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, timeout } from 'rxjs';
 import { Voix } from '../../Models/voix.model';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
@@ -21,6 +21,9 @@ import { MicroComponent } from './micro.component';
                     <a routerLink="/voix">{{ voix.learned < voix.phrases.length ? 'Apprendre ma voix' : 'Ma voix' }}</a>
                 </div>
                 <p class="done" role="status">{{ done() }}</p>
+                @if (needsPhone() && done() && !isDoorPage) {
+                    <a routerLink="/porte">Confirmer l'ouverture</a>
+                }
                 @if (error(); as message) {
                     <p class="error" role="alert">{{ message }}</p>
                 }
@@ -34,6 +37,11 @@ export class ParlerComponent {
     private voixService = inject(VoixService);
     private action = new Action(inject(DestroyRef), () => { });
 
+    // Un ordre vient d'être suivi.
+    readonly ordered = output<void>();
+
+    readonly needsPhone = signal(false);
+    readonly isDoorPage = inject(Router).url.startsWith('/porte');
     readonly voix = signal<Voix | null>(null);
     readonly done = this.action.done;
     readonly error = this.action.error;
@@ -50,9 +58,11 @@ export class ParlerComponent {
     }
 
     order(wav: Blob) {
-        this.action.run(this.voixService.order(wav), ({ text, person, done, missed }) => {
-            this.done.set(`${person} : « ${text} ». ${done}`);
+        this.action.run(this.voixService.order(wav), ({ text, person, done, missed, needsPhone }) => {
+            this.done.set(`${person ? person + ' : ' : ''}« ${text} ». ${done}`);
+            this.needsPhone.set(needsPhone);
             if (missed.length > 0) this.error.set(`Sans réponse : ${missed.map(({ card, id }) => `${id} (carte ${card})`).join(', ')}.`);
+            this.ordered.emit();
         }, VOIX_TIMEOUT_MS);
     }
 }

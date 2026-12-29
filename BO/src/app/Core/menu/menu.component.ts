@@ -40,8 +40,17 @@ export class MenuComponent {
             icon: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7.5a2 2 0 1 0 0 4a2 2 0 0 0 0-4zM5 16.5h14'
         }
     ];
-    // Hors des onglets : peu ouverte, et la barre du téléphone n'a de place que pour cinq.
-    readonly infosIcon = 'M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM8 7.5h.01M8 16.5h.01';
+    // Dans l'en-tête : la barre du téléphone n'a de place que pour cinq onglets.
+    readonly asides = [
+        {
+            path: '/porte', label: 'Porte',
+            icon: 'M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18M14.5 12h.01'
+        },
+        {
+            path: '/infos', label: 'Infos',
+            icon: 'M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM8 7.5h.01M8 16.5h.01'
+        }
+    ];
 
     logout() {
         this.authService.logout();
