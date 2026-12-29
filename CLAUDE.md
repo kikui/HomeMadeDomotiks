@@ -11,11 +11,13 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
 - Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login`. Une nouvelle route d'administrateur se
   teste avec les cas de `refus()` dans `test/connexion.test.js`.
+- Refus : 401 = pas de connexion valable (le back-office renvoie alors à la connexion), 403 = connecté sans le droit. Ne
+  jamais répondre 401 à un compte bien connecté : il serait déconnecté.
 - Express 5 : une fonction `async` qui lève une erreur arrive seule au gestionnaire d'erreurs de `src/app.js` (500 sans détail).
 - Mongoose 9 : plus de callbacks, seulement des promesses.
 - Le jeton porte `id`, `isAdmin` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office).
 - Le modèle stocke un mot de passe déjà haché ; toute réponse passe par `userMapper`, qui le retire.
-- `test/connexion.test.js` : les routes ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
+- `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
 - Essayer : l'API de démo d'un côté, `cd BO && npm ci && npm start` de l'autre, puis `http://localhost:4200`. Depuis
@@ -29,5 +31,6 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   distingue la casse).
 - `src/app/app.component.spec.ts` : l'application entière avec ses vraies routes, API simulée. `src/testing/fake-token.ts` :
   un jeton de test.
-- Rien n'ajoute encore le jeton aux appels : la première page qui lit une route protégée devra créer un intercepteur HTTP
-  (`Authorization: Bearer …`).
+- `src/app/auth.interceptor.ts` joint le jeton aux appels à l'API ; sur un 401, il efface le jeton et ramène à la connexion.
+- `Core/infoServer/` : le modèle d'une page qui se relit seule (toutes les 30 s) et garde ses derniers chiffres en panne. Son
+  test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
