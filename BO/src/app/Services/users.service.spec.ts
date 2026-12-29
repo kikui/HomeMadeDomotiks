@@ -11,7 +11,7 @@ describe('UsersService', () => {
         let received: User[] | undefined;
 
         TestBed.inject(UsersService).getAllUser().subscribe(list => received = list);
-        TestBed.inject(HttpTestingController).expectOne('/api/v1/user/all').flush({ users });
+        TestBed.inject(HttpTestingController).expectOne('api/v1/user/all').flush({ users });
 
         expect(received).toEqual(users);
     });

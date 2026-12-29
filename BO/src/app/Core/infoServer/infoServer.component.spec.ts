@@ -8,7 +8,7 @@ import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { formatUptime } from './uptime';
 
-const URL = '/api/v1/server/infos';
+const URL = 'api/v1/server/infos';
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Page Infos serveur', () => {

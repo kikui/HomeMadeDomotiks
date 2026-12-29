@@ -8,7 +8,7 @@ import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
 
-const URL = '/api/v1/lumos';
+const URL = 'api/v1/lumos';
 // Délai entre deux ordres à une même lampe.
 const GAP = 200;
 const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };

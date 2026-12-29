@@ -61,10 +61,10 @@ describe('Connexion au back-office', () => {
 
         await fill('membre@exemple.test', 'demo');
         submitButton().click();
-        const request = api.expectOne('/api/v1/user/login');
+        const request = api.expectOne('api/v1/user/login');
         expect(request.request.body).toEqual({ email: 'membre@exemple.test', password: 'demo' });
         request.flush({ token: fakeToken({ expiresAt: Date.now() + 60_000 }), user: {} });
-        await vi.waitFor(() => api.expectOne('/api/v1/server/infos').flush({ uptime: 5, database: 'up' }));
+        await vi.waitFor(() => api.expectOne('api/v1/server/infos').flush({ uptime: 5, database: 'up' }));
         await fixture.whenStable();
 
         expect(router.url).toBe('/infos?jour=1');
@@ -77,12 +77,12 @@ describe('Connexion au back-office', () => {
         await fill('membre@exemple.test', 'faux');
 
         submitButton().click();
-        api.expectOne('/api/v1/user/login').flush('Email or Password is wrong', { status: 400, statusText: 'Bad Request' });
+        api.expectOne('api/v1/user/login').flush('Email or Password is wrong', { status: 400, statusText: 'Bad Request' });
         await fixture.whenStable();
         expect(page.querySelector('[role=alert]')?.textContent).toContain('vérifier vos informations');
 
         submitButton().click();
-        api.expectOne('/api/v1/user/login').error(new ProgressEvent('error'));
+        api.expectOne('api/v1/user/login').error(new ProgressEvent('error'));
         await fixture.whenStable();
         expect(page.querySelector('[role=alert]')?.textContent).toContain('ne répond pas');
         expect(router.url).toBe('/login');
@@ -95,7 +95,7 @@ describe('Connexion au back-office', () => {
 
         await fill('admin@exemple.test', 'demo');
         submitButton().click();
-        api.expectOne('/api/v1/user/login').flush('', { status: 400, statusText: 'Bad Request' });
+        api.expectOne('api/v1/user/login').flush('', { status: 400, statusText: 'Bad Request' });
         expect(localStorage.getItem('rememberedEmail')).toBe('admin@exemple.test');
         expect(JSON.stringify(localStorage)).not.toContain('demo');
     });

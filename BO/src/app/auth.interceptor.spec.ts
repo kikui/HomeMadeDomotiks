@@ -23,25 +23,25 @@ describe('authInterceptor', () => {
     };
 
     it("n'ajoute rien sans jeton, ni aux adresses hors de l'API", () => {
-        expect(sent('/api/v1/user/all').request.headers.has('Authorization')).toBe(false);
+        expect(sent('api/v1/user/all').request.headers.has('Authorization')).toBe(false);
         sessionStorage.setItem('token', 'jeton');
-        for (const url of ['https://exemple.test/api/v1/x', '/api/v10/x', '/image.png']) {
+        for (const url of ['https://exemple.test/api/v1/x', 'api/v10/x', '/image.png']) {
             expect(sent(url).request.headers.has('Authorization')).toBe(false);
         }
-        expect(sent('/api/v1/user/all').request.headers.get('Authorization')).toBe('Bearer jeton');
+        expect(sent('api/v1/user/all').request.headers.get('Authorization')).toBe('Bearer jeton');
     });
 
     it('un droit manquant ou une panne ne déconnecte pas', () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
         sessionStorage.setItem('token', 'jeton');
-        for (const status of [403, 500]) sent('/api/v1/user/all').flush('', { status, statusText: 'Refus' });
+        for (const status of [403, 500]) sent('api/v1/user/all').flush('', { status, statusText: 'Refus' });
         expect(sessionStorage.getItem('token')).toBe('jeton');
         expect(navigate).not.toHaveBeenCalled();
     });
 
     it("un refus en retard n'efface pas une connexion plus récente", () => {
         sessionStorage.setItem('token', 'ancien');
-        const late = sent('/api/v1/user/all');
+        const late = sent('api/v1/user/all');
         sessionStorage.setItem('token', 'nouveau');
         late.flush('', { status: 401, statusText: 'Unauthorized' });
         expect(sessionStorage.getItem('token')).toBe('nouveau');
