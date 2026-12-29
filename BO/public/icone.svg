@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Tout tient dans le cercle central (rayon 205) : Android peut rogner l'icône en rond. Après un changement, refaire les PNG. -->
+<rect width="512" height="512" fill="#2f6f4f"/>
+<path d="M243 97a20 20 0 0 1 26 0l143 124c14 12 6 35-13 35h-19v126a18 18 0 0 1-18 18H150a18 18 0 0 1-18-18V256h-19c-19 0-27-23-13-35z" fill="#fff"/>
+<path d="M256 194a60 60 0 0 0-34 109.4c6 4.4 10 11 10 18.6v4h48v-4c0-7.6 4-14.2 10-18.6A60 60 0 0 0 256 194z" fill="#2f6f4f"/>
+<path d="M238 342h36M246 362h20" fill="none" stroke="#2f6f4f" stroke-width="12" stroke-linecap="round"/>
+<circle cx="256" cy="252" r="20" fill="#e08a1e"/>
+</svg>
