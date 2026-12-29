@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 // Le secret de signature des jetons se donne au lancement, jamais dans le code (voir README.md).
 if (!process.env.TOKEN_SECRET) {
     throw new Error("Variable d'environnement TOKEN_SECRET manquante (voir API/README.md)");
@@ -13,6 +15,8 @@ module.exports = {
     TIME_ZONE: process.env.TIME_ZONE || 'Europe/Paris',
     // Le robot aspirateur : voir src/robots/index.js.
     ROBOT: process.env.ROBOT || 'simule',
+    // Les modèles de la commande vocale : voir src/voix/modeles.js.
+    VOIX_MODELES: process.env.VOIX_MODELES || path.join(__dirname, 'modeles'),
     PORT: process.env.PORT || 7000,
     // Vide : toutes les interfaces.
     HOST: process.env.HOST || undefined,

@@ -1,0 +1,118 @@
+// Les voix de la maison, une par compte, et les ordres qu'elles donnent. En base : les empreintes seulement (des nombres dont on ne
+// refait pas une voix), jamais un enregistrement ni ce qui a été dit.
+const mongoose = require('mongoose');
+const fail = require('../helpers/fail');
+const { readWav, soundSeconds } = require('../helpers/wav');
+const { understand } = require('../voix/comprendre');
+const { LocalEar } = require('../voix/local');
+const { SPEAKER_MODEL } = require('../voix/modeles');
+const Ambiance = require('./ambiance.model');
+const Lumos = require('./lumos.model');
+const User = require('./user.model');
+
+// À lire à voix haute pour apprendre une voix ; des phrases de la longueur d'un ordre, puisque c'est ce qu'il faudra reconnaître.
+const PHRASES = [
+    'Allume toutes les lumières de la maison',
+    'Éteins la lampe de chevet dans la chambre',
+    'Baisse un peu la lumière du salon, s’il te plaît',
+    'Mets la bande en bleu à cinquante pour cent',
+    'Lance l’ambiance soirée film',
+];
+// Ressemblance minimale (cosinus) entre un ordre et la voix apprise. Mesuré par `npm run voix:mesurer` (voir README.md).
+const SAME_VOICE = 0.5;
+// Pendant l'apprentissage, une phrase trop différente des précédentes : quelqu'un d'autre a parlé, ou du bruit.
+const SAME_LESSON = 0.3;
+const MIN_ORDER_SECONDS = 0.3;
+const MIN_LESSON_SECONDS = 0.8;
+
+const Voix = mongoose.model('voix', new mongoose.Schema({
+    user: { type: String, required: true, unique: true },
+    speakerModel: { type: String, required: true },
+    prints: [[Number]],
+}), 'voix');
+
+let ear = new LocalEar();
+// Pour les tests et la mesure : { isInstalled(), wake(), listen(samples) }.
+exports.use = (other) => { ear = other; };
+exports.init = () => Voix.init();
+exports.clear = () => Voix.deleteMany({});
+exports.PHRASES = PHRASES;
+exports.SAME_VOICE = SAME_VOICE;
+
+const unit = (vector) => {
+    const norm = Math.hypot(...vector);
+    return vector.map((x) => x / norm);
+};
+// Une voix : la moyenne de ses phrases.
+const average = (prints) => unit(prints.map(unit).reduce((sum, print) => sum.map((x, i) => x + print[i])));
+const cosine = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
+
+// voices : [{ prints, … }]. Rend la plus ressemblante et son score, ou null si aucune ne ressemble assez.
+exports.recognize = function (print, voices) {
+    const heard = unit(print);
+    const [best] = voices.map((voice) => ({ voice, score: cosine(heard, average(voice.prints)) })).sort((a, b) => b.score - a.score);
+    return best?.score >= SAME_VOICE ? best : null;
+};
+
+const current = { speakerModel: SPEAKER_MODEL };
+// Une voix sert quand toutes ses phrases sont apprises.
+const learned = { ...current, [`prints.${PHRASES.length - 1}`]: { $exists: true } };
+
+exports.read = async function (user) {
+    const isInstalled = ear.isInstalled();
+    // La page vient de s'ouvrir : un ordre va suivre.
+    if (isInstalled) ear.wake();
+    const mine = await Voix.findOne({ user, ...current }).lean();
+    return { isInstalled, phrases: PHRASES, learned: mine?.prints.length ?? 0, voices: await Voix.countDocuments(learned) };
+};
+
+async function listen(wav, minSeconds, options) {
+    if (!ear.isInstalled()) fail(409, "La commande vocale n'est pas installée sur ce serveur (npm run voix:installer)");
+    const samples = readWav(wav);
+    if (soundSeconds(samples) < minSeconds) fail(422, "Je n'ai pas bien entendu, recommencez plus près du micro.");
+    return ear.listen(samples, options);
+}
+
+// Apprend la phrase suivante de cette voix.
+exports.learn = async function (user, wav) {
+    const { print } = await listen(wav, MIN_LESSON_SECONDS, { needsText: false });
+    // D'un autre modèle : plus rien à comparer.
+    await Voix.deleteOne({ user, speakerModel: { $ne: SPEAKER_MODEL } });
+    const mine = await Voix.findOne({ user }).lean();
+    if (mine && cosine(unit(print), average(mine.prints)) < SAME_LESSON) {
+        fail(422, 'Cette phrase ne ressemble pas aux précédentes : parlez seul, sans bruit autour.');
+    }
+    try {
+        // La condition est dans l'écriture : deux envois à la fois ne dépassent pas le compte.
+        await Voix.updateOne({ user, [`prints.${PHRASES.length - 1}`]: { $exists: false } },
+            { $push: { prints: print }, $setOnInsert: current }, { upsert: true });
+    } catch (err) {
+        if (err.code === 11000) fail(409, 'Votre voix est déjà apprise ; effacez-la pour recommencer.');
+        throw err;
+    }
+    return exports.read(user);
+};
+
+exports.forget = (user) => Voix.deleteOne({ user });
+
+// Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait.
+exports.order = async function (wav) {
+    const voices = await Voix.find(learned).lean();
+    if (voices.length === 0) fail(409, "Aucune voix apprise : apprenez d'abord la vôtre.");
+    const { text, print } = await listen(wav, MIN_ORDER_SECONDS);
+    const known = exports.recognize(print, voices);
+    const person = known && mongoose.isObjectIdOrHexString(known.voice.user) ? await User.findById(known.voice.user) : null;
+    // Un compte supprimé n'a plus de voix.
+    if (!person) fail(403, 'Voix non reconnue : rien n’a été fait.');
+
+    const order = understand(text, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
+    if (order.type === 'refused') fail(422, `« ${text} » : ${order.reason}`);
+    const { ordered, missed } = order.type === 'ambiance' ? await Ambiance.launch(order.id) : Lumos.orderAll(order.orders);
+    if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);
+    return {
+        text,
+        person: person.pseudo,
+        done: order.type === 'ambiance' ? `Ambiance « ${order.name} » lancée.` : order.done,
+        missed,
+    };
+};

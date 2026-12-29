@@ -8,6 +8,7 @@ const regleRoute = require('./routes/regle.routes');
 const robotRoute = require('./routes/robot.routes');
 const serverRoute = require('./routes/server.routes');
 const userRoute = require('./routes/user.routes');
+const voixRoute = require('./routes/voix.routes');
 
 const app = express();
 
@@ -31,6 +32,7 @@ app.use('/api/v1/capteurs', capteurRoute);
 app.use('/api/v1/regles', regleRoute);
 app.use('/api/v1/absence', absenceRoute);
 app.use('/api/v1/robot', robotRoute);
+app.use('/api/v1/voix', voixRoute);
 app.use('/api/v1/card', cardRoute);
 
 app.use(function (req, res, next) {

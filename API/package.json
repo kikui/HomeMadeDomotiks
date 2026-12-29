@@ -16,15 +16,19 @@
     "demo": "node scripts/demo.js",
     "carte": "node scripts/carte-simulee.js",
     "creer-admin": "node scripts/creer-admin.js",
+    "voix:installer": "node scripts/installer-voix.js",
+    "voix:mesurer": "node scripts/mesurer-voix.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.13.7"
+    "mongoose": "^9.13.7",
+    "sherpa-onnx-node": "^2.0.4"
   },
   "devDependencies": {
+    "hyparquet": "^1.35.3",
     "mongodb-memory-server": "^12.1.0"
   }
 }

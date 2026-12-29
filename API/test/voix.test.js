@@ -1,0 +1,319 @@
+// La commande vocale : ce qui est compris, qui est reconnu, et ce que les lampes en font. L'oreille est simulée (aucun modèle à
+// télécharger) ; `npm run voix:mesurer` essaie les vrais modèles sur de vraies voix.
+const { test, before, after, beforeEach, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+const SECRET = crypto.randomBytes(32).toString('hex');
+const KEY = crypto.randomBytes(32).toString('hex');
+process.env.TOKEN_SECRET = SECRET;
+process.env.CARD_KEY = KEY;
+// Un dossier vide : le test ne dépend pas de modèles installés ou non.
+process.env.VOIX_MODELES = fs.mkdtempSync(path.join(os.tmpdir(), 'voix-'));
+const app = require('../src/app');
+const Ambiance = require('../src/models/ambiance.model');
+const Lumos = require('../src/models/lumos.model');
+const User = require('../src/models/user.model');
+const Voix = require('../src/models/voix.model');
+const { understand } = require('../src/voix/comprendre');
+const { LocalEar } = require('../src/voix/local');
+const { SimulatedCard } = require('../scripts/carte-simulee');
+
+// Deux voix qui ne se ressemblent pas, et une troisième, inconnue.
+const LEA = [1, 0.1, 0];
+const TOM = [0, 1, 0.1];
+const INCONNU = [0.1, 0, 1];
+// Ce que l'oreille entendra au prochain enregistrement.
+let entendu, installe, reveils;
+const oreille = {
+    isInstalled: () => installe,
+    wake: () => { reveils++; },
+    listen: async () => {
+        if (entendu instanceof Error) throw entendu;
+        return entendu;
+    },
+};
+
+let mongo, server, url, carte, lea, tom;
+
+before(async () => {
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri('test'));
+    await Promise.all([Ambiance.init(), Voix.init(), User.init()]);
+    lea = await User.createUser('lea@exemple.test', 'Léa', 'x');
+    tom = await User.createUser('tom@exemple.test', 'Tom', 'x');
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    url = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+    server?.close();
+    await mongoose.disconnect();
+    await mongo?.stop();
+    fs.rmSync(process.env.VOIX_MODELES, { recursive: true });
+});
+
+beforeEach(async () => {
+    await Promise.all([Ambiance.clear(), Voix.clear()]);
+    Voix.use(oreille);
+    installe = true;
+    reveils = 0;
+    Lumos.clear();
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo' });
+    await carte.sync();
+});
+
+// Un WAV : `secondes` de son, au volume donné.
+function wav({ secondes = 1.5, volume = 0.3, taux = 16000, canaux = 1, bits = 16, format = 1 } = {}) {
+    const n = Math.round(secondes * taux);
+    const b = Buffer.alloc(44 + 2 * n);
+    b.write('RIFF', 0); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16);
+    b.writeUInt16LE(format, 20); b.writeUInt16LE(canaux, 22); b.writeUInt32LE(taux, 24); b.writeUInt32LE(2 * taux, 28);
+    b.writeUInt16LE(2, 32); b.writeUInt16LE(bits, 34); b.write('data', 36); b.writeUInt32LE(2 * n, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(volume * 32767 * Math.sin(i / 5)), 44 + 2 * i);
+    return b;
+}
+
+const jeton = (compte, contenu, secret = SECRET) => ({
+    Authorization: `Bearer ${jwt.sign({ id: compte.id ?? String(compte._id), isAdmin: false, expiresAt: Date.now() + 3_600_000, ...contenu }, secret)}`,
+});
+const appeler = (method, chemin, { compte = lea, corps, entetes = jeton(compte), type = 'audio/wav' } = {}) =>
+    fetch(`${url}/api/v1/voix${chemin}`, { method, headers: { ...(corps && { 'Content-Type': type }), ...entetes }, body: corps });
+const lire = async (compte) => (await appeler('GET', '', { compte })).json();
+async function apprendre(compte, print) {
+    for (let i = 0; i < Voix.PHRASES.length; i++) {
+        entendu = { text: null, print };
+        assert.equal((await appeler('POST', '/phrases', { compte, corps: wav() })).status, 201);
+    }
+}
+async function dire(text, print = LEA, options = {}) {
+    entendu = { text, print };
+    const res = await appeler('POST', '/ordre', { corps: wav(), ...options });
+    return { status: res.status, ...await res.json() };
+}
+const allumees = async () => {
+    await carte.sync();
+    return carte.lamps.filter((l) => l.isActive).map((l) => l.id);
+};
+
+const lampe = (id, name, reste) => ({ card: 'demo', id, name, isActive: false, color: null, brightness: null, wanted: null, isOnline: true, ...reste });
+const MAISON = {
+    lamps: [
+        lampe('plafond', 'Plafonnier'),
+        lampe('chevet', 'Lampe de chevet', { isActive: true, brightness: 50 }),
+        lampe('bande', 'Bande LED', { isActive: true, color: '#ffb066', brightness: 60 }),
+        lampe('bain', 'Lumière de la salle de bain'),
+    ],
+    ambiances: [{ id: 'nuit', name: 'Bonne nuit' }, { id: 'film', name: 'Soirée film' }],
+};
+const comprendre = (text, maison = MAISON) => {
+    const ordre = understand(text, maison);
+    if (ordre.type === 'refused') return null;
+    if (ordre.type === 'ambiance') return ordre.id;
+    return Object.fromEntries(ordre.orders.map(({ card, id, ...reglages }) => [id, reglages]));
+};
+const ON = { isActive: true };
+const OFF = { isActive: false };
+
+test('comprend les ordres simples, tels que la reconnaissance les écrit', () => {
+    for (const [phrase, attendu] of [
+        ['Allumez le plafonnier.', { plafond: ON }],
+        ['Alllume la lampe de chevet, s’il te plaît.', { chevet: ON }],
+        ['Peux-tu éteindre le chevet ?', { chevet: OFF }],
+        ['Éteint la lumière dans la salle de bain', { bain: OFF }],
+        ['Éteins le plafonnier et la bande', { plafond: OFF, bande: OFF }],
+        ['éteins toutes les lumières de la maison', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
+        ['était le plafonnier', { plafond: OFF }],
+        ['est un tout.', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
+        ['Mais la bande en bleu.', { bande: { ...ON, color: '#0000ff' } }],
+        ['Mets les lumières en rouge', { bande: { ...ON, color: '#ff0000' } }],
+        ['passe la bande du rouge au vert', { bande: { ...ON, color: '#00ff00' } }],
+        ['la bande à quatre-vingt-dix pourcent', { bande: { ...ON, brightness: 90 } }],
+        ['règle le chevet à 20 %', { chevet: { ...ON, brightness: 20 } }],
+        ['la bande au maximum', { bande: { ...ON, brightness: 100 } }],
+        ['bande à zéro pour cent', { bande: OFF }],
+        ['allume la bande en jaune à dix pour cent', { bande: { ...ON, color: '#ffd000', brightness: 10 } }],
+        ['Baisse la lumière.', { chevet: { ...ON, brightness: 25 }, bande: { ...ON, brightness: 35 } }],
+        ['plus de lumière', { chevet: { ...ON, brightness: 75 }, bande: { ...ON, brightness: 85 } }],
+        ['la bande moins fort', { bande: { ...ON, brightness: 35 } }],
+        ['augmente la bande de dix pour cent', { bande: { ...ON, brightness: 70 } }],
+        ['Bonne nuit.', 'nuit'], ['Lance l’ambiance soirée film', 'film'], ['Mais l’ambiance bonne nuit', 'nuit'], ['Soirée fine.', 'film'],
+    ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
+});
+
+test('dans le doute, ne fait rien', () => {
+    for (const phrase of [
+        '', '...', 'éteins', 'allume', 'la bande', 'en rouge', 'rouge', 'n’éteins pas la lumière', 'éteins tout sauf le plafonnier',
+        'éteins la bande dans dix minutes', 'éteins le plafonnier et allume la bande', 'éteins la bande en rouge', 'mets la bande en rouge et bleu',
+        'éteins la lumière du salon', 'allume la lumière de la cuisine', 'éteins le ventilateur', 'allume la radio', 'ouvre la porte',
+        'allume la lampe de', 'éteins les', 'mets le plafonnier en bleu', 'mets la bande et le plafonnier en bleu', 'baisse le plafonnier',
+        'mets la bande à deux cents pour cent', 'baisse les lumières à sept', 'quelle heure est-il', 'il fait nuit', 'une bonne nuit de sommeil',
+        'je regarde un film ce soir', 'laissez les lumières',
+    ]) assert.equal(comprendre(phrase), null, phrase);
+    assert.equal(understand('éteins le ventilateur', MAISON).reason, 'Je ne connais pas « ventilateur ».');
+    assert.equal(comprendre('éteins tout', { lamps: [], ambiances: [] }), null);
+});
+
+test('les noms de la maison décident : couleurs, noms proches, noms en double, ordres qui se suivent', () => {
+    const lamps = [
+        lampe('a', 'Lampe rouge', { color: '#ffffff', brightness: 10 }), lampe('b', 'Salon', { card: 'x' }), lampe('b', 'Salon', { card: 'y' }),
+        lampe('c', 'Lumière du bureau'), lampe('d', 'Lampe du bureau du fond'),
+    ];
+    const maison = { lamps, ambiances: [{ id: '1', name: 'Lecture un' }, { id: '2', name: 'Lecture deux' }, { id: '3', name: 'Chevet' }] };
+    assert.deepEqual(comprendre('mets la lampe rouge en bleu', maison), { a: { ...ON, color: '#0000ff' } });
+    assert.deepEqual(understand('allume le salon', maison).orders.map(({ card }) => card), ['x', 'y']);
+    assert.equal(comprendre('allume la lumière du balcon', maison), null);
+    assert.deepEqual(comprendre('éteins la lampe du bureau du fond', maison), { d: OFF });
+    assert.deepEqual(comprendre('éteins la lumière du bureau', maison), { c: OFF });
+    assert.equal(comprendre('lecture deux', maison), '2');
+    assert.equal(comprendre('chevet', maison), '3');
+    const enCours = { ...MAISON, lamps: [lampe('chevet', 'Lampe de chevet', { isActive: true, brightness: 50, wanted: { brightness: 75 } })] };
+    assert.deepEqual(comprendre('plus fort le chevet', enCours), { chevet: { ...ON, brightness: 100 } });
+    const eteinte = { ...MAISON, lamps: [lampe('chevet', 'Lampe de chevet', { brightness: 50 })] };
+    assert.deepEqual(comprendre('baisse le chevet', eteinte), { chevet: { brightness: 25 } }, 'baisser n’allume pas');
+    assert.equal(comprendre('baisse la lumière', eteinte), null);
+});
+
+test('apprendre sa voix, phrase par phrase, puis l’effacer', async () => {
+    const debut = await lire(lea);
+    assert.deepEqual(debut, { isInstalled: true, phrases: Voix.PHRASES, learned: 0, voices: 0 });
+    assert.equal(reveils, 1, 'ouvrir la page charge les modèles');
+    entendu = { text: null, print: LEA };
+    const res = await appeler('POST', '/phrases', { corps: wav() });
+    assert.equal(res.status, 201);
+    assert.equal((await res.json()).learned, 1);
+    entendu = { text: null, print: TOM };
+    const autre = await appeler('POST', '/phrases', { corps: wav() });
+    assert.equal(autre.status, 422);
+    assert.match((await autre.json()).message, /ne ressemble pas aux précédentes/);
+
+    entendu = { text: null, print: LEA };
+    const ensemble = await Promise.all(Array.from({ length: 6 }, () => appeler('POST', '/phrases', { corps: wav() })));
+    assert.deepEqual(ensemble.map((r) => r.status).sort(), [201, 201, 201, 201, 409, 409]);
+    assert.deepEqual([(await lire(lea)).learned, (await lire(lea)).voices, (await lire(tom)).learned], [5, 1, 0]);
+
+    assert.equal((await appeler('DELETE', '', { compte: tom })).status, 204);
+    assert.equal((await lire(lea)).learned, 5, 'chacun n’efface que la sienne');
+    assert.equal((await appeler('DELETE', '')).status, 204);
+    assert.deepEqual([(await lire(lea)).learned, (await lire(lea)).voices], [0, 0]);
+});
+
+test('en base, des empreintes seulement : ni son, ni texte', async () => {
+    await apprendre(lea, LEA);
+    await dire('Allume le plafonnier');
+    const [voix] = await mongoose.connection.collection('voix').find().toArray();
+    assert.deepEqual(Object.keys(voix).sort(), ['__v', '_id', 'prints', 'speakerModel', 'user']);
+    assert.deepEqual(voix.prints[0], LEA);
+});
+
+test('un ordre d’une voix connue : dit qui parle, et les lampes suivent', async () => {
+    await apprendre(lea, LEA);
+    await apprendre(tom, TOM);
+    assert.deepEqual(await dire('Allume le plafonnier.'),
+        { status: 202, text: 'Allume le plafonnier.', person: 'Léa', done: 'Allumé : Plafonnier.', missed: [] });
+    assert.deepEqual(await allumees(), ['plafond']);
+    // La voix décide, pas le compte connecté : un seul micro pour toute la maison.
+    assert.equal((await dire('Mets la bande en bleu à vingt pour cent', TOM)).person, 'Tom');
+    await carte.sync();
+    const { isActive, color, brightness } = carte.lamps.find((l) => l.id === 'bande');
+    assert.deepEqual({ isActive, color, brightness }, { isActive: true, color: '#0000ff', brightness: 20 });
+
+    await Ambiance.create({ name: 'Bonne nuit', lamps: [...['plafond', 'bande'].map((id) => ({ card: 'demo', id, isActive: false })), { card: 'grenier', id: 'spot', isActive: false }] });
+    const nuit = await dire('Bonne nuit.');
+    assert.deepEqual([nuit.done, nuit.missed.map((l) => l.card)], ['Ambiance « Bonne nuit » lancée.', ['grenier']]);
+    assert.deepEqual(await allumees(), []);
+});
+
+test('une voix inconnue, à moitié apprise, effacée ou d’un compte supprimé ne commande rien', async () => {
+    const sansVoix = await dire('Allume le plafonnier');
+    assert.equal(sansVoix.status, 409);
+    assert.match(sansVoix.message, /Aucune voix apprise/);
+
+    await apprendre(tom, TOM);
+    entendu = { text: null, print: LEA };
+    await appeler('POST', '/phrases', { corps: wav() });
+    for (const print of [INCONNU, LEA, [NaN, NaN, NaN]]) {
+        const refus = await dire('Allume le plafonnier', print, { compte: tom });
+        assert.equal(refus.status, 403);
+        assert.doesNotMatch(refus.message, /plafonnier/i, 'ne répète pas ce qui a été dit');
+    }
+    const parti = await User.createUser('parti@exemple.test', 'Parti', 'x');
+    await apprendre(parti, INCONNU);
+    await User.deleteUser(parti.id ?? parti._id);
+    assert.equal((await dire('Allume le plafonnier', INCONNU)).status, 403);
+    assert.ok(Lumos.findAll().every((l) => l.wanted === null));
+});
+
+test('un ordre pas compris ou impossible : rien ne bouge, et dit pourquoi', async () => {
+    await apprendre(lea, LEA);
+    const inconnu = await dire('Éteins le ventilateur');
+    assert.deepEqual([inconnu.status, inconnu.message], [422, '« Éteins le ventilateur » : Je ne connais pas « ventilateur ».']);
+    const entetes = jeton(lea);
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        const horsLigne = await dire('Allume le plafonnier', LEA, { entetes });
+        assert.equal(horsLigne.status, 409);
+        assert.match(horsLigne.message, /joignable/);
+    } finally {
+        mock.timers.reset();
+    }
+    assert.ok(Lumos.findAll().every((l) => l.wanted === null));
+});
+
+test('un enregistrement illisible, trop long ou vide est refusé', async () => {
+    await apprendre(lea, LEA);
+    const coupe = wav().subarray(0, 4000);
+    for (const [nom, corps, status, type] of [
+        ['pas un WAV', Buffer.from('x'.repeat(100)), 400], ['vide', Buffer.from('RIFF'), 400], ['sans données', wav().subarray(0, 36), 400],
+        ['stéréo', wav({ canaux: 2 }), 400], ['44,1 kHz', wav({ taux: 44100 }), 400], ['8 bits', wav({ bits: 8 }), 400],
+        ['compressé', wav({ format: 85 }), 400], ['autre type', wav(), 400, 'audio/webm'], ['JSON', '{}', 400, 'application/json'],
+        ['11 secondes', wav({ secondes: 11 }), 413], ['énorme', wav({ secondes: 60 }), 413],
+        ['silence', wav({ volume: 0 }), 422], ['souffle', wav({ volume: 0.002 }), 422], ['coupé trop tôt', coupe, 422],
+    ]) {
+        for (const chemin of ['/ordre', '/phrases']) {
+            const res = await appeler('POST', chemin, { corps, type });
+            assert.equal(res.status, status, `${nom} ${chemin}`);
+        }
+    }
+    assert.equal((await lire(lea)).learned, 5);
+});
+
+test('sans connexion valable : rien ne s’apprend, ne s’efface ni ne se commande', async () => {
+    await apprendre(lea, LEA);
+    entendu = { text: 'Allume le plafonnier', print: LEA };
+    for (const entetes of [{}, jeton(lea, { expiresAt: Date.now() - 1 }), jeton(lea, {}, 'autre-secret'), { 'X-Card-Key': KEY }]) {
+        for (const [method, chemin, corps] of [['GET', ''], ['POST', '/phrases', wav()], ['DELETE', ''], ['POST', '/ordre', wav()]]) {
+            assert.equal((await appeler(method, chemin, { corps, entetes })).status, 401, `${method} ${chemin}`);
+        }
+    }
+    assert.equal((await lire(lea)).learned, 5);
+    assert.ok(Lumos.findAll().every((l) => l.wanted === null));
+});
+
+test('modèles pas installés : la page le sait, le reste de l’API marche', async () => {
+    installe = false;
+    assert.equal((await lire(lea)).isInstalled, false);
+    assert.equal(reveils, 0);
+    const res = await appeler('POST', '/phrases', { corps: wav() });
+    assert.equal(res.status, 409);
+    assert.match((await res.json()).message, /voix:installer/);
+    assert.equal(new LocalEar().isInstalled(), false);
+});
+
+test('des modèles qui plantent : une erreur, pas un arrêt de l’API', async (t) => {
+    await apprendre(lea, LEA);
+    t.mock.method(console, 'error', () => {});
+    // Le vrai processus d'écoute, sans modèles : il s'arrête aussitôt.
+    const vraie = new LocalEar();
+    Voix.use({ isInstalled: () => true, wake: () => {}, listen: (samples) => vraie.listen(samples) });
+    for (let i = 0; i < 2; i++) assert.equal((await appeler('POST', '/ordre', { corps: wav() })).status, 500);
+    assert.equal((await appeler('GET', '')).status, 200);
+    vraie.stop();
+});
