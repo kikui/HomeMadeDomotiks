@@ -1,0 +1,157 @@
+:host {
+    display: block;
+    // La hauteur de l'en-tête, fixé en haut : le formulaire s'ouvre juste dessous.
+    scroll-margin-top: calc(61px + env(safe-area-inset-top));
+}
+
+ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+li {
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem;
+    border: 1px solid var(--trait);
+    border-radius: 16px;
+    background: var(--carte);
+}
+
+h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.summary {
+    flex: 1;
+    margin: 0.25rem 0 1rem;
+    overflow-wrap: anywhere;
+}
+
+.summary,
+.hint,
+small {
+    color: var(--doux);
+    font-size: 14px;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.actions button,
+.removal button,
+.new {
+    min-height: 44px;
+}
+
+// Toujours dans la page, même vide : un lecteur d'écran n'annonce que ce qui change dedans.
+.done:not(:empty) {
+    margin: 0.75rem 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    background: var(--carte);
+}
+
+.done:empty {
+    margin: 0;
+}
+
+.removal p {
+    margin: 1rem 0 0.5rem;
+}
+
+// Le rouge n'est qu'en bordure : le texte reste lisible.
+.remove {
+    --mat-button-outlined-outline-color: var(--rouge);
+    --mat-button-outlined-label-text-color: var(--texte);
+}
+
+label {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+
+    > span:first-child {
+        flex: none;
+        width: 4.5rem;
+    }
+}
+
+.lamp {
+    font-weight: 500;
+
+    span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    small {
+        display: block;
+        font-weight: 400;
+    }
+}
+
+.name {
+    max-width: 420px;
+    margin-top: 1rem;
+
+    > span:first-child {
+        width: auto;
+    }
+}
+
+input,
+select {
+    flex: 1;
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0;
+    accent-color: var(--accent);
+    font: inherit;
+}
+
+input[type=text],
+select {
+    height: 44px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--doux);
+    border-radius: 10px;
+    background: var(--carte);
+    color: var(--texte);
+}
+
+input[type=checkbox] {
+    flex: none;
+    width: 22px;
+    height: 22px;
+}
+
+input[type=color] {
+    height: 36px;
+}
+
+// La hauteur d'un doigt, sans empêcher de faire défiler la page.
+input[type=range] {
+    height: 44px;
+    touch-action: pan-y;
+}
+
+.level {
+    flex: none;
+    width: 3.5rem;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}

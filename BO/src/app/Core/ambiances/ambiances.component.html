@@ -1,0 +1,108 @@
+<main>
+    @if (draft(); as draft) {
+        <h1>{{ draft.id ? "Modifier l'ambiance" : 'Nouvelle ambiance' }}</h1>
+        <form (submit)="$event.preventDefault(); save()">
+            <label class="name">
+                <span>Nom</span>
+                <input #name type="text" maxlength="40" autocomplete="off" placeholder="Soirée film"
+                    [value]="draft.name" (input)="rename(name.value)">
+            </label>
+            <p class="hint">Cochez les lampes à régler ; les autres ne changeront pas.
+                @if (!draft.id) { Les réglages proposés sont ceux du moment. }
+            </p>
+            <ul>
+                @for (lamp of draft.lamps; track lamp.card + '/' + lamp.id) {
+                    <li>
+                        <label class="lamp">
+                            <input #included type="checkbox" [attr.aria-label]="'Régler : ' + lamp.name"
+                                [checked]="lamp.included" (change)="change(lamp, { included: included.checked })">
+                            <span>{{ lamp.name }}<small>Carte {{ lamp.card }}</small></span>
+                        </label>
+                        @if (lamp.included) {
+                            <label>
+                                <span>État</span>
+                                <select #state [attr.aria-label]="'État : ' + lamp.name"
+                                    (change)="change(lamp, { isActive: state.value === 'on' })">
+                                    <option value="on" [selected]="lamp.isActive">Allumée</option>
+                                    <option value="off" [selected]="!lamp.isActive">Éteinte</option>
+                                </select>
+                            </label>
+                            @if (lamp.isActive && lamp.color !== null) {
+                                <label>
+                                    <span>Couleur</span>
+                                    <input #color type="color" [attr.aria-label]="'Couleur : ' + lamp.name"
+                                        [value]="lamp.color" (input)="change(lamp, { color: color.value })">
+                                </label>
+                            }
+                            @if (lamp.isActive && lamp.brightness !== null) {
+                                <label>
+                                    <span>Intensité</span>
+                                    <input #level type="range" min="1" max="100" [attr.aria-label]="'Intensité : ' + lamp.name"
+                                        [attr.aria-valuetext]="lamp.brightness + ' %'" [value]="lamp.brightness"
+                                        (input)="change(lamp, { brightness: level.valueAsNumber })">
+                                    <span class="level">{{ lamp.brightness }} %</span>
+                                </label>
+                            }
+                        }
+                    </li>
+                } @empty {
+                    <li>Aucune lampe : aucune carte ne s'est annoncée à l'API.</li>
+                }
+            </ul>
+            @if (error(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
+            }
+            <div class="actions">
+                <button matButton="filled" type="submit" [disabled]="!canSave()">Enregistrer</button>
+                <button matButton="outlined" type="button" (click)="close()">Annuler</button>
+                @if (draft.id && !confirmingRemoval()) {
+                    <button class="remove" matButton="outlined" type="button" (click)="confirmingRemoval.set(true)">
+                        Supprimer
+                    </button>
+                }
+            </div>
+            <!-- Sur sa propre ligne : un double appui sur « Supprimer » ne doit pas tomber dessus. -->
+            @if (confirmingRemoval()) {
+                <div class="removal">
+                    <p>Supprimer cette ambiance ?</p>
+                    <button class="remove" matButton="outlined" type="button" [disabled]="busy()" (click)="remove()">
+                        Confirmer la suppression
+                    </button>
+                </div>
+            }
+        </form>
+    } @else {
+        <h1>Ambiances</h1>
+        @if (failed()) {
+            <p class="error" role="alert">L'API ne répond pas.
+                <button matButton type="button" (click)="retry()">Réessayer</button>
+            </p>
+        }
+        @if (error(); as message) {
+            <p class="error" role="alert">{{ message }}</p>
+        }
+        <p class="done" role="status">{{ done() }}</p>
+        @if (ambiances(); as ambiances) {
+            <ul>
+                @for (ambiance of ambiances; track ambiance.id) {
+                    <li>
+                        <h2>{{ ambiance.name }}</h2>
+                        <p class="summary">{{ summary(ambiance) }}</p>
+                        <div class="actions">
+                            <button matButton="filled" type="button" [attr.aria-label]="'Lancer : ' + ambiance.name"
+                                (click)="launch(ambiance)">Lancer</button>
+                            <button matButton="outlined" type="button" [attr.aria-label]="'Modifier : ' + ambiance.name"
+                                (click)="edit(ambiance)">Modifier</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (ambiances.length === 0) {
+                <p>Aucune ambiance. Réglez vos lampes dans Lumos, puis enregistrez-les ici sous un nom.</p>
+            }
+            <button class="new" matButton="outlined" type="button" (click)="create()">Nouvelle ambiance</button>
+        } @else if (!failed()) {
+            <p>Chargement…</p>
+        }
+    }
+</main>

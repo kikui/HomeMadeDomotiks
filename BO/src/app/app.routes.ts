@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './auth.guard';
+import { AmbiancesComponent } from './Core/ambiances/ambiances.component';
 import { InfoServerComponent } from './Core/infoServer/infoServer.component';
 import { LoginComponent } from './Core/login/login.component';
 import { LumosComponent } from './Core/lumos/lumos.component';
@@ -15,7 +16,8 @@ export const routes: Routes = [
         canActivateChild: [authGuard],
         children: [
             { path: 'infos', component: InfoServerComponent },
-            { path: 'lumos', component: LumosComponent }
+            { path: 'lumos', component: LumosComponent },
+            { path: 'ambiances', component: AmbiancesComponent }
         ]
     },
     { path: '**', redirectTo: 'login' }
