@@ -17,10 +17,33 @@ Pas maintenant : un plafonnier ou un interrupteur mural (230 V), une vraie serru
 | Carte | ESP32 classique (« D1 mini » ou « DevKit »), pas ESP8266, ni C3, S2 ou S3 | [WLED](https://kno.wled.ge/basics/compatible-controllers/) déconseille l'ESP8266 pour une nouvelle installation et juge les trois autres expérimentaux. HTTPS demande aussi [40 à 50 Ko de mémoire libre](https://docs.espressif.com/projects/esp-faq/en/latest/software-framework/protocols/esp-tls.html) à chaque connexion |
 | Bande | WS2812B, **5 V**, 30 LED par mètre, 1 m | une seule alimentation pour la carte et la bande |
 | Alimentation | 5 V, 3 A, bloc fermé du commerce | environ 60 mA par LED en blanc à fond, soit 1,8 A pour 30, plus la carte |
-| Adaptateur de niveau | SN74AHCT125 | la carte parle en 3,3 V, la bande attend du 5 V ; sans lui, elle peut [scintiller](https://kno.wled.ge/basics/compatible-controllers/) |
-| Fusible | juste au-dessus du courant prévu (2,5 ou 3 A), sur le + et près de l'alimentation | [câblage selon WLED](https://kno.wled.ge/advanced/wiring/) |
+| Fusible | 2,5 A, sur le + et près de l'alimentation | juste au-dessus du courant prévu, sous les 3 A de l'alimentation ([câblage selon WLED](https://kno.wled.ge/advanced/wiring/)) |
+| Adaptateur de niveau | SN74AHCT125, **seulement si la bande scintille** | la carte parle en 3,3 V, la bande attend du 5 V : elle peut [scintiller](https://kno.wled.ge/basics/compatible-controllers/). Essayer d'abord sans, avec un fil de données de quelques centimètres |
+
+### La commande
+
+Tout chez un seul marchand, Gotronic. Prix TTC et stocks lus sur ses pages le 29/12/2026 ; à relire avant de payer.
+
+| Article | Code | Prix | En stock |
+|---|---|---|---|
+| [Carte ESP32-WROOM-32 GT0162](https://www.gotronic.fr/art-carte-esp32-wroom-32-gt0162-37937.htm), broches mâles, micro-USB | 38527 | 13,90 € | 70 |
+| [Ruban WS2812B 5 V, 1 m, 30 LED](https://www.gotronic.fr/art-ruban-neopixel-rgb-1m-30-leds-ada1376-22878.htm) | 03880 | 22,80 € | 12 |
+| [Alimentation 5 V 3 A](https://www.gotronic.fr/art-adaptateur-mv532n-34798.htm), protégée contre les courts-circuits | 14667 | 13,35 € | 28 |
+| [Prise d'alimentation vers bornier](https://www.gotronic.fr/art-adaptateur-pcm10f-17984.htm), 4 A | 48214 | 1,80 € | 250+ |
+| [Porte-fusible 5 x 20 mm](https://www.gotronic.fr/art-porte-fusible-pf2-5543.htm) et 2 [fusibles rapides 2,5 A](https://www.gotronic.fr/art-fusible-rapide-2-5-a-198.htm) | 09401, 09315 | 1,25 € | 136, 174 |
+| [10 résistances de 330 Ω](https://www.gotronic.fr/art-10-resistances-1-4w-330-8486-2570.htm) : une seule sert, sur le fil de données, près de la bande | 04030 | 0,20 € | 500+ |
+
+**Total : 53,30 €**, plus 2,90 à 7,90 € de livraison. À avoir déjà : un câble micro-USB qui transmet les données, du fil, un fer à souder (la bande et le
+porte-fusible se soudent). Le 74HCT125, qui ferait office d'adaptateur, est épuisé chez ce marchand : c'est l'autre raison de ne pas l'attendre.
+
+**Écarté : un contrôleur tout fait**, le Gledopto GL-C-309WL (ESP32, 5 à 24 V, bornes sans soudure, environ 14 €). Il évite presque toute la soudure, mais
+le texte de [sa notice](https://www.superlightingled.com/PDF/SPEC/GL-C-309WL+GL-C-310WL.pdf) ne mentionne ni prise USB ni autre moyen d'y charger notre programme, et déconseille de l'ouvrir. Il redevient le bon
+choix si l'on accepte de garder WLED dedans, ce que notre liaison ne permet pas (voir « Programme »).
+
+### Le montage
 
 Les masses de l'alimentation, de la carte et de la bande se relient ensemble. Ne pas alimenter la bande par la carte.
+Ne pas brancher l'USB en même temps que l'alimentation 5 V : pour charger un programme, débrancher celle-ci.
 
 **Programme** : le nôtre, qui suit [PROTOCOLE-CARTE.md](API/PROTOCOLE-CARTE.md) comme `API/scripts/carte-simulee.js`. Pas WLED : il attend
 qu'on l'appelle dans la maison, alors que l'API est dehors et que c'est la carte qui doit appeler. WLED reste utile pour vérifier le

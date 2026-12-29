@@ -4,7 +4,7 @@ Domotique maison, l'application « Maison » : une API (`API/`, Node 26, Express
 leurs essais communs dans un vrai navigateur (`E2E/`, Playwright).
 Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en `@exemple.test`. Commits en français.
 
-Vrai matériel : rien n'est branché. `MATERIEL.md` dit quoi brancher d'abord (bande LED sur une ESP32), comment une carte joint l'API (HTTPS, une
+Vrai matériel : rien n'est branché. `MATERIEL.md` dit quoi brancher d'abord (bande LED sur une ESP32, liste de commande avec prix), comment une carte joint l'API (HTTPS, une
 porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le robot. Ne pas élargir cette porte : la connexion automatique est derrière.
 
 ## API
