@@ -1,0 +1,281 @@
+// Mesure les erreurs de la commande vocale, avec les vrais modèles et le vrai code, sur des voix d'exemple :
+//   - Speech-MASSIVE (FBK, CC BY-NC-SA 4.0) : de vraies personnes, chacune avec son micro, qui parlent à un assistant ;
+//   - Piper : trois modèles de voix de synthèse libres (CC0, CC BY, CC BY-SA) qui disent les ordres de cette maison.
+//   npm run voix:installer && npm run voix:mesurer      2 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
+// Rien de tout cela n'est dans le dépôt : Speech-MASSIVE n'est pas pour un usage commercial.
+const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { promisify } = require('node:util');
+
+process.env.TOKEN_SECRET ||= 'inutile';
+const config = require('../config');
+const { readWav, SAMPLE_RATE } = require('../src/helpers/wav');
+const Voix = require('../src/models/voix.model');
+const { understand } = require('../src/voix/comprendre');
+const { LocalEar } = require('../src/voix/local');
+
+const DATA = path.join(config.VOIX_MODELES, 'mesure');
+const MASSIVE = 'https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE/resolve/ff792febc16187a21e5bca38fb02a55daf91dc05/fr-FR';
+// La partie « validation » : comprendre.js a été écrit en lisant seulement les phrases de la partie « train ».
+const SHARDS = ['validation-00000-of-00002', 'validation-00001-of-00002'];
+const PIPER = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models';
+const SYNTHETIC = [
+    { name: 'vits-piper-fr_FR-siwis-medium', sha256: '375909aa30842b3a4efa10b1beb1d761af792960ae6873b4d53889f96c66195b', speakers: 1 },
+    { name: 'vits-piper-fr_FR-upmc-medium', sha256: 'e9830a331a16f6cc5ef3116a287065e015d3495c3f56b974889a266da7f89a7f', speakers: 2 },
+    { name: 'vits-piper-fr_FR-gilles-low', sha256: '9f4fdd2650f52638e5d890d330b4ee3a30fc6bb91d6ae6f37e639d0f474bc521', speakers: 1 },
+];
+// Les 30 premières voix ont servi à choisir le modèle et le seuil : les erreurs se mesurent sur les suivantes.
+const TUNING_SPEAKERS = 30;
+const MIN_PHRASES = 25;
+const ORDERS_PER_SPEAKER = 12;
+const OFF_TOPIC = 100;
+
+const lamp = (id, name, isActive = true) => ({ card: 'maison', id, name, isActive, color: '#ffffff', brightness: 50, wanted: null, isOnline: true });
+// Les pièces dont parle Speech-MASSIVE.
+const BIG_HOUSE = {
+    lamps: ['Lumière du salon', 'Lumière de la cuisine', 'Lumière de la chambre', 'Lumière de la salle de bain', 'Lampe de bureau',
+        'Lampe de chevet', 'Lumière du couloir', 'Lumière du garage'].map((name, i) => lamp(`l${i}`, name)),
+    ambiances: [{ id: 'nuit', name: 'Bonne nuit' }, { id: 'film', name: 'Soirée film' }],
+};
+// La maison de la démo, et chaque ordre : écrit, prononcé (sherpa-onnx 2 ne sait plus passer du texte aux sons), et ce qu'il doit y faire.
+const DEMO = {
+    lamps: [{ ...lamp('plafond', 'Plafonnier'), color: null, brightness: null }, lamp('chevet', 'Lampe de chevet'), lamp('bande', 'Bande LED')],
+    ambiances: BIG_HOUSE.ambiances,
+};
+const on = { isActive: true };
+const off = { isActive: false };
+const ORDERS = [
+    ['Allume le plafonnier.', 'alˈym lə plafɔnjˈe.', { plafond: on }],
+    ['Éteins le plafonnier.', 'etˈɛ̃ lə plafɔnjˈe.', { plafond: off }],
+    ['Allume la lampe de chevet.', 'alˈym la lˈɑ̃p də ʃəvˈɛ.', { chevet: on }],
+    ['Éteins le chevet.', 'etˈɛ̃ lə ʃəvˈɛ.', { chevet: off }],
+    ['Allume la bande.', 'alˈym la bˈɑ̃d.', { bande: on }],
+    ['Éteins la bande.', 'etˈɛ̃ la bˈɑ̃d.', { bande: off }],
+    ['Allume tout.', 'alˈym tˈu.', { plafond: on, chevet: on, bande: on }],
+    ['Éteins tout.', 'etˈɛ̃ tˈu.', { plafond: off, chevet: off, bande: off }],
+    ['Éteins toutes les lumières.', 'etˈɛ̃ tˈut le lymjˈɛʁ.', { plafond: off, chevet: off, bande: off }],
+    ['Éteins le plafonnier et le chevet.', 'etˈɛ̃ lə plafɔnjˈe e lə ʃəvˈɛ.', { plafond: off, chevet: off }],
+    ['Mets la bande en bleu.', 'mˈɛ la bˈɑ̃d ɑ̃ blˈø.', { bande: { ...on, color: '#0000ff' } }],
+    ['Mets la bande en rouge.', 'mˈɛ la bˈɑ̃d ɑ̃ ʁˈuʒ.', { bande: { ...on, color: '#ff0000' } }],
+    ['Mets la bande à vingt pour cent.', 'mˈɛ la bˈɑ̃d a vˈɛ̃ puʁ sˈɑ̃.', { bande: { ...on, brightness: 20 } }],
+    ['Règle le chevet à quatre-vingts pour cent.', 'ʁˈɛɡl lə ʃəvˈɛ a katʁəvˈɛ̃ puʁ sˈɑ̃.', { chevet: { ...on, brightness: 80 } }],
+    ['Baisse la lumière.', 'bˈɛs la lymjˈɛʁ.', { chevet: { ...on, brightness: 25 }, bande: { ...on, brightness: 25 } }],
+    ['Bonne nuit.', 'bˈɔn nyˈi.', 'nuit'],
+    ['Soirée film.', 'swaʁˈe fˈilm.', 'film'],
+    ['Lance l’ambiance soirée film.', 'lˈɑ̃s lɑ̃bjˈɑ̃s swaʁˈe fˈilm.', 'film'],
+    ['Mets l’ambiance bonne nuit.', 'mˈɛ lɑ̃bjˈɑ̃s bˈɔn nyˈi.', 'nuit'],
+];
+
+const digest = (data) => crypto.createHash('sha256').update(data).digest('hex');
+const percent = (part, total) => `${part}/${total} (${(100 * part / total).toFixed(1).replace('.', ',')} %)`;
+const print = (line) => console.log(line);
+
+function toWav(samples) {
+    const wav = Buffer.alloc(44 + 2 * samples.length);
+    wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(SAMPLE_RATE, 24); wav.writeUInt32LE(2 * SAMPLE_RATE, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write('data', 36); wav.writeUInt32LE(2 * samples.length, 40);
+    samples.forEach((x, i) => wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, x)) * 32767), 44 + 2 * i));
+    return wav;
+}
+
+function to16k({ samples, sampleRate }) {
+    const { LinearResampler } = require('sherpa-onnx-node');
+    return new LinearResampler(sampleRate, SAMPLE_RATE).resample(samples, true);
+}
+
+// Chaque phrase : { text, intent, speaker, file }, le son converti en 16 kHz dans `file`.
+async function readMassive() {
+    const index = path.join(DATA, 'massive.json');
+    if (fs.existsSync(index)) return JSON.parse(fs.readFileSync(index));
+    print('Téléchargement de Speech-MASSIVE (700 Mo)…');
+    const { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } = await import('hyparquet');
+    const { readWave } = require('sherpa-onnx-node');
+    const groups = [];
+    for (const shard of SHARDS) {
+        const file = await asyncBufferFromUrl({ url: `${MASSIVE}/${shard}.parquet` });
+        const metadata = await parquetMetadataAsync(file);
+        let rowStart = 0;
+        for (const { num_rows: rows } of metadata.row_groups) {
+            groups.push({ shard, file, metadata, rowStart, rowEnd: rowStart + Number(rows), phrases: [] });
+            rowStart += Number(rows);
+        }
+    }
+    fs.mkdirSync(path.join(DATA, 'massive'), { recursive: true });
+    const left = [...groups];
+    await Promise.all([1, 2, 3, 4].map(async () => {
+        for (let group; (group = left.shift());) {
+            const { shard, phrases, ...options } = group;
+            const rows = await parquetReadObjects({ ...options, columns: ['utt', 'intent_str', 'speaker_id', 'audio'], utf8: false });
+            const text = (value) => typeof value === 'string' ? value : Buffer.from(value).toString();
+            rows.forEach((row, i) => {
+                const file = path.join('massive', `${shard.slice(0, 16)}-${options.rowStart + i}.wav`);
+                const target = path.join(DATA, file);
+                fs.writeFileSync(target, row.audio.bytes);
+                fs.writeFileSync(target, toWav(to16k(readWave(target))));
+                phrases.push({ text: text(row.utt), intent: text(row.intent_str), speaker: text(row.speaker_id), file });
+            });
+        }
+    }));
+    const all = groups.flatMap(({ phrases }) => phrases);
+    fs.writeFileSync(index, JSON.stringify(all));
+    return all;
+}
+
+// Les ordres de la maison, dits par les voix de synthèse : { text, expected, file }.
+async function readSynthetic() {
+    const phrases = [];
+    for (const { name, sha256, speakers } of SYNTHETIC) {
+        const folder = path.join(DATA, name);
+        let tts = null;
+        for (let sid = 0; sid < speakers; sid++) {
+            for (const [i, [text, sounds, expected]] of ORDERS.entries()) {
+                // Le texte dans le nom : une phrase changée est redite.
+                const file = path.join('piper', `${name}-${sid}-${i}-${digest(sounds).slice(0, 8)}.wav`);
+                phrases.push({ text, expected, file });
+                if (fs.existsSync(path.join(DATA, file))) continue;
+                if (!fs.existsSync(folder)) await fetchPiper(name, sha256);
+                tts ??= createTts(name, folder);
+                fs.mkdirSync(path.join(DATA, 'piper'), { recursive: true });
+                fs.writeFileSync(path.join(DATA, file), toWav(to16k(tts.generate({
+                    text, sid, speed: 1, generationConfig: { sid, speed: 1, phonemeCodepoints: [Array.from(sounds.normalize('NFD'), (c) => c.codePointAt(0))] },
+                }))));
+            }
+        }
+    }
+    return phrases;
+}
+
+async function fetchPiper(name, sha256) {
+    print(`Téléchargement de ${name}…`);
+    const res = await fetch(`${PIPER}/${name}.tar.bz2`);
+    if (!res.ok) throw new Error(`${name} : ${res.status}`);
+    const data = Buffer.from(await res.arrayBuffer());
+    if (digest(data) !== sha256) throw new Error(`${name} : le fichier reçu n'est pas celui attendu`);
+    const archive = path.join(DATA, `${name}.tar.bz2`);
+    fs.writeFileSync(archive, data);
+    // Une extraction interrompue ne doit pas passer pour un modèle entier.
+    const temporary = fs.mkdtempSync(path.join(DATA, 'extraction-'));
+    await promisify(execFile)('tar', ['-xjf', archive, '--no-same-owner', '-C', temporary]);
+    fs.renameSync(path.join(temporary, name), path.join(DATA, name));
+    fs.rmdirSync(temporary);
+    fs.unlinkSync(archive);
+}
+
+function createTts(name, folder) {
+    const { OfflineTts } = require('sherpa-onnx-node');
+    return new OfflineTts({
+        model: {
+            vits: {
+                model: path.join(folder, `${name.replace('vits-piper-', '')}.onnx`),
+                tokens: path.join(folder, 'tokens.txt'),
+            },
+            numThreads: 2, provider: 'cpu', debug: 0,
+        },
+    });
+}
+
+// Écoute toutes les phrases, sur deux processus.
+async function listenAll(phrases, options) {
+    const left = [...phrases];
+    const ears = [new LocalEar(), new LocalEar()];
+    const started = Date.now();
+    await Promise.all(ears.flatMap((ear) => [ear, ear]).map(async (ear) => {
+        for (let phrase; (phrase = left.shift());) {
+            const samples = readWav(fs.readFileSync(path.join(DATA, phrase.file)).subarray(0, 44 + 10 * 2 * SAMPLE_RATE));
+            phrase.seconds = samples.length / SAMPLE_RATE;
+            Object.assign(phrase, await ear.listen(samples, options).then(({ text, print: voice }) => ({ heard: text, voice })));
+        }
+    }));
+    ears.forEach((ear) => ear.stop());
+    return (Date.now() - started) / phrases.length;
+}
+
+// Ce que l'ordre fait, sous une forme qui se compare ; null : rien.
+function effect(order) {
+    if (order.type === 'refused') return null;
+    if (order.type === 'ambiance') return order.id;
+    return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
+}
+const toEffect = (expected) => typeof expected === 'string' ? expected
+    : effect({ type: 'lamps', orders: Object.entries(expected).map(([id, settings]) => ({ id, ...settings })) });
+
+function wordErrors(phrases) {
+    const split = (text) => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+    let errors = 0;
+    let total = 0;
+    for (const { text, heard } of phrases) {
+        const [a, b] = [split(text), split(heard)];
+        let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+        a.forEach((word, i) => {
+            const next = [i + 1];
+            b.forEach((other, j) => next.push(Math.min(row[j + 1] + 1, next[j] + 1, row[j] + (word === other ? 0 : 1))));
+            row = next;
+        });
+        errors += row[b.length];
+        total += a.length;
+    }
+    return percent(errors, total);
+}
+
+function report(title, phrases, house) {
+    const results = phrases.map((phrase) => {
+        const done = effect(understand(phrase.heard, house));
+        return { ...phrase, outcome: done === phrase.wanted ? 'juste' : done === null ? 'rien' : 'faux' };
+    });
+    const count = (outcome) => percent(results.filter((r) => r.outcome === outcome).length, results.length);
+    print(`\n${title}\n  mots faux : ${wordErrors(phrases)}`);
+    print(`  bon ordre : ${count('juste')} ; rien fait, à redire : ${count('rien')} ; mauvais ordre : ${count('faux')}`);
+    for (const { text, heard, outcome } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »`);
+}
+
+async function main() {
+    fs.mkdirSync(DATA, { recursive: true });
+    if (!new LocalEar().isInstalled()) throw new Error("Modèles absents : npm run voix:installer d'abord");
+    const [massive, synthetic] = [await readMassive(), await readSynthetic()];
+
+    // Un nom d'assistant au début n'est pas un ordre de cette maison : on y parle après avoir appuyé sur un bouton.
+    const lights = massive.filter(({ intent, text }) => /^iot_hue/.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
+        .map((phrase) => ({ ...phrase, wanted: effect(understand(phrase.text, BIG_HOUSE)) }));
+    const clear = lights.filter(({ wanted }) => wanted !== null);
+    const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC);
+    const spoken = synthetic.map((phrase) => ({ ...phrase, wanted: toEffect(phrase.expected) }));
+    const heard = [...clear, ...others, ...spoken];
+    const pace = await listenAll(heard);
+    print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
+
+    print(`\nPhrases de lampes de Speech-MASSIVE, écrites : ${percent(clear.length, lights.length)} donnent un ordre ; les autres sont refusées.`);
+    report('Les mêmes, dites par de vraies personnes', clear, BIG_HOUSE);
+    report('Ordres de la démo, dits par quatre voix de synthèse', spoken, DEMO);
+    const wrong = others.filter((phrase) => understand(phrase.heard, BIG_HOUSE).type !== 'refused');
+    print(`\nPhrases sans rapport avec les lampes : ${percent(wrong.length, others.length)} déclenchent un ordre`);
+    for (const { text, heard: h } of wrong) print(`    « ${text} » entendu « ${h} »`);
+
+    const bySpeaker = Map.groupBy(massive, ({ speaker }) => speaker);
+    const lessons = Voix.PHRASES.length;
+    const people = [...bySpeaker.values()].filter((phrases) => phrases.length >= MIN_PHRASES).slice(TUNING_SPEAKERS)
+        .map((phrases) => phrases.slice(0, lessons + ORDERS_PER_SPEAKER));
+    await listenAll(people.flat(), { needsText: false });
+    const trials = [];
+    for (const [i, owner] of people.entries()) {
+        const voices = [{ prints: owner.slice(0, lessons).map(({ voice }) => voice) }];
+        for (const [j, person] of people.entries()) {
+            for (const { voice, seconds } of person.slice(lessons)) {
+                trials.push({ isOwner: i === j, seconds, isAccepted: Voix.recognize(voice, voices) !== null });
+            }
+        }
+    }
+    print(`\nQui parle : ${people.length} personnes, ${lessons} phrases apprises chacune, ressemblance minimale ${Voix.SAME_VOICE}`);
+    for (const [label, test] of [['toutes', () => true], ['moins de 2,5 s', (s) => s < 2.5], ['2,5 à 4 s', (s) => s >= 2.5 && s < 4], ['plus de 4 s', (s) => s >= 4]]) {
+        const [own, foreign] = [true, false].map((isOwner) => trials.filter((t) => t.isOwner === isOwner && test(t.seconds)));
+        print(`  ${label} : bonne voix refusée ${percent(own.filter((t) => !t.isAccepted).length, own.length)} ; autre voix acceptée ${percent(foreign.filter((t) => t.isAccepted).length, foreign.length)}`);
+    }
+}
+
+main().catch((err) => {
+    console.error(err.message);
+    process.exitCode = 1;
+});
