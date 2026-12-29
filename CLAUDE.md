@@ -31,7 +31,8 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
 - Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
   `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
-  lampe et rend celles qui n'ont pas suivi : à réutiliser pour lancer une ambiance d'ailleurs (règles, voix).
+  lampe, puis par `Porte.lock` si `locksDoor`, et rend ce qui n'a pas suivi (`missed`, `isDoorLocked`) : à réutiliser pour lancer une ambiance d'ailleurs (règles, voix).
+  `locksDoor` est un oui ou non, exprès : aucune ambiance ne doit pouvoir ouvrir la porte. `ambiance.model.js` importe `porte.model.js`, jamais l'inverse.
 - Capteurs : `src/models/capteur.model.js`. Dernières mesures en mémoire, historique en base (`mesures`, un point toutes les
   5 min, effacé après 8 jours). `card.controller.js` vérifie tout le message (`Capteur.read`, puis `Lumos.sync`) avant de noter
   (`Capteur.record`, appelé à chaque échange, chaque seconde). Une mesure de
