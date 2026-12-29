@@ -28,8 +28,10 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 |---|---|---|
 | `POST /user/login` | tout le monde | se connecter pour un jour, ou trente avec `"remember": true` |
 | `POST /user/login/auto` | tout le monde, si `MAISON_CONNEXION_AUTO=1` | se connecter sans mot de passe, comme le premier administrateur ; sinon `403` |
-| `POST /user/create` | administrateur | créer un compte |
+| `POST /user/create` | administrateur | créer un compte simple |
 | `GET /user/all` | administrateur | lister les comptes |
+| `PUT /user/:id/password` | administrateur | changer un mot de passe |
+| `DELETE /user/:id` | administrateur | supprimer un compte |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
 | `GET /lumos` | compte connecté | lister les lampes |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
@@ -55,8 +57,30 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /voix/ordre` | compte connecté | dire un ordre (WAV) |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
-Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
+Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié, compte supprimé, mot de passe changé depuis : se reconnecter), `403` si le compte connecté n'a
 pas le droit.
+
+## Comptes
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/user/create \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"email":"lea@exemple.test","pseudo":"Léa","password":"au-moins-8"}'
+curl -X PUT http://127.0.0.1:7000/api/v1/user/…/password \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"password":"…"}'
+# {"token":null}
+curl -X DELETE http://127.0.0.1:7000/api/v1/user/… -H 'Authorization: Bearer …'
+```
+
+- Un compte créé ici est toujours simple. Un administrateur de plus se crée sur le serveur : `npm run creer-admin` ;
+- changer un mot de passe déconnecte aussitôt ce compte partout. Pour le sien, il faut aussi `current`, l'actuel, et la réponse donne un
+  `token` neuf à l'appareil qui l'a demandé. Celui d'un autre administrateur ne se change pas ;
+- supprimer un compte refuse aussitôt ses jetons et efface sa voix et son téléphone. Ses ouvertures de porte passées restent notées.
+  On ne supprime pas son propre compte.
+
+Mot de passe d'administrateur oublié : en créer un autre avec `npm run creer-admin` (une autre adresse e-mail), se connecter avec, puis supprimer l'ancien.
+
+Refus : `400` nom, adresse ou mot de passe mal formé (8 caractères au moins), `403` mot de passe actuel faux, ou celui d'un autre
+administrateur, `404` compte inconnu, `409` adresse déjà prise, ou suppression de son propre compte.
 
 ## Lampes (Lumos)
 

@@ -24,9 +24,16 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   jamais répondre 401 à un compte bien connecté : il serait déconnecté.
 - Express 5 : une fonction `async` qui lève une erreur arrive seule au gestionnaire d'erreurs de `src/app.js` (500 sans détail).
 - Mongoose 9 : plus de callbacks, seulement des promesses.
-- Le jeton porte `id`, `isAdmin` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office). Il vaut un jour, ou trente si
-  `/login` reçoit `remember: true`. Rien ne le retire avant, ni ne met à jour son `isAdmin` : supprimer un compte ou lui retirer un droit
-  demandera de relire le compte dans `loggedIn` ; en attendant, changer `TOKEN_SECRET` déconnecte tout le monde.
+- Le jeton porte `id`, `isAdmin`, `session` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office). Il vaut un jour, ou trente si
+  `/login` reçoit `remember: true`. À chaque requête, `loggedIn` le compare au compte (`User.access`) : compte supprimé ou `session` différente
+  (elle monte à chaque changement de mot de passe) → 401 ; `req.user.isAdmin` vient du compte, jamais du jeton.
+- Comptes : `src/models/user.model.js`, en base et recopiés en mémoire (`load`), pour qu'une base en panne n'empêche pas d'allumer une lampe.
+  Toute écriture passe donc par ses fonctions, qui tiennent les deux à jour. `deleteUser` refuse le compte dès l'appel, puis efface ce
+  qu'il possède ailleurs, et le compte en dernier ; ce qu'un compte possède de plus un jour s'efface dans `remove` (`user.controller.js`).
+  Un test sans base annonce ses comptes par `User.trust({ x: false, chef: true })` (identifiant : administrateur ou non).
+- Règles des comptes à ne pas casser, à cause de la connexion automatique (quiconque joint l'API est alors administrateur) : l'API ne crée que des
+  comptes simples ; changer son propre mot de passe demande l'actuel ; celui d'un autre administrateur ne se change pas (on entrerait dans
+  son compte pour y enregistrer un téléphone et ouvrir la porte) ; on ne supprime pas son propre compte, il reste donc un administrateur.
 - Le modèle stocke un mot de passe déjà haché ; toute réponse passe par `userMapper`, qui le retire.
 - Lampes : `src/models/lumos.model.js`, en mémoire et pas en base, car la carte fait foi et redonne tout chaque seconde.
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
@@ -92,7 +99,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
 - `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies) ; `figer(t)` fige l'heure et rend `avancer(durée)`, qui appelle `Porte.run()`.
-- `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
+- `test/connexion.test.js` : la connexion et les comptes (la voix et le téléphone d'un compte supprimé : `test/porte.test.js`) ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
 - Essayer : l'API de démo d'un côté, `cd BO && npm ci && npm start` de l'autre, puis `http://localhost:4200`. Depuis
@@ -131,6 +138,8 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   pas dans ce mode. Tests : `src/app/auto-login.spec.ts`. Essayer : `MAISON_CONNEXION_AUTO=1 npm run demo`.
 - `Core/infoServer/` : le modèle d'une page qui se relit seule (toutes les 30 s) et garde ses derniers chiffres en panne. Son
   test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
+- `Core/comptes/` : pour un administrateur (`adminGuard`), ouverte depuis Infos : ni onglet, ni place dans l'en-tête. Changer son propre mot de
+  passe rend un jeton neuf, gardé là où était l'ancien (`replaceToken`). Reprend la feuille de style des ambiances, comme `Core/regles/`.
 - `Core/lumos/` : les lampes, relues chaque seconde sauf page cachée. La page montre l'état demandé tout de suite, puis l'état
   réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
   reconnaît à `card` et `id` ensemble. Un curseur envoie à chaque mouvement : `order()` espace les ordres d'une lampe de
@@ -140,7 +149,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
-- `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page) ; reprend la feuille de style des ambiances (la modifier touche les deux).
+- `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (dans Lumos, à
   poser ailleurs tel quel) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
