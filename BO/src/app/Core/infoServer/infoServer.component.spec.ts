@@ -18,7 +18,7 @@ describe('Page Infos serveur', () => {
     let token: string;
 
     const text = (selector: string) => page.querySelector(selector)?.textContent?.trim();
-    const button = () => page.querySelector('button')!;
+    const button = () => page.querySelector<HTMLButtonElement>('main button')!;
 
     async function wait(ms: number) {
         await vi.advanceTimersByTimeAsync(ms);

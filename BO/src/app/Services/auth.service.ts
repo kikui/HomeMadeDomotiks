@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { decodeToken, getToken, TokenUser } from '../Models/token.model';
+import { clearToken, decodeToken, getToken, TokenUser } from '../Models/token.model';
 
 @Injectable({
     providedIn: 'root'
@@ -32,9 +32,9 @@ export class AuthService {
         return this.httpClient.post<TokenUser>(API_URL + '/user/login', { email, password });
     }
 
+    // L'e-mail de « Se souvenir de moi » reste : il sert justement à se reconnecter.
     logout() {
-        sessionStorage.clear();
-        this.forgetEmail();
+        clearToken();
     }
 
     isLoggedIn(): boolean {

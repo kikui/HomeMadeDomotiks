@@ -2,7 +2,6 @@ import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
 import { catchError, EMPTY, exhaustMap, finalize, merge, Subject, timer } from 'rxjs';
 import { InfoServer } from '../../Models/infoServer.model';
 import { InfoServerService } from '../../Services/infoServer.service';
@@ -12,7 +11,7 @@ const REFRESH_MS = 30_000;
 
 @Component({
     selector: 'app-infos',
-    imports: [DatePipe, MatButtonModule, RouterLink],
+    imports: [DatePipe, MatButtonModule],
     templateUrl: './infoServer.component.html',
     styleUrl: './infoServer.component.scss'
 })
