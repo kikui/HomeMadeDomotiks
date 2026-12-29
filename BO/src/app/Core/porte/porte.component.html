@@ -30,6 +30,9 @@
             <button matButton="outlined" type="button" disabledInteractive [disabled]="isStuck()" (click)="lock()">Verrouiller</button>
             @if (porte.canOpen) {
                 <app-parler (ordered)="reload()" />
+                @if (isDeaf()) {
+                    <p class="offline">La commande vocale n'est pas installée sur ce serveur : la porte ne peut pas s'ouvrir.</p>
+                }
             }
         </section>
         @if (porte.canOpen) {

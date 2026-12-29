@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier) et un robot aspirateur simulé, dont une minute passe en une seconde.
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), une porte simulée et un robot aspirateur simulé, dont une minute passe en une seconde.
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -43,6 +43,10 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
+| `GET /porte` | compte connecté | porte : état ; pour un administrateur, demande en attente, téléphone et toutes les ouvertures ; sinon les siennes |
+| `POST /porte/lock` | compte connecté | verrouiller |
+| `POST /porte/confirm`, `DELETE /porte/request` | administrateur | confirmer avec son téléphone, ou refuser, l'ouverture demandée à voix haute |
+| `POST /porte/phone/challenge`, `/porte/phone`, `/porte/phone/remove` | administrateur | enregistrer, retirer son téléphone |
 | `GET /voix`, `DELETE /voix` | compte connecté | commande vocale : où en est sa voix, l'effacer |
 | `POST /voix/phrases` | compte connecté | apprendre la phrase suivante de sa voix (WAV) |
 | `POST /voix/ordre` | compte connecté | dire un ordre (WAV) |
@@ -157,6 +161,28 @@ Un ordre répond `202` avec le nouvel état ; `409` si le robot ne peut pas le s
 Le robot simulé nettoie 45 minutes, rentre seul, et se recharge en 2 heures environ. Pour en piloter un vrai : l'interface à
 suivre est décrite dans [`src/robots/index.js`](src/robots/index.js).
 
+## Porte
+
+Verrouiller ne demande rien : un bouton, ou « verrouille la porte » de n'importe quelle voix. Ouvrir demande deux choses, dans la minute :
+
+1. « ouvre la porte », dit par la voix apprise d'un administrateur ;
+2. la confirmation du téléphone enregistré pour ce compte, avec l'empreinte, le visage ou le code de son propriétaire (WebAuthn).
+
+```sh
+curl http://127.0.0.1:7000/api/v1/porte -H 'Authorization: Bearer …'
+# {"name":"Porte d'entrée","isSimulated":true,"isLocked":true,"isOnline":true,"canOpen":true,"phone":{"id":"…","addedAt":"…"},
+#  "request":{"challenge":"…","person":"admin"},"openings":[{"at":"…","person":"admin","isConfirmed":true}]}
+```
+
+- `request` : l'ouverture qui attend le téléphone, ou `null` ; `challenge` est ce qu'il doit signer ;
+- `openings` : les 20 dernières, notées avant d'ouvrir ; `isConfirmed` : `false` si la serrure n'a pas répondu.
+
+Un compte a un seul téléphone, enregistré depuis la page Porte. **À faire dès la mise en service** : tant qu'il n'y en a pas, qui est connecté
+comme administrateur peut enregistrer le sien. Le changer demande sa confirmation ; perdu, l'oublier depuis le serveur :
+`npm run oublier-telephone -- moi@exemple.test`. Il est lié à l'adresse de l'application : si elle change, l'oublier aussi.
+
+Refus : `403` confirmation fausse ou compte simple, `409` aucune demande en cours, aucun téléphone, déjà un téléphone, ou serrure muette.
+
 ## Commande vocale
 
 Tout se passe sur le serveur : aucun son ne part ailleurs, aucun enregistrement n'est gardé. À installer une fois, puis relancer l'API :
@@ -169,17 +195,18 @@ curl -X POST http://127.0.0.1:7000/api/v1/voix/phrases \
   -H 'Authorization: Bearer …' -H 'Content-Type: audio/wav' --data-binary @phrase.wav      # cinq fois : les cinq phrases
 curl -X POST http://127.0.0.1:7000/api/v1/voix/ordre \
   -H 'Authorization: Bearer …' -H 'Content-Type: audio/wav' --data-binary @ordre.wav
-# {"text":"Éteint toutes les lumières","person":"membre","done":"Éteint : Plafonnier, Lampe de chevet, Bande LED.","missed":[]}
+# {"text":"Éteint toutes les lumières","person":"membre","done":"Éteint : Plafonnier, Lampe de chevet, Bande LED.","missed":[],"needsPhone":false}
 ```
 
 Un enregistrement : WAV, 16 bits, mono, 16 kHz, 10 secondes au plus. Une voix est liée au compte qui l'apprend ; seule une voix apprise
-commande, quel que soit le compte connecté. L'API garde cinq empreintes de 192 nombres par voix, effacées par `DELETE /voix`.
+commande, quel que soit le compte connecté, sauf pour verrouiller la porte. L'API garde cinq empreintes de 192 nombres par voix, effacées par `DELETE /voix`.
 
 Ce qui se dit :
 
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
-- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film ».
+- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ;
+- la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -192,7 +219,8 @@ apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compr
 | | Bon ordre | Rien fait, à redire | Mauvais ordre |
 |---|---|---|---|
 | vraies personnes, 34 phrases de lampes | 91 % (31) | 9 % (3) | 0 |
-| voix de synthèse, 76 ordres de la démo, souvent de 2 à 4 mots | 83 % (63) | 17 % (13) | 0 |
+| voix de synthèse, 92 ordres de la démo, souvent de 2 à 4 mots | 80 % (74) | 20 % (18) | 0 |
+| dont la porte, 16 ordres | 81 % (13) | 19 % (3) | 0 |
 | vraies personnes, 100 phrases sans rapport, de 6 mots au plus | | 100 | 0 |
 
 | Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |

@@ -105,7 +105,7 @@ describe('Page Porte', () => {
         expect(telephone.sign).toHaveBeenCalledExactlyOnceWith('defi', 'cle');
         const sent = await reply(URL + '/confirm', { ...FERMEE, isLocked: false, openings: [OUVERTURE, { ...OUVERTURE, at: PHONE.addedAt, isConfirmed: false }] });
         expect(sent.body).toEqual({ signature: 's' });
-        expect([text('.status'), text('.request')]).toEqual(['Ouverte', null]);
+        expect([text('.status'), text('.request'), text('app-parler [role=status]')]).toEqual(['Ouverte', null, '']);
         const lines = [...page.querySelectorAll('li')].map(li => li.textContent);
         expect(lines[0]).toMatch(/15 janvier à \d\d:05Léa$/);
         expect(lines[1]).toContain('la serrure n’a pas répondu');
@@ -139,6 +139,16 @@ describe('Page Porte', () => {
         await press('Confirmer');
         await reply(URL + '/confirm', { message: "Ce n'est pas le téléphone enregistré" }, 403);
         expect([text('[role=alert]'), text('.status')]).toEqual(["Ce n'est pas le téléphone enregistré", 'Verrouillée']);
+    });
+
+    it('sans commande vocale sur le serveur : dit que la porte ne peut pas s’ouvrir', async () => {
+        router.navigateByUrl('/porte');
+        await wait(10);
+        await reply(URL, FERMEE);
+        await reply(VOIX, { isInstalled: false, phrases: [], learned: 0, voices: 0 });
+        expect(text('.offline')).toContain("n'est pas installée");
+        expect(button('Parler')).toBeUndefined();
+        expect(isActive('Verrouiller')).toBe(true);
     });
 
     it('verrouille d’un geste, sans téléphone', async () => {

@@ -1,3 +1,12 @@
+// Le nom reste pour les lecteurs d'écran.
+@mixin only-read {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
 :host {
     display: block;
 }
@@ -87,8 +96,8 @@ svg {
     color: var(--texte);
 }
 
-// Tout ne tient pas dans l'en-tête : Porte et Infos n'y gardent que leur pictogramme, le nom reste pour les lecteurs d'écran.
-@media (max-width: 860px) {
+// Tout ne tient pas dans l'en-tête : Porte et Infos n'y gardent que leur pictogramme.
+@media (max-width: 880px) {
     .bar {
         gap: 0.5rem;
     }
@@ -109,12 +118,15 @@ svg {
         }
 
         span {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
+            @include only-read;
         }
+    }
+}
+
+// Là où la place manque encore, l'icône suffit à dire « Maison ».
+@media (max-width: 359px), (min-width: 721px) and (max-width: 780px) {
+    .brand span {
+        @include only-read;
     }
 }
 

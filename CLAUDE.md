@@ -5,7 +5,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un robot aspirateur simulé dont une minute passe en une seconde). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un robot aspirateur simulé dont une minute passe en une seconde, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
@@ -15,7 +15,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   `POST /user/login/auto` donne sans mot de passe un jeton du plus ancien administrateur, marqué `isAuto` ; sinon 403, et `loggedIn` refuse
   aussitôt les jetons `isAuto` déjà donnés. Cette route ne répond jamais à un autre site (pas de CORS, `Sec-Fetch-Site`) : c'est ce qui
   empêche une page quelconque, ouverte dans le même navigateur, de commander la maison. Garder ces deux protections. Conséquence pour une
-  action sensible (porte) : être connecté ne prouve alors plus qui tient l'appareil.
+  action sensible : être connecté ne prouve alors plus qui tient l'appareil ; la porte demande donc la clé d'un téléphone.
 - Refus : 401 = pas de connexion valable (le back-office renvoie alors à la connexion), 403 = connecté sans le droit. Ne
   jamais répondre 401 à un compte bien connecté : il serait déconnecté.
 - Express 5 : une fonction `async` qui lève une erreur arrive seule au gestionnaire d'erreurs de `src/app.js` (500 sans détail).
@@ -47,13 +47,22 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   `src/voix/comprendre.js` (texte → ordre, sans modèle), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
   l'arrête après 10 min sans servir ; 400 Mo de mémoire, 5 à 10 s au premier ordre) et `src/voix/modeles.js` (adresses et empreintes des
   fichiers, dans `API/modeles`, hors dépôt). Modèles absents : l'API marche, la page Lumos ne montre rien de la voix.
-  - Un ordre n'est fait que d'une voix apprise (`recognize`, cosinus ≥ `SAME_VOICE`), quel que soit le compte connecté. Pour ouvrir une
-    porte, une voix ne suffira pas : elle s'enregistre et s'imite, et une voix étrangère passe 4 fois sur 1 000.
+  - Un ordre n'est fait que d'une voix apprise (`recognize`, cosinus ≥ `SAME_VOICE`), quel que soit le compte connecté ; seule exception,
+    « verrouille la porte ». Pour ouvrir la porte, une voix ne suffit pas : elle s'enregistre et s'imite, et une voix étrangère passe 4 fois sur 1 000.
   - `comprendre.js` : chaque mot doit avoir une place, sinon refus (« Je ne connais pas… »). Garder cette règle : c'est elle qui donne
     0 mauvais ordre. Un mot de plus : dans les listes du haut, écrit normalement (`list` retire accents et lettres doublées).
   - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
     d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
   - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
+- Porte : `src/models/porte.model.js` ; `src/serrures/simule.js` décrit et simule la serrure (`read`, `unlock`, `lock`). Ouvrir, dans l'ordre :
+  1. `POST /voix/ordre`, voix reconnue d'un **administrateur** qui a un téléphone enregistré → `Porte.request`, un défi valable 60 s, en mémoire ;
+  2. `POST /porte/confirm`, ce défi signé par le téléphone de **ce** compte (WebAuthn, `src/helpers/passkey.js`, sans bibliothèque) ;
+  3. l'ouverture est écrite en base (`ouvertures`), puis la serrure ouvre. Base en panne : elle n'ouvre pas.
+  - Règles à ne pas casser : aucune route n'ouvre sans ces étapes ; pas de « garder la connexion » ni de réglage qui les saute ; un téléphone par
+    compte, jamais remplacé sans la signature de l'ancien ou `npm run oublier-telephone` sur le serveur ; la personne vérifiée (`USER_VERIFIED`) ;
+    un compte simple n'ouvre pas (l'administrateur automatique pourrait sinon créer un compte, lui apprendre sa voix et son téléphone).
+  - Avant que l'administrateur ait enregistré son téléphone, le premier venu peut le faire à sa place : l'enregistrer dès la mise en service.
+  - L'adresse de l'application est retenue à l'enregistrement (`origin`), rien à configurer. En changer (nom, port) : réenregistrer le téléphone.
 - Un refus prévu se lève avec `helpers/fail.js` (`err.status` en 4xx), en français : la page Ambiances montre ce message tel quel ; `src/app.js` cache le message des 5xx et les écrit au journal.
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
@@ -62,6 +71,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
+- `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies).
 - `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
@@ -83,8 +93,8 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   Une case : fond `--carte`, bordure `--trait`, coins de 16 px ; un bouton : `matButton`, coins de 10 px. `main`, `h1`, `.error`
   et `.offline` y ont déjà leur style. Pictogrammes : SVG au trait, case de 24, `currentColor`.
 - Onglets (`Core/menu/`) : fixés en bas jusqu'à 720 px, dans l'en-tête au-delà. Cinq au plus, 9 lettres au plus par nom : la
-  barre est pleine à 320 px. Une page de plus se range ailleurs, comme Infos, à droite de l'en-tête (pictogramme seul jusqu'à
-  860 px), ou prend la place d'un onglet. Vérifier une page en 320, 390, 760 et 1280 px, en clair et en sombre ; l'en-tête, aussi en 721 et 861.
+  barre est pleine à 320 px. Une page de plus se range ailleurs, comme Porte et Infos (`asides`), à droite de l'en-tête (pictogramme seul jusqu'à
+  880 px ; l'en-tête est plein aussi, le nom « Maison » s'y cache sous 360 px et de 721 à 780), ou prend la place d'un onglet. Vérifier une page en 320, 390, 760 et 1280 px, en clair et en sombre ; l'en-tête, aussi en 721, 781 et 881, avec « Déconnexion ».
 - Icône : `public/icone.svg`, d'où viennent `icone-192.png` et `icone-512.png` (à refaire ensemble : une capture du SVG à ces
   tailles dans un navigateur) ; `public/manifest.webmanifest` rend l'application installable. Pas de service worker : rien hors ligne.
 - `src/app/app.component.spec.ts` : l'application entière avec ses vraies routes, API simulée. `src/testing/fake-token.ts` :
@@ -112,4 +122,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   poser ailleurs tel quel) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
   `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
   `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
-- `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne), pour toute page qui en envoie.
+- `Core/porte/` : l'état de la porte, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. Le bouton
+  « Parler » y est ; depuis Lumos, un lien y mène. `Services/telephone.service.ts` parle à WebAuthn (HTTPS ou `localhost`, pas `127.0.0.1`) ;
+  les tests le remplacent. Essai réel : Chromium, `WebAuthn.addVirtualAuthenticator` (CDP), et le faux micro ci-dessus.
+- `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.

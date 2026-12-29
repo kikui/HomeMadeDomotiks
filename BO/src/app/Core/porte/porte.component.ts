@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { catchError, EMPTY, exhaustMap, fromEvent, map, merge, Observable, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
@@ -27,6 +27,10 @@ export class PorteComponent {
     private readonly action = new Action(inject(DestroyRef), () => this.refresh.next(0));
     readonly error = this.action.error;
     readonly busy = this.action.busy;
+
+    private readonly parler = viewChild(ParlerComponent);
+    // Sans commande vocale sur le serveur, personne ne peut demander l'ouverture.
+    readonly isDeaf = computed(() => this.parler()?.voix()?.isInstalled === false);
 
     readonly porte = signal<Porte | null>(null);
     readonly failed = signal(false);
@@ -88,6 +92,8 @@ export class PorteComponent {
 
     private send(request: Observable<Porte>, timeoutMs?: number) {
         this.action.run(request, porte => {
+            // « Confirmez sur votre téléphone » n'est plus vrai.
+            this.parler()?.clear();
             this.porte.set(porte);
             this.refresh.next(REFRESH_MS);
         }, timeoutMs);
