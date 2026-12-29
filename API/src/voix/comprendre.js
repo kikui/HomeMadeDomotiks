@@ -9,7 +9,7 @@ const wordsOf = (text) => rawWordsOf(text).map(simplify);
 const list = (text) => new Set(wordsOf(text));
 
 // Ce qui n'ajoute rien à l'ordre.
-const FILLER = list(`le la les l un une des du de d au aux a en dans sur et ma mon mes ta ton tes notre nos ce cette cet ces s y
+const FILLER = list(`le la les l un une des du de d au aux a en dans sur et ma mon mes sa ses ta ton tes notre nos ce cette cet ces s y
     il te vous me moi toi nous plait plais stp merci bonjour salut peux peut tu pouvez pourrais pourriez veux veuillez voudrais aimerais
     je j que qu maintenant tout de suite ici est soit sont soient etre pour peu niveau couleur couleurs ton besoin ai faut dois pouvons
     vos donne donner donnez moi legerement`);
@@ -18,13 +18,14 @@ const REFUSED = list(`ne n pas jamais tard sauf si quand lorsque apres avant sec
     sinon puis ensuite alors`);
 const LIGHTS = list('lumiere lumieres lampe lampes eclairage eclairages ampoule ampoules luminosite intensite puissance');
 const EVERYWHERE = list('tout toute toutes tous partout maison appartement');
-const LAUNCH = list('lance lancer lancez lancer mets met mais mettre mettez active activer activez demarre demarrer demarrez passe passer passez ambiance mode scene');
+const LAUNCH = list('lance lancer lancez lancement mets met mais mettre mettez active activer activez demarre demarrer demarrez passe passer passez ambiance mode scene');
 const CHANGE = list(`mets met mais mele mettre mettez regle regler reglez change changer changez passe passer passez rends rend rendre rendez
     tourne tourner tournez colore colorer fais fait faire modifie modifier modifiez`);
 
 const VERBS = [
     // « Éteins » s'entend souvent « était » ou « il teint ».
-    ['off', /^(etei|etin|etain|etai(t|ent)$|tein[ts]?$|eteg|ferme[rz]?$|coupe[rz]?$)/],
+    // Formes entières seulement : « éteintouf la bande » était « éteins tout sauf la bande ».
+    ['off', /^(etei(n[ts]?|ntes?|ndre|nd[sz]?|ndez|gn(e|es|ez|ent)|s|t)?|etin[ts]?|etain[ts]?|etai(t|ent)|tein[ts]?|etegn(e|es|ez)|ferme[rz]?|coupe[rz]?)$/],
     ['on', /^(r?alum|eclaire[rz]?$)/],
     ['up', /^(augment|monte[rz]?$|eclairci)/],
     ['down', /^(bais|diminu|tamis|atenu|redui|asombri)/],
@@ -33,7 +34,7 @@ const STRONGER = list('fort forte fortes lumineux lumineuse lumineuses clair cla
 const WEAKER = list('sombre sombres faible faibles doux douce douces fonce foncee');
 
 const COLORS = [
-    ['rouge', '#ff0000', /^rouges?$/], ['vert', '#00ff00', /^verte?s?$/], ['bleu', '#0000ff', /^bleue?s?$/],
+    ['rouge', '#ff0000', /^rouges?$/], ['vert', '#00ff00', /^(verte?s?|veres?)$/], ['bleu', '#0000ff', /^bleue?s?$/],
     ['jaune', '#ffd000', /^jaunes?$/], ['orange', '#ff7a00', /^oranges?$/], ['violet', '#7a00ff', /^(violet|violete|mauve)s?$/],
     ['rose', '#ff4fa0', /^roses?$/], ['turquoise', '#00ffc8', /^turquoises?$/], ['blanc', '#ffffff', /^blan(c|che)s?$/],
 ];
@@ -98,12 +99,30 @@ const KEY = list('cle clef cles');
 const OPEN = /^(ouvr(e|es|ir|ez)|deverouil(e|es|er|ez))$/;
 const LOCK = /^(ferm(e|es|er|ez)|verouil(e|es|er|ez))$/;
 
+// « Déverrouille » s'entend « je verrouille » ou « des verrouille » : le contraire de ce qui est dit, donc rien.
+const HALF_UNLOCK = list('je de des');
+
 function findDoor(words) {
+    if (words.some((word, i) => LOCK.test(word) && HALF_UNLOCK.has(words[i - 1]))) return null;
     const isLock = words.some((word) => LOCK.test(word));
     if (isLock === words.some((word) => OPEN.test(word)) || !words.some((word) => DOOR_NAMES.has(word)) || UNFINISHED.has(words.at(-1))) return null;
     const isKnown = (word) => OPEN.test(word) || LOCK.test(word) || DOOR.has(word) || (isLock && KEY.has(word)) || (FILLER.has(word) && !REFUSED.has(word));
     return words.every(isKnown) ? { type: 'door', action: isLock ? 'lock' : 'open' } : null;
 }
+
+// Ce que la reconnaissance écrit pour un ordre dit normalement (relevé par `npm run voix:mesurer`), simplifié comme par wordsOf. N'y
+// mettre que ce qui, dans une phrase entière, ne peut pas vouloir dire autre chose.
+const MISHEARD = [
+    [/^vers ou il aporte\b/, 'verrouille la porte'],
+    [/^des verous (eut|eux|et) la porte$/, 'deverrouille la porte'],
+    [/^((et|il) )?(steint|eint|feint)\b/, 'eteins'], [/^(estin|instin|peteins?|etant)\b/, 'eteins'],
+    [/^(et|les) tintous?$/, 'eteins tout'],
+    [/^daise\b/, 'baisse'],
+    [/\bl abandon\b/, 'la bande en'], [/\bl abande\b/, 'la bande'], [/\bla banc en\b/, 'la bande en'],
+    // De vrais mots : seulement après un verbe d'ordre. « La banque est fermée » et « le cheval est blanc » ne règlent aucune lampe.
+    [/^(alume|etein[st]?|baise)\b(.*) banque\b/, '$1$2 bande'], [/^(alume|etein[st]?|etait|baise|regle)\b(.*) cheval\b/, '$1$2 chevet'],
+    [/^lance ou ambiance\b/, 'lance l ambiance'], [/\bambiance ou\b/, 'ambiance'], [/\bambiant\b/, 'ambiance'],
+];
 
 // Où ce nom est dit dans la phrase : { score, taken }, ou null.
 function find(name, words, { isFree = () => true, closeEnough = CLOSE_ENOUGH } = {}) {
@@ -123,6 +142,8 @@ function find(name, words, { isFree = () => true, closeEnough = CLOSE_ENOUGH } =
 const UNFINISHED = list('le la les l un une des du de d au aux a en dans sur et ma mon mes pour');
 
 const refuse = (reason) => ({ type: 'refused', reason });
+// Une condition ou un refus a été entendu : réécouter ou corriger la phrase pourrait le perdre en route.
+const refuseForGood = (reason) => ({ ...refuse(reason), isFinal: true });
 const quote = (words) => `« ${words.join(' ')} »`;
 
 function findAmbiance(words, ambiances) {
@@ -167,9 +188,21 @@ function findLamps(words, lamps, used) {
 /**
  * lamps : comme Lumos.findAll() ; ambiances : { id, name }.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done } (done : la phrase qui le dit)
- * ou { type: 'refused', reason }.
+ * ou { type: 'refused', reason, isFinal } (isFinal : ne pas réécouter en espérant mieux).
  */
-exports.understand = function (text, { lamps, ambiances }) {
+exports.understand = function (text, house) {
+    const order = read(text, house);
+    if (order.type !== 'refused' || order.isFinal) return order;
+    // Tel quel d'abord : une lampe peut vraiment s'appeler « Cheval ».
+    const heard = wordsOf(text).join(' ');
+    const meant = MISHEARD.reduce((sentence, [pattern, words]) => sentence.replace(pattern, words), heard);
+    if (meant === heard) return order;
+    const corrected = read(meant, house);
+    // Le refus parle de ce qui a été entendu.
+    return corrected.type === 'refused' ? { ...order, isFinal: corrected.isFinal } : corrected;
+};
+
+function read(text, { lamps, ambiances }) {
     const raw = rawWordsOf(text);
     const words = wordsOf(text);
     if (words.length === 0) return refuse("Je n'ai entendu aucun mot.");
@@ -188,7 +221,7 @@ exports.understand = function (text, { lamps, ambiances }) {
     const named = findLamps(words, lamps, used);
 
     const forbidden = raw.find((_, i) => !used.has(i) && REFUSED.has(words[i]));
-    if (forbidden) return refuse(`Je ne sais faire qu'un ordre simple, tout de suite (${quote([forbidden])}).`);
+    if (forbidden) return refuseForGood(`Je ne sais faire qu'un ordre simple, tout de suite (${quote([forbidden])}).`);
 
     const percent = readPercent(words);
     percent?.taken.forEach((i) => used.add(i));
@@ -245,7 +278,7 @@ exports.understand = function (text, { lamps, ambiances }) {
     if (lamps.length === 0) return refuse("Aucune lampe ne s'est annoncée.");
 
     return toOrders({ verb, color, level, step, named, lamps });
-};
+}
 
 function toOrders({ verb, color, level, step, named, lamps }) {
     // L'état voulu compte autant que l'état réel : deux « plus fort » de suite s'ajoutent.

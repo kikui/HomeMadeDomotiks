@@ -30,13 +30,16 @@ const LEA = [1, 0.1, 0];
 const TOM = [0, 1, 0.1];
 const INCONNU = [0.1, 0, 1];
 // Ce que l'oreille entendra au prochain enregistrement.
-let entendu, installe, reveils;
+let entendu, installe, reveils, ecoutes;
+// Ce que donnera une seconde écoute du même son ; null : la même chose.
+let reentendu = null;
 const oreille = {
     isInstalled: () => installe,
     wake: () => { reveils++; },
-    listen: async () => {
+    listen: async (samples, { isSecond = false } = {}) => {
+        ecoutes++;
         if (entendu instanceof Error) throw entendu;
-        return entendu;
+        return isSecond ? { text: reentendu ?? entendu.text, print: null } : entendu;
     },
 };
 
@@ -65,6 +68,8 @@ beforeEach(async () => {
     Voix.use(oreille);
     installe = true;
     reveils = 0;
+    ecoutes = 0;
+    reentendu = null;
     Lumos.clear();
     carte = new SimulatedCard({ url, key: KEY, id: 'demo' });
     await carte.sync();
@@ -148,6 +153,23 @@ test('comprend les ordres simples, tels que la reconnaissance les écrit', () =>
     ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
 });
 
+test('des mots mal entendus, qui ne peuvent vouloir dire autre chose', () => {
+    for (const [phrase, attendu] of [
+        ['Allume le cheval', { chevet: ON }], ['Et steint nos chevets', { chevet: OFF }], ['Il eint le chevet', { chevet: OFF }],
+        ['Éteint la banque', { bande: OFF }], ['Et Tintou', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
+        ['Mais la bande en verre', { bande: { ...ON, color: '#00ff00' } }], ['Mais l’abandon rouge', { bande: { ...ON, color: '#ff0000' } }],
+        ['Daisse la bande', { bande: { ...ON, brightness: 35 } }], ['Lance ou ambiance soirée film', 'film'], ['Lance l’ambiance ou bonne nuit', 'nuit'],
+    ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
+    // Ces mots-là existent : sans verbe d'ordre, ils gardent leur sens.
+    for (const phrase of [
+        'La banque est fermée', 'Mais la banque est fermée', 'Le cheval est blanc', 'C’était le cheval', 'Et c’est tout', 'un verre', 'l’abandon',
+        'Éteintouf la bande', 'éteins tout sauf le cheval', 'vers où il va', 'l’ambiance ou la lumière',
+    ]) assert.equal(comprendre(phrase), null, phrase);
+    const lamps = [lampe('c', 'Cheval'), lampe('d', 'Chevet')];
+    assert.deepEqual(comprendre('allume le cheval', { lamps, ambiances: [] }), { c: ON }, 'le vrai nom d’abord');
+    assert.equal(understand('allume le cheval gris', MAISON).reason, 'Je ne connais pas « cheval gris ».', 'le refus répète ce qui a été entendu');
+});
+
 test('dans le doute, ne fait rien', () => {
     for (const phrase of [
         '', '...', 'éteins', 'allume', 'la bande', 'en rouge', 'rouge', 'n’éteins pas la lumière', 'éteins tout sauf le plafonnier',
@@ -166,13 +188,15 @@ test('la porte : ouvrir ou verrouiller, et rien d’autre dans la phrase', () =>
     for (const phrase of ['Ouvre la porte.', 'ouvrez la porte d’entrée', 'Peux-tu ouvrir la porte, s’il te plaît ?', 'Déverrouille la porte', 'ouvre la serrure']) {
         assert.equal(porte(phrase), 'open', phrase);
     }
-    for (const phrase of ['Verrouille la porte.', 'ferme la porte', 'Ferme la porte à clé', 'verrouiller la porte de la maison', 'ferme le verrou']) {
+    for (const phrase of ['Verrouille la porte.', 'ferme la porte', 'Ferme la porte à clé', 'verrouiller la porte de la maison', 'ferme le verrou', 'Vers où il apporte', 'Vers où il apporte d’entrée']) {
         assert.equal(porte(phrase), 'lock', phrase);
     }
     for (const phrase of [
         'n’ouvre pas la porte', 'ouvre', 'ouvre la', 'la porte', 'ouvre la porte de', 'ouvre la porte dans dix minutes', 'ouvre et ferme la porte',
         'ouvre la porte du garage', 'la porte est ouverte', 'qui a ouvert la porte', 'ouvre la porte à clé', 'ouvre les volets', 'éteins la porte',
         'ne verrouille pas la porte', 'ouvre l’entrée',
+        // « Déverrouille », mal entendu : surtout pas verrouiller.
+        'Je verrouille la porte', 'Des verrouille la porte', 'Vers où il apporte et éteins tout',
     ]) assert.equal(porte(phrase), null, phrase);
     const lamps = [lampe('p', 'Lampe de la porte')];
     assert.deepEqual(understand('éteins la lampe de la porte', { lamps, ambiances: [] }).orders, [{ card: 'demo', id: 'p', isActive: false }]);
@@ -282,6 +306,28 @@ test('un ordre pas compris ou impossible : rien ne bouge, et dit pourquoi', asyn
         mock.timers.reset();
     }
     assert.ok(Lumos.findAll().every((l) => l.wanted === null));
+});
+
+test('une phrase pas comprise est réécoutée une fois avant de la faire redire', async () => {
+    await apprendre(lea, LEA);
+    ecoutes = 0;
+    reentendu = 'Éteins tout';
+    assert.equal((await dire('Allume le plafonnier')).text, 'Allume le plafonnier');
+    assert.equal(ecoutes, 1, 'un ordre compris n’est pas rediscuté');
+    assert.deepEqual(await allumees(), ['plafond']);
+
+    const rattrape = await dire('Et là tous');
+    assert.deepEqual([rattrape.status, rattrape.text, rattrape.person, ecoutes], [202, 'Éteins tout', 'Léa', 3]);
+    assert.deepEqual(await allumees(), []);
+    assert.equal((await dire('Et là tous', INCONNU)).status, 403, 'la voix compte toujours');
+
+    reentendu = 'Allume le';
+    assert.match((await dire('Allume le ventilateur')).message, /« Allume le ventilateur » : Je ne connais pas « ventilateur »/);
+
+    reentendu = 'Éteins la bande';
+    ecoutes = 0;
+    assert.equal((await dire('Éteins tout sauf la bande')).status, 422);
+    assert.equal(ecoutes, 1, 'un « sauf » entendu ne se perd pas en réécoutant');
 });
 
 test('un enregistrement illisible, trop long ou vide est refusé', async () => {

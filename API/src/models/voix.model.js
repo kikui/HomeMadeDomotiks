@@ -3,7 +3,7 @@
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const { readWav, soundSeconds } = require('../helpers/wav');
-const { understand } = require('../voix/comprendre');
+const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
 const Ambiance = require('./ambiance.model');
@@ -33,7 +33,7 @@ const Voix = mongoose.model('voix', new mongoose.Schema({
 }), 'voix');
 
 let ear = new LocalEar();
-// Pour les tests et la mesure : { isInstalled(), wake(), listen(samples) }.
+// Pour les tests et la mesure : { isInstalled(), wake(), listen(samples, options) }.
 exports.use = (other) => { ear = other; };
 exports.init = () => Voix.init();
 exports.clear = () => Voix.deleteMany({});
@@ -67,16 +67,16 @@ exports.read = async function (user) {
     return { isInstalled, phrases: PHRASES, learned: mine?.prints.length ?? 0, voices: await Voix.countDocuments(learned) };
 };
 
-async function listen(wav, minSeconds, options) {
+function readSound(wav, minSeconds) {
     if (!ear.isInstalled()) fail(409, "La commande vocale n'est pas installée sur ce serveur (npm run voix:installer)");
     const samples = readWav(wav);
     if (soundSeconds(samples) < minSeconds) fail(422, "Je n'ai pas bien entendu, recommencez plus près du micro.");
-    return ear.listen(samples, options);
+    return samples;
 }
 
 // Apprend la phrase suivante de cette voix.
 exports.learn = async function (user, wav) {
-    const { print } = await listen(wav, MIN_LESSON_SECONDS, { needsText: false });
+    const { print } = await ear.listen(readSound(wav, MIN_LESSON_SECONDS), { needsText: false });
     // D'un autre modèle : plus rien à comparer.
     await Voix.deleteOne({ user, speakerModel: { $ne: SPEAKER_MODEL } });
     const mine = await Voix.findOne({ user }).lean();
@@ -100,8 +100,8 @@ exports.forget = (user) => Voix.deleteOne({ user });
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
 exports.order = async function (wav) {
-    const { text, print } = await listen(wav, MIN_ORDER_SECONDS);
-    const order = understand(text, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
+    const samples = readSound(wav, MIN_ORDER_SECONDS);
+    const { text, print, order } = await hear(ear, samples, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
     if (order.type === 'door' && order.action === 'lock') {
         await Porte.lock();
         return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };

@@ -25,8 +25,9 @@ class LocalEar {
         if (this.isInstalled()) this.#start();
     }
 
-    // samples : 16 kHz, entre -1 et 1. Rend { text, print } : ce qui est dit (null sans needsText), et l'empreinte de la voix.
-    listen(samples, { needsText = true } = {}) {
+    // samples : 16 kHz, entre -1 et 1. Rend { text, print } : ce qui est dit (null sans needsText), et l'empreinte de la voix
+    // (null avec isSecond, qui réécoute le même son autrement).
+    listen(samples, { needsText = true, isSecond = false } = {}) {
         if (this.#waiting.size >= MAX_WAITING) {
             return Promise.reject(Object.assign(new Error('Trop d’ordres à la fois, réessayez'), { status: 429 }));
         }
@@ -35,7 +36,7 @@ class LocalEar {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => this.#stop(child, new Error('Commande vocale : pas de réponse des modèles')), TIMEOUT_MS);
             this.#waiting.set(id, { resolve, reject, timer });
-            child.send({ id, samples, needsText }, (err) => err && this.#stop(child, err));
+            child.send({ id, samples, needsText, isSecond }, (err) => err && this.#stop(child, err));
         });
     }
 
@@ -49,6 +50,7 @@ class LocalEar {
         if (this.#child) return this.#child;
         const child = fork(path.join(__dirname, 'ecoute.js'), {
             serialization: 'advanced',
+            execArgv: ['--expose-gc'],
             stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
             // Ni la clé des jetons ni l'adresse de la base : du code natif n'en a pas besoin. TOKEN_SECRET : config.js l'exige.
             env: { PATH: process.env.PATH, TOKEN_SECRET: 'inutile', VOIX_MODELES: require('../../config').VOIX_MODELES },
