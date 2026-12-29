@@ -1,13 +1,13 @@
 # Protocole entre l'API et une carte (version 1)
 
-Une carte ESP8266 pilote une ou plusieurs lampes. **C'est toujours elle qui appelle l'API**, en HTTP et en JSON : elle n'a
+Une carte ESP8266 pilote des lampes, lit des capteurs, ou les deux. **C'est toujours elle qui appelle l'API**, en HTTP et en JSON : elle n'a
 besoin ni d'adresse fixe ni de port ouvert, et l'API peut être ailleurs que dans la maison.
 
 La carte fait foi : l'API montre l'état qu'elle annonce, et ne fait que lui transmettre des ordres.
 
 ## L'échange
 
-Il n'y en a qu'un. La carte donne l'état réel de toutes ses lampes, l'API répond avec les ordres en attente.
+Il n'y en a qu'un. La carte donne l'état réel de toutes ses lampes et les mesures de ses capteurs, l'API répond avec les ordres en attente.
 
 ```http
 POST /api/v1/card/sync
@@ -21,6 +21,9 @@ X-Card-Key: <la clé CARD_KEY de l'API>
     { "id": "plafond", "name": "Plafonnier", "isActive": false },
     { "id": "chevet", "name": "Lampe de chevet", "isActive": true },
     { "id": "bande", "name": "Bande LED", "isActive": true, "color": "#ffb066", "brightness": 60 }
+  ],
+  "sensors": [
+    { "id": "salon", "room": "Salon", "presence": true, "temperature": 20.4, "humidity": 45 }
   ]
 }
 ```
@@ -36,18 +39,26 @@ X-Card-Key: <la clé CARD_KEY de l'API>
 |---|---|
 | `protocol` | `1` |
 | `card` | nom de la carte, unique dans la maison : 1 à 32 caractères parmi `a-z`, `0-9` et `-` |
-| `lamps` | toutes les lampes de la carte, 16 au plus ; une lampe absente du message disparaît de l'API |
+| `lamps` | toutes les lampes de la carte, 16 au plus, `[]` si elle n'en a pas ; une lampe absente du message disparaît de l'API |
 | `lamps[].id` | unique sur la carte, mêmes caractères que `card` |
 | `lamps[].name` | nom montré aux personnes, 1 à 40 caractères, en UTF-8 |
 | `lamps[].isActive` | état réel : `true` allumée, `false` éteinte |
 | `lamps[].color` | seulement si la couleur se règle : `#rrggbb`, en minuscules |
 | `lamps[].brightness` | seulement si l'intensité se règle : entier de 1 à 100, en % ; éteindre, c'est `isActive` |
+| `sensors` | facultatif : tous les capteurs de la carte, 16 au plus ; un capteur absent du message disparaît de la liste |
+| `sensors[].id` | unique parmi les capteurs de la carte, mêmes caractères que `card` |
+| `sensors[].room` | pièce montrée aux personnes, 1 à 40 caractères, en UTF-8 |
+| `sensors[].presence` | `true` si quelqu'un est détecté, sinon `false` |
+| `sensors[].temperature` | en °C, de -40 à 85 ; arrondie au dixième par l'API |
+| `sensors[].humidity` | humidité de l'air en %, de 0 à 100 ; arrondie au dixième par l'API |
 | `orders` | lampes à changer ; vide le plus souvent. Chaque ordre donne `id` et seulement les réglages à changer |
 | `nextSyncMs` | délai avant le prochain échange, en millisecondes |
 
 ## Ce que fait la carte
 
-1. Envoyer l'état réel de ses lampes, dès le démarrage.
+1. Envoyer l'état réel de ses lampes et ses dernières mesures, dès le démarrage. Un capteur donne au moins une mesure ; il
+   ne cite pas celles qu'il n'a pas, et donne `null` pour celle qu'il n'arrive pas à lire. Un capteur lent (un DHT22 se
+   lit toutes les 2 s) répète sa dernière valeur entre deux lectures.
 2. Appliquer chaque ordre reçu. Un ordre donne l'état voulu, pas une bascule : le recevoir deux fois ne change rien.
    Un réglage absent de l'ordre ne change pas : une couleur ou une intensité n'allume pas une lampe éteinte, qui la garde
    pour son prochain allumage.
@@ -65,7 +76,9 @@ Un interrupteur mural change la lampe directement ; l'API l'apprend à l'échang
   précédent, réglage par réglage : une couleur n'annule pas une intensité en attente.
 - Un ordre non confirmé au bout de 5 s est oublié : une lampe ne s'allume pas seule au retour d'une carte.
 - Une carte muette depuis 5 s est hors ligne : ses lampes restent listées, les nouveaux ordres sont refusés.
-- Elle ne garde rien en base : après un redémarrage, les lampes reviennent au premier échange de chaque carte.
+- Elle ne garde pas les lampes en base : après un redémarrage, elles reviennent au premier échange de chaque carte.
+- Elle garde les mesures 8 jours, un point toutes les 5 minutes : la moyenne de la température et de l'humidité, et si
+  quelqu'un est passé. Un message refusé ne change ni les lampes ni les capteurs.
 
 | Réponse | Cause | Remède |
 |---|---|---|

@@ -8,7 +8,3 @@ exports.getAll = function (req, res) {
 exports.order = function (req, res) {
     res.status(202).send(Lumos.order(req.params.card, req.params.id, req.body));
 };
-
-exports.sync = function (req, res) {
-    res.send(Lumos.sync(req.body || {}));
-};

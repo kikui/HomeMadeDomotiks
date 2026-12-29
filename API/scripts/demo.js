@@ -1,4 +1,5 @@
-// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes et deux ambiances d'exemple, et une carte simulée, perdus à l'arrêt.
+// L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances et une semaine de mesures
+// d'exemple, et une carte simulée, perdus à l'arrêt.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -35,6 +36,7 @@ async function main() {
 
     const bcrypt = require('bcryptjs');
     const Ambiance = require('../src/models/ambiance.model');
+    const Capteur = require('../src/models/capteur.model');
     const User = require('../src/models/user.model');
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
@@ -43,10 +45,11 @@ async function main() {
     }
 
     for (const ambiance of AMBIANCES) await Ambiance.create(ambiance);
+    const { SimulatedCard, SENSORS } = require('./carte-simulee');
+    for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, read);
 
     const { address, port } = (await listening).address();
     const host = address === '0.0.0.0' || address === '::' ? '127.0.0.1' : address;
-    const { SimulatedCard } = require('./carte-simulee');
     const url = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
     const card = new SimulatedCard({ url, key: process.env.CARD_KEY, id: 'demo', log: (line) => console.log('Carte :', line) });
     await card.sync();

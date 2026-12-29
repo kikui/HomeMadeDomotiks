@@ -1,5 +1,6 @@
 // Une carte ESP8266 simulée : elle parle à l'API exactement comme une vraie (voir PROTOCOLE-CARTE.md).
-//   CARD_KEY=… npm run carte        puis « plafond » + Entrée : appuyer sur l'interrupteur mural de cette lampe
+//   CARD_KEY=… npm run carte        puis « plafond » + Entrée : appuyer sur l'interrupteur mural de cette lampe ;
+//                                     « salon » + Entrée : quelqu'un entre dans la pièce, ou en sort
 const REQUEST_TIMEOUT_MS = 3000;
 const RETRY_MS = 5000;
 
@@ -9,20 +10,46 @@ const LAMPS = [
     { id: 'bande', name: 'Bande LED', isActive: false, color: '#ffb066', brightness: 60 },
 ];
 
+// Des mesures inventées mais plausibles, calculées depuis l'heure : la démo en tire aussi son historique.
+const between = (hour, ...ranges) => ranges.some(([start, end]) => hour >= start && hour < end);
+function simulate({ temperature, humidity, presence, shower }) {
+    return (date) => {
+        const hour = date.getHours() + date.getMinutes() / 60;
+        const day = date.getTime() / 86_400_000;
+        // Plus chaud en fin d'après-midi, un peu différent chaque jour.
+        const wave = Math.sin((hour - 11) / 12 * Math.PI) + 0.5 * Math.sin(day * 1.7);
+        const steam = shower && hour >= shower ? 25 * Math.exp(-(hour - shower) * 1.5) : 0;
+        return {
+            presence: between(hour, ...presence),
+            temperature: Math.round((temperature + wave + steam / 12) * 10) / 10,
+            humidity: Math.round(humidity - 3 * wave + steam),
+        };
+    };
+}
+
+// read : date → mesures, comme les donnerait le capteur de la pièce.
+const SENSORS = [
+    { id: 'salon', room: 'Salon', read: simulate({ temperature: 20, humidity: 45, presence: [[7.5, 8.5], [12, 13.5], [18, 22.75]] }) },
+    { id: 'chambre', room: 'Chambre', read: simulate({ temperature: 18, humidity: 50, presence: [[0, 7], [22.75, 24]] }) },
+    { id: 'salle-de-bain', room: 'Salle de bain', read: simulate({ temperature: 21, humidity: 55, presence: [[7, 7.5], [22.5, 22.75]], shower: 7 }) },
+];
+
 class SimulatedCard {
     #timer;
     #running = false;
+    // Pièces dont la présence a été changée à la main.
+    #presence = new Map();
 
-    constructor({ url, key, id = 'simulee', lamps = LAMPS, log = () => {} }) {
-        Object.assign(this, { url, key, id, log, lamps: lamps.map((lamp) => ({ ...lamp })) });
+    constructor({ url, key, id = 'simulee', lamps = LAMPS, sensors = SENSORS, log = () => {} }) {
+        Object.assign(this, { url, key, id, log, sensors, lamps: lamps.map((lamp) => ({ ...lamp })) });
     }
 
-    // Un échange : donner l'état réel, exécuter les ordres reçus. Rend le délai avant le prochain.
+    // Un échange : donner l'état réel et les mesures, exécuter les ordres reçus. Rend le délai avant le prochain.
     async sync() {
         const res = await fetch(`${this.url}/api/v1/card/sync`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Card-Key': this.key },
-            body: JSON.stringify({ protocol: 1, card: this.id, lamps: this.lamps }),
+            body: JSON.stringify({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure() }),
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
         if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
@@ -38,6 +65,24 @@ class SimulatedCard {
         if (!lamp) return false;
         this.#set(id, { isActive: !lamp.isActive }, 'interrupteur');
         return true;
+    }
+
+    // Quelqu'un entre dans la pièce, ou en sort : la présence ne suit plus l'heure.
+    walk(id) {
+        const sensor = this.measure().find((s) => s.id === id);
+        if (!sensor) return false;
+        this.#presence.set(id, !sensor.presence);
+        this.log(`${sensor.room} : ${sensor.presence ? 'plus personne' : 'quelqu’un'}`);
+        return true;
+    }
+
+    measure() {
+        const now = new Date();
+        return this.sensors.map(({ id, room, read }) => {
+            const measures = read(now);
+            if (this.#presence.has(id)) measures.presence = this.#presence.get(id);
+            return { id, room, ...measures };
+        });
     }
 
     start() {
@@ -85,13 +130,15 @@ function main() {
     const url = process.env.API_URL || 'http://127.0.0.1:7000';
     const card = new SimulatedCard({ url, key, id: process.env.CARD_ID, log: (line) => console.log('Carte :', line) });
     card.start();
-    const ids = card.lamps.map((lamp) => lamp.id).join(', ');
-    console.log(`Carte simulée « ${card.id} » vers ${url}. Interrupteurs : ${ids} (+ Entrée).`);
+    const names = (list) => list.map(({ id }) => id).join(', ');
+    const help = `Interrupteurs : ${names(card.lamps)}. Entrer ou sortir : ${names(card.sensors)}.`;
+    console.log(`Carte simulée « ${card.id} » vers ${url}. ${help} (+ Entrée)`);
     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
-        if (line.trim() && !card.press(line.trim())) console.log(`Lampe inconnue. Interrupteurs : ${ids}`);
+        const id = line.trim();
+        if (id && !card.press(id) && !card.walk(id)) console.log(`Inconnu. ${help}`);
     });
 }
 
 if (require.main === module) main();
 
-module.exports = { SimulatedCard };
+module.exports = { SimulatedCard, SENSORS };

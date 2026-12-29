@@ -112,6 +112,9 @@ exports.order = function (cardId, lampId, changes) {
     return toLumos(cardId, card, lampId, lamp);
 };
 
+// Les capteurs viennent des mêmes cartes.
+exports.isCardOnline = (cardId) => cards.has(cardId) && isOnline(cards.get(cardId));
+
 // Les ambiances décrivent leurs lampes avec les mêmes règles.
 exports.isId = isId;
 exports.readSettings = readSettings;

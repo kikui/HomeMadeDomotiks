@@ -1,0 +1,171 @@
+// Les capteurs des pièces, tels que les cartes les annoncent (voir PROTOCOLE-CARTE.md). La dernière mesure reste en
+// mémoire, comme les lampes ; l'historique va en base, un point toutes les 5 minutes.
+const mongoose = require('mongoose');
+const fail = require('../helpers/fail');
+const Lumos = require('./lumos.model');
+
+const MINUTE_MS = 60_000;
+const SLOT_MS = 5 * MINUTE_MS;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+// L'historique dit quand la maison est vide : ne pas le garder plus que ce que la page montre.
+const KEEP_DAYS = 8;
+// Base arrêtée : les points attendent en mémoire, pas plus longtemps.
+const MAX_WAIT_MS = DAY_MS;
+const RETRY_MS = MINUTE_MS;
+const MAX_SENSORS = 16;
+
+const inRange = (min, max) => (value) => typeof value === 'number' && value >= min && value <= max;
+const MEASURES = {
+    presence: { isValid: (value) => typeof value === 'boolean', expected: 'true, false ou null' },
+    temperature: { isValid: inRange(-40, 85), expected: 'nombre de -40 à 85, ou null' },
+    humidity: { isValid: inRange(0, 100), expected: 'nombre de 0 à 100, ou null' },
+};
+const MEASURE_NAMES = Object.keys(MEASURES);
+
+// Une période regroupe les points pour en rendre environ 300, ce qu'un écran peut montrer.
+const PERIODS = {
+    day: { length: DAY_MS, step: SLOT_MS },
+    week: { length: 7 * DAY_MS, step: 30 * MINUTE_MS },
+};
+
+const pointSchema = new mongoose.Schema({
+    card: { type: String, required: true },
+    id: { type: String, required: true },
+    at: { type: Date, required: true },
+    presence: Boolean,
+    temperature: Number,
+    humidity: Number,
+}, { id: false, versionKey: false });
+pointSchema.index({ card: 1, id: 1, at: 1 }, { unique: true });
+pointSchema.index({ at: 1 }, { expireAfterSeconds: KEEP_DAYS * DAY_MS / 1000 });
+
+const Point = mongoose.model('mesures', pointSchema);
+
+// card id → Map(sensor id → { room, measures, presenceAt })
+const cards = new Map();
+// Points pas encore en base, celui des 5 minutes en cours compris : « card/id/début » → { card, id, at, values }
+const slots = new Map();
+let flushing = null;
+let retryAt = 0;
+
+const round = (value) => Math.round(value * 10) / 10;
+const average = (values) => (values.length > 0 ? round(values.reduce((sum, value) => sum + value, 0) / values.length) : null);
+
+// Plusieurs mesures en une : la moyenne ; pour la présence, quelqu'un est passé ou non.
+const summarize = (list) => {
+    const known = (name) => list.map((item) => item[name]).filter((value) => value !== null && value !== undefined);
+    const presence = known('presence');
+    return {
+        presence: presence.length > 0 ? presence.includes(true) : null,
+        temperature: average(known('temperature')),
+        humidity: average(known('humidity')),
+    };
+};
+
+// Les capteurs d'un message de carte, vérifiés ; aucun si la carte n'en a pas.
+exports.read = function ({ sensors = [] }) {
+    if (!Array.isArray(sensors) || sensors.length > MAX_SENSORS) fail(400, `sensors : liste de ${MAX_SENSORS} capteurs au plus`);
+    const seen = new Set();
+    return sensors.map((sensor) => {
+        const { id, room } = sensor ?? {};
+        if (!Lumos.isId(id)) fail(400, 'sensors.id : 1 à 32 caractères parmi a-z, 0-9 et -');
+        if (seen.has(id)) fail(400, `sensors.id : « ${id} » en double`);
+        seen.add(id);
+        if (typeof room !== 'string' || room.trim() === '' || room.length > 40) fail(400, 'sensors.room : 1 à 40 caractères');
+        const measures = {};
+        for (const name of MEASURE_NAMES) {
+            const value = sensor[name];
+            if (value === undefined) continue;
+            if (value !== null && !MEASURES[name].isValid(value)) fail(400, `sensors.${name} : ${MEASURES[name].expected}`);
+            measures[name] = typeof value === 'number' ? round(value) : value;
+        }
+        if (Object.keys(measures).length === 0) fail(400, `sensors : au moins une mesure parmi ${MEASURE_NAMES.join(', ')}`);
+        return { id, room, measures };
+    });
+};
+
+// Note les capteurs rendus par read().
+exports.record = function (card, sensors) {
+    const now = Date.now();
+    const known = cards.get(card);
+    cards.set(card, new Map(sensors.map(({ id, room, measures }) =>
+        [id, { room, measures, presenceAt: measures.presence ? now : known?.get(id)?.presenceAt ?? null }])));
+
+    const at = now - now % SLOT_MS;
+    for (const { id, measures } of sensors) {
+        const key = `${card}/${id}/${at}`;
+        if (!slots.has(key)) slots.set(key, { card, id, at, values: [] });
+        slots.get(key).values.push(measures);
+    }
+    exports.flush();
+};
+
+async function save(done) {
+    if (Date.now() < retryAt || mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
+    try {
+        await Point.bulkWrite(done.map(([, { card, id, at, values }]) => ({
+            updateOne: { filter: { card, id, at: new Date(at) }, update: { $set: summarize(values) }, upsert: true },
+        })), { ordered: false });
+        for (const [key] of done) slots.delete(key);
+    } catch (err) {
+        retryAt = Date.now() + RETRY_MS;
+        console.error('Mesures pas encore enregistrées :', err.message);
+    }
+}
+
+async function write() {
+    const done = [...slots].filter(([, { at }]) => at + SLOT_MS <= Date.now());
+    if (done.length === 0) return;
+    await save(done);
+    // Ceux qui attendent la base depuis trop longtemps sont perdus.
+    for (const [key, { at }] of done) if (at < Date.now() - MAX_WAIT_MS) slots.delete(key);
+}
+
+// Met en base les points terminés. Ne lève jamais d'erreur : une base arrêtée ne doit pas gêner les lampes.
+exports.flush = () => flushing ??= write().finally(() => { flushing = null; });
+
+exports.findAll = () => [...cards].flatMap(([card, sensors]) => [...sensors].map(([id, { room, measures, presenceAt }]) => ({
+    card, id, room, measures,
+    presenceAt: presenceAt && new Date(presenceAt).toISOString(),
+    isOnline: Lumos.isCardOnline(card),
+})));
+
+exports.history = async function (card, id, period = 'day') {
+    if (!Object.hasOwn(PERIODS, period)) fail(400, `period : ${Object.keys(PERIODS).join(' ou ')}`);
+    if (!cards.get(card)?.has(id)) fail(404, 'Capteur inconnu');
+    const { length, step } = PERIODS[period];
+    const to = Date.now();
+    const from = to - length;
+    // La mémoire d'abord : un point enregistré pendant la lecture de la base serait sinon perdu entre les deux.
+    const waiting = [...slots.values()].filter((slot) => slot.card === card && slot.id === id && slot.at >= from)
+        .map(({ at, values }) => ({ at, ...summarize(values) }));
+    const saved = await Point.find({ card, id, at: { $gte: new Date(from) } }).lean();
+    const points = new Map([...saved, ...waiting].map((point) => [Number(point.at), point]));
+
+    const groups = Map.groupBy([...points].sort(([a], [b]) => a - b), ([at]) => at - at % step);
+    return {
+        from: new Date(from).toISOString(),
+        to: new Date(to).toISOString(),
+        stepMinutes: step / MINUTE_MS,
+        points: [...groups].map(([at, group]) => ({ at: new Date(at).toISOString(), ...summarize(group.map(([, point]) => point)) })),
+    };
+};
+
+// Un passé inventé, pour la démo : une mesure par point de la semaine écoulée. measure : date → mesures.
+exports.fillPast = async function (card, id, measure) {
+    const end = Date.now() - Date.now() % SLOT_MS;
+    const points = [];
+    for (let at = end - PERIODS.week.length; at < end; at += SLOT_MS) {
+        points.push({ card, id, at, ...summarize([measure(new Date(at))]) });
+    }
+    await Point.insertMany(points);
+};
+
+exports.init = () => Point.init();
+exports.clear = async function () {
+    await flushing;
+    cards.clear();
+    slots.clear();
+    retryAt = 0;
+    if (mongoose.connection.readyState === mongoose.ConnectionStates.connected) await Point.deleteMany({});
+};
