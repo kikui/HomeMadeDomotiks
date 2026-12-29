@@ -3,7 +3,7 @@ import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { AuthService } from 'src/app/Services/auth.service';
-import { saveToken, TokenUser } from 'src/app/models/token.model';
+import { saveToken, TokenUser } from 'src/app/Models/token.model';
 
 @Component({
     selector: 'app-login',

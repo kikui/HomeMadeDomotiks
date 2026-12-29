@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { getToken, Token, TokenUser } from '../models/token.model';
+import { getToken, Token, TokenUser } from '../Models/token.model';
 import { JwtHelperService } from '@auth0/angular-jwt';
 import * as moment from 'moment';
 import { environment } from 'src/environments/environment';

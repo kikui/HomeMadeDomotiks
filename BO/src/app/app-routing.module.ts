@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core';
 import { Routes, RouterModule } from '@angular/router';
 import { LoginComponent } from './Core/login/login.component';
 import 'hammerjs';
-import { InfoServerComponent } from './Core/infoServer/infoServer.component.';
+import { InfoServerComponent } from './Core/infoServer/infoServer.component';
 import { AuthGuard } from './auth.guard';
 
 
