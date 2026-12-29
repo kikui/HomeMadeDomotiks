@@ -1,10 +1,11 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { fakeToken } from '../testing/fake-token';
 import { AppComponent } from './app.component';
 import { routes } from './app.routes';
+import { authInterceptor } from './auth.interceptor';
 
 // L'application entière, avec ses vraies routes ; seule l'API est simulée.
 describe('Connexion au back-office', () => {
@@ -35,7 +36,7 @@ describe('Connexion au back-office', () => {
         sessionStorage.clear();
         localStorage.clear();
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes)]
+            providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter(routes)]
         });
         api = TestBed.inject(HttpTestingController);
         router = TestBed.inject(Router);
@@ -63,6 +64,7 @@ describe('Connexion au back-office', () => {
         const request = api.expectOne('/api/v1/user/login');
         expect(request.request.body).toEqual({ email: 'membre@exemple.test', password: 'demo' });
         request.flush({ token: fakeToken({ expiresAt: Date.now() + 60_000 }), user: {} });
+        await vi.waitFor(() => api.expectOne('/api/v1/server/infos').flush({ uptime: 5, database: 'up' }));
         await fixture.whenStable();
 
         expect(router.url).toBe('/infos?jour=1');

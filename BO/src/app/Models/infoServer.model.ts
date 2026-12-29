@@ -1,3 +1,5 @@
 export interface InfoServer {
-    temps: number;
+    // Secondes depuis le démarrage de l'API.
+    uptime: number;
+    database: 'up' | 'down';
 }

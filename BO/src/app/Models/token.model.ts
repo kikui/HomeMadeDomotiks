@@ -19,6 +19,10 @@ export function getToken(): string | null {
     return sessionStorage.getItem('token');
 }
 
+export function clearToken() {
+    sessionStorage.removeItem('token');
+}
+
 // Lit le contenu d'un jeton sans vérifier sa signature : c'est l'API qui décide, ici on choisit seulement quoi afficher.
 export function decodeToken(token: string | null): Token | null {
     try {

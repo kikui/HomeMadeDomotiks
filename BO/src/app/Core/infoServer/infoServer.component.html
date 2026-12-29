@@ -1,2 +1,24 @@
-<h1>Infos serveur</h1>
-<p>Cette page arrive bientôt.</p>
+<main>
+    <h1>Infos serveur</h1>
+    @if (failed()) {
+        <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 30 secondes.</p>
+    }
+    @if (infos(); as infos) {
+        <dl [class.old]="failed()">
+            <div>
+                <dt>En marche depuis</dt>
+                <dd class="uptime">{{ formatUptime(infos.uptime) }}</dd>
+            </div>
+            <div>
+                <dt>Base de données</dt>
+                <dd class="database" [class.down]="infos.database !== 'up'">
+                    {{ infos.database === 'up' ? 'Connectée' : 'Injoignable' }}
+                </dd>
+            </div>
+        </dl>
+        <p class="read-at">Relevé à {{ readAt() | date: 'HH:mm:ss' }}</p>
+    } @else if (!failed()) {
+        <p>Chargement…</p>
+    }
+    <button matButton="outlined" type="button" [disabled]="loading()" (click)="refresh.next()">Actualiser</button>
+</main>
