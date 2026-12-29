@@ -10,17 +10,21 @@ async function addPhone(page) {
     return { recognize: (isUserVerified) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified }) };
 }
 
-test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, maison }) => {
-    const phone = await addPhone(page);
-    const isLocked = async () => (await maison.read('porte')).isLocked;
-    await login(page, 'admin@exemple.test');
-
+async function learnVoice(page) {
     await page.getByRole('link', { name: 'Apprendre ma voix' }).click();
     for (let i = 1; i <= 5; i++) {
         await expect(page.getByRole('heading', { name: `Phrase ${i} sur 5` })).toBeVisible();
         await speak(page, 'Lire la phrase');
     }
     await expect(page.getByRole('heading', { name: 'Votre voix est apprise' })).toBeVisible();
+}
+
+test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, maison }) => {
+    const phone = await addPhone(page);
+    const isLocked = async () => (await maison.read('porte')).isLocked;
+    await login(page, 'admin@exemple.test');
+
+    await learnVoice(page);
     await expectToFit(page);
 
     await open(page, 'Porte');
@@ -57,6 +61,46 @@ test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, m
     await page.getByRole('button', { name: 'Verrouiller' }).click();
     await expect(state).toHaveText('Verrouillée');
     expect(await isLocked()).toBe(true);
+});
+
+test('une ambiance verrouille la porte, au doigt puis à la voix', async ({ page, maison }) => {
+    await addPhone(page);
+    const isLocked = async () => (await maison.read('porte')).isLocked;
+    const unlock = async () => {
+        await open(page, 'Porte');
+        await maison.hears('Ouvre la porte');
+        await speak(page, 'Parler');
+        await page.getByRole('button', { name: 'Confirmer' }).click();
+        await expect(page.locator('.status')).toHaveText('Ouverte');
+    };
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Porte');
+    await page.getByRole('button', { name: 'Enregistrer ce téléphone' }).click();
+    await expect(page.getByRole('button', { name: 'Retirer ce téléphone' })).toBeVisible();
+
+    // « Soirée film » n'y touche pas, tant qu'on ne coche pas la case.
+    await unlock();
+    await open(page, 'Ambiances');
+    await page.getByRole('button', { name: 'Lancer : Soirée film' }).click();
+    await expect(page.getByRole('status')).toHaveText('« Soirée film » est lancée.');
+    expect(await isLocked()).toBe(false);
+    await page.getByRole('button', { name: 'Modifier : Soirée film' }).click();
+    await page.getByRole('checkbox', { name: 'Verrouiller la porte' }).check();
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByText('Verrouille la porte')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Lancer : Soirée film' }).click();
+    await expect(page.getByRole('status')).toHaveText('« Soirée film » est lancée. La porte est verrouillée.');
+    expect(await isLocked()).toBe(true);
+
+    await unlock();
+    await open(page, 'Lumos');
+    await maison.hears('Bonne nuit');
+    await speak(page, 'Parler');
+    await expect(page.getByText('Ambiance « Bonne nuit » lancée, porte verrouillée.')).toBeVisible();
+    expect(await isLocked()).toBe(true);
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
 });
 
 test('un compte simple voit la porte mais ne peut pas l’ouvrir', async ({ page }) => {

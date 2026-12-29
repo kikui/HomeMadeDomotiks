@@ -18,6 +18,6 @@ test('lancer une ambiance, puis une autre', async ({ page, maison }) => {
 
     await open(page, 'Ambiances');
     await page.getByRole('button', { name: 'Lancer : Bonne nuit' }).click();
-    await expect(page.getByRole('status')).toHaveText('« Bonne nuit » est lancée.');
+    await expect(page.getByRole('status')).toHaveText('« Bonne nuit » est lancée. La porte est verrouillée.');
     await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
 });
