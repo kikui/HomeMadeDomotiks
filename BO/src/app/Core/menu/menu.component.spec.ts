@@ -7,8 +7,8 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 
-const INFOS = '/api/v1/server/infos';
-const LUMOS = '/api/v1/lumos';
+const INFOS = 'api/v1/server/infos';
+const LUMOS = 'api/v1/lumos';
 
 // Le menu dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Menu', () => {
@@ -17,8 +17,8 @@ describe('Menu', () => {
     let api: HttpTestingController;
     let router: Router;
 
-    const link = (label: string) => [...page.querySelectorAll('nav a')].find(a => a.textContent === label) as HTMLElement;
-    const current = () => [...page.querySelectorAll('nav [aria-current=page]')].map(a => a.textContent);
+    const link = (label: string) => [...page.querySelectorAll('nav a')].find(a => a.textContent?.trim() === label) as HTMLElement;
+    const current = () => [...page.querySelectorAll('nav [aria-current=page]')].map(a => a.textContent?.trim());
     const logout = () => page.querySelector<HTMLButtonElement>('header button')!;
 
     async function wait(ms: number) {
@@ -57,6 +57,8 @@ describe('Menu', () => {
         await open('/infos');
         api.expectOne(INFOS).flush({ uptime: 5, database: 'up' });
         expect(current()).toEqual(['Infos serveur']);
+        expect(page.querySelector('header .brand')!.textContent).toBe('Maison');
+        expect(page.querySelectorAll('nav a svg path[d^=M]').length).toBe(page.querySelectorAll('nav a').length);
 
         link('Lumos').click();
         await wait(10);

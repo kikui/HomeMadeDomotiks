@@ -1,88 +1,106 @@
-/* You can add global styles to this file, and also import other style files */
-html, body { height: 100%; }
-body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
+@use '@angular/material' as mat;
 
-.valid-btn {
-    height: 36px;
-    border-radius: 4px;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.2), 0 2px 1px -1px rgba(0, 0, 0, 0.12), 0 1px 1px 0 rgba(0, 0, 0, 0.14);
-    background-color: #ffb800;
-    font-size: 14px;
-    font-weight: 500;
-    font-stretch: normal;
-    font-style: normal;
-    line-height: 1.14;
-    letter-spacing: 1.25px;
-    text-align: center;
-    color: #ffffff;
-    margin-top: 3em;
-    margin-left: auto;
-    margin-right: auto;
-    padding-left: 50px;
-    padding-right: 50px;
-    border-style: none;
-    cursor: pointer;
-  }
-  
-  .valid-btn:disabled {
-    opacity: 0.6;
-  }
-  
-  .col {
-    display: flex;
-    flex-direction: column;
-  }
-  
-  .row {
-    display: flex;
-    flex-direction: row;
-  }
-  
-  .w-100 {
-    width: 100%;
-  }
-  
-  .m-1 {
-    margin: 0.25rem !important;
-  }
-  
-  .mt-1 {
-    margin-top: 0.25rem !important;
-  }
-  
-  .mr-1 {
-    margin-right: 0.25rem !important;
-  }
-  
-  .mb-1 {
-    margin-bottom: 0.25rem !important;
-  }
-  
-  .ml-1 {
-    margin-left: 0.25rem !important;
-  }
-  
-  .m-2 {
-    margin: 0.5rem !important;
-  }
-  
-  .mt-2 {
-    margin-top: 0.5rem !important;
-  }
-  
-  .mr-2 {
-    margin-right: 0.5rem !important;
-  }
-  
-  .mb-2 {
-    margin-bottom: 0.5rem !important;
-  }
-  
-  .ml-2 {
-    margin-left: 0.5rem !important;
-  }
-  
-  .m-a {
-    margin: auto !important;
-  }
-  
+// La charte : toute couleur de l'application vient de ces variables, claires ou sombres selon l'appareil.
+:root {
+    color-scheme: light dark;
+    --bg: #f6f5f2;
+    --fond2: #efede8;
+    --carte: #fff;
+    --texte: #1d1d1f;
+    --doux: #6b6b70;
+    --trait: #e6e4df;
+    --accent: #2f6f4f;
+    --orange: #e08a1e;
+    --rouge: #d93a3a;
+    --largeur: 1100px;
+    --police: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #121214;
+        --fond2: #232327;
+        --carte: #1c1c1f;
+        --texte: #ededf0;
+        --doux: #9d9da5;
+        --trait: #2c2c31;
+        --accent: #6cc79a;
+        --orange: #f0a24a;
+        --rouge: #f06464;
+    }
+}
+
+// Angular Material suit la charte : ses couleurs système sont remplacées par les nôtres.
+html {
+    @include mat.theme(
+        (color: mat.$green-palette, typography: var(--police), density: 0),
+        $overrides: (
+            primary: var(--accent),
+            on-primary: var(--bg),
+            primary-container: var(--fond2),
+            on-primary-container: var(--texte),
+            secondary: var(--accent),
+            on-secondary: var(--bg),
+            secondary-container: var(--fond2),
+            on-secondary-container: var(--texte),
+            tertiary: var(--orange),
+            error: var(--rouge),
+            on-error: var(--bg),
+            background: var(--bg),
+            on-background: var(--texte),
+            surface: var(--bg),
+            surface-variant: var(--fond2),
+            surface-container-lowest: var(--carte),
+            surface-container-low: var(--carte),
+            surface-container: var(--carte),
+            surface-container-high: var(--carte),
+            surface-container-highest: var(--fond2),
+            on-surface: var(--texte),
+            on-surface-variant: var(--doux),
+            outline: var(--doux),
+            outline-variant: var(--trait)
+        )
+    );
+    @include mat.button-overrides((filled-container-shape: 10px, outlined-container-shape: 10px));
+    @include mat.form-field-overrides((outlined-container-shape: 10px));
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--texte);
+    font: 16px/1.5 var(--police);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+}
+
+h1 {
+    margin: 0;
+    font-size: 24px;
+}
+
+main {
+    box-sizing: border-box;
+    max-width: var(--largeur);
+    margin: 0 auto;
+    padding: 1rem max(1rem, env(safe-area-inset-right)) 2.5rem max(1rem, env(safe-area-inset-left));
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+// Un problème : le trait porte la couleur, le texte reste lisible.
+.error,
+.offline {
+    margin: 0.75rem 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid var(--rouge);
+    border-radius: 8px;
+    background: var(--carte);
+}
+
+.offline {
+    border-color: var(--orange);
+}

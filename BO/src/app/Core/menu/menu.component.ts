@@ -14,9 +14,16 @@ export class MenuComponent {
     private authService = inject(AuthService);
     private router = inject(Router);
 
+    // icon : le tracé du pictogramme, au trait, dans une case de 24 sur 24.
     readonly links = [
-        { path: '/infos', label: 'Infos serveur' },
-        { path: '/lumos', label: 'Lumos' }
+        {
+            path: '/infos', label: 'Infos serveur',
+            icon: 'M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM8 7.5h.01M8 16.5h.01'
+        },
+        {
+            path: '/lumos', label: 'Lumos',
+            icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2v.1h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'
+        }
     ];
 
     logout() {

@@ -1,5 +1,5 @@
 <main>
-    <h1>HomeMadeDomotiks</h1>
+    <h1><img src="icone.svg" alt="" width="72" height="72">Maison</h1>
     <form [formGroup]="loginForm" (ngSubmit)="login()" novalidate>
         <mat-form-field appearance="outline">
             <mat-label>Adresse e-mail</mat-label>
@@ -14,7 +14,10 @@
                 autocomplete="current-password">
             <button matIconButton matSuffix type="button" (click)="hide.set(!hide())"
                 aria-label="Afficher le mot de passe" [attr.aria-pressed]="!hide()">
-                <mat-icon>{{ hide() ? 'visibility_off' : 'visibility' }}</mat-icon>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
+                    @if (hide()) { <path d="M4 4l16 16" /> }
+                </svg>
             </button>
             @if (loginForm.controls.password.hasError('required')) {
                 <mat-error>Le mot de passe est <strong>obligatoire</strong></mat-error>
@@ -24,7 +27,7 @@
             <p class="error" role="alert">{{ error() }}</p>
         }
         <mat-checkbox labelPosition="before" formControlName="rememberMe">Se souvenir de moi</mat-checkbox>
-        <button class="valid-btn" type="submit" [disabled]="!loginForm.valid">CONNEXION</button>
+        <button matButton="filled" type="submit" [disabled]="!loginForm.valid">Connexion</button>
     </form>
     <p class="version">Version : {{ appVersion }}</p>
 </main>

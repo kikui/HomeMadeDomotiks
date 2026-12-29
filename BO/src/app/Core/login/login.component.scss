@@ -1,8 +1,19 @@
 main {
     max-width: 420px;
-    margin: 0 auto;
-    padding: 15vh 1.25rem 2rem;
+    padding-top: 12vh;
     text-align: center;
+}
+
+h1 {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 2rem;
+
+    img {
+        border-radius: 18px;
+    }
 }
 
 form {
@@ -11,16 +22,30 @@ form {
     gap: 0.75rem;
 }
 
+svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 mat-checkbox {
     align-self: center;
 }
 
+button[type=submit] {
+    min-height: 44px;
+}
+
 .error {
     margin: 0;
-    color: #b00020;
+    text-align: left;
 }
 
 .version {
-    color: #6b6b6b;
-    font-size: 11px;
+    color: var(--doux);
+    font-size: 12px;
 }
