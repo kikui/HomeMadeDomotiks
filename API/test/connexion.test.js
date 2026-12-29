@@ -61,6 +61,14 @@ test('connexion : un jeton valable un jour et le compte, sans le mot de passe', 
     assert.ok(Math.abs(contenu.expiresAt - Date.now() - JOUR_MS) < 60_000);
 });
 
+test('connexion : trente jours avec « rester connecté », un jour pour toute autre valeur', async () => {
+    for (const [remember, jours] of [[true, 30], [false, 1], ['oui', 1], [365, 1]]) {
+        const res = await post('/login', { email: 'membre@exemple.test', password: 'bon-mdp', remember });
+        const contenu = jwt.verify((await res.json()).token, SECRET);
+        assert.ok(Math.abs(contenu.expiresAt - Date.now() - jours * JOUR_MS) < 60_000, String(remember));
+    }
+});
+
 test('connexion refusée : même réponse pour un mauvais mot de passe et un compte inconnu', async () => {
     const corps = [
         { email: 'membre@exemple.test', password: 'mauvais' },

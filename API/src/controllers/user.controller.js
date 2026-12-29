@@ -5,13 +5,15 @@ const fail = require('../helpers/fail');
 const User = require('../models/user.model');
 const { userMapper } = require('../mappers/user.mapper');
 
-const TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// « Rester connecté » : l'application installée sur un téléphone ne redemande le mot de passe qu'une fois par mois.
+const REMEMBERED_MS = 30 * DAY_MS;
 const WRONG_CREDENTIALS = 'Email or Password is wrong';
 
 // extra : ce que le jeton dit de plus que le compte.
-const sendToken = (res, user, extra) => {
+const sendToken = (res, user, extra, lifetime = DAY_MS) => {
     const token = jwt.sign(
-        { id: user._id.toString(), isAdmin: user.isAdmin, expiresAt: Date.now() + TOKEN_LIFETIME_MS, ...extra },
+        { id: user._id.toString(), isAdmin: user.isAdmin, expiresAt: Date.now() + lifetime, ...extra },
         config.TOKEN_SECRET
     );
     res.header('auth-token', token).send({ token, user: userMapper(user) });
@@ -36,13 +38,13 @@ exports.create = async function (req, res) {
 };
 
 exports.login = async function (req, res) {
-    const { email, password } = req.body || {};
+    const { email, password, remember } = req.body || {};
     if (!isFilledString(email) || !isFilledString(password)) return res.status(400).send(WRONG_CREDENTIALS);
 
     const user = await User.findUserByEmail(email);
     if (!user || !(await bcrypt.compare(password, user.password))) return res.status(400).send(WRONG_CREDENTIALS);
 
-    sendToken(res, user);
+    sendToken(res, user, {}, remember === true ? REMEMBERED_MS : DAY_MS);
 };
 
 // Sans mot de passe, le compte du premier administrateur, si le serveur l'autorise.

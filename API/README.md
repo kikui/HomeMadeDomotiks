@@ -26,7 +26,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 
 | Route (`/api/v1`) | Qui | Rôle |
 |---|---|---|
-| `POST /user/login` | tout le monde | se connecter |
+| `POST /user/login` | tout le monde | se connecter pour un jour, ou trente avec `"remember": true` |
 | `POST /user/login/auto` | tout le monde, si `MAISON_CONNEXION_AUTO=1` | se connecter sans mot de passe, comme le premier administrateur ; sinon `403` |
 | `POST /user/create` | administrateur | créer un compte |
 | `GET /user/all` | administrateur | lister les comptes |
