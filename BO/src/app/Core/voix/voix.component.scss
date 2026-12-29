@@ -1,0 +1,37 @@
+section {
+    max-width: 480px;
+    box-sizing: border-box;
+    margin: 1rem 0;
+    padding: 1.25rem;
+    border: 1px solid var(--trait);
+    border-radius: 16px;
+    background: var(--carte);
+}
+
+h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 500;
+}
+
+a {
+    color: var(--accent);
+}
+
+.phrase {
+    margin: 0.75rem 0 1.25rem;
+    font-size: 22px;
+}
+
+.hint {
+    max-width: 480px;
+    color: var(--doux);
+    font-size: 14px;
+}
+
+// Le rouge n'est qu'en bordure : le texte reste lisible.
+.remove {
+    min-height: 44px;
+    --mat-button-outlined-outline-color: var(--rouge);
+    --mat-button-outlined-label-text-color: var(--texte);
+}

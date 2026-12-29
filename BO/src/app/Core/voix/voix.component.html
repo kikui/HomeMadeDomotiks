@@ -1,0 +1,42 @@
+<main>
+    <h1>Ma voix</h1>
+    @if (failed()) {
+        <p class="error" role="alert">L'API ne répond pas.
+            <button matButton type="button" (click)="retry()">Réessayer</button>
+        </p>
+    }
+    @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+    }
+    @if (voix(); as voix) {
+        @if (!voix.isInstalled) {
+            <p class="offline">La commande vocale n'est pas installée sur ce serveur.</p>
+        } @else {
+            <section aria-live="polite">
+                @if (isLearned()) {
+                    <h2>Votre voix est apprise</h2>
+                    <p>Touchez « Parler » dans <a routerLink="/lumos">Lumos</a>, puis dites par exemple « Éteins toutes les lumières »
+                        ou le nom d'une ambiance.</p>
+                } @else {
+                    <h2>Phrase {{ voix.learned + 1 }} sur {{ voix.phrases.length }}</h2>
+                    <p class="phrase">« {{ voix.phrases[voix.learned] }} »</p>
+                    <app-micro label="Lire la phrase" [busy]="busy()" (begin)="clear()" (said)="learn($event)" />
+                }
+            </section>
+            <p class="hint">Vos phrases ne sont pas gardées : seule une empreinte de votre voix l'est, sur ce serveur. Seule une voix
+                apprise commande les lampes et les ambiances.</p>
+            @if (voix.learned > 0) {
+                @if (confirmingRemoval()) {
+                    <p>Effacer votre voix ? Il faudra relire les {{ voix.phrases.length }} phrases.</p>
+                    <button class="remove" matButton="outlined" type="button" [disabled]="busy()" (click)="forget()">Confirmer</button>
+                } @else {
+                    <button class="remove" matButton="outlined" type="button" (click)="confirmingRemoval.set(true)">
+                        Effacer ma voix
+                    </button>
+                }
+            }
+        }
+    } @else if (!failed()) {
+        <p>Chargement…</p>
+    }
+</main>

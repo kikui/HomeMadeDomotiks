@@ -78,6 +78,8 @@ describe('Page Lumos', () => {
         page = fixture.nativeElement;
         TestBed.inject(Router).navigateByUrl('/lumos');
         await wait(10);
+        // La commande vocale a ses propres tests, dans Core/voix.
+        api.expectOne('api/v1/voix').flush({ isInstalled: false, phrases: [], learned: 0, voices: 0 });
     });
 
     afterEach(() => {

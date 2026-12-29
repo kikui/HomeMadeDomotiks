@@ -7,6 +7,7 @@ import {
 } from 'rxjs';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
 import { LumosService } from '../../Services/lumos.service';
+import { ParlerComponent } from '../voix/parler.component';
 
 // Le rythme des cartes : un ordre se voit confirmé en une à deux secondes.
 const REFRESH_MS = 1000;
@@ -19,6 +20,7 @@ const keyOf = ({ card, id }: Lumos) => `${card}/${id}`;
 
 @Component({
     selector: 'app-lumos',
+    imports: [ParlerComponent],
     templateUrl: './lumos.component.html',
     styleUrl: './lumos.component.scss'
 })

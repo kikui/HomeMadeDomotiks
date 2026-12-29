@@ -1,0 +1,27 @@
+.line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-top: 0.75rem;
+}
+
+a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+}
+
+// Toujours dans la page, même vide : un lecteur d'écran n'annonce que ce qui change dedans.
+.done {
+    margin: 0;
+
+    &:not(:empty) {
+        margin: 0.75rem 0;
+        padding: 0.5rem 0.75rem;
+        border-left: 4px solid var(--accent);
+        border-radius: 8px;
+        background: var(--carte);
+    }
+}

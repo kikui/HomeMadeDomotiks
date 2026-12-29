@@ -22,11 +22,11 @@ export class Action {
         this.error.set('');
     }
 
-    run<T>(request: Observable<T>, next: (result: T) => void) {
+    run<T>(request: Observable<T>, next: (result: T) => void, timeoutMs = TIMEOUT_MS) {
         if (this.busy()) return;
         this.busy.set(true);
         this.clear();
-        request.pipe(timeout(TIMEOUT_MS), takeUntilDestroyed(this.destroyRef)).subscribe({
+        request.pipe(timeout(timeoutMs), takeUntilDestroyed(this.destroyRef)).subscribe({
             next: result => {
                 this.busy.set(false);
                 next(result);

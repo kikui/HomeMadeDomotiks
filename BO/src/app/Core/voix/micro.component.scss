@@ -1,0 +1,21 @@
+button {
+    min-height: 44px;
+}
+
+svg {
+    width: 20px;
+    height: 20px;
+    margin-right: 0.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: middle;
+}
+
+// Le micro est ouvert : le trait autour du bouton le montre.
+.live {
+    outline: 3px solid var(--orange);
+    outline-offset: 2px;
+}

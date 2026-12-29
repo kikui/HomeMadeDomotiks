@@ -9,6 +9,7 @@ import { authInterceptor } from '../../auth.interceptor';
 
 const INFOS = 'api/v1/server/infos';
 const LUMOS = 'api/v1/lumos';
+const VOIX = 'api/v1/voix';
 
 // Le menu dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Menu', () => {
@@ -68,6 +69,7 @@ describe('Menu', () => {
         expect(page.querySelector('app-infos')).toBeNull();
         expect(current()).toEqual(['Lumos']);
         api.expectOne(LUMOS).flush({ lumos: [] });
+        api.expectOne(VOIX).flush({ isInstalled: false, phrases: [], learned: 0, voices: 0 });
 
         link('Infos').click();
         await wait(10);
@@ -79,6 +81,7 @@ describe('Menu', () => {
         localStorage.setItem('rememberedEmail', 'membre@exemple.test');
         await open('/lumos');
         const pending = api.expectOne(LUMOS);
+        api.expectOne(VOIX);
         logout().click();
         await wait(10);
 
