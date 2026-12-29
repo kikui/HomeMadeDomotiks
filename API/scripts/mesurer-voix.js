@@ -67,6 +67,10 @@ const ORDERS = [
     ['Soirée film.', 'swaʁˈe fˈilm.', 'film'],
     ['Lance l’ambiance soirée film.', 'lˈɑ̃s lɑ̃bjˈɑ̃s swaʁˈe fˈilm.', 'film'],
     ['Mets l’ambiance bonne nuit.', 'mˈɛ lɑ̃bjˈɑ̃s bˈɔn nyˈi.', 'nuit'],
+    ['Ouvre la porte.', 'ˈuvʁ la pˈɔʁt.', 'porte:open'],
+    ['Déverrouille la porte.', 'devɛʁˈuj la pˈɔʁt.', 'porte:open'],
+    ['Verrouille la porte.', 'vɛʁˈuj la pˈɔʁt.', 'porte:lock'],
+    ['Ferme la porte.', 'fˈɛʁm la pˈɔʁt.', 'porte:lock'],
 ];
 
 const digest = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -199,6 +203,7 @@ async function listenAll(phrases, options) {
 function effect(order) {
     if (order.type === 'refused') return null;
     if (order.type === 'ambiance') return order.id;
+    if (order.type === 'door') return `porte:${order.action}`;
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
 }
 const toEffect = (expected) => typeof expected === 'string' ? expected

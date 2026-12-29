@@ -91,6 +91,20 @@ const CLOSE_ENOUGH = 0.8;
 // Un peu moins : tout le reste de la phrase doit déjà parler d'une ambiance (« soirée fine » pour « soirée film »).
 const CLOSE_AMBIANCE = 0.75;
 
+// La porte : rien d'autre dans la phrase, et les mots exacts. « Fermer » la porte, c'est la verrouiller.
+const DOOR = list('porte entree serrure verrou maison appartement');
+const DOOR_NAMES = list('porte serrure verrou');
+const KEY = list('cle clef cles');
+const OPEN = /^(ouvr(e|es|ir|ez)|deverouil(e|es|er|ez))$/;
+const LOCK = /^(ferm(e|es|er|ez)|verouil(e|es|er|ez))$/;
+
+function findDoor(words) {
+    const isLock = words.some((word) => LOCK.test(word));
+    if (isLock === words.some((word) => OPEN.test(word)) || !words.some((word) => DOOR_NAMES.has(word)) || UNFINISHED.has(words.at(-1))) return null;
+    const isKnown = (word) => OPEN.test(word) || LOCK.test(word) || DOOR.has(word) || (isLock && KEY.has(word)) || (FILLER.has(word) && !REFUSED.has(word));
+    return words.every(isKnown) ? { type: 'door', action: isLock ? 'lock' : 'open' } : null;
+}
+
 // Où ce nom est dit dans la phrase : { score, taken }, ou null.
 function find(name, words, { isFree = () => true, closeEnough = CLOSE_ENOUGH } = {}) {
     let best = null;
@@ -152,13 +166,16 @@ function findLamps(words, lamps, used) {
 
 /**
  * lamps : comme Lumos.findAll() ; ambiances : { id, name }.
- * Rend { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done } (done : la phrase qui le dit)
+ * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done } (done : la phrase qui le dit)
  * ou { type: 'refused', reason }.
  */
 exports.understand = function (text, { lamps, ambiances }) {
     const raw = rawWordsOf(text);
     const words = wordsOf(text);
     if (words.length === 0) return refuse("Je n'ai entendu aucun mot.");
+
+    const door = findDoor(words);
+    if (door) return door;
 
     const ambiance = findAmbiance(words, ambiances);
     if (ambiance) return ambiance;

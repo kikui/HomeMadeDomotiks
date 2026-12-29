@@ -152,13 +152,30 @@ test('dans le doute, ne fait rien', () => {
     for (const phrase of [
         '', '...', 'éteins', 'allume', 'la bande', 'en rouge', 'rouge', 'n’éteins pas la lumière', 'éteins tout sauf le plafonnier',
         'éteins la bande dans dix minutes', 'éteins le plafonnier et allume la bande', 'éteins la bande en rouge', 'mets la bande en rouge et bleu',
-        'éteins la lumière du salon', 'allume la lumière de la cuisine', 'éteins le ventilateur', 'allume la radio', 'ouvre la porte',
+        'éteins la lumière du salon', 'allume la lumière de la cuisine', 'éteins le ventilateur', 'allume la radio', 'ouvre la porte du garage', 'ouvre la porte et éteins tout',
         'allume la lampe de', 'éteins les', 'mets le plafonnier en bleu', 'mets la bande et le plafonnier en bleu', 'baisse le plafonnier',
         'mets la bande à deux cents pour cent', 'baisse les lumières à sept', 'quelle heure est-il', 'il fait nuit', 'une bonne nuit de sommeil',
         'je regarde un film ce soir', 'laissez les lumières',
     ]) assert.equal(comprendre(phrase), null, phrase);
     assert.equal(understand('éteins le ventilateur', MAISON).reason, 'Je ne connais pas « ventilateur ».');
     assert.equal(comprendre('éteins tout', { lamps: [], ambiances: [] }), null);
+});
+
+test('la porte : ouvrir ou verrouiller, et rien d’autre dans la phrase', () => {
+    const porte = (phrase) => understand(phrase, MAISON).action ?? null;
+    for (const phrase of ['Ouvre la porte.', 'ouvrez la porte d’entrée', 'Peux-tu ouvrir la porte, s’il te plaît ?', 'Déverrouille la porte', 'ouvre la serrure']) {
+        assert.equal(porte(phrase), 'open', phrase);
+    }
+    for (const phrase of ['Verrouille la porte.', 'ferme la porte', 'Ferme la porte à clé', 'verrouiller la porte de la maison', 'ferme le verrou']) {
+        assert.equal(porte(phrase), 'lock', phrase);
+    }
+    for (const phrase of [
+        'n’ouvre pas la porte', 'ouvre', 'ouvre la', 'la porte', 'ouvre la porte de', 'ouvre la porte dans dix minutes', 'ouvre et ferme la porte',
+        'ouvre la porte du garage', 'la porte est ouverte', 'qui a ouvert la porte', 'ouvre la porte à clé', 'ouvre les volets', 'éteins la porte',
+        'ne verrouille pas la porte', 'ouvre l’entrée',
+    ]) assert.equal(porte(phrase), null, phrase);
+    const lamps = [lampe('p', 'Lampe de la porte')];
+    assert.deepEqual(understand('éteins la lampe de la porte', { lamps, ambiances: [] }).orders, [{ card: 'demo', id: 'p', isActive: false }]);
 });
 
 test('les noms de la maison décident : couleurs, noms proches, noms en double, ordres qui se suivent', () => {
@@ -217,7 +234,7 @@ test('un ordre d’une voix connue : dit qui parle, et les lampes suivent', asyn
     await apprendre(lea, LEA);
     await apprendre(tom, TOM);
     assert.deepEqual(await dire('Allume le plafonnier.'),
-        { status: 202, text: 'Allume le plafonnier.', person: 'Léa', done: 'Allumé : Plafonnier.', missed: [] });
+        { status: 202, text: 'Allume le plafonnier.', person: 'Léa', done: 'Allumé : Plafonnier.', missed: [], needsPhone: false });
     assert.deepEqual(await allumees(), ['plafond']);
     // La voix décide, pas le compte connecté : un seul micro pour toute la maison.
     assert.equal((await dire('Mets la bande en bleu à vingt pour cent', TOM)).person, 'Tom');

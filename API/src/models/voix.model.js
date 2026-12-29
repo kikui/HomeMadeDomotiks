@@ -8,6 +8,7 @@ const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
 const Ambiance = require('./ambiance.model');
 const Lumos = require('./lumos.model');
+const Porte = require('./porte.model');
 const User = require('./user.model');
 
 // À lire à voix haute pour apprendre une voix ; des phrases de la longueur d'un ordre, puisque c'est ce qu'il faudra reconnaître.
@@ -95,18 +96,28 @@ exports.learn = async function (user, wav) {
 
 exports.forget = (user) => Voix.deleteOne({ user });
 
-// Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait.
+// Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
+// needsPhone : rien n'est encore fait, le téléphone doit confirmer. Seul « verrouille la porte » est accepté de n'importe quelle voix.
 exports.order = async function (wav) {
+    const { text, print } = await listen(wav, MIN_ORDER_SECONDS);
+    const order = understand(text, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
+    if (order.type === 'door' && order.action === 'lock') {
+        await Porte.lock();
+        return { text, person: null, done: 'Porte verrouillée.', missed: [], needsPhone: false };
+    }
+
     const voices = await Voix.find(learned).lean();
     if (voices.length === 0) fail(409, "Aucune voix apprise : apprenez d'abord la vôtre.");
-    const { text, print } = await listen(wav, MIN_ORDER_SECONDS);
     const known = exports.recognize(print, voices);
     const person = known && mongoose.isObjectIdOrHexString(known.voice.user) ? await User.findById(known.voice.user) : null;
     // Un compte supprimé n'a plus de voix.
     if (!person) fail(403, 'Voix non reconnue : rien n’a été fait.');
 
-    const order = understand(text, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
     if (order.type === 'refused') fail(422, `« ${text} » : ${order.reason}`);
+    if (order.type === 'door') {
+        await Porte.request(person);
+        return { text, person: person.pseudo, done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], needsPhone: true };
+    }
     const { ordered, missed } = order.type === 'ambiance' ? await Ambiance.launch(order.id) : Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);
     return {
@@ -114,5 +125,6 @@ exports.order = async function (wav) {
         person: person.pseudo,
         done: order.type === 'ambiance' ? `Ambiance « ${order.name} » lancée.` : order.done,
         missed,
+        needsPhone: false,
     };
 };

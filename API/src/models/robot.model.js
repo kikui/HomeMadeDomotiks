@@ -1,5 +1,6 @@
 // Le robot aspirateur de la maison, quel qu'il soit (voir ../robots/index.js). Rien en base : le robot fait foi.
 const config = require('../../config');
+const answer = require('../helpers/answer');
 const fail = require('../helpers/fail');
 const { createRobot } = require('../robots');
 
@@ -10,17 +11,7 @@ let robot = createRobot(config.ROBOT);
 const UNKNOWN = { status: null, battery: null, problem: null };
 let last = UNKNOWN;
 
-async function ask(method) {
-    let timer;
-    const timeout = new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(`robot : pas de réponse à ${method}() en ${ANSWER_MS} ms`)), ANSWER_MS);
-    });
-    try {
-        return await Promise.race([(async () => robot[method]())(), timeout]);
-    } finally {
-        clearTimeout(timer);
-    }
-}
+const ask = (method) => answer(() => robot[method](), ANSWER_MS, `robot, ${method}()`);
 
 // Injoignable : le dernier état connu, isOnline à false.
 exports.get = async function () {

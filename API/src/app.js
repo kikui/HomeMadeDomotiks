@@ -4,6 +4,7 @@ const ambianceRoute = require('./routes/ambiance.routes');
 const capteurRoute = require('./routes/capteur.routes');
 const cardRoute = require('./routes/card.routes');
 const lumosRoute = require('./routes/lumos.routes');
+const porteRoute = require('./routes/porte.routes');
 const regleRoute = require('./routes/regle.routes');
 const robotRoute = require('./routes/robot.routes');
 const serverRoute = require('./routes/server.routes');
@@ -32,6 +33,7 @@ app.use('/api/v1/capteurs', capteurRoute);
 app.use('/api/v1/regles', regleRoute);
 app.use('/api/v1/absence', absenceRoute);
 app.use('/api/v1/robot', robotRoute);
+app.use('/api/v1/porte', porteRoute);
 app.use('/api/v1/voix', voixRoute);
 app.use('/api/v1/card', cardRoute);
 
