@@ -1,0 +1,75 @@
+# Protocole entre l'API et une carte (version 1)
+
+Une carte ESP8266 pilote une ou plusieurs lampes. **C'est toujours elle qui appelle l'API**, en HTTP et en JSON : elle n'a
+besoin ni d'adresse fixe ni de port ouvert, et l'API peut être ailleurs que dans la maison.
+
+La carte fait foi : l'API montre l'état qu'elle annonce, et ne fait que lui transmettre des ordres.
+
+## L'échange
+
+Il n'y en a qu'un. La carte donne l'état réel de toutes ses lampes, l'API répond avec les ordres en attente.
+
+```http
+POST /api/v1/card/sync
+Content-Type: application/json
+X-Card-Key: <la clé CARD_KEY de l'API>
+
+{
+  "protocol": 1,
+  "card": "salon",
+  "lamps": [
+    { "id": "plafond", "name": "Plafonnier", "isActive": false },
+    { "id": "chevet", "name": "Lampe de chevet", "isActive": true }
+  ]
+}
+```
+
+```json
+{ "orders": [{ "id": "plafond", "isActive": true }], "nextSyncMs": 1000 }
+```
+
+| Champ | Règle |
+|---|---|
+| `protocol` | `1` |
+| `card` | nom de la carte, unique dans la maison : 1 à 32 caractères parmi `a-z`, `0-9` et `-` |
+| `lamps` | toutes les lampes de la carte, 16 au plus ; une lampe absente du message disparaît de l'API |
+| `lamps[].id` | unique sur la carte, mêmes caractères que `card` |
+| `lamps[].name` | nom montré aux personnes, 1 à 40 caractères, en UTF-8 |
+| `lamps[].isActive` | état réel : `true` allumée, `false` éteinte |
+| `orders` | lampes à changer ; vide le plus souvent |
+| `nextSyncMs` | délai avant le prochain échange, en millisecondes |
+
+## Ce que fait la carte
+
+1. Envoyer l'état réel de ses lampes, dès le démarrage.
+2. Appliquer chaque ordre reçu. Un ordre donne l'état voulu, pas une bascule : le recevoir deux fois ne change rien.
+3. Si elle a changé une lampe, refaire un échange tout de suite : c'est la confirmation. Sinon, attendre `nextSyncMs`.
+4. Sans réponse au bout de 3 s, ou sur une réponse autre que `200`, garder ses lampes comme elles sont et réessayer 5 s après.
+
+Un interrupteur mural change la lampe directement ; l'API l'apprend à l'échange suivant et ne revient pas dessus.
+
+## Ce que fait l'API
+
+- Elle répète un ordre à chaque échange jusqu'à ce que la carte annonce l'état voulu. Le dernier ordre donné remplace le
+  précédent.
+- Un ordre non confirmé au bout de 5 s est oublié : une lampe ne s'allume pas seule au retour d'une carte.
+- Une carte muette depuis 5 s est hors ligne : ses lampes restent listées, les nouveaux ordres sont refusés.
+- Elle ne garde rien en base : après un redémarrage, les lampes reviennent au premier échange de chaque carte.
+
+| Réponse | Cause | Remède |
+|---|---|---|
+| `400` | message mal formé ; `message` dit quel champ | corriger le programme de la carte |
+| `401` | clé absente ou fausse | corriger la clé dans la carte |
+| `409` | déjà 32 cartes connues | redémarrer l'API pour oublier les anciennes |
+| `503` | l'API n'a pas de `CARD_KEY` | la définir au lancement de l'API |
+
+## Limites
+
+- La clé est la même pour toutes les cartes et circule en clair en HTTP : à garder sur le réseau de la maison, ou passer
+  par du HTTPS si l'API est dehors.
+- Deux cartes du même nom s'écrasent l'une l'autre.
+
+## Essayer sans carte
+
+`npm run demo` démarre l'API avec une carte simulée ; `npm run carte` en lance une seule (voir [README.md](README.md)).
+La carte simulée, `scripts/carte-simulee.js`, sert de modèle au programme d'une vraie.

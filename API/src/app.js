@@ -1,4 +1,6 @@
 const express = require('express');
+const cardRoute = require('./routes/card.routes');
+const lumosRoute = require('./routes/lumos.routes');
 const serverRoute = require('./routes/server.routes');
 const userRoute = require('./routes/user.routes');
 
@@ -18,6 +20,8 @@ function cors(req, res, next) {
 app.use('/api/v1', cors);
 app.use('/api/v1/user', userRoute);
 app.use('/api/v1/server', serverRoute);
+app.use('/api/v1/lumos', lumosRoute);
+app.use('/api/v1/card', cardRoute);
 
 app.use(function (req, res, next) {
     const err = new Error('Not Found');
