@@ -16,7 +16,9 @@ const VOICES = { admin: [1, 0, 0], inconnu: [0, 1, 0] };
 const offset = 14 - new Date().getUTCHours();
 // « Etc/GMT-2 » est à l'est, deux heures en avance.
 const zone = offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
-Object.assign(process.env, { TZ: zone, TIME_ZONE: zone, PORT: '0', HOST: '127.0.0.1' });
+// Sur l'équateur, au méridien de ce fuseau : le soleil s'y lève vers 6 h et s'y couche vers 18 h.
+const POSITION = `0,${((offset * 15 + 540) % 360) - 180}`;
+Object.assign(process.env, { TZ: zone, TIME_ZONE: zone, POSITION, PORT: '0', HOST: '127.0.0.1' });
 // Tout le reste vient de la démo : jamais une vraie base ni une vraie clé.
 for (const name of ['MAISON_CONNEXION_AUTO', 'ROBOT', 'TOKEN_SECRET', 'CARD_KEY']) delete process.env[name];
 
