@@ -1,4 +1,5 @@
 const Absence = require('../models/absence.model');
+const Journal = require('../models/journal.model');
 const Porte = require('../models/porte.model');
 const User = require('../models/user.model');
 
@@ -9,7 +10,7 @@ const sendDoor = async (req, res, status = 200) => {
 exports.get = (req, res) => sendDoor(req, res);
 
 exports.lock = async function (req, res) {
-    await Porte.lock();
+    await Porte.lock(Journal.touchedBy(req.user));
     await sendDoor(req, res);
 };
 

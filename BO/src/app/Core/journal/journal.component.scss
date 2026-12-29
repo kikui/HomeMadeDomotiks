@@ -1,0 +1,99 @@
+.hint,
+.how,
+time {
+    color: var(--doux);
+}
+
+.choice {
+    display: inline-flex;
+    gap: 4px;
+    margin-bottom: 0.25rem;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--fond2);
+
+    button {
+        min-height: 44px;
+        padding: 0 0.875rem;
+        border: 0;
+        border-radius: 10px;
+        background: none;
+        color: var(--doux);
+        font: inherit;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    [aria-pressed=true] {
+        background: var(--carte);
+        box-shadow: 0 0 0 1px var(--trait);
+        color: var(--texte);
+        font-weight: 500;
+    }
+}
+
+section {
+    max-width: 640px;
+    box-sizing: border-box;
+    margin: 1rem 0;
+    padding: 1.25rem;
+    border: 1px solid var(--trait);
+    border-radius: 16px;
+    background: var(--carte);
+}
+
+// Dernières lignes connues, l'API ne répondant plus.
+.old {
+    opacity: 0.5;
+}
+
+h2 {
+    margin: 0 0 0.25rem;
+    font-size: 18px;
+    font-weight: 500;
+}
+
+ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+li {
+    display: flex;
+    gap: 0.875rem;
+    padding: 0.625rem 0;
+
+    & + li {
+        border-top: 1px solid var(--trait);
+    }
+
+    > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    p {
+        margin: 0;
+    }
+
+    // Le trait porte la couleur, le texte reste lisible.
+    .problem {
+        margin-top: 0.25rem;
+        padding-left: 0.5rem;
+        border-left: 3px solid var(--rouge);
+    }
+}
+
+time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.how {
+    font-size: 14px;
+}
+
+.more {
+    min-height: 44px;
+}

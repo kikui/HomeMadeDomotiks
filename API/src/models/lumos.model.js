@@ -126,6 +126,9 @@ exports.orderAll = function (orders) {
     return { ordered: orders.length - missed.length, missed };
 };
 
+// Le nom d'une lampe, même si sa carte ne l'annonce plus.
+exports.nameOf = ({ card, id }) => cards.get(card)?.lamps.get(id)?.name ?? `${id} (carte ${card})`;
+
 // Les capteurs viennent des mêmes cartes.
 exports.isCardOnline = (cardId) => cards.has(cardId) && isOnline(cards.get(cardId));
 

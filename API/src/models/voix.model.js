@@ -7,6 +7,7 @@ const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
 const Ambiance = require('./ambiance.model');
+const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
 const User = require('./user.model');
@@ -108,7 +109,7 @@ exports.order = async function (wav) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
     const { text, print, order } = await hear(ear, samples, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
     if (order.type === 'door' && order.action === 'lock') {
-        await Porte.lock();
+        await Porte.lock({ how: 'À la voix' });
         return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };
     }
 
@@ -117,7 +118,10 @@ exports.order = async function (wav) {
     const known = exports.recognize(print, voices);
     const person = known && mongoose.isObjectIdOrHexString(known.voice.user) ? await User.findById(known.voice.user) : null;
     // Un compte supprimé n'a plus de voix.
-    if (!person) fail(403, 'Voix non reconnue : rien n’a été fait.');
+    if (!person) {
+        if (order.type === 'door') Journal.note({ text: 'Ouverture de la porte demandée', how: 'À la voix', problem: 'Voix non reconnue', isPrivate: true });
+        fail(403, 'Voix non reconnue : rien n’a été fait.');
+    }
 
     if (order.type === 'refused') fail(422, `« ${text} » : ${order.reason}`);
     if (order.type === 'door') {
@@ -125,7 +129,7 @@ exports.order = async function (wav) {
         return { text, person: person.pseudo, done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], isDoorLocked: null, needsPhone: true };
     }
     if (order.type === 'ambiance') {
-        const { missed, isDoorLocked } = await Ambiance.launch(order.id);
+        const { missed, isDoorLocked } = await Ambiance.launch(order.id, { how: 'À la voix', user: person._id });
         const done = `Ambiance « ${order.name} » lancée${isDoorLocked ? ', porte verrouillée' : ''}.`;
         return { text, person: person.pseudo, done, missed, isDoorLocked, needsPhone: false };
     }

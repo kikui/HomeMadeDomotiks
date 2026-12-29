@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const { houseTime } = require('../helpers/clock');
 const fail = require('../helpers/fail');
+const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
 const Robot = require('./robot.model');
@@ -87,7 +88,14 @@ exports.get = () => ({
     doorProblem: state.isActive ? Porte.lockProblem() : null,
 });
 
-exports.set = async function (source) {
+// Au départ, une lampe allumée dont la carte ne répond plus reste allumée.
+function unreachable() {
+    const lamps = Lumos.findAll().filter((lamp) => lamp.isActive && !lamp.isOnline);
+    return lamps.length > 0 ? `Encore allumé, carte hors ligne : ${lamps.map(({ name }) => name).join(', ')}` : null;
+}
+
+// by : comment et par qui, pour le journal.
+exports.set = async function (source, by) {
     const { isActive, simulates = state.simulates, cleans = state.cleans } = source ?? {};
     if (typeof isActive !== 'boolean') fail(400, 'isActive : true ou false');
     if (typeof simulates !== 'boolean') fail(400, 'simulates : true ou false');
@@ -103,6 +111,9 @@ exports.set = async function (source) {
     await Absence.updateOne({ _id: ONLY_ID }, { $set: changes }, { upsert: true });
     if (!isSame) forget();
     state = { ...state, ...changes };
+    if (!isSame) {
+        Journal.note({ ...by, ...(isActive ? { text: 'Départ : mode absence activé', problem: unreachable() } : { text: 'Retour : mode absence terminé' }) });
+    }
     if (isActive && !isSame) await Porte.leave();
     if (isActive) exports.run();
     return exports.get();
@@ -115,12 +126,15 @@ async function launchRobot() {
     const { since } = state;
     try {
         await Robot.start();
+        Journal.note({ text: 'Robot aspirateur lancé', how: 'Au départ' });
         // Parti entre-temps pour une autre absence, ou rentré : ce lancement ne la regarde pas.
         if (mine === launch) state = { ...state, robotDue: false };
         await Absence.updateOne({ _id: ONLY_ID, since }, { $set: { robotDue: false } });
     } catch (err) {
         // Sans status : la base, pas le robot. Il est parti.
         if (!err.status) return console.error(err);
+        // Il réessaie chaque minute : seul le premier échec va au journal.
+        if (!mine.problem) Journal.note({ text: 'Robot aspirateur pas lancé', how: 'Au départ', problem: err.message });
         mine.problem = err.message;
         mine.nextTryAt = Date.now() + ROBOT_RETRY_MS;
     } finally {

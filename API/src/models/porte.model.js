@@ -6,6 +6,7 @@ const mongoose = require('mongoose');
 const answer = require('../helpers/answer');
 const fail = require('../helpers/fail');
 const passkey = require('../helpers/passkey');
+const Journal = require('./journal.model');
 const { SimulatedLock } = require('../serrures/simule');
 
 // Moins que ce qu'attend la page (5 s).
@@ -74,7 +75,11 @@ async function send(method) {
     }
 }
 
-const newDue = (at) => ({ at, nextTryAt: at, isRunning: false, problem: null });
+// how : pourquoi elle se verrouillera seule, pour le journal.
+const newDue = (at, how) => ({ at, how, nextTryAt: at, isRunning: false, problem: null });
+const AFTER_OPENING = 'Seule, après une ouverture';
+const LOCKED = 'Porte verrouillée';
+const NOT_LOCKED = 'Porte pas verrouillée';
 const saveSettings = (changes) => Reglage.updateOne({ _id: ONLY_ID }, { $set: changes }, { upsert: true });
 
 // La porte est verrouillée : l'échéance mine est tenue, sauf si une ouverture en a posé une autre entre-temps.
@@ -92,7 +97,7 @@ async function settle(mine) {
 // L'échéance d'une porte ouverte maintenant, ou null. Maison vide : jamais « jamais ».
 function nextLock(isAway) {
     const minutes = lockAfterMinutes ?? (isAway ? DEFAULT_LOCK_MINUTES : null);
-    return minutes === null ? null : newDue(Date.now() + minutes * 60_000);
+    return minutes === null ? null : newDue(Date.now() + minutes * 60_000, AFTER_OPENING);
 }
 
 // Un compte simple ne voit que l'état de la porte et ses propres ouvertures.
@@ -121,16 +126,23 @@ exports.get = async function ({ id: user, isAdmin }) {
     };
 };
 
-exports.lock = async function () {
+// by : comment et par qui, pour le journal ; absent, l'appelant l'y note lui-même.
+exports.lock = async function (by) {
     const mine = due;
-    await send('lock');
+    try {
+        await send('lock');
+    } catch (err) {
+        if (by) Journal.note({ ...by, text: NOT_LOCKED, problem: err.message });
+        throw err;
+    }
+    if (by) Journal.note({ ...by, text: LOCKED });
     await settle(mine);
 };
 
 exports.load = async function () {
     const saved = await Reglage.findById(ONLY_ID).lean();
     lockAfterMinutes = saved?.lockAfterMinutes === undefined ? DEFAULT_LOCK_MINUTES : saved.lockAfterMinutes;
-    due = saved?.lockAt ? newDue(saved.lockAt.getTime()) : null;
+    due = saved?.lockAt ? newDue(saved.lockAt.getTime(), 'Seule') : null;
 };
 
 exports.lockProblem = () => due?.problem ?? null;
@@ -144,11 +156,16 @@ exports.run = async function () {
     try {
         await ask('lock');
         lastLocked = true;
+        Journal.note({ text: LOCKED, how: mine.how });
         await settle(mine);
     } catch (err) {
         // Une seule fois au journal, pas à chaque essai.
-        if (!mine.problem) console.error(err);
+        const isFirst = !mine.problem;
         mine.problem = 'La serrure ne répond pas';
+        if (isFirst) {
+            console.error(err);
+            Journal.note({ text: NOT_LOCKED, how: mine.how, problem: mine.problem });
+        }
         mine.nextTryAt = Date.now() + LOCK_RETRY_MS;
     } finally {
         mine.isRunning = false;
@@ -156,8 +173,8 @@ exports.run = async function () {
 };
 
 // Tout le monde part : verrouiller maintenant, ou dès que la serrure répond. Sans attendre ici.
-exports.leave = async function () {
-    const mine = due = newDue(Date.now());
+exports.leave = async function (how = 'Au départ') {
+    const mine = due = newDue(Date.now(), how);
     exports.run();
     try {
         // Déjà verrouillée : rien à retenir.
@@ -185,9 +202,16 @@ exports.setLockAfter = async function (source, isAway) {
 // Une voix reconnue demande l'ouverture. person : le compte de cette voix, lu en base.
 exports.request = async function (person) {
     const user = String(person._id);
-    if (!person.isAdmin) fail(403, 'Seul un administrateur peut ouvrir la porte.');
+    const line = { text: 'Ouverture de la porte demandée', how: 'À la voix', user, isPrivate: true };
+    if (!person.isAdmin) {
+        const problem = 'Seul un administrateur peut ouvrir la porte.';
+        Journal.note({ ...line, problem });
+        fail(403, problem);
+    }
     if (!await Telephone.exists({ _id: user })) fail(409, "Enregistrez d'abord votre téléphone, page Porte.");
     requests.set(user, { challenge: passkey.createChallenge(), person: person.pseudo, expiresAt: Date.now() + REQUEST_MS });
+    // Même refusée ou jamais confirmée ensuite : une voix s'imite.
+    Journal.note(line);
 };
 
 exports.cancel = (user) => requests.delete(user);
@@ -197,7 +221,13 @@ exports.confirm = async function (user, source, isAway = false) {
     const phone = await Telephone.findById(user).lean();
     const request = pending(requests, user);
     if (!phone || !request) fail(409, 'Aucune ouverture à confirmer : redemandez à voix haute.');
-    passkey.verify(source, request.challenge, phone);
+    const by = { how: 'À la voix, confirmé sur le téléphone', user, isPrivate: true };
+    try {
+        passkey.verify(source, request.challenge, phone);
+    } catch (err) {
+        if (err.status) Journal.note({ ...by, text: 'Porte pas ouverte', how: 'Sur le téléphone', problem: err.message });
+        throw err;
+    }
     // Une confirmation n'ouvre qu'une fois. Rien d'asynchrone depuis la lecture de la demande.
     requests.delete(user);
     // Noter d'abord : base en panne, la porte reste fermée plutôt que de s'ouvrir sans trace.
@@ -207,10 +237,14 @@ exports.confirm = async function (user, source, isAway = false) {
     await saveSettings({ lockAt: mine && mine.at });
     try {
         await send('unlock');
+        Journal.note({ ...by, text: 'Porte ouverte' });
+    } catch (err) {
+        Journal.note({ ...by, text: 'Porte pas ouverte', problem: err.message });
+        throw err;
     } finally {
         // Un verrouillage parti pendant l'ouverture a pu passer avant elle. En échec aussi : la serrure a pu ouvrir sans le dire.
         if (mine && !due) {
-            due = newDue(mine.at);
+            due = newDue(mine.at, mine.how);
             await saveSettings({ lockAt: due.at });
         }
     }

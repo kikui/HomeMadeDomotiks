@@ -1,0 +1,41 @@
+<main>
+    <h1>Journal</h1>
+    <p class="hint">Ce qui s'est passé dans la maison ces huit derniers jours. Les lampes allumées ou éteintes à la main n'y sont pas.</p>
+    <div class="choice" role="group" aria-label="Lignes à montrer">
+        <button type="button" [attr.aria-pressed]="!onlyFailed()" (click)="show(false)">Tout</button>
+        <button type="button" [attr.aria-pressed]="onlyFailed()" (click)="show(true)">Ce qui a échoué</button>
+    </div>
+    @if (failed()) {
+        <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 5 secondes.</p>
+    }
+    @if (journal(); as journal) {
+        @for (day of days(); track day.key) {
+            <section [class.old]="failed()">
+                <h2>{{ day.name }}</h2>
+                <ul>
+                    @for (event of day.events; track event.id) {
+                        <li>
+                            <time [attr.datetime]="event.at">{{ event.at | date: 'HH:mm' }}</time>
+                            <div>
+                                <p>{{ event.text }}</p>
+                                @if (event.how) {
+                                    <p class="how">{{ event.how }}{{ event.person ? ', par ' + event.person : '' }}</p>
+                                }
+                                @if (event.problem) {
+                                    <p class="problem">{{ event.problem }}</p>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        } @empty {
+            <p>{{ onlyFailed() ? 'Rien n’a échoué.' : 'Rien pour l’instant.' }}</p>
+        }
+        @if (journal.hasMore) {
+            <button class="more" matButton="outlined" type="button" (click)="showMore()">Voir plus</button>
+        }
+    } @else if (!failed()) {
+        <p>Chargement…</p>
+    }
+</main>

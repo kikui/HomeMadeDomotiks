@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
 import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
 import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
@@ -62,7 +63,7 @@ const toChoices = (all: (Target & { name: string })[]): Choice[] => all.map(one 
 
 @Component({
     selector: 'app-regles',
-    imports: [HoraireComponent, MatButtonModule, MomentComponent],
+    imports: [HoraireComponent, MatButtonModule, MomentComponent, RouterLink],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']

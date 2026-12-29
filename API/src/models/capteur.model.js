@@ -130,6 +130,8 @@ exports.findAll = () => [...cards].flatMap(([card, sensors]) => [...sensors].map
     isOnline: Lumos.isCardOnline(card),
 })));
 
+exports.roomOf = ({ card, id }) => cards.get(card)?.get(id)?.room ?? `${id} (carte ${card})`;
+
 exports.history = async function (card, id, period = 'day') {
     if (!Object.hasOwn(PERIODS, period)) fail(400, `period : ${Object.keys(PERIODS).join(' ou ')}`);
     if (!cards.get(card)?.has(id)) fail(404, 'Capteur inconnu');

@@ -22,6 +22,7 @@
     }
     <div class="actions">
         <button matButton="outlined" type="button" [disabled]="loading()" (click)="refresh.next()">Actualiser</button>
+        <a matButton="outlined" routerLink="/journal">Journal de la maison</a>
         @if (isAdmin) {
             <a matButton="outlined" routerLink="/comptes">Gérer les comptes</a>
         }

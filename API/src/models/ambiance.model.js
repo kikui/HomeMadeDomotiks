@@ -2,6 +2,7 @@
 // aucune carte ne la connaît.
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
+const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
 
@@ -108,15 +109,25 @@ async function lockDoor() {
     }
 }
 
+// Ce qui n'a pas suivi un lancement, en une phrase, ou null.
+exports.problemOf = ({ missed, isDoorLocked }) =>
+    [missed.length > 0 && `Pas réglé : ${missed.map(Lumos.nameOf).join(', ')}`, isDoorLocked === false && 'La serrure ne répondait pas']
+        .filter(Boolean).join('. ') || null;
+
 // Donne l'ordre à chaque lampe, puis verrouille la porte si l'ambiance le veut. `missed` : les lampes qui n'ont pas suivi ;
-// `isDoorLocked` : null si l'ambiance ne touche pas à la porte.
-exports.launch = async function (id) {
-    const { lamps, locksDoor } = toAmbiance(found(await Ambiance.findOne(byId(id)).lean()));
+// `isDoorLocked` : null si l'ambiance ne touche pas à la porte. by : comment et par qui, pour le journal ;
+// isRetry : un échec y est déjà.
+exports.launch = async function (id, { isRetry = false, ...by } = {}) {
+    const { name, lamps, locksDoor } = toAmbiance(found(await Ambiance.findOne(byId(id)).lean()));
     const { ordered, missed } = Lumos.orderAll(lamps);
     const isDoorLocked = locksDoor ? await lockDoor() : null;
     if (ordered === 0 && !isDoorLocked) {
-        fail(409, [lamps.length > 0 && "Aucune lampe de l'ambiance n'est joignable", locksDoor && "La porte n'est pas verrouillée : la serrure ne répond pas"]
-            .filter(Boolean).join('. '));
+        const problem = [lamps.length > 0 && "Aucune lampe de l'ambiance n'est joignable", locksDoor && "La porte n'est pas verrouillée : la serrure ne répond pas"]
+            .filter(Boolean).join('. ');
+        if (!isRetry) Journal.note({ ...by, text: `Ambiance « ${name} » pas lancée`, problem });
+        fail(409, problem);
     }
-    return { ordered, missed, isDoorLocked };
+    const result = { ordered, missed, isDoorLocked };
+    Journal.note({ ...by, text: `Ambiance « ${name} » lancée${isDoorLocked ? ', porte verrouillée' : ''}`, problem: exports.problemOf(result) });
+    return result;
 };

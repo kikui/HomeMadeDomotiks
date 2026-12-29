@@ -3,6 +3,8 @@
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
+const Capteur = require('./capteur.model');
+const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 
 const MINUTE_MS = 60_000;
@@ -33,6 +35,8 @@ const regles = new Map();
 const rooms = new Map();
 // « card/id » des lampes allumées par une règle, à éteindre ensuite. Une lampe allumée à la main n'y est pas.
 const lit = new Set();
+// Parmi elles, celles dont l'extinction est au journal : l'ordre repart tant que la carte ne l'a pas suivi.
+const leaving = new Set();
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const pick = ({ card, id }) => ({ card, id });
@@ -120,9 +124,16 @@ function lightUp(arrivals, lamps) {
         if (!isEnabled || !arrivals.has(keyOf(sensor)) || (from !== null && !Soleil.isBetween(from, to))) continue;
         const key = keyOf(target);
         const lamp = lamps.get(key);
-        if (!lamp?.isOnline || (isOn(lamp) && !lighted.has(key))) continue;
-        if (!lighted.has(key)) Lumos.order(lamp.card, lamp.id, { isActive: true });
+        if (lamp && isOn(lamp) && !lighted.has(key)) continue;
+        if (!lighted.has(key)) {
+            if (lamp?.isOnline) Lumos.order(lamp.card, lamp.id, { isActive: true });
+            const how = `Règle : quelqu'un est entré (${Capteur.roomOf(sensor)})`;
+            Journal.note(lamp?.isOnline ? { text: `Allumé : ${lamp.name}`, how }
+                : { text: `Pas allumé : ${Lumos.nameOf(target)}`, how, problem: 'Sa carte est hors ligne' });
+        }
         lighted.add(key);
+        if (!lamp?.isOnline) continue;
+        leaving.delete(key);
         if (offAfterMinutes !== null) lit.add(key);
     }
 }
@@ -136,13 +147,19 @@ function turnOff(lamps) {
         // Éteinte à la main, ou plus aucune règle pour elle : ne plus s'en occuper.
         if ((!lamp.isActive && !lamp.wanted?.isActive) || !mine.some((regle) => regle.offAfterMinutes !== null)) {
             lit.delete(key);
+            leaving.delete(key);
             continue;
         }
         const isOver = mine.every(({ sensor, offAfterMinutes }) => {
             const room = rooms.get(keyOf(sensor));
             return !room || (!room.isPresent && Date.now() >= room.presentAt + (offAfterMinutes ?? 0) * MINUTE_MS);
         });
-        if (isOver && isOn(lamp)) Lumos.order(lamp.card, lamp.id, { isActive: false });
+        if (!isOver || !isOn(lamp)) continue;
+        Lumos.order(lamp.card, lamp.id, { isActive: false });
+        if (leaving.has(key)) continue;
+        leaving.add(key);
+        const empty = [...new Set(mine.map(({ sensor }) => Capteur.roomOf(sensor)))].join(', ');
+        Journal.note({ text: `Éteint : ${lamp.name}`, how: `Règle : plus personne (${empty})` });
     }
 }
 
@@ -154,9 +171,12 @@ exports.run = function (arrivals) {
 };
 
 // Pendant une absence, plus aucune lampe n'appartient aux règles.
-exports.pause = () => lit.clear();
+exports.pause = () => {
+    lit.clear();
+    leaving.clear();
+};
 
 exports.clear = async function () {
-    for (const known of [regles, rooms, lit]) known.clear();
+    for (const known of [regles, rooms, lit, leaving]) known.clear();
     await Regle.deleteMany({});
 };

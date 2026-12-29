@@ -64,6 +64,7 @@
             (saved)="closeHoraire($event)" (closed)="closeHoraire()" />
     } @else {
         <h1>Règles</h1>
+        <p><a routerLink="/journal">Journal de la maison</a></p>
         @if (failed()) {
             <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 5 secondes.</p>
         }

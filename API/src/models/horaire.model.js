@@ -6,7 +6,7 @@ const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
-const Lumos = require('./lumos.model');
+const Journal = require('./journal.model');
 const Porte = require('./porte.model');
 
 const MAX_HORAIRES = 50;
@@ -28,7 +28,7 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
     last: { type: new mongoose.Schema({ at: Date, problem: String }, { _id: false }), default: null },
 }, { versionKey: false }));
 
-// id → horaire, avec nextTryAt (en mémoire seulement).
+// id → horaire, avec nextTryAt et failed, le dernier moment dont l'échec est au journal (en mémoire seulement).
 const horaires = new Map();
 let isRunning = false;
 
@@ -109,14 +109,6 @@ function dueMoment({ time, days, isEnabled, handled }, from, now) {
     return due && due > handled ? due : null;
 }
 
-// Ce qui n'a pas suivi, en une phrase, ou null.
-function problemOf({ missed, isDoorLocked }) {
-    const names = new Map(Lumos.findAll().map(({ card, id, name }) => [`${card}/${id}`, name]));
-    const lamps = missed.map(({ card, id }) => names.get(`${card}/${id}`) ?? `${id} (carte ${card})`);
-    return [lamps.length > 0 && `Pas réglé : ${lamps.join(', ')}`, isDoorLocked === false && 'La serrure ne répondait pas']
-        .filter(Boolean).join('. ') || null;
-}
-
 async function note(horaire, changes) {
     Object.assign(horaire, changes);
     const { handled, last } = horaire;
@@ -131,13 +123,19 @@ async function note(horaire, changes) {
 
 async function launch(horaire, moment) {
     const at = new Date();
+    const how = `Horaire de ${horaire.time}`;
     try {
-        const result = await Ambiance.launch(horaire.ambiance);
-        await note(horaire, { handled: moment, last: { at, problem: problemOf(result) } });
+        // Un essai toutes les 30 secondes : au journal, le premier échec et le succès, pas chaque essai.
+        const result = await Ambiance.launch(horaire.ambiance, { how, isRetry: horaire.failed === moment });
+        await note(horaire, { handled: moment, last: { at, problem: Ambiance.problemOf(result) } });
         // Personne ne regarde : la porte continue d'essayer seule, comme au départ en mode absence.
-        if (result.isDoorLocked === false) await Porte.leave();
+        if (result.isDoorLocked === false) await Porte.leave(how);
     } catch (err) {
-        if (!err.status) console.error(err);
+        if (!err.status) {
+            console.error(err);
+            if (horaire.failed !== moment) Journal.note({ text: 'Ambiance pas lancée', how, problem: 'Panne du serveur ou de sa base' });
+        }
+        horaire.failed = moment;
         horaire.nextTryAt = Date.now() + RETRY_MS;
         await note(horaire, { last: { at, problem: err.status ? err.message : "L'ambiance n'a pas pu être lancée" } });
     }

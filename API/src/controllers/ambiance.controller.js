@@ -1,5 +1,6 @@
 const Ambiance = require('../models/ambiance.model');
 const Horaire = require('../models/horaire.model');
+const Journal = require('../models/journal.model');
 
 exports.getAll = async function (req, res) {
     res.set('Cache-Control', 'no-store').send({ ambiances: await Ambiance.findAll() });
@@ -21,5 +22,5 @@ exports.remove = async function (req, res) {
 
 // 202, comme pour une seule lampe : les ordres sont notés, chaque carte les exécute à son prochain passage. La porte, elle, a déjà répondu.
 exports.launch = async function (req, res) {
-    res.status(202).send(await Ambiance.launch(req.params.id));
+    res.status(202).send(await Ambiance.launch(req.params.id, Journal.touchedBy(req.user)));
 };
