@@ -32,7 +32,8 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   le port 7000.
 - Composants autonomes (pas de NgModule), chacun importe les modules Material qu'il utilise. Pas de zone.js : tout état
   modifié après une réponse de l'API doit être un `signal`, sinon la page ne se redessine pas.
-- `src/app/app.routes.ts` : les pages, derrière `authGuard`. `Core/` : les pages ; `Services/` ; `Models/` (majuscules : Linux
+- `src/app/app.routes.ts` : les pages, enfants de `Core/menu/` (le menu et la déconnexion), derrière `authGuard`. Une nouvelle
+  page : une route enfant ici et une ligne dans `links` de `menu.component.ts`. `Core/` : les pages ; `Services/` ; `Models/` (majuscules : Linux
   distingue la casse).
 - `src/app/app.component.spec.ts` : l'application entière avec ses vraies routes, API simulée. `src/testing/fake-token.ts` :
   un jeton de test.
