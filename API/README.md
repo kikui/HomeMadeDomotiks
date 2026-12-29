@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`) et une carte simulée (deux lampes et une bande LED).
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes et une bande LED) et deux ambiances (« Soirée film », « Bonne nuit »).
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -32,6 +32,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
 | `GET /lumos` | compte connecté | lister les lampes |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
+| `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
+| `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer |
+| `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
@@ -58,7 +61,27 @@ L'ordre est noté (`202`) et la carte le prend à son prochain passage, moins d'
 
 Refus d'un ordre : `400` valeur invalide ou réglage que la lampe n'a pas, `404` lampe inconnue, `409` carte hors ligne.
 
-Une carte simulée de plus, dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural) :
+## Ambiances
+
+Un nom et l'état voulu de plusieurs lampes, communs à toute la maison et gardés en base :
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/ambiances \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' \
+  -d '{"name":"Lecture","lamps":[{"card":"demo","id":"plafond","isActive":false},{"card":"demo","id":"bande","isActive":true,"brightness":80}]}'
+curl -X POST http://127.0.0.1:7000/api/v1/ambiances/…/launch -H 'Authorization: Bearer …'
+# {"ordered":2,"missed":[]}
+```
+
+- `lamps` : `isActive` obligatoire, `color` et `brightness` au choix. Une lampe absente de la liste ne change pas ;
+- lancer répond `202` : les ordres sont notés, comme pour une lampe seule. `missed` nomme les lampes qui n'ont pas pu en
+  recevoir (carte hors ligne, lampe inconnue ou sans ce réglage) ; si c'est le cas de toutes, la réponse est `409`.
+
+Autres refus : `400` ambiance mal formée, `404` ambiance inconnue, `409` nom déjà pris (majuscules ou pas) ou 50 ambiances atteintes.
+
+## Une carte simulée de plus
+
+Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural) :
 
 ```sh
 CARD_KEY=essai npm run demo                    # terminal 1 : l'API avec une clé connue

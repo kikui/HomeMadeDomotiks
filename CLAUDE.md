@@ -5,7 +5,7 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, deux ambiances). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
@@ -21,8 +21,12 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
   carte annonce l'état voulu. Réglages (`isActive`, `color`, `brightness`) : tous décrits dans `SETTINGS`, chacun confirmé ou
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
-- Un refus prévu se lève avec `err.status` en 4xx : `src/app.js` cache le message des 5xx et les écrit au journal.
+- Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
+  `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
+  lampe et rend celles qui n'ont pas suivi : à réutiliser pour lancer une ambiance d'ailleurs (règles, voix).
+- Un refus prévu se lève avec `helpers/fail.js` (`err.status` en 4xx), en français : la page Ambiances montre ce message tel quel ; `src/app.js` cache le message des 5xx et les écrit au journal.
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
+- `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
 - `test/connexion.test.js` : les comptes ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
 
 ## Back-office
@@ -56,3 +60,5 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
   reconnaît à `card` et `id` ensemble. Un curseur envoie à chaque mouvement : `order()` espace les ordres d'une lampe de
   200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
+- `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
+  Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
