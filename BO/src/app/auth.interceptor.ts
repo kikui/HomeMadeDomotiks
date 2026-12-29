@@ -10,15 +10,23 @@ import { AUTO_LOGIN_URL, AuthService } from './Services/auth.service';
 // on en prend un autre et l'appel repart, sans rien montrer ; sinon, retour à la connexion, qui ramène à la page en cours.
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
     const token = getToken();
-    if (!token || !req.url.startsWith(API_URL + '/') || req.url === AUTO_LOGIN_URL) return next(req);
+    if (!req.url.startsWith(API_URL + '/') || req.url === AUTO_LOGIN_URL) return next(req);
 
     const router = inject(Router);
     const auth = inject(AuthService);
     const send = (value: string) => next(req.clone({ setHeaders: { Authorization: `Bearer ${value}` } }));
     const toLogin = () => {
-        clearToken();
+        if (token) clearToken(token);
         router.navigate(['/login'], { queryParams: { returnUrl: router.url } });
     };
+
+    // Plus de jeton : un autre onglet s'est déconnecté.
+    if (!token) {
+        return next(req).pipe(catchError((err: HttpErrorResponse) => {
+            if (err.status === 401 && !getToken()) toLogin();
+            return throwError(() => err);
+        }));
+    }
 
     return send(token).pipe(catchError((err: HttpErrorResponse) => {
         if (err.status !== 401) return throwError(() => err);

@@ -20,7 +20,10 @@ describe('authGuard', () => {
         return TestBed.inject(Router).url;
     }
 
-    beforeEach(() => sessionStorage.clear());
+    beforeEach(() => {
+        sessionStorage.clear();
+        localStorage.clear();
+    });
 
     it('renvoie à la connexion, en gardant la page demandée', async () => {
         expect(await open('/infos?jour=1')).toBe('/login?returnUrl=%2Finfos%3Fjour%3D1');

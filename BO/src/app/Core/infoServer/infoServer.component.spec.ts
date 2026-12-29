@@ -28,6 +28,7 @@ describe('Page Infos serveur', () => {
     beforeEach(async () => {
         vi.useFakeTimers();
         sessionStorage.clear();
+        localStorage.clear();
         token = fakeToken({ expiresAt: Date.now() + 3_600_000 });
         sessionStorage.setItem('token', token);
         TestBed.configureTestingModule({

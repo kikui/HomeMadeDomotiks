@@ -72,6 +72,7 @@ describe('Page Porte', () => {
         telephone.sign.mockReset();
         micro.start.mockReset().mockResolvedValue({ stop: async () => new Blob(['son']), cancel: () => { } });
         sessionStorage.clear();
+        localStorage.clear();
         sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() + 3_600_000 }));
         TestBed.configureTestingModule({
             providers: [

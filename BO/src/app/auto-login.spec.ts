@@ -66,6 +66,7 @@ describe('Connexion automatique', () => {
     it('première ouverture : la page voulue, sans écran de connexion ni « Déconnexion »', async () => {
         for (const [asked, opened] of [['/', '/infos'], ['/infos?jour=1', '/infos?jour=1']]) {
             sessionStorage.clear();
+            localStorage.clear();
             await open(asked);
             give(token('a'));
             await wait();

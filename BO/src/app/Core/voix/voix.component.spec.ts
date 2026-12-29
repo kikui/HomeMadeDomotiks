@@ -61,6 +61,7 @@ describe('Commande vocale', () => {
         recording.cancel.mockReset();
         micro.start.mockReset().mockResolvedValue(recording);
         sessionStorage.clear();
+        localStorage.clear();
         sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() + 3_600_000 }));
         TestBed.configureTestingModule({
             providers: [

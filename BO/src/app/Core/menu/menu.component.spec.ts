@@ -97,7 +97,7 @@ describe('Menu', () => {
         expect(sessionStorage.getItem('token')).toBeNull();
         expect(pending.cancelled).toBe(true);
         expect(page.querySelector('nav')).toBeNull();
-        // « Se souvenir de moi » tient aussi après une déconnexion.
+        // « Rester connecté » garde l'e-mail aussi après une déconnexion.
         expect(page.querySelector<HTMLInputElement>('[formControlName=login]')!.value).toBe('membre@exemple.test');
 
         await open('/lumos');
@@ -118,6 +118,7 @@ describe('Menu', () => {
     });
 
     it("n'apparaît pas sur la page de connexion", async () => {
+        sessionStorage.clear();
         await open('/login');
         await refuseAuto();
         expect(page.querySelector('app-login')).not.toBeNull();

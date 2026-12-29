@@ -10,6 +10,7 @@ describe('authInterceptor', () => {
 
     beforeEach(() => {
         sessionStorage.clear();
+        localStorage.clear();
         TestBed.configureTestingModule({
             providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([])]
         });

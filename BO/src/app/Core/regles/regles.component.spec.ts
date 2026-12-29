@@ -75,6 +75,7 @@ describe('Page Règles', () => {
     beforeEach(async () => {
         vi.useFakeTimers();
         sessionStorage.clear();
+        localStorage.clear();
         sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() + 3_600_000 }));
         TestBed.configureTestingModule({
             providers: [

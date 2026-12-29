@@ -9,7 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 import { exhaustMap, takeWhile, timer } from 'rxjs';
 import { version } from '../../../../package.json';
-import { saveToken } from '../../Models/token.model';
+import { homePage } from '../../last-page';
 import { AuthService } from '../../Services/auth.service';
 
 const RETRY_MS = 3000;
@@ -37,13 +37,13 @@ export class LoginComponent {
     readonly loginForm = inject(NonNullableFormBuilder).group({
         login: ['', Validators.required],
         password: ['', Validators.required],
-        rememberMe: false
+        rememberMe: true
     });
 
     constructor() {
         const email = this.authService.getRememberedEmail();
         if (email) {
-            this.loginForm.patchValue({ login: email, rememberMe: true });
+            this.loginForm.patchValue({ login: email });
         }
         timer(RETRY_MS, RETRY_MS).pipe(
             takeWhile(() => this.outage() !== ''),
@@ -64,11 +64,8 @@ export class LoginComponent {
         } else {
             this.authService.forgetEmail();
         }
-        this.authService.login(login, password).subscribe({
-            next: ({ token }) => {
-                saveToken(token);
-                this.openPage();
-            },
+        this.authService.login(login, password, rememberMe).subscribe({
+            next: () => this.openPage(),
             error: (err: HttpErrorResponse) => {
                 // L'API répond 400 à un mauvais e-mail ou mot de passe ; le reste est une panne.
                 this.error.set(err.status === 400
@@ -79,6 +76,6 @@ export class LoginComponent {
     }
 
     private openPage() {
-        this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || '/infos');
+        this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || homePage(this.router));
     }
 }

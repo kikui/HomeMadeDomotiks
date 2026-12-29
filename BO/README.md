@@ -51,4 +51,4 @@ Sous un sous-chemin, par exemple `/maison/` : `npm run build -- --base-href /mai
 
 ## Installer sur un téléphone
 
-Ouvrir l'adresse publiée, puis « Installer l'application » (Chrome) ou « Sur l'écran d'accueil » (Safari). L'application suit le thème clair ou sombre du téléphone.
+Ouvrir l'adresse publiée, puis « Installer l'application » (Chrome) ou « Sur l'écran d'accueil » (Safari). L'application suit le thème clair ou sombre du téléphone. Fermée puis rouverte, elle revient à la dernière page, sans redemander le mot de passe pendant 30 jours si « Rester connecté » est coché (il l'est par défaut ; à décocher sur un appareil partagé).

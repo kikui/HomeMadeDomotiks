@@ -20,7 +20,9 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   jamais répondre 401 à un compte bien connecté : il serait déconnecté.
 - Express 5 : une fonction `async` qui lève une erreur arrive seule au gestionnaire d'erreurs de `src/app.js` (500 sans détail).
 - Mongoose 9 : plus de callbacks, seulement des promesses.
-- Le jeton porte `id`, `isAdmin` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office).
+- Le jeton porte `id`, `isAdmin` et `expiresAt` (en ms, vérifié par `loggedIn` et lu par le back-office). Il vaut un jour, ou trente si
+  `/login` reçoit `remember: true`. Rien ne le retire avant, ni ne met à jour son `isAdmin` : supprimer un compte ou lui retirer un droit
+  demandera de relire le compte dans `loggedIn` ; en attendant, changer `TOKEN_SECRET` déconnecte tout le monde.
 - Le modèle stocke un mot de passe déjà haché ; toute réponse passe par `userMapper`, qui le retire.
 - Lampes : `src/models/lumos.model.js`, en mémoire et pas en base, car la carte fait foi et redonne tout chaque seconde.
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
@@ -101,6 +103,10 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
   un jeton de test.
 - `src/app/auth.interceptor.ts` joint le jeton aux appels à l'API ; sur un 401, il efface le jeton et ramène à la connexion, sauf un
   jeton automatique (`isAuto`) : il en demande un autre et renvoie l'appel, une seule fois, sans rien montrer.
+- Réouverture : le jeton est dans `localStorage` (« Rester connecté », coché par défaut, et connexion automatique) ou dans `sessionStorage`
+  (case décochée) ; ne passer que par `token.model.ts`. `app.component.ts` retient chaque page ouverte (`last-page.ts`) ; l'adresse
+  d'ouverture (`./`) mène à `/login`, dont le garde ouvre la dernière page si la connexion tient. Tests : `src/app/reopen.spec.ts` ; un
+  test qui part de zéro vide les deux stockages. Essai réel : Chromium avec un profil gardé (`launchPersistentContext`), fermé puis rouvert.
 - Connexion automatique : `loginGuard` interroge le serveur (`AuthService.autoLogin()`) avant d'ouvrir `/login` ; `ok` mène à la page
   voulue sans dessiner la connexion, `off` montre le formulaire, `down` (panne) une phrase d'attente qui réessaie toutes les 3 s. Un
   test qui passe par `/login` doit donc répondre d'abord à `api/v1/user/login/auto` (403 : mot de passe voulu). « Déconnexion » n'apparaît

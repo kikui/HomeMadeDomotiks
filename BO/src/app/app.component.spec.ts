@@ -66,14 +66,14 @@ describe('Connexion au back-office', () => {
         await fill('membre@exemple.test', 'demo');
         submitButton().click();
         const request = api.expectOne('api/v1/user/login');
-        expect(request.request.body).toEqual({ email: 'membre@exemple.test', password: 'demo' });
+        expect(request.request.body).toEqual({ email: 'membre@exemple.test', password: 'demo', remember: true });
         request.flush({ token: fakeToken({ expiresAt: Date.now() + 60_000 }), user: {} });
         await vi.waitFor(() => api.expectOne('api/v1/server/infos').flush({ uptime: 5, database: 'up' }));
         await fixture.whenStable();
 
         expect(router.url).toBe('/infos?jour=1');
         expect(page.querySelector('app-infos')).not.toBeNull();
-        expect(localStorage.getItem('rememberedEmail')).toBeNull();
+        expect(localStorage.getItem('rememberedEmail')).toBe('membre@exemple.test');
     });
 
     it('distingue un mauvais mot de passe d\'une API en panne', async () => {
@@ -92,7 +92,7 @@ describe('Connexion au back-office', () => {
         expect(router.url).toBe('/login');
     });
 
-    it("« Se souvenir de moi » garde l'e-mail et le remet au retour", async () => {
+    it("« Rester connecté » garde l'e-mail et le remet au retour", async () => {
         localStorage.setItem('rememberedEmail', 'membre@exemple.test');
         await open('/login');
         expect(page.querySelector<HTMLInputElement>('[formControlName=login]')!.value).toBe('membre@exemple.test');

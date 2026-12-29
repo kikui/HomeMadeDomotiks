@@ -29,7 +29,7 @@
             @if (error()) {
                 <p class="error" role="alert">{{ error() }}</p>
             }
-            <mat-checkbox labelPosition="before" formControlName="rememberMe">Se souvenir de moi</mat-checkbox>
+            <mat-checkbox labelPosition="before" formControlName="rememberMe">Rester connecté</mat-checkbox>
             <button matButton="filled" type="submit" [disabled]="!loginForm.valid">Connexion</button>
         </form>
     }

@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { catchError, finalize, map, Observable, of, share, timeout } from 'rxjs';
+import { catchError, finalize, map, Observable, of, share, tap, timeout } from 'rxjs';
 import { API_URL } from '../api';
 import { clearToken, decodeToken, getToken, saveToken, TokenUser } from '../Models/token.model';
 
@@ -23,7 +23,7 @@ export class AuthService {
     // Le serveur connecte sans mot de passe, d'après sa dernière réponse.
     readonly allowed = signal(false);
 
-    // « Se souvenir de moi » : seul l'e-mail reste dans le navigateur, jamais le mot de passe.
+    // « Rester connecté » : l'e-mail et le jeton restent dans le navigateur, jamais le mot de passe.
     getRememberedEmail(): string | null {
         // Efface ce que les anciennes versions gardaient, mot de passe compris.
         localStorage.removeItem('rememberMe');
@@ -40,8 +40,11 @@ export class AuthService {
         localStorage.removeItem('rememberedEmail');
     }
 
-    login(email: string, password: string): Observable<TokenUser> {
-        return this.httpClient.post<TokenUser>(API_URL + '/user/login', { email, password });
+    // remember : rester connecté après la fermeture de l'application (30 jours, fixés par l'API).
+    login(email: string, password: string, remember: boolean): Observable<TokenUser> {
+        return this.httpClient.post<TokenUser>(API_URL + '/user/login', { email, password, remember }).pipe(
+            tap(({ token }) => saveToken(token, remember))
+        );
     }
 
     // Demande un jeton sans mot de passe. Plusieurs demandes en même temps n'en font qu'une.
@@ -49,7 +52,7 @@ export class AuthService {
         return this.asking ??= this.httpClient.post<TokenUser>(AUTO_LOGIN_URL, {}).pipe(
             timeout(TIMEOUT_MS),
             map(({ token }): AutoLogin => {
-                saveToken(token);
+                saveToken(token, true);
                 this.outage.set('');
                 this.allowed.set(true);
                 return 'ok';
@@ -66,7 +69,7 @@ export class AuthService {
         );
     }
 
-    // L'e-mail de « Se souvenir de moi » reste : il sert justement à se reconnecter.
+    // L'e-mail de « Rester connecté » reste : il sert justement à se reconnecter.
     logout() {
         clearToken();
     }

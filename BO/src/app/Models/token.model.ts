@@ -13,16 +13,21 @@ export interface TokenUser {
     user: User;
 }
 
-export function saveToken(token: string) {
-    sessionStorage.setItem('token', token);
+// keep : le jeton survit à la fermeture de l'application (localStorage) ; sinon il part avec l'onglet (sessionStorage).
+export function saveToken(token: string, keep: boolean) {
+    clearToken();
+    (keep ? localStorage : sessionStorage).setItem('token', token);
 }
 
 export function getToken(): string | null {
-    return sessionStorage.getItem('token');
+    return sessionStorage.getItem('token') ?? localStorage.getItem('token');
 }
 
-export function clearToken() {
-    sessionStorage.removeItem('token');
+// Sans argument : tous les jetons. Avec un jeton refusé : lui seul, un autre onglet a pu en garder un plus récent.
+export function clearToken(refused?: string) {
+    for (const storage of [sessionStorage, localStorage]) {
+        if (refused === undefined || storage.getItem('token') === refused) storage.removeItem('token');
+    }
 }
 
 // Lit le contenu d'un jeton sans vérifier sa signature : c'est l'API qui décide, ici on choisit seulement quoi afficher.
