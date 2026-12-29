@@ -1,0 +1,87 @@
+// Lance les vraies commandes, chacune dans son processus.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const path = require('node:path');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+let mongo, env;
+before(async () => {
+    mongo = await MongoMemoryServer.create();
+    env = {
+        ...process.env,
+        MONGO_URL: mongo.getUri('demarrage'),
+        TOKEN_SECRET: crypto.randomBytes(32).toString('hex'),
+        PORT: '0',
+        HOST: '127.0.0.1',
+    };
+    delete env.NODE_TEST_CONTEXT;
+});
+after(() => mongo?.stop());
+
+// Attend la fin du processus, ou le texte `jusqua` s'il est donné.
+function lancer(script, { args = [], variables = {}, jusqua } = {}) {
+    const enfant = spawn(process.execPath, [path.join(__dirname, '..', script), ...args], { env: { ...env, ...variables } });
+    let sortie = '';
+    const fini = new Promise((resolve) => {
+        const lire = (bout) => {
+            sortie += bout;
+            if (jusqua && jusqua.test(sortie)) resolve({ sortie, enfant });
+        };
+        enfant.stdout.on('data', lire);
+        enfant.stderr.on('data', lire);
+        enfant.on('close', (code) => resolve({ sortie, code, enfant }));
+    });
+    return fini;
+}
+
+const DEMARRE = /démarré sur le port : (\d+)/;
+const connecter = (sortie, email, password) => fetch(`http://127.0.0.1:${sortie.match(DEMARRE)[1]}/api/v1/user/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+});
+
+test('creer-admin puis server.js : le premier administrateur se connecte', async () => {
+    const admin = { args: ['chef@exemple.test', 'chef'], variables: { MOT_DE_PASSE: 'mdp-chef' } };
+    const premier = await lancer('scripts/creer-admin.js', admin);
+    assert.equal(premier.code, 0, premier.sortie);
+    const second = await lancer('scripts/creer-admin.js', admin);
+    assert.equal(second.code, 1);
+    assert.match(second.sortie, /déjà un compte/);
+
+    const { sortie, enfant } = await lancer('server.js', { jusqua: DEMARRE });
+    try {
+        assert.match(sortie, DEMARRE);
+        const res = await connecter(sortie, 'chef@exemple.test', 'mdp-chef');
+        assert.equal(res.status, 200);
+        assert.equal((await res.json()).user.isAdmin, true);
+    } finally {
+        enfant.kill();
+    }
+});
+
+test('sans TOKEN_SECRET ou sans MongoDB, server.js s’arrête en disant pourquoi', async () => {
+    const sansSecret = await lancer('server.js', { variables: { TOKEN_SECRET: '' } });
+    assert.equal(sansSecret.code, 1);
+    assert.match(sansSecret.sortie, /TOKEN_SECRET manquante/);
+    const sansBase = await lancer('server.js', { variables: { MONGO_URL: 'mongodb://127.0.0.1:1/api' } });
+    assert.equal(sansBase.code, 1);
+    assert.match(sansBase.sortie, /MongoDB injoignable/);
+});
+
+test('demo.js : démarre sans base installée et ses comptes marchent', async () => {
+    const { sortie, enfant } = await lancer('scripts/demo.js', {
+        jusqua: /démarré sur le port[\s\S]*membre@exemple|membre@exemple[\s\S]*démarré sur le port/,
+    });
+    try {
+        assert.match(sortie, DEMARRE);
+        assert.equal((await connecter(sortie, 'admin@exemple.test', 'demo')).status, 200);
+        assert.equal((await connecter(sortie, 'membre@exemple.test', 'demo')).status, 200);
+    } finally {
+        const arrete = new Promise((resolve) => enfant.once('close', resolve));
+        enfant.kill();
+        assert.equal(await arrete, 0);
+    }
+});
