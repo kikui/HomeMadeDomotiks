@@ -99,13 +99,13 @@ test('création : e-mail déjà pris 409, champ manquant 400', async () => {
 // Les routes réservées aux administrateurs refusent tous ces appels.
 const refus = () => [
     ['sans jeton', {}, 401],
-    ['compte simple', bearer(jeton({ isAdmin: false })), 401],
-    ['jeton sans rôle', bearer(jeton({ isAdmin: undefined })), 401],
+    ['compte simple', bearer(jeton({ isAdmin: false })), 403],
+    ['jeton sans rôle', bearer(jeton({ isAdmin: undefined })), 403],
     ['jeton expiré', bearer(jeton({ expiresAt: Date.now() - 1 })), 401],
     ['jeton sans date de fin', bearer(jeton({ expiresAt: undefined })), 401],
-    ['autre secret', bearer(jeton({}, 'autre-secret')), 400],
-    ['jeton non signé', bearer(jeton({}, '', { algorithm: 'none' })), 400],
-    ['pas un jeton', bearer('nimporte-quoi'), 400],
+    ['autre secret', bearer(jeton({}, 'autre-secret')), 401],
+    ['jeton non signé', bearer(jeton({}, '', { algorithm: 'none' })), 401],
+    ['pas un jeton', bearer('nimporte-quoi'), 401],
 ];
 
 test('création refusée sans jeton d’administrateur valable', async () => {
@@ -128,7 +128,7 @@ test('liste des comptes : l’administrateur connecté la lit, un membre connect
         const { token } = await (await post('/login', { email, password: 'bon-mdp' })).json();
         return fetch(url + '/all', { headers: bearer(token) });
     };
-    assert.equal((await lire(membre.email)).status, 401);
+    assert.equal((await lire(membre.email)).status, 403);
     const res = await lire(admin.email);
     assert.equal(res.status, 200);
     const { users } = await res.json();

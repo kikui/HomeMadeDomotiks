@@ -23,11 +23,15 @@ La réponse contient un `token`, à renvoyer dans l'en-tête `Authorization` des
 curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 ```
 
-| Route (`/api/v1/user`) | Qui | Rôle |
+| Route (`/api/v1`) | Qui | Rôle |
 |---|---|---|
-| `POST /login` | tout le monde | se connecter |
-| `POST /create` | administrateur | créer un compte |
-| `GET /all` | administrateur | lister les comptes |
+| `POST /user/login` | tout le monde | se connecter |
+| `POST /user/create` | administrateur | créer un compte |
+| `GET /user/all` | administrateur | lister les comptes |
+| `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
+
+Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
+pas le droit.
 
 ## Lancer avec une vraie base
 

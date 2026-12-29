@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../../config');
 
+// 401 : pas de connexion valable, il faut se reconnecter ; 403 : connecté, mais pas le droit.
 exports.loggedIn = function (req, res, next) {
     let token = req.header('Authorization');
     if (!token) return res.status(401).send('Access Denied');
@@ -10,14 +11,14 @@ exports.loggedIn = function (req, res, next) {
     try {
         verified = jwt.verify(token, config.TOKEN_SECRET, { algorithms: ['HS256'] });
     } catch (err) {
-        return res.status(400).send('Invalid Token');
+        return res.status(401).send('Invalid Token');
     }
 
     if (!(Date.now() < verified.expiresAt)) return res.status(401).send('Unauthorized!');
     if (verified.isAdmin === false) {
         const req_url = req.baseUrl + req.route.path;
         if (req_url.includes('user/:id') && req.params.id !== verified.id) {
-            return res.status(401).send('Unauthorized!');
+            return res.status(403).send('Unauthorized!');
         }
     }
     req.user = verified;
@@ -25,6 +26,6 @@ exports.loggedIn = function (req, res, next) {
 };
 
 exports.adminOnly = function (req, res, next) {
-    if (req.user.isAdmin !== true) return res.status(401).send('Access Denied');
+    if (req.user.isAdmin !== true) return res.status(403).send('Access Denied');
     next();
 };

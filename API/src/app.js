@@ -1,4 +1,5 @@
 const express = require('express');
+const serverRoute = require('./routes/server.routes');
 const userRoute = require('./routes/user.routes');
 
 const app = express();
@@ -14,7 +15,9 @@ function cors(req, res, next) {
     next();
 }
 
-app.use('/api/v1/user', cors, userRoute);
+app.use('/api/v1', cors);
+app.use('/api/v1/user', userRoute);
+app.use('/api/v1/server', serverRoute);
 
 app.use(function (req, res, next) {
     const err = new Error('Not Found');
