@@ -53,7 +53,11 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   une seule fois (`reached`), puis laisse la main. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
   il réessaie chaque minute (`launchRobot`, appelé par `run`, donc seulement si une carte échange).
   Toute heure affichée ou comparée passe par `helpers/clock.js` (`TIME_ZONE`), jamais par `getHours()`.
-- Horaires : `src/models/horaire.model.js`, une ambiance à heure fixe, en base et recopiés en mémoire (`load`). `Horaire.run()` est appelé chaque
+- Soleil : `src/helpers/soleil.js`, calculé d'après `POSITION` (`config.js` ; `null` : pas réglée, mal écrite : l'API ne démarre pas). Un moment
+  est un texte, partout le même : « HH:MM » ou `sunset+15` ; le vérifier par `isMoment`, jamais par `isTime`. `momentOn(jour, moment)` pour les
+  horaires (peut tomber la veille ou le lendemain), `isBetween` pour les plages des règles : le soleil peut passer de l'autre côté de l'heure
+  fixe selon la saison, la plage est alors vide, jamais « toute la journée ». La position ne sort dans aucune réponse ni aucun journal.
+- Horaires : `src/models/horaire.model.js`, une ambiance à heure fixe ou d'après le soleil, en base et recopiés en mémoire (`load`). `Horaire.run()` est appelé chaque
   seconde par `server.js`, comme `Porte.run()`, et pas par les échanges des cartes. `handled` (« AAAA-MM-JJ HH:MM », heure de la maison) : tout ce
   qui était prévu jusque-là est réglé ; il avance au lancement, au tour passé pendant une absence et à chaque enregistrement. Un retard de
   10 min au plus se rattrape (`LATE_MS`). `ambiance.model.js` ne connaît pas les horaires : c'est son contrôleur qui les supprime avec elle.
@@ -97,6 +101,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`.
+- `test/soleil.test.js` : le calcul (heures publiées de quatre villes et de Paris), les plages et la route, sans base. Un autre fuseau y demande un autre processus.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
 - `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies) ; `figer(t)` fige l'heure et rend `avancer(durée)`, qui appelle `Porte.run()`.
 - `test/connexion.test.js` : la connexion et les comptes (la voix et le téléphone d'un compte supprimé : `test/porte.test.js`) ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
@@ -149,7 +154,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
-- `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
+- `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (dans Lumos, à
   poser ailleurs tel quel) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
@@ -169,7 +174,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   communs : `login`, `open` (par le menu), `lamp`, `speak`.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les
-  changer ensemble. L'heure y est fixée à 14 h par le fuseau (`TZ`, `TIME_ZONE`), sinon la règle du salon allumerait une lampe selon l'heure.
+  changer ensemble. L'heure y est fixée à 14 h par le fuseau (`TZ`, `TIME_ZONE`), sinon la règle du salon allumerait une lampe selon l'heure ; `POSITION` suit ce fuseau, le soleil s'y couche vers 18 h.
 - Micro : `--use-fake-ui-for-media-stream` est indispensable à Chromium sans fenêtre. L'adresse est `localhost`, pas `127.0.0.1` (WebAuthn).
 - Conteneur sans droits d'administrateur : `install-deps` ne marche pas ; extraire les paquets Debian qu'il demande dans un dossier et le
   donner dans `LD_LIBRARY_PATH`.

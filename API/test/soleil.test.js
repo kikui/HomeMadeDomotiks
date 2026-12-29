@@ -13,9 +13,11 @@ process.env.POSITION = '48.85, 2.35';
 const config = require('../config');
 const Soleil = require('../src/helpers/soleil');
 const app = require('../src/app');
+const User = require('../src/models/user.model');
 
 const PARIS = config.POSITION;
 let server, url;
+User.trust({ x: false });
 
 before(async () => {
     mock.timers.enable({ apis: ['Date'] });

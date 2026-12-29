@@ -44,6 +44,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance |
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
+| `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
@@ -151,16 +152,16 @@ curl -X POST http://127.0.0.1:7000/api/v1/regles \
 ```
 
 - `offAfterMinutes` : minutes sans personne avant d'éteindre, de 1 à 240 ; `null` (par défaut) : ne jamais éteindre ;
-- `from`, `to` : heures où la règle allume, à l'heure de la maison (`TIME_ZONE`), minuit compris ; `null` : toujours ;
+- `from`, `to` : heures où la règle allume, à l'heure de la maison (`TIME_ZONE`), minuit compris, ou [d'après le soleil](#suivre-le-soleil) ; `null` : toujours ;
 - `isEnabled` : `true` par défaut.
 
 Une lampe allumée à la main n'est jamais éteinte par une règle. Une lampe servie par plusieurs pièces attend que toutes
 soient vides. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
-Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
+Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.
 
 ## Horaires
 
-Une ambiance se lance seule, à heure fixe, les jours choisis :
+Une ambiance se lance seule, à heure fixe ou d'après le soleil, les jours choisis :
 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/horaires \
@@ -168,14 +169,25 @@ curl -X POST http://127.0.0.1:7000/api/v1/horaires \
 # {"id":"…","ambiance":"…","time":"23:00","days":[1,2,3,4,5],"isEnabled":true,"last":null}
 ```
 
-- `ambiance` : l'identifiant d'une ambiance ; `time` : à l'heure de la maison (`TIME_ZONE`) ; `days` : de 1 (lundi) à 7 (dimanche) ;
+- `ambiance` : l'identifiant d'une ambiance ; `time` : à l'heure de la maison (`TIME_ZONE`), ou [d'après le soleil](#suivre-le-soleil) ; `days` : de 1 (lundi) à 7 (dimanche) ;
 - `isEnabled` : `true` par défaut ;
 - `last` : le dernier lancement, `{"at":"…","problem":null}` ; `problem` dit ce qui n'a pas suivi.
 
 L'ambiance part une fois par jour choisi. API arrêtée ou aucune lampe joignable à l'heure dite : elle part encore dans les
 10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
 Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
-ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints.
+ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints ou `POSITION` pas réglée.
+
+## Suivre le soleil
+
+Partout où un horaire ou une règle attend une heure (`time`, `from`, `to`), elle peut suivre le soleil : `sunset` (coucher),
+`sunrise` (lever), ou jusqu'à 180 minutes avant ou après : `sunset+15`, `sunrise-30`. L'API calcule ces heures elle-même, sans
+Internet, à deux minutes près, d'après la position de la maison : `POSITION="48.85,2.35"` (latitude puis longitude ; deux
+décimales suffisent, c'est environ un kilomètre). La position ne sort jamais du serveur.
+
+- Le jour d'un horaire est celui du lever ou du coucher : « 3 h après le coucher », le vendredi, part dans la nuit de vendredi à samedi.
+- Une règle « du coucher à 22:00 » ne s'applique pas les soirs où le soleil se couche après 22 h.
+- Sans `POSITION`, l'API refuse ces heures ; celles déjà enregistrées sont suspendues, et la page Règles le dit.
 
 ## Mode absence
 
@@ -336,6 +348,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
 | `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles, les horaires et la présence simulée |
+| `POSITION` | aucune : rien ne suit le soleil | latitude et longitude de la maison, comme `48.85,2.35` ; latitude de -65 à 65 |
 | `ROBOT` | `simule` | robot aspirateur à piloter ; seul le robot simulé existe pour l'instant |
 | `VOIX_MODELES` | `API/modeles` | dossier des modèles de la commande vocale |
 | `PORT` | `7000` | port de l'API |

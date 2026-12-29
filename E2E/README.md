@@ -1,6 +1,6 @@
 # Essais de bout en bout
 
-Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » comme une personne, en largeur téléphone (390 px) puis ordinateur (1280 px) : allumer une lampe, lancer une ambiance, la laisser partir seule à l'heure réglée, partir en mode absence, ouvrir la porte, la verrouiller par une ambiance, créer puis supprimer un compte. Il faut Node 26 ou plus.
+Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » comme une personne, en largeur téléphone (390 px) puis ordinateur (1280 px) : allumer une lampe, lancer une ambiance, la laisser partir seule à l'heure réglée, suivre le coucher du soleil, partir en mode absence, ouvrir la porte, la verrouiller par une ambiance, créer puis supprimer un compte. Il faut Node 26 ou plus.
 
 ## Lancer
 
@@ -20,6 +20,6 @@ Après un échec, `resultats/echecs` garde une capture d'écran et le film des g
 
 ## Ce qui est vrai, ce qui est simulé
 
-Chaque essai a sa propre maison, jetable : l'API de démo avec sa base et sa carte simulée, et le back-office construit, à la même adresse. Il y est toujours 14 h passées : personne au salon, donc aucune lampe qui s'allume seule.
+Chaque essai a sa propre maison, jetable : l'API de démo avec sa base et sa carte simulée, et le back-office construit, à la même adresse. Il y est toujours 14 h passées : personne au salon, donc aucune lampe qui s'allume seule. Le soleil s'y couche vers 18 h.
 
 Le micro et le téléphone sont simulés, et l'écoute aussi : l'enregistrement part bien du navigateur à l'API, mais les mots et la voix reconnus sont donnés par l'essai. Les vrais modèles se mesurent à part (`npm run voix:mesurer`, dans `API`).
