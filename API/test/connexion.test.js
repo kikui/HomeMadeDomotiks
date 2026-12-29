@@ -96,25 +96,40 @@ test('création : e-mail déjà pris 409, champ manquant 400', async () => {
     assert.equal((await post('/create', { password: 'x' }, entetes)).status, 400);
 });
 
+// Les routes réservées aux administrateurs refusent tous ces appels.
+const refus = () => [
+    ['sans jeton', {}, 401],
+    ['compte simple', bearer(jeton({ isAdmin: false })), 401],
+    ['jeton sans rôle', bearer(jeton({ isAdmin: undefined })), 401],
+    ['jeton expiré', bearer(jeton({ expiresAt: Date.now() - 1 })), 401],
+    ['jeton sans date de fin', bearer(jeton({ expiresAt: undefined })), 401],
+    ['autre secret', bearer(jeton({}, 'autre-secret')), 400],
+    ['jeton non signé', bearer(jeton({}, '', { algorithm: 'none' })), 400],
+    ['pas un jeton', bearer('nimporte-quoi'), 400],
+];
+
 test('création refusée sans jeton d’administrateur valable', async () => {
-    const cas = [
-        ['sans jeton', {}, 401],
-        ['compte simple', bearer(jeton({ isAdmin: false })), 401],
-        ['jeton sans rôle', bearer(jeton({ isAdmin: undefined })), 401],
-        ['jeton expiré', bearer(jeton({ expiresAt: Date.now() - 1 })), 401],
-        ['jeton sans date de fin', bearer(jeton({ expiresAt: undefined })), 401],
-        ['autre secret', bearer(jeton({}, 'autre-secret')), 400],
-        ['jeton non signé', bearer(jeton({}, '', { algorithm: 'none' })), 400],
-        ['pas un jeton', bearer('nimporte-quoi'), 400],
-    ];
-    for (const [nom, entetes, statut] of cas) {
+    for (const [nom, entetes, statut] of refus()) {
         assert.equal((await post('/create', nouveau, entetes)).status, statut, nom);
     }
     assert.equal(await User.countDocuments(), 2);
 });
 
-test('liste des comptes : jamais de mot de passe', async () => {
-    const res = await fetch(url + '/all', { headers: bearer(jeton()) });
+test('liste des comptes refusée sans jeton d’administrateur valable, sans rien en montrer', async () => {
+    for (const [nom, entetes, statut] of refus()) {
+        const res = await fetch(url + '/all', { headers: entetes });
+        assert.equal(res.status, statut, nom);
+        assert.doesNotMatch(await res.text(), /exemple\.test/, nom);
+    }
+});
+
+test('liste des comptes : l’administrateur connecté la lit, un membre connecté non', async () => {
+    const lire = async (email) => {
+        const { token } = await (await post('/login', { email, password: 'bon-mdp' })).json();
+        return fetch(url + '/all', { headers: bearer(token) });
+    };
+    assert.equal((await lire(membre.email)).status, 401);
+    const res = await lire(admin.email);
     assert.equal(res.status, 200);
     const { users } = await res.json();
     assert.equal(users.length, 2);

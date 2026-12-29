@@ -4,6 +4,6 @@ const { loggedIn, adminOnly } = require("../helpers/user.middleware");
 
 router.post('/create', loggedIn, adminOnly, userController.create);
 router.post('/login', userController.login);
-router.get('/all', userController.getAll)
+router.get('/all', loggedIn, adminOnly, userController.getAll);
 
 module.exports = router;
