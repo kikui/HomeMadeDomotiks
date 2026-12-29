@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes et une bande LED) et deux ambiances (« Soirée film », « Bonne nuit »).
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées et deux ambiances (« Soirée film », « Bonne nuit »).
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -35,6 +35,8 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer |
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes |
+| `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
+| `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
 | `POST /card/sync` | carte (clé `CARD_KEY`) | échange avec une carte : [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md) |
 
 Refus : `401` sans connexion valable (jeton absent, expiré ou falsifié : se reconnecter), `403` si le compte connecté n'a
@@ -79,9 +81,26 @@ curl -X POST http://127.0.0.1:7000/api/v1/ambiances/…/launch -H 'Authorization
 
 Autres refus : `400` ambiance mal formée, `404` ambiance inconnue, `409` nom déjà pris (majuscules ou pas) ou 50 ambiances atteintes.
 
+## Capteurs
+
+```sh
+curl http://127.0.0.1:7000/api/v1/capteurs -H 'Authorization: Bearer …'
+# {"capteurs":[{"card":"demo","id":"salon","room":"Salon","measures":{"presence":true,"temperature":20.4,"humidity":45},"presenceAt":"…","isOnline":true}, …]}
+curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H 'Authorization: Bearer …'
+# {"from":"…","to":"…","stepMinutes":30,"points":[{"at":"…","presence":false,"temperature":19.8,"humidity":46}, …]}
+```
+
+- `measures` : une mesure absente n'existe pas sur ce capteur ; `null` : il n'arrive pas à la lire ;
+- `presenceAt` : dernière présence vue depuis le démarrage de l'API, ou `null` ;
+- `points` : un toutes les 5 minutes sur un jour, toutes les 30 sur une semaine ; `at` en est le début, le dernier est encore
+  en cours. `presence` y dit si quelqu'un est passé. Aucun point quand la carte se taisait.
+
+Les mesures sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
+une panne de la base, les points attendent en mémoire, un jour au plus. Refus : `400` période inconnue, `404` capteur inconnu.
+
 ## Une carte simulée de plus
 
-Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural) :
+Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural ; `salon`, quelqu'un y entre ou en sort) :
 
 ```sh
 CARD_KEY=essai npm run demo                    # terminal 1 : l'API avec une clé connue
