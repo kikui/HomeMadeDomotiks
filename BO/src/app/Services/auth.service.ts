@@ -1,23 +1,15 @@
-import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { getToken, Token, TokenUser } from '../Models/token.model';
-import { JwtHelperService } from '@auth0/angular-jwt';
-import * as moment from 'moment';
-import { environment } from 'src/environments/environment';
+import { API_URL } from '../api';
+import { decodeToken, getToken, TokenUser } from '../Models/token.model';
 
 @Injectable({
     providedIn: 'root'
 })
 export class AuthService {
 
-    private authUrl = environment.apiVersion + '/user/login';
-
-    private helper: JwtHelperService;
-
-    constructor(private httpClient: HttpClient) {
-        this.helper = new JwtHelperService();
-    }
+    private httpClient = inject(HttpClient);
 
     // « Se souvenir de moi » : seul l'e-mail reste dans le navigateur, jamais le mot de passe.
     getRememberedEmail(): string | null {
@@ -36,9 +28,8 @@ export class AuthService {
         localStorage.removeItem('rememberedEmail');
     }
 
-    login(email: string, pwd: string): Observable<TokenUser> {
-        return this.httpClient
-            .post<TokenUser>(environment.apiUrl + this.authUrl, { email: email, password: pwd })
+    login(email: string, password: string): Observable<TokenUser> {
+        return this.httpClient.post<TokenUser>(API_URL + '/user/login', { email, password });
     }
 
     logout() {
@@ -46,20 +37,12 @@ export class AuthService {
         this.forgetEmail();
     }
 
-    public isLoggedIn() {
-        let expiration = this.getExpiration();
-        if(expiration === null) return false;
-        return moment().isBefore(expiration);
+    isLoggedIn(): boolean {
+        const token = decodeToken(getToken());
+        return token !== null && Date.now() < token.expiresAt;
     }
 
-    getExpiration() {
-        const decodedToken = this.helper.decodeToken(getToken());
-        if (decodedToken === null) return null
-        return moment(decodedToken.expiresAt);
-    }
-
-    public isAdmin(): boolean {
-        const decodedToken = this.helper.decodeToken(getToken());
-        return decodedToken.isAdmin === true;
+    isAdmin(): boolean {
+        return decodeToken(getToken())?.isAdmin === true;
     }
 }

@@ -1,16 +1,17 @@
-import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { environment } from 'src/environments/environment';
-import { User } from '../Models/user.model'
+import { inject, Injectable } from '@angular/core';
+import { map, Observable } from 'rxjs';
+import { API_URL } from '../api';
+import { User } from '../Models/user.model';
 
 @Injectable({
     providedIn: 'root'
 })
 export class UsersService {
-    constructor(private httpClient: HttpClient) {}
 
-    getAllUser(): Observable<Array<User>> {
-        return this.httpClient.get<Array<User>>(environment.apiUrl + '/api/v1/user/all');
+    private httpClient = inject(HttpClient);
+
+    getAllUser(): Observable<User[]> {
+        return this.httpClient.get<{ users: User[] }>(API_URL + '/user/all').pipe(map(({ users }) => users));
     }
 }

@@ -1,58 +1,68 @@
-import { Component, OnInit } from '@angular/core';
-import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
-import { environment } from '../../../environments/environment';
-import { AuthService } from 'src/app/Services/auth.service';
-import { saveToken, TokenUser } from 'src/app/Models/token.model';
+import { version } from '../../../../package.json';
+import { saveToken } from '../../Models/token.model';
+import { AuthService } from '../../Services/auth.service';
 
 @Component({
     selector: 'app-login',
+    imports: [
+        ReactiveFormsModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatIconModule, MatInputModule
+    ],
     templateUrl: './login.component.html',
-    styleUrls: ['./login.component.scss']
+    styleUrl: './login.component.scss'
 })
+export class LoginComponent {
 
-export class LoginComponent implements OnInit {
+    private authService = inject(AuthService);
+    private router = inject(Router);
+    private route = inject(ActivatedRoute);
 
-    appVersion = environment.version;
+    readonly appVersion = version;
+    readonly error = signal('');
+    readonly hide = signal(true);
 
-    error: string;
-    loginForm: FormGroup;
-    hide = true;
+    readonly loginForm = inject(NonNullableFormBuilder).group({
+        login: ['', Validators.required],
+        password: ['', Validators.required],
+        rememberMe: false
+    });
 
-    private returnUrl: string;
-
-    constructor(private fb: FormBuilder, private authService: AuthService,
-        private router: Router, private route: ActivatedRoute) {
-        this.loginForm = this.fb.group({
-            login: [null, Validators.required],
-            password: [null, Validators.required],
-            rememberMe: new FormControl(false)
-        });
-    }
-
-    ngOnInit(): void {
-        this.returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/infos';
+    constructor() {
         const email = this.authService.getRememberedEmail();
         if (email) {
             this.loginForm.patchValue({ login: email, rememberMe: true });
         }
     }
 
-    login(loginForm: FormGroup) {
-        this.error = '';
-        if (loginForm.valid) {
-            if (loginForm.value.rememberMe) {
-                this.authService.rememberEmail(loginForm.value.login);
-            } else {
-                this.authService.forgetEmail();
-            }
-            this.authService.login(loginForm.value.login, loginForm.value.password).subscribe((data: TokenUser) => {
-                saveToken(data.token);
-                this.router.navigate([this.returnUrl]);
-            }, error => {
-                console.error('An error occurred', error);
-                this.error = 'Veuillez vérifier vos informations de connexion';
-            })
+    login() {
+        this.error.set('');
+        if (!this.loginForm.valid) return;
+
+        const { login, password, rememberMe } = this.loginForm.getRawValue();
+        if (rememberMe) {
+            this.authService.rememberEmail(login);
+        } else {
+            this.authService.forgetEmail();
         }
+        this.authService.login(login, password).subscribe({
+            next: ({ token }) => {
+                saveToken(token);
+                this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || '/infos');
+            },
+            error: (err: HttpErrorResponse) => {
+                // L'API répond 400 à un mauvais e-mail ou mot de passe ; le reste est une panne.
+                this.error.set(err.status === 400
+                    ? 'Veuillez vérifier vos informations de connexion'
+                    : "L'API ne répond pas, réessayez dans un instant");
+            }
+        });
     }
 }
