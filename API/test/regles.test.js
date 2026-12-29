@@ -15,6 +15,8 @@ const Absence = require('../src/models/absence.model');
 const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
 const Regle = require('../src/models/regle.model');
+const Robot = require('../src/models/robot.model');
+const { SimulatedRobot } = require('../src/robots/simule');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
 const SECONDE = 1000;
@@ -24,7 +26,7 @@ const JOUR = 24 * HEURE;
 // Un jour d'hiver à midi, heure de Paris (UTC+1).
 const MIDI = Date.parse('2030-01-15T11:00:00Z');
 
-let mongo, server, url, carte, presence;
+let mongo, server, url, carte, presence, robot;
 
 before(async () => {
     mongo = await MongoMemoryServer.create();
@@ -48,6 +50,8 @@ beforeEach(async () => {
     mock.timers.setTime(MIDI);
     Lumos.clear();
     await Promise.all([Capteur.clear(), Regle.clear(), Absence.clear()]);
+    robot = new SimulatedRobot();
+    Robot.use(robot);
     presence = { salon: false, chambre: false };
     carte = nouvelleCarte('demo');
     await passer();
@@ -267,7 +271,9 @@ test('supprimer une règle laisse sa lampe comme elle est', async () => {
 });
 
 test('absence : tout s’éteint, les règles se taisent, elles reprennent au retour', async () => {
-    assert.deepEqual(await lire('/absence'), { isActive: false, simulates: true, since: null, stillOn: [] });
+    assert.deepEqual(await lire('/absence'), {
+        isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null,
+    });
     await creer();
     await occuper('salon', true);
     carte.press('bande');
@@ -363,8 +369,76 @@ test('un redémarrage de l’API pendant l’absence ne l’arrête pas et garde
     assert.deepEqual([await lire('/absence'), allumees()], [avant, lampe]);
 });
 
+// Le départ du robot s'enregistre après la réponse.
+async function departEnregistre() {
+    for (let i = 0; i < 100; i++) {
+        if ((await mongoose.model('absences').findById('maison').lean()).robotDue === false) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.fail('départ du robot jamais enregistré');
+}
+
+test('absence : le robot part une fois, au départ ; ni un réglage ni un redémarrage ne le relancent', async () => {
+    await partir();
+    await passer();
+    assert.equal(robot.read().status, 'cleaning');
+    await passer(3 * HEURE);
+    assert.equal(robot.read().status, 'docked');
+    await departEnregistre();
+    await Absence.load();
+    await passer(HEURE);
+    await partir({ simulates: false });
+    await partir({ cleans: false });
+    await partir({ cleans: true });
+    await passer(HEURE);
+    assert.equal(robot.read().status, 'docked');
+
+    await appeler('PUT', '/absence', { isActive: false });
+    await passer();
+    assert.equal(robot.read().status, 'docked', 'le retour ne le lance pas');
+    await partir();
+    await passer();
+    assert.equal(robot.read().status, 'cleaning', 'le départ suivant, si');
+});
+
+test('absence sans robot : le choix est gardé d’une fois sur l’autre, redémarrage compris', async () => {
+    assert.equal((await partir({ cleans: false })).cleans, false);
+    await appeler('PUT', '/absence', { isActive: false });
+    await Absence.load();
+    assert.equal((await partir()).cleans, false);
+    await passer(HEURE);
+    assert.equal(robot.read().status, 'docked');
+});
+
+test('robot empêché au départ : l’absence dit pourquoi, et il part dès qu’il peut, redémarrage compris', async () => {
+    robot = new SimulatedRobot({ battery: 5 });
+    Robot.use(robot);
+    await partir();
+    await passer();
+    assert.equal((await lire('/absence')).robotProblem, 'Batterie trop faible (5 %)');
+    await Absence.load();
+    await passer(10 * MINUTE);
+    assert.equal(robot.read().status, 'docked');
+    assert.equal((await lire('/absence')).robotProblem, 'Batterie trop faible (10 %)');
+    await passer(30 * MINUTE);
+    assert.equal(robot.read().status, 'cleaning');
+    assert.equal((await lire('/absence')).robotProblem, null);
+});
+
+test('robot empêché puis retour à la maison : il ne part plus', async () => {
+    robot.block('brosse coincée');
+    await partir();
+    await passer();
+    assert.equal((await lire('/absence')).robotProblem, 'Robot bloqué : brosse coincée');
+    await appeler('PUT', '/absence', { isActive: false });
+    robot.release();
+    await passer(HEURE);
+    assert.equal(robot.read().status, 'idle');
+    assert.equal((await lire('/absence')).robotProblem, null);
+});
+
 test('absence mal demandée : 400, rien ne change', async () => {
-    for (const corps of [undefined, {}, { isActive: 'true' }, { isActive: 1 }, { isActive: true, simulates: null }]) {
+    for (const corps of [undefined, {}, { isActive: 'true' }, { isActive: 1 }, { isActive: true, simulates: null }, { isActive: true, cleans: 'oui' }]) {
         assert.equal((await appeler('PUT', '/absence', corps)).status, 400, JSON.stringify(corps));
     }
     assert.equal((await lire('/absence')).isActive, false);

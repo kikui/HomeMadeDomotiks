@@ -1,10 +1,12 @@
 // Le mode absence : tout s'éteint, les règles se taisent, et le soir une lampe à la fois s'allume, comme si quelqu'un
-// passait d'une pièce à l'autre. En base : un redémarrage de l'API pendant les vacances ne l'arrête pas.
+// passait d'une pièce à l'autre. Le robot aspirateur, lui, part une fois, au départ. En base : un redémarrage de l'API
+// pendant les vacances n'arrête pas l'absence et ne relance pas le robot.
 const crypto = require('node:crypto');
 const mongoose = require('mongoose');
 const { houseTime } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Lumos = require('./lumos.model');
+const Robot = require('./robot.model');
 
 const ONLY_ID = 'maison';
 // D'abord tout éteindre, sans rien rallumer sous les yeux de celui qui part.
@@ -13,21 +15,29 @@ const QUIET_MS = 15 * 60_000;
 const EVENING = { start: 18 * 60, end: 22 * 60 + 30, vary: 45 };
 // Le temps passé dans une pièce.
 const STAY_MINUTES = 40;
+// Le robot n'a pas pu partir (batterie, bloqué, injoignable) : réessayer après ce délai.
+const ROBOT_RETRY_MS = 60_000;
 
 const Absence = mongoose.model('absences', new mongoose.Schema({
     _id: String,
     isActive: { type: Boolean, required: true },
     simulates: { type: Boolean, required: true },
+    // Lancer le robot au départ.
+    cleans: { type: Boolean, default: true },
+    // Il n'est pas encore parti.
+    robotDue: { type: Boolean, default: false },
     since: { type: Date, default: null },
     // Tiré au sort à chaque départ : sans lui, personne ne peut prévoir quelle lampe s'allumera.
     seed: { type: String, default: null },
 }, { versionKey: false }));
 
-const AT_HOME = { isActive: false, simulates: true, since: null, seed: null };
+const AT_HOME = { isActive: false, simulates: true, cleans: true, robotDue: false, since: null, seed: null };
 let state = AT_HOME;
 // « card/id » → l'état que la lampe a déjà pris pendant cette absence. Une fois pris, il n'est plus imposé jusqu'au
 // prochain changement : qui vient arroser les plantes peut allumer.
 const reached = new Map();
+// Le lancement du robot : un essai à la fois. problem : pourquoi le dernier a échoué, ou null.
+let launch = { isRunning: false, nextTryAt: 0, problem: null };
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 
@@ -47,10 +57,16 @@ function simulated(lamps) {
     return draws.reduce((best, one) => (one.value > best.value ? one : best)).key;
 }
 
+function forget() {
+    reached.clear();
+    launch = { isRunning: false, nextTryAt: 0, problem: null };
+}
+
 exports.load = async function () {
     const saved = await Absence.findById(ONLY_ID).lean();
-    state = saved ? { ...saved, since: saved.since && saved.since.getTime() } : AT_HOME;
-    reached.clear();
+    // AT_HOME d'abord : une absence enregistrée par une version plus ancienne n'a pas tous les champs.
+    state = saved ? { ...AT_HOME, ...saved, since: saved.since && saved.since.getTime() } : AT_HOME;
+    forget();
 };
 
 exports.isActive = () => state.isActive;
@@ -58,33 +74,60 @@ exports.isActive = () => state.isActive;
 exports.get = () => ({
     isActive: state.isActive,
     simulates: state.simulates,
+    cleans: state.cleans,
     since: state.since && new Date(state.since).toISOString(),
     // Pas encore éteintes depuis le départ : la carte n'a pas répondu, ou est hors ligne.
     stillOn: state.isActive
         ? Lumos.findAll().filter((lamp) => lamp.isActive && !reached.has(keyOf(lamp))).map(({ card, id, name }) => ({ card, id, name }))
         : [],
+    // Ce qui empêche le robot de partir, ou null.
+    robotProblem: state.robotDue ? launch.problem : null,
 });
 
 exports.set = async function (source) {
-    const { isActive, simulates = state.simulates } = source ?? {};
+    const { isActive, simulates = state.simulates, cleans = state.cleans } = source ?? {};
     if (typeof isActive !== 'boolean') fail(400, 'isActive : true ou false');
     if (typeof simulates !== 'boolean') fail(400, 'simulates : true ou false');
-    // Déjà parti : changer la simulation ne recommence pas l'absence.
+    if (typeof cleans !== 'boolean') fail(400, 'cleans : true ou false');
+    // Déjà parti : changer un réglage ne recommence pas l'absence, et le robot ne repart pas.
     const isSame = isActive === state.isActive;
-    const next = {
-        isActive, simulates,
-        since: isSame ? state.since : isActive ? Date.now() : null,
-        seed: isSame ? state.seed : isActive ? crypto.randomUUID() : null,
+    // Seulement ce qui change : le robot peut partir pendant l'enregistrement.
+    const changes = {
+        isActive, simulates, cleans,
+        ...(!isSame && { since: isActive ? Date.now() : null, seed: isActive ? crypto.randomUUID() : null }),
+        ...((!isSame || !cleans) && { robotDue: isActive && cleans }),
     };
-    await Absence.replaceOne({ _id: ONLY_ID }, next, { upsert: true });
-    if (!isSame) reached.clear();
-    state = next;
+    await Absence.updateOne({ _id: ONLY_ID }, { $set: changes }, { upsert: true });
+    if (!isSame) forget();
+    state = { ...state, ...changes };
     if (isActive) exports.run();
     return exports.get();
 };
 
-// Donne à chaque lampe l'état voulu, jusqu'à ce que sa carte le confirme. À chaque échange avec une carte.
+async function launchRobot() {
+    const mine = launch;
+    if (!state.robotDue || mine.isRunning || Date.now() < mine.nextTryAt) return;
+    mine.isRunning = true;
+    const { since } = state;
+    try {
+        await Robot.start();
+        // Parti entre-temps pour une autre absence, ou rentré : ce lancement ne la regarde pas.
+        if (mine === launch) state = { ...state, robotDue: false };
+        await Absence.updateOne({ _id: ONLY_ID, since }, { $set: { robotDue: false } });
+    } catch (err) {
+        // Sans status : la base, pas le robot. Il est parti.
+        if (!err.status) return console.error(err);
+        mine.problem = err.message;
+        mine.nextTryAt = Date.now() + ROBOT_RETRY_MS;
+    } finally {
+        mine.isRunning = false;
+    }
+}
+
+// Donne à chaque lampe l'état voulu, jusqu'à ce que sa carte le confirme, et lance le robot. À chaque échange
+// avec une carte.
 exports.run = function () {
+    launchRobot();
     const lamps = Lumos.findAll().filter((lamp) => lamp.isOnline);
     const chosen = simulated(lamps);
     for (const lamp of lamps) {
@@ -99,6 +142,6 @@ exports.run = function () {
 
 exports.clear = async function () {
     state = AT_HOME;
-    reached.clear();
+    forget();
     await Absence.deleteMany({});
 };

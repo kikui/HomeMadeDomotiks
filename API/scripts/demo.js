@@ -1,5 +1,5 @@
 // L'API sans rien installer : un MongoDB jetable en mémoire, deux comptes, deux ambiances, une règle et une semaine
-// de mesures d'exemple, et une carte simulée, perdus à l'arrêt.
+// de mesures d'exemple, une carte et un robot aspirateur simulés, perdus à l'arrêt.
 const crypto = require('node:crypto');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 
@@ -40,7 +40,11 @@ async function main() {
     const Ambiance = require('../src/models/ambiance.model');
     const Capteur = require('../src/models/capteur.model');
     const Regle = require('../src/models/regle.model');
+    const Robot = require('../src/models/robot.model');
     const User = require('../src/models/user.model');
+    const { SimulatedRobot } = require('../src/robots/simule');
+    // Une minute de robot passe en une seconde : un nettoyage entier se voit en moins d'une minute.
+    Robot.use(new SimulatedRobot({ minuteMs: 1000 }));
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
         await User.createUser(email, pseudo, await bcrypt.hash(MOT_DE_PASSE, 10), isAdmin);

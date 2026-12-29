@@ -11,6 +11,8 @@ module.exports = {
     MONGO_URL: process.env.MONGO_URL || 'mongodb://127.0.0.1:27017/api',
     // Le fuseau de la maison, pour les heures des règles et de la présence simulée.
     TIME_ZONE: process.env.TIME_ZONE || 'Europe/Paris',
+    // Le robot aspirateur : voir src/robots/index.js.
+    ROBOT: process.env.ROBOT || 'simule',
     PORT: process.env.PORT || 7000,
     // Vide : toutes les interfaces.
     HOST: process.env.HOST || undefined,
