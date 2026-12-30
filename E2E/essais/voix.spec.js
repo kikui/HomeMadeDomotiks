@@ -69,6 +69,39 @@ test('à la voix : éteindre une pièce au bout d’un temps choisi, et annuler'
     await expect.poll(() => maison.lamps(), { timeout: 10_000 }).toEqual({ plafond: true, chevet: false, bande: true });
 });
 
+test('à la voix : une prise se nomme, « allume tout » n’y touche pas', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await expect(page.getByText('« Allume le ventilateur » ou « Éteins le déshumidificateur »')).toBeVisible();
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('ma-voix.png'), fullPage: true });
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const ventilateur = async () => (await maison.read('lumos')).prises.find(({ id }) => id === 'ventilateur').isActive;
+    await say('Allume tout');
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: true, chevet: true, bande: true });
+    expect(await ventilateur()).toBe(false);
+
+    await say('Allume le ventilateur');
+    await expect(page.getByText('Allumé : Ventilateur.')).toBeVisible();
+    await expect(lamp(page, 'Ventilateur')).toContainText('En marche');
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('lumos.png') });
+    await say('Éteins tout');
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
+    expect(await ventilateur()).toBe(true);
+
+    await say('N’éteins pas le ventilateur');
+    await expect(page.getByRole('alert')).toContainText('N’éteins pas le ventilateur');
+    expect(await ventilateur()).toBe(true);
+    await say('Éteins le ventilateur');
+    await expect(lamp(page, 'Ventilateur')).toContainText("À l'arrêt");
+    expect(await ventilateur()).toBe(false);
+});
+
 test('à la voix : une ambiance se lance sur un ordre, pas sur une question coupée ni un constat', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await learnVoice(page);
