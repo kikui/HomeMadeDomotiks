@@ -229,7 +229,7 @@ describe('Alertes', () => {
         expect(text('nav a[href$=lumos] .badge')).toEqual(['1 alerte']);
         expect(text('nav a[href$=capteurs] .badge')).toEqual(['1 alerte']);
         expect(text('app-alertes li p')).toEqual([
-            'Carte « entree » : ne répond plus, depuis 45 min.', 'Lampes injoignables : Plafonnier (Entrée), Applique.'
+            'Carte « entree » : ne répond plus, depuis 45 min.', 'Injoignables : Plafonnier (Entrée), Applique.'
         ]);
         // De retour : l'alerte s'en va seule.
         await wait(9_990);

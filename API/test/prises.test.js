@@ -1,0 +1,380 @@
+// Les prises commandées et les règles d'air : une base, une carte simulée ; seule l'heure est simulée, `passer(minutes)` l'avance en
+// échangeant et en appelant Air.run() toutes les dix secondes.
+const { test, before, after, beforeEach, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+const SECRET = crypto.randomBytes(32).toString('hex');
+const KEY = crypto.randomBytes(32).toString('hex');
+process.env.TOKEN_SECRET = SECRET;
+process.env.CARD_KEY = KEY;
+const app = require('../src/app');
+const Absence = require('../src/models/absence.model');
+const Air = require('../src/models/air.model');
+const Capteur = require('../src/models/capteur.model');
+const Carte = require('../src/models/carte.model');
+const Journal = require('../src/models/journal.model');
+const Lumos = require('../src/models/lumos.model');
+const Pause = require('../src/models/pause.model');
+const Prise = require('../src/models/prise.model');
+const Regle = require('../src/models/regle.model');
+const Robot = require('../src/models/robot.model');
+const User = require('../src/models/user.model');
+const { SimulatedRobot } = require('../src/robots/simule');
+const { SimulatedCard, PLUGS } = require('../scripts/carte-simulee');
+
+const MINUTE = 60_000;
+const MIDI = Date.parse('2030-07-15T10:00:00Z');
+const CHAUD = { sensor: { card: 'demo', id: 'salon' }, plug: { card: 'demo', id: 'ventilateur' }, measure: 'temperature', above: 26, isEnabled: true };
+const HUMIDE = { sensor: { card: 'demo', id: 'bain' }, plug: { card: 'demo', id: 'deshumidificateur' }, measure: 'humidity', above: 65, isEnabled: true };
+
+let mongo, server, url, carte, air;
+User.trust({ x: false });
+
+before(async () => {
+    mongo = await MongoMemoryServer.create();
+    await mongoose.connect(mongo.getUri('test'));
+    await Capteur.init();
+    mock.timers.enable({ apis: ['Date'], now: MIDI });
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    url = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+    mock.timers.reset();
+    server?.close();
+    await mongoose.disconnect();
+    await mongo?.stop();
+});
+
+const brancher = (plugs = PLUGS) => new SimulatedCard({
+    url, key: KEY, id: 'demo', plugs,
+    sensors: [['salon', 'Salon'], ['bain', 'Salle de bain']].map(([id, room]) => ({ id, room, read: () => ({ ...air[id] }) })),
+});
+
+beforeEach(async () => {
+    mock.timers.setTime(MIDI);
+    Lumos.clear();
+    Prise.clear();
+    await Promise.all([Capteur, Regle, Absence, Pause, Journal, Air, Carte].map((modele) => modele.clear()));
+    Robot.use(new SimulatedRobot());
+    air = { salon: { temperature: 22, humidity: 50 }, bain: { temperature: 22, humidity: 50 } };
+    carte = brancher();
+    await passer(0.5);
+});
+
+const appeler = (method, chemin, corps, connecte = true) => fetch(`${url}/api/v1${chemin}`, {
+    method,
+    headers: {
+        'Content-Type': 'application/json',
+        ...(connecte && { Authorization: `Bearer ${jwt.sign({ id: 'x', isAdmin: false, expiresAt: Date.now() + 86_400_000 }, SECRET)}` }),
+    },
+    body: corps === undefined ? undefined : JSON.stringify(corps),
+});
+const lire = async (chemin) => (await appeler('GET', chemin)).json();
+async function creer(regle) {
+    const res = await appeler('POST', '/air', regle);
+    assert.equal(res.status, 201);
+    return res.json();
+}
+async function echanger() {
+    for (let i = 0; i < 3; i++) await carte.sync();
+    await Air.run(Absence.isActive());
+    for (let i = 0; i < 2; i++) await carte.sync();
+}
+async function passer(minutes, estBranchee = true) {
+    for (let i = 0; i < minutes * 6; i++) {
+        mock.timers.tick(10_000);
+        if (estBranchee) await echanger();
+        else await Air.run(Absence.isActive());
+    }
+}
+const allumees = () => carte.plugs.filter(({ isActive }) => isActive).map(({ id }) => id);
+const commander = (isActive, id = 'ventilateur') => appeler('PUT', `/prises/demo/${id}`, { isActive });
+// La carte prend l'ordre avant qu'il n'expire.
+async function basculer(isActive, id) {
+    assert.equal((await commander(isActive, id)).status, 202);
+    await echanger();
+}
+async function lignes() {
+    await Journal.flush();
+    const { events } = await Journal.read({ id: 'x', isAdmin: true });
+    return events.map(({ text, how }) => [text, how]).reverse();
+}
+// L'API redémarre : la mémoire est perdue, la base reste.
+async function redemarrer() {
+    await Air.flush();
+    Lumos.clear();
+    Prise.clear();
+    await Promise.all([Air.load(), Absence.load(), Pause.load()]);
+}
+const envoyer = (plugs) => fetch(`${url}/api/v1/card/sync`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Card-Key': KEY },
+    body: JSON.stringify({ protocol: 1, card: 'autre', lamps: [], plugs }),
+});
+
+test('prises : lues avec les lampes, allumées et éteintes, l’état réel venant de la carte', async () => {
+    assert.deepEqual((await lire('/lumos')).prises, PLUGS.map((prise) => ({ card: 'demo', ...prise, wanted: null, isOnline: true })));
+    const res = await commander(true);
+    assert.equal(res.status, 202);
+    assert.deepEqual((({ isActive, wanted }) => ({ isActive, wanted }))(await res.json()), { isActive: false, wanted: { isActive: true } });
+    await echanger();
+    assert.deepEqual(allumees(), ['ventilateur']);
+    assert.deepEqual((await lire('/lumos')).prises[0].wanted, null);
+    carte.press('ventilateur');
+    await echanger();
+    assert.equal((await lire('/lumos')).prises[0].isActive, false);
+    // Les prises ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni la voix ne les voient.
+    assert.ok(!Lumos.findAll().some(({ id }) => id === 'ventilateur'));
+});
+
+test('prises : ordres refusés', async () => {
+    assert.equal((await appeler('PUT', '/prises/demo/ventilateur', { isActive: true }, false)).status, 401);
+    assert.equal((await commander('oui')).status, 400);
+    assert.equal((await commander(true, 'inconnue')).status, 404);
+    mock.timers.tick(6000);
+    assert.equal((await commander(true)).status, 409);
+});
+
+test('protocole : jamais un chauffage, et un message refusé ne change rien', async () => {
+    const [prise] = PLUGS;
+    assert.deepEqual(await (await envoyer([prise])).json(), { orders: [], nextSyncMs: 1000, plugOrders: [] });
+    for (const fausse of [{ ...prise, kind: 'heater' }, { ...prise, kind: undefined }, { ...prise, kind: 'toString' }, { ...prise, id: 'É' },
+        { ...prise, name: '' }, { ...prise, room: '' }, { ...prise, isActive: 1 }, null]) {
+        assert.equal((await envoyer([fausse])).status, 400, JSON.stringify(fausse));
+    }
+    assert.match((await (await envoyer([{ ...prise, kind: 'heater' }])).json()).message, /jamais un chauffage/);
+    assert.equal((await envoyer([prise, prise])).status, 400);
+    assert.equal((await envoyer(Array.from({ length: 17 }, (_, i) => ({ ...prise, id: `p${i}` })))).status, 400);
+    assert.equal(Prise.findAll().filter(({ card }) => card === 'autre').length, 1);
+});
+
+test('règles d’air : créer, lister, remplacer, supprimer ; gardées après un redémarrage', async () => {
+    const regle = await creer(CHAUD);
+    assert.deepEqual(regle, { id: regle.id, ...CHAUD });
+    const changee = await (await appeler('PUT', `/air/${regle.id}`, { ...CHAUD, above: 27.5 })).json();
+    assert.equal(changee.above, 27.5);
+    await redemarrer();
+    assert.deepEqual((await lire('/regles')).air, [changee]);
+    assert.equal((await appeler('DELETE', `/air/${regle.id}`)).status, 204);
+    assert.equal((await appeler('DELETE', `/air/${regle.id}`)).status, 404);
+    assert.equal((await appeler('PUT', `/air/${regle.id}`, CHAUD)).status, 404);
+    assert.deepEqual((await lire('/regles')).air, []);
+});
+
+test('règles d’air : refus, dont un déshumidificateur pour une pièce trop chaude', async () => {
+    assert.equal((await appeler('POST', '/air', CHAUD, false)).status, 401);
+    for (const fausse of [{ sensor: null }, { plug: { card: 'demo' } }, { measure: 'presence' }, { measure: 'toString' }, { above: 14 }, { above: 41 }, { above: '26' },
+        { above: null }, { isEnabled: 'oui' }, { plug: HUMIDE.plug }]) {
+        assert.equal((await appeler('POST', '/air', { ...CHAUD, ...fausse })).status, 400, JSON.stringify(fausse));
+    }
+    assert.deepEqual(Air.findAll(), []);
+});
+
+test('trop chaud : le ventilateur part au bout d’une minute, s’arrête un degré sous le seuil, une ligne au journal chacun', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 26;
+    await passer(3);
+    assert.deepEqual(allumees(), []);
+    air.salon.temperature = 27.4;
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+    // Une mesure isolée ne compte pas.
+    air.salon.temperature = 25;
+    await passer(1);
+    air.salon.temperature = 27.4;
+    await passer(1.5);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    // Autour du seuil, il ne clignote pas.
+    air.salon.temperature = 25.5;
+    await passer(5);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    air.salon.temperature = 25;
+    await passer(1.5);
+    assert.deepEqual(allumees(), []);
+    assert.deepEqual(await lignes(), [['Allumé : Ventilateur', 'Règle : trop chaud (Salon, 27,4 °C)'], ['Éteint : Ventilateur', 'Règle : plus trop chaud (Salon)']]);
+});
+
+test('trop humide : le déshumidificateur seul, l’autre prise ne bouge pas', async () => {
+    await creer(CHAUD);
+    await creer(HUMIDE);
+    air.bain.humidity = 80;
+    await passer(1.5);
+    assert.deepEqual(allumees(), ['deshumidificateur']);
+    air.bain.humidity = 60;
+    await passer(1.5);
+    assert.deepEqual(allumees(), []);
+});
+
+test('deux règles pour une prise : elle tourne tant que l’une la demande', async () => {
+    await creer(CHAUD);
+    await creer({ ...CHAUD, measure: 'humidity', above: 65 });
+    Object.assign(air.salon, { temperature: 28, humidity: 80 });
+    await passer(1.5);
+    air.salon.temperature = 20;
+    await passer(2);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    air.salon.humidity = 50;
+    await passer(2);
+    assert.deepEqual(allumees(), []);
+});
+
+test('à la main : ce qui est allumé le reste, ce qui est éteint ne repart qu’à la prochaine fois', async () => {
+    await creer(CHAUD);
+    await basculer(true);
+    air.salon.temperature = 28;
+    await passer(2);
+    air.salon.temperature = 22;
+    await passer(2);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await basculer(false);
+
+    air.salon.temperature = 28;
+    await passer(2);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    // Par le bouton de la prise, puis par la page.
+    for (const eteindre of [() => carte.press('ventilateur'), () => basculer(false)]) {
+        await eteindre();
+        await passer(5);
+        assert.deepEqual(allumees(), []);
+        await redemarrer();
+        await passer(2);
+        assert.deepEqual(allumees(), []);
+        air.salon.temperature = 22;
+        await passer(2);
+        air.salon.temperature = 28;
+        await passer(2);
+        assert.deepEqual(allumees(), ['ventilateur']);
+    }
+});
+
+test('capteur muet : dix minutes, puis la prise s’éteint', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    air.salon.temperature = null;
+    await passer(9);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await passer(1.5);
+    assert.deepEqual(allumees(), []);
+    assert.deepEqual((await lignes()).at(-1), ['Éteint : Ventilateur', 'Règle : plus aucune mesure (Salon)']);
+});
+
+test('redémarrage de l’API : ce que la règle avait allumé s’éteint encore ; coupure de courant : il repart', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    await redemarrer();
+    air.salon.temperature = 22;
+    await passer(1.5);
+    assert.deepEqual(allumees(), []);
+
+    air.salon.temperature = 28;
+    await passer(1.5);
+    await passer(1, false);
+    // La carte revient, relais ouverts.
+    carte = brancher();
+    await passer(0.5);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    assert.equal((await lignes()).filter(([text]) => text.startsWith('Allumé')).length, 2);
+});
+
+test('règle désactivée, supprimée ou changée : ce qu’elle avait allumé s’éteint', async () => {
+    const { id } = await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    await appeler('PUT', `/air/${id}`, { ...CHAUD, isEnabled: false });
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+    assert.deepEqual((await lignes()).at(-1), ['Éteint : Ventilateur', 'Règle arrêtée']);
+    await appeler('PUT', `/air/${id}`, CHAUD);
+    await passer(1.5);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    // Un seuil encore dépassé ne coupe rien ; relevé au-dessus de la mesure, il éteint.
+    await appeler('PUT', `/air/${id}`, { ...CHAUD, above: 27 });
+    await passer(0.5);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await appeler('PUT', `/air/${id}`, { ...CHAUD, above: 30 });
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+    await appeler('PUT', `/air/${id}`, CHAUD);
+    await passer(1.5);
+    await appeler('DELETE', `/air/${id}`);
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+});
+
+test('mode absence : tout s’éteint au départ, la règle se tait, et reprend au retour', async () => {
+    await creer(CHAUD);
+    await basculer(true, 'deshumidificateur');
+    air.salon.temperature = 28;
+    await passer(1.5);
+    assert.deepEqual(allumees(), ['ventilateur', 'deshumidificateur']);
+    assert.equal((await appeler('PUT', '/absence', { isActive: true })).status, 200);
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+    await passer(5);
+    await redemarrer();
+    await passer(5);
+    assert.deepEqual(allumees(), []);
+    // Qui vient arroser les plantes peut allumer, redémarrage compris.
+    await basculer(true);
+    await passer(1);
+    await redemarrer();
+    await passer(1);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await basculer(false);
+    await passer(1);
+    assert.deepEqual((await lignes()).filter(([text]) => text.startsWith('Éteint')),
+        [['Éteint : Ventilateur', 'Au départ'], ['Éteint : Déshumidificateur', 'Au départ']]);
+
+    await appeler('PUT', '/absence', { isActive: false });
+    await passer(0.5);
+    assert.deepEqual(allumees(), ['ventilateur']);
+});
+
+test('mode absence : une carte débranchée au départ éteint à son retour', async () => {
+    await basculer(true);
+    await appeler('PUT', '/absence', { isActive: true });
+    await passer(3, false);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+});
+
+test('pause de la pièce : la règle n’allume ni n’éteint, puis reprend', async () => {
+    const { id } = await creer(HUMIDE);
+    assert.deepEqual((await lire('/regles')).rooms, [{ room: 'Salle de bain', minutesLeft: null, regles: [id] }]);
+    const pause = (minutes) => appeler('PUT', '/regles/pause', { room: 'Salle de bain', minutes });
+    assert.equal((await pause(10)).status, 200);
+    air.bain.humidity = 80;
+    await passer(5);
+    assert.deepEqual(allumees(), []);
+    await passer(5.5);
+    assert.deepEqual(allumees(), ['deshumidificateur']);
+    await pause(10);
+    air.bain.humidity = 50;
+    await passer(5);
+    assert.deepEqual(allumees(), ['deshumidificateur']);
+    await pause(null);
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+});
+
+test('carte muette qui ne porte que des prises : elle prévient et les nomme', async () => {
+    Lumos.clear();
+    await Carte.clear();
+    carte = new SimulatedCard({ url, key: KEY, id: 'prises', lamps: [], sensors: [], plugs: PLUGS });
+    await carte.sync();
+    await Carte.run();
+    mock.timers.tick(11 * MINUTE);
+    await Carte.run();
+    const [alerte] = (await lire('/alertes')).alertes;
+    assert.deepEqual([alerte.card, alerte.lamps.map(({ name }) => name)], ['prises', ['Ventilateur', 'Déshumidificateur']]);
+    assert.equal((await appeler('DELETE', '/alertes/prises')).status, 204);
+    assert.deepEqual((await lire('/lumos')).prises.filter(({ card }) => card === 'prises'), []);
+});

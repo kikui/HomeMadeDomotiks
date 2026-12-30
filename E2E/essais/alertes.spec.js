@@ -52,7 +52,7 @@ test('une carte débranchée prévient sur toutes les pages, avec ses lampes, ju
     await onglet.click();
     const alertes = page.getByRole('list', { name: 'Alertes' });
     await expect(alertes).toContainText(/Carte «\sdemo\s» : ne répond plus, depuis/);
-    await expect(alertes).toContainText('Lampes injoignables : Plafonnier (Salon), Lampe de chevet (Chambre), Bande LED (Salon).');
+    await expect(alertes).toContainText('Injoignables : Plafonnier (Salon), Lampe de chevet (Chambre), Bande LED (Salon), Ventilateur (Salon), Déshumidificateur (Salle de bain).');
     await expectToFit(page);
     await page.getByRole('button', { name: /^Oublier/ }).click();
     await expect(page.getByText(/ses lampes quitteront cette page/)).toBeVisible();

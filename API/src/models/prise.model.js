@@ -1,0 +1,70 @@
+// Les prises commandées (ventilateur, déshumidificateur), telles que les cartes les annoncent (voir PROTOCOLE-CARTE.md). À part des lampes,
+// exprès : « tout allumer », une ambiance, la voix ou la présence simulée ne doivent jamais lancer un appareil. Rien en base, comme les lampes.
+const fail = require('../helpers/fail');
+const Lumos = require('./lumos.model');
+
+const MAX_PLUGS = 16;
+// Comme pour une lampe : un ordre jamais confirmé est oublié, un appareil ne démarre pas seul au retour d'une carte.
+const ORDER_LIFETIME_MS = 5000;
+// Ce qu'une prise peut porter, et les mesures qui peuvent la lancer. Jamais un chauffage : allumé sans personne, il peut mettre le feu.
+// Un déshumidificateur réchauffe la pièce : une pièce trop chaude ne le lance pas.
+const KINDS = exports.KINDS = {
+    fan: { measures: ['temperature', 'humidity'] },
+    dehumidifier: { measures: ['humidity'] },
+};
+
+// card id → Map(plug id → { name, room, kind, isActive, order: { value, expiresAt } ou null })
+const cards = new Map();
+
+const wanted = ({ order }) => (order && Date.now() < order.expiresAt ? { isActive: order.value } : null);
+const toPrise = (card, id, plug) => ({
+    card, id, name: plug.name, room: plug.room, kind: plug.kind, isActive: plug.isActive, wanted: wanted(plug), isOnline: Lumos.isCardOnline(card),
+});
+
+// Les prises d'un message de carte, vérifiées ; aucune si la carte n'en a pas.
+exports.read = function ({ plugs = [] }) {
+    if (!Array.isArray(plugs) || plugs.length > MAX_PLUGS) fail(400, `plugs : liste de ${MAX_PLUGS} prises au plus`);
+    const seen = new Set();
+    return plugs.map((plug) => {
+        const { id, name, room = null, kind, isActive } = plug ?? {};
+        if (!Lumos.isId(id)) fail(400, 'plugs.id : 1 à 32 caractères parmi a-z, 0-9 et -');
+        if (seen.has(id)) fail(400, `plugs.id : « ${id} » en double`);
+        seen.add(id);
+        if (typeof name !== 'string' || name.trim() === '' || name.length > 40) fail(400, 'plugs.name : 1 à 40 caractères');
+        if (room !== null && !Lumos.isRoom(room)) fail(400, 'plugs.room : 1 à 40 caractères, ou rien');
+        if (typeof kind !== 'string' || !Object.hasOwn(KINDS, kind)) fail(400, `plugs.kind : ${Object.keys(KINDS).join(' ou ')}, jamais un chauffage`);
+        if (typeof isActive !== 'boolean') fail(400, 'plugs.isActive : true ou false');
+        return { id, name, room: room?.trim() ?? null, kind, isActive };
+    });
+};
+
+// Note l'état réel des prises rendues par read() ; rend les ordres qu'il reste à la carte à exécuter.
+exports.record = function (card, plugs) {
+    const known = cards.get(card);
+    const orders = [];
+    const next = new Map();
+    for (const { id, ...plug } of plugs) {
+        const order = known?.get(id)?.order;
+        const isLeft = order && Date.now() < order.expiresAt && order.value !== plug.isActive;
+        next.set(id, { ...plug, order: isLeft ? order : null });
+        if (isLeft) orders.push({ id, isActive: order.value });
+    }
+    cards.set(card, next);
+    return orders;
+};
+
+exports.findAll = () => [...cards].flatMap(([card, plugs]) => [...plugs].map(([id, plug]) => toPrise(card, id, plug)));
+
+// Dépose un ordre que la carte prendra à son prochain échange.
+exports.order = function (card, id, { isActive } = {}) {
+    if (typeof isActive !== 'boolean') fail(400, 'isActive : true ou false');
+    const plug = cards.get(card)?.get(id) ?? fail(404, 'Prise inconnue');
+    if (!Lumos.isCardOnline(card)) fail(409, 'Carte hors ligne');
+    // Même déjà dans cet état, l'ordre est gardé : la carte peut être en train d'en exécuter un contraire.
+    plug.order = { value: isActive, expiresAt: Date.now() + ORDER_LIFETIME_MS };
+    return toPrise(card, id, plug);
+};
+
+// Une carte retirée de la maison.
+exports.forgetCard = (card) => cards.delete(card);
+exports.clear = () => cards.clear();

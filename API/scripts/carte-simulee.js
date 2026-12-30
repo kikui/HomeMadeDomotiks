@@ -1,6 +1,7 @@
 // Une carte ESP8266 simulée : elle parle à l'API exactement comme une vraie (voir PROTOCOLE-CARTE.md).
 //   CARD_KEY=… npm run carte        puis « plafond » + Entrée : appuyer sur l'interrupteur mural de cette lampe ;
-//                                     « salon » + Entrée : quelqu'un entre dans la pièce, ou en sort
+//                                     « salon » + Entrée : quelqu'un entre dans la pièce, ou en sort ;
+//                                     « ventilateur » + Entrée : le bouton de la prise ; « salon 29 » : il y fait 29 °C
 const REQUEST_TIMEOUT_MS = 3000;
 const RETRY_MS = 5000;
 
@@ -8,6 +9,12 @@ const LAMPS = [
     { id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false },
     { id: 'chevet', name: 'Lampe de chevet', room: 'Chambre', isActive: false },
     { id: 'bande', name: 'Bande LED', room: 'Salon', isActive: false, color: '#ffb066', brightness: 60 },
+];
+
+// Des prises commandées, jamais un chauffage.
+const PLUGS = [
+    { id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: false },
+    { id: 'deshumidificateur', name: 'Déshumidificateur', room: 'Salle de bain', kind: 'dehumidifier', isActive: false },
 ];
 
 // Des mesures inventées mais plausibles, calculées depuis l'heure : la démo en tire aussi son historique.
@@ -37,19 +44,21 @@ const SENSORS = [
 class SimulatedCard {
     #timer;
     #running = false;
-    // Pièces dont la présence a été changée à la main.
-    #presence = new Map();
+    // Capteur → mesures changées à la main.
+    #forced = new Map();
 
-    constructor({ url, key, id = 'simulee', lamps = LAMPS, sensors = SENSORS, log = () => {} }) {
-        Object.assign(this, { url, key, id, log, sensors, lamps: lamps.map((lamp) => ({ ...lamp })) });
+    constructor({ url, key, id = 'simulee', lamps = LAMPS, sensors = SENSORS, plugs = [], log = () => {} }) {
+        Object.assign(this, { url, key, id, log, sensors, lamps: lamps.map((lamp) => ({ ...lamp })), plugs: plugs.map((plug) => ({ ...plug })) });
     }
 
     // Un échange : donner l'état réel et les mesures, exécuter les ordres reçus. Rend le délai avant le prochain.
     async sync() {
-        const { orders, nextSyncMs } = await this.exchange({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure() });
-        for (const { id, ...changes } of orders) this.#set(id, changes, 'ordre de l’API');
+        const plugs = this.plugs.length > 0 ? { plugs: this.plugs } : {};
+        const { orders, plugOrders = [], nextSyncMs } = await this.exchange({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure(), ...plugs });
+        for (const { id, ...changes } of orders) this.#set(this.lamps, id, changes, 'ordre de l’API');
+        for (const { id, ...changes } of plugOrders) this.#set(this.plugs, id, changes, 'ordre de l’API');
         // Un ordre vient d'être exécuté : le confirmer tout de suite.
-        return orders.length > 0 ? 0 : nextSyncMs;
+        return orders.length + plugOrders.length > 0 ? 0 : nextSyncMs;
     }
 
     // Le message part, la réponse revient. La semaine simulée le remplace pour se passer du réseau.
@@ -64,11 +73,11 @@ class SimulatedCard {
         return res.json();
     }
 
-    // L'interrupteur mural : la lampe change sans que l'API l'ait demandé.
+    // L'interrupteur mural, ou le bouton de la prise : elle change sans que l'API l'ait demandé.
     press(id) {
-        const lamp = this.lamps.find((l) => l.id === id);
-        if (!lamp) return false;
-        this.#set(id, { isActive: !lamp.isActive }, 'interrupteur');
+        const list = [this.lamps, this.plugs].find((all) => all.some((one) => one.id === id));
+        if (!list) return false;
+        this.#set(list, id, { isActive: !list.find((one) => one.id === id).isActive }, 'interrupteur');
         return true;
     }
 
@@ -76,18 +85,21 @@ class SimulatedCard {
     walk(id) {
         const sensor = this.measure().find((s) => s.id === id);
         if (!sensor) return false;
-        this.#presence.set(id, !sensor.presence);
+        this.feel(id, { presence: !sensor.presence });
         this.log(`${sensor.room} : ${sensor.presence ? 'plus personne' : 'quelqu’un'}`);
+        return true;
+    }
+
+    // Il fait chaud, ou humide, dans la pièce : ces mesures ne suivent plus l'heure.
+    feel(id, measures) {
+        if (!this.sensors.some((sensor) => sensor.id === id)) return false;
+        this.#forced.set(id, { ...this.#forced.get(id), ...measures });
         return true;
     }
 
     measure() {
         const now = new Date();
-        return this.sensors.map(({ id, room, read }) => {
-            const measures = read(now);
-            if (this.#presence.has(id)) measures.presence = this.#presence.get(id);
-            return { id, room, ...measures };
-        });
+        return this.sensors.map(({ id, room, read }) => ({ id, room, ...read(now), ...this.#forced.get(id) }));
     }
 
     start() {
@@ -111,8 +123,8 @@ class SimulatedCard {
     }
 
     // Ne change que les réglages donnés : une bande éteinte garde sa couleur et son intensité.
-    #set(id, changes, why) {
-        const lamp = this.lamps.find((l) => l.id === id);
+    #set(list, id, changes, why) {
+        const lamp = list.find((l) => l.id === id);
         if (!lamp) return;
         const changed = Object.keys(changes).filter((setting) => setting in lamp && lamp[setting] !== changes[setting]);
         for (const setting of changed) lamp[setting] = changes[setting];
@@ -133,17 +145,19 @@ function main() {
         return;
     }
     const url = process.env.API_URL || 'http://127.0.0.1:7000';
-    const card = new SimulatedCard({ url, key, id: process.env.CARD_ID, log: (line) => console.log('Carte :', line) });
+    const card = new SimulatedCard({ url, key, id: process.env.CARD_ID, plugs: PLUGS, log: (line) => console.log('Carte :', line) });
     card.start();
     const names = (list) => list.map(({ id }) => id).join(', ');
-    const help = `Interrupteurs : ${names(card.lamps)}. Entrer ou sortir : ${names(card.sensors)}.`;
+    const help = `Interrupteurs : ${names([...card.lamps, ...card.plugs])}. Entrer ou sortir : ${names(card.sensors)} ; « salon 29 » : 29 °C.`;
     console.log(`Carte simulée « ${card.id} » vers ${url}. ${help} (+ Entrée)`);
     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
         const id = line.trim();
+        const [, room, degrees] = /^(\S+) (\d{1,2})$/.exec(id) ?? [];
+        if (room && card.feel(room, { temperature: Number(degrees) })) return;
         if (id && !card.press(id) && !card.walk(id)) console.log(`Inconnu. ${help}`);
     });
 }
 
 if (require.main === module) main();
 
-module.exports = { SimulatedCard, SENSORS };
+module.exports = { SimulatedCard, SENSORS, PLUGS };

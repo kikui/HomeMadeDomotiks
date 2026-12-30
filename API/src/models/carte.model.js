@@ -1,10 +1,11 @@
-// Les cartes qui portent des lampes, et l'alerte quand l'une d'elles ne répond plus. Chaque carte entendue une fois est gardée en base
+// Les cartes qui portent des lampes ou des prises, et l'alerte quand l'une d'elles ne répond plus. Chaque carte entendue une fois est gardée en base
 // avec le nom de ses lampes, et recopiée en mémoire (load) : après un redémarrage, une carte jamais revenue prévient quand même, et dit
-// quelles lampes manquent. Une carte sans lampe ne prévient pas ici : ses capteurs le font (alerte.model.js).
+// quelles lampes manquent. Une carte sans lampe ni prise ne prévient pas ici : ses capteurs le font (alerte.model.js).
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
+const Prise = require('./prise.model');
 
 // Le double de ce que l'API accepte à la fois : des cartes remplacées et jamais oubliées ne doivent pas s'accumuler sans fin.
 const MAX_WATCHED = 64;
@@ -17,6 +18,7 @@ const WAIT_MINUTES = 1;
 
 const watchSchema = new mongoose.Schema({
     card: { type: String, required: true, unique: true },
+    // Et les prises, à la suite.
     lamps: [new mongoose.Schema({ id: String, name: String, room: { type: String, default: null } }, { _id: false, id: false })],
     // L'alerte en cours : depuis quand la carte se tait. null : elle répond.
     since: { type: Date, default: null },
@@ -74,13 +76,15 @@ function miss(watch) {
     Object.assign(watch, { since: watch.heardAt, quietSince: null, isDirty: true });
     Journal.note({
         text: `Carte « ${watch.card} » : ne répond plus`,
-        problem: `Lampes injoignables : ${watch.lamps.map(({ name }) => name).join(', ')}`,
+        problem: `Injoignables : ${watch.lamps.map(({ name }) => name).join(', ')}`,
     });
 }
 
 // Appelé chaque seconde par server.js, et pas par les échanges des cartes : une carte muette n'échange plus.
 exports.run = function () {
-    const online = new Map(Lumos.findCards().filter(({ isOnline }) => isOnline).map(({ card, lamps }) => [card, lamps]));
+    const plugs = Prise.findAll();
+    const online = new Map(Lumos.findCards().filter(({ isOnline }) => isOnline).map(({ card, lamps }) =>
+        [card, [...lamps, ...plugs.filter((plug) => plug.card === card).map(({ id, name, room }) => ({ id, name, room }))]]));
     for (const [card, lamps] of online) {
         if (watched.has(card) || lamps.length === 0 || watched.size >= MAX_WATCHED) continue;
         keep({ card, lamps }).isDirty = true;
@@ -137,6 +141,7 @@ exports.forget = async function (card) {
         throw err;
     }
     Lumos.forgetCard(card);
+    Prise.forgetCard(card);
 };
 
 exports.init = () => Watch.init();

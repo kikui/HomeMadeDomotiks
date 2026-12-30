@@ -98,7 +98,7 @@ test('sans aucun capteur : prévient après 10 minutes, avec ses lampes, et cess
     await passer(1, carte);
     assert.deepEqual(await alertes(), []);
     assert.deepEqual(await lignes(), [
-        ['Carte « bas » : ne répond plus', 'Lampes injoignables : Plafonnier, Applique'], ['Carte « bas » : répond à nouveau', null],
+        ['Carte « bas » : ne répond plus', 'Injoignables : Plafonnier, Applique'], ['Carte « bas » : répond à nouveau', null],
     ]);
 });
 

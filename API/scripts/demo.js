@@ -20,6 +20,8 @@ const AMBIANCES = [
 ];
 // Quelqu'un entre au salon : le plafonnier s'allume ; éteint 5 minutes après son départ.
 const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 };
+// Une douche : le déshumidificateur se lance, puis s'arrête une fois l'air redevenu sec.
+const AIR = { sensor: { card: 'demo', id: 'salle-de-bain' }, plug: { card: 'demo', id: 'deshumidificateur' }, measure: 'humidity', above: 65 };
 // Tous les soirs, « Bonne nuit » part seule.
 const HORAIRE = { ambiance: 'Bonne nuit', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] };
 
@@ -42,6 +44,7 @@ async function main() {
     }
 
     const bcrypt = require('bcryptjs');
+    const Air = require('../src/models/air.model');
     const Alerte = require('../src/models/alerte.model');
     const Ambiance = require('../src/models/ambiance.model');
     const Appareil = require('../src/models/appareil.model');
@@ -60,9 +63,10 @@ async function main() {
     Alerte.use({ minuteMs: 1000 });
     Carte.use({ minuteMs: 1000 });
     Appareil.use({ minuteMs: 1000 });
-    // Et pour les minuteries et les pauses : « dans 30 min » se voit en 30 secondes.
+    // Et pour les minuteries, les pauses et les prises : « dans 30 min » se voit en 30 secondes.
     Minuterie.use({ minuteMs: 1000 });
     Pause.use({ minuteMs: 1000 });
+    Air.use({ minuteMs: 1000 });
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
         await User.createUser(email, pseudo, await bcrypt.hash(MOT_DE_PASSE, 10), isAdmin);
@@ -73,13 +77,14 @@ async function main() {
     const { id } = (await Ambiance.findAll()).find(({ name }) => name === HORAIRE.ambiance);
     await Horaire.create({ ...HORAIRE, ambiance: id });
     await Regle.create(REGLE);
-    const { SimulatedCard, SENSORS } = require('./carte-simulee');
+    await Air.create(AIR);
+    const { SimulatedCard, SENSORS, PLUGS } = require('./carte-simulee');
     for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, read);
 
     const { address, port } = (await listening).address();
     const host = address === '0.0.0.0' || address === '::' ? '127.0.0.1' : address;
     const url = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
-    const card = new SimulatedCard({ url, key: process.env.CARD_KEY, id: 'demo', log: (line) => console.log('Carte :', line) });
+    const card = new SimulatedCard({ url, key: process.env.CARD_KEY, id: 'demo', plugs: PLUGS, log: (line) => console.log('Carte :', line) });
     await card.sync();
     card.start();
     console.log('Carte simulée en ligne :', card.id);

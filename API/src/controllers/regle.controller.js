@@ -1,9 +1,10 @@
+const Air = require('../models/air.model');
 const Journal = require('../models/journal.model');
 const Regle = require('../models/regle.model');
 const { confirm } = require('../voix/suspendre');
 
 exports.getAll = function (req, res) {
-    res.set('Cache-Control', 'no-store').send({ regles: Regle.findAll(), rooms: Regle.findRooms() });
+    res.set('Cache-Control', 'no-store').send({ regles: Regle.findAll(), rooms: Regle.findRooms(), air: Air.findAll() });
 };
 
 exports.setPause = async function (req, res) {

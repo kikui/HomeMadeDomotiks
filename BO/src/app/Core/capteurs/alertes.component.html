@@ -8,7 +8,7 @@
             <li class="offline">
                 <p>{{ text(alerte) }}</p>
                 @if (lamps(alerte); as lamps) {
-                    <p>Lampes injoignables : {{ lamps }}.</p>
+                    <p>Injoignables : {{ lamps }}.</p>
                 }
                 @if (alerte.canForget) {
                     @if (confirming() !== keyOf(alerte)) {

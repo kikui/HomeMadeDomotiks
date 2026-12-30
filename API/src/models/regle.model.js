@@ -4,6 +4,7 @@
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
+const Air = require('./air.model');
 const Capteur = require('./capteur.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
@@ -218,17 +219,17 @@ const mayBePaused = (regle, lamps) =>
 
 const knownLamps = () => new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
 
-// Les pièces à mettre en pause, avec leurs règles actives, et celles qui le sont déjà (minutesLeft, sinon null).
+// Les pièces à mettre en pause, avec leurs règles actives (celles d'air.model.js comprises), et celles qui le sont déjà (minutesLeft, sinon null).
 exports.findRooms = function () {
     const lamps = knownLamps();
     const found = new Map(Pause.findAll().map((pause) => [Lumos.roomKey(pause.room), { ...pause, regles: [] }]));
-    for (const regle of regles.values()) {
-        if (!regle.isEnabled) continue;
-        for (const room of roomsOf(regle, lamps)) {
+    const mine = exports.findAll().filter(({ isEnabled }) => isEnabled).map((regle) => ({ id: regle.id, rooms: roomsOf(regle, lamps) }));
+    for (const { id, rooms: names } of [...mine, ...Air.findRooms()]) {
+        for (const room of names) {
             const key = Lumos.roomKey(room);
             if (!found.has(key)) found.set(key, { room, minutesLeft: null, regles: [] });
             const { regles: ids } = found.get(key);
-            if (!ids.includes(regle.id)) ids.push(regle.id);
+            if (!ids.includes(id)) ids.push(id);
         }
     }
     return [...found.values()].sort((a, b) => a.room.localeCompare(b.room, 'fr'));
