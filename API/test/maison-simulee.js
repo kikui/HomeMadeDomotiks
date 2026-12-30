@@ -1795,7 +1795,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         }
     }
     // « Éteins le ventilateur dans… » : une prise allumée à la main ou par une règle, sa carte muette ou l'API arrêtée à l'heure dite. Un tirage à part.
-    const minuteur = hasard(graine + 104395301);
+    const minuteur = hasard(graine + 104395369);
     for (let n = 0; n < jours; n++) {
         for (let i = 0; i < 4; i++) {
             const [cle, minutes, debut] = [minuteur.parmi(clesPrises), Math.ceil(minuteur.entre(1, 60)), a(n, minuteur.entre(0.5, 23))];
