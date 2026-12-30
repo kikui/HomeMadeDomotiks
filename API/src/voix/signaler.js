@@ -1,7 +1,8 @@
-// La réponse à « est-ce que tout va bien ? » et « y a-t-il une alerte ? » : les alertes des pages Lumos et Capteurs, telles quelles. Rien ici n'en
-// ouvre ni n'en ferme.
+// La réponse à « est-ce que tout va bien ? » et « y a-t-il une alerte ? » : les alertes des pages Lumos, Capteurs, Robot et Porte, telles
+// quelles. Rien ici ne donne d'ordre.
 const { dayText, momentOf } = require('../helpers/clock');
 const Alerte = require('../models/alerte.model');
+const Appareil = require('../models/appareil.model');
 const Carte = require('../models/carte.model');
 const { tellTime } = require('./reveiller');
 
@@ -22,11 +23,11 @@ function tellSince(since) {
 // Une phrase par alerte ; une carte débranchée fait taire tous ses capteurs à la fois : une seule phrase pour eux.
 function tellEach(alerts) {
     const told = new Map();
-    for (const { kind, card, room, label, detail, since, lamps } of alerts) {
+    for (const { kind, card, room, name, label, detail, since, lamps } of alerts) {
         const what = `${label} ${tellSince(since)}${detail ? ` (${detail})` : ''}`;
         const key = kind === 'card' ? card : `${kind} ${what}`;
         if (!told.has(key)) told.set(key, { names: new Set(), what: lamps ? `${what} (${lamps.map(({ name }) => name).join(', ')})` : what });
-        told.get(key).names.add(kind === 'card' ? `Carte « ${card} »` : room);
+        told.get(key).names.add(kind === 'card' ? `Carte « ${card} »` : name ?? room);
     }
     const sentences = [...told.values()].map(({ names, what }) => `${[...names].join(', ')} : ${what}.`);
     const left = sentences.length - MAX_TOLD;
@@ -37,25 +38,30 @@ const capital = (sentence) => sentence[0].toUpperCase() + sentence.slice(1);
 const count = (alerts, other = '') => `${alerts.length} ${other}alerte${alerts.length > 1 ? 's' : ''}`;
 
 // Muets depuis trop peu de temps pour une alerte : ne pas prétendre que tout répond.
-function tellQuiet(only) {
+async function tellQuiet(only) {
+    const devices = only === null ? await Appareil.look() : { quiet: [], stuck: [] };
     const cards = only === null || only === 'card' ? Carte.look().quiet : [];
     // Ses capteurs se taisent avec elle.
     const rooms = only === 'card' ? [] : [...new Set(Alerte.look().quiet.filter(({ card }) => !cards.includes(card)).map(({ room }) => room))];
+    const unheard = [...devices.quiet.map((name) => name.toLowerCase()), ...cards.map((card) => `carte « ${card} »`)];
     return [
-        cards.length > 0 && `Sans nouvelles en ce moment : ${cards.map((card) => `carte « ${card} »`).join(', ')}.`,
+        unheard.length > 0 && `Sans nouvelles en ce moment : ${unheard.join(', ')}.`,
+        ...devices.stuck.map(({ name, detail }) => `${name} : bloqué en ce moment${detail ? ` (${detail})` : ''}.`),
         rooms.length > 0 && `Capteur sans réponse en ce moment : ${rooms.join(', ')}.`,
     ].filter(Boolean).join(' ');
 }
 
-exports.tellAlerts = function ({ asked, only }) {
+exports.tellAlerts = async function ({ asked, only }) {
+    // D'abord : les appareils y sont interrogés, et une alerte finie à l'instant n'est plus dite.
+    const quiet = await tellQuiet(only);
+    const all = [...Appareil.findAll(), ...Carte.findAll(), ...Alerte.findAll()];
     const watched = { card: Carte.look().count, sensors: Alerte.look().count };
     if ((only === null ? watched.card + watched.sensors : only === 'card' ? watched.card : watched.sensors) === 0) {
-        return `Je ne sais pas : aucun${only === null ? 'e carte ni aucun capteur' : only === 'card' ? 'e carte de lampes' : ' capteur'} ne s'est encore annoncé${only === 'card' ? 'e' : ''}.`;
+        const unknown = `Je ne sais pas : aucun${only === null ? 'e carte ni aucun capteur' : only === 'card' ? 'e carte de lampes' : ' capteur'} ne s'est encore annoncé${only === 'card' ? 'e' : ''}.`;
+        return [unknown, all.length > 0 && `Mais ${count(all)} : ${tellEach(all)}`, quiet].filter(Boolean).join(' ');
     }
-    const all = [...Carte.findAll(), ...Alerte.findAll()];
     const chosen = all.filter(({ kind }) => only === null || kind === only);
     const others = all.filter((alert) => !chosen.includes(alert));
-    const quiet = tellQuiet(only);
     // Une alerte d'un autre genre se dit aussi : « non » tout court rassurerait à tort.
     const rest = [others.length > 0 && `${chosen.length > 0 ? 'Et' : 'Mais'} ${count(others, others.length > 1 ? 'autres ' : 'autre ')} : ${tellEach(others)}`, quiet].filter(Boolean).join(' ');
     if (chosen.length > 0) {

@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'prevu', 'regle', 'reveil', 'robot'];
+const MODELES = ['absence', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'prevu', 'regle', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -24,6 +24,11 @@ const EXCES = {
     froid: { mesure: 'temperature', kind: 'cold', debut: 'trop froid', fin: 'température revenue à la normale', depasse: (v) => v < 15, estFini: (v) => v >= 15.5 },
     humide: { mesure: 'humidity', kind: 'humid', debut: 'trop humide', fin: 'humidité revenue à la normale', depasse: (v) => v > 70, estFini: (v) => v <= 67 },
 };
+
+// L'API n'interroge le robot et la serrure que toutes les 30 secondes.
+const LECTURE = 30 * S + MARGE;
+// Ce qui peut leur arriver, et l'attente avant de prévenir.
+const SOUCIS = { 'ne répond plus': { attente: 10 * MIN, fin: 'répond à nouveau' }, bloqué: { attente: 2 * MIN, fin: 'débloqué' } };
 
 const TOUS = [1, 2, 3, 4, 5, 6, 7];
 const LAMPES = {
@@ -354,6 +359,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     // Une pièce trop froide ou trop humide. tot, tard : depuis quand elle l'est, au plus tôt et au plus tard, selon ce qu'un trou a laissé savoir.
     const exces = Object.keys(CARTE_DE).flatMap((id) => Object.entries(EXCES).map(([nom, regle]) => (
         { id, nom, ...regle, dit: false, tot: null, tard: null, connu: 0, suite: null, retour: null })));
+    // La serrure muette, le robot bloqué. vu : la dernière fois que tout allait, l'API écoutant ; ecoute, relances : comme plus haut ; retour : tout va depuis.
+    const appareils = [
+        { nom: 'Serrure', id: 'serrure', souci: 'ne répond plus', vaMal: () => serrure.muette },
+        { nom: 'Robot aspirateur', id: 'robot', souci: 'bloqué', vaMal: () => robot.read().status === 'error' },
+    ].map((appareil) => ({ ...appareil, dit: false, vu: null, ecoute: 0, relances: 0, retour: null }));
     let apiDepuis = 0;
     let alerteLue = 0;
     const alertesLues = () => [...api.Alerte.findAll(), ...api.Carte.findAll()];
@@ -387,6 +397,36 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     function annoncer(suivie, qui, commence) {
         if (suivie.dit === commence) contredit(commence ? 'une alerte prévient une seule fois' : 'seule une alerte annoncée finit', qui);
         suivie.dit = commence;
+    }
+    function ligneAppareil(text) {
+        const [nom, dit] = text.split(' : ');
+        const a = appareils.find((x) => x.nom === nom);
+        if (!a) return;
+        const { attente, fin: finie } = SOUCIS[a.souci];
+        if (dit === a.souci) {
+            compter(`alerte : ${text}`);
+            if (a.relances > 0) compter(`alerte malgré un redémarrage : ${text}`);
+            annoncer(a, text, true);
+            if (!a.vaMal() || t - a.vu < attente - LECTURE) contredit('une alerte ne prévient pas à tort', text);
+            const depuis = Date.parse(api.Appareil.findAll().find(({ id }) => id === a.id)?.since);
+            if (a.relances === 0 && !(Math.abs(depuis - a.vu) <= LECTURE)) contredit('une alerte dit depuis quand', text);
+        } else if (dit === finie) {
+            compter(`fin d’alerte : ${text}`);
+            annoncer(a, text, false);
+            if (a.vaMal()) contredit('une alerte ne finit qu’au retour', text);
+        } else contredit('un appareil ne dit que ce qui lui arrive', text);
+    }
+    function surveillerAppareils(ecoule) {
+        const liste = api.Appareil.findAll();
+        for (const a of appareils) {
+            if (a.vaMal()) {
+                a.retour = null;
+                a.ecoute += ecoule;
+            } else Object.assign(a, { vu: t, ecoute: 0, relances: 0, retour: a.retour ?? t });
+            if (liste.some(({ id, label }) => id === a.id && label === a.souci) !== a.dit) contredit('la page et le journal disent les mêmes alertes', a.nom);
+            if (!a.dit && a.ecoute > SOUCIS[a.souci].attente + LECTURE + a.relances * (MIN + MARGE)) contredit('une alerte prévient à temps', a.nom);
+            if (a.dit && a.retour !== null && t - Math.max(a.retour, apiDepuis) > LECTURE) contredit('une alerte finit au retour', a.nom);
+        }
     }
     function ligneAlerte(text) {
         const [, carte, suite] = text.match(/^Carte « (.+) » : (.+)$/) ?? [];
@@ -425,6 +465,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const ecoule = t - alerteLue;
         alerteLue = t;
         for (const m of Object.values(muets)) m.ecoute += ecoule;
+        surveillerAppareils(ecoule);
         const liste = alertesLues();
         for (const [qui, m] of Object.entries(muets)) {
             if (m.vu === null) continue;
@@ -449,6 +490,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     function ligne({ text, how, problem }) {
         dire(`journal : ${text} | ${how}${problem ? ` | ${problem}` : ''}`);
         ligneAlerte(text);
+        ligneAppareil(text);
         if (how?.startsWith('Horaire : ')) {
             const e = echeances.find(({ horaire, at }) => horaire && `Horaire : ${api.Soleil.textOf(horaire.time)}` === how && t >= at && t <= at + RETARD + MIN);
             if (text.includes('rattrapée')) {
@@ -679,13 +721,13 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         await neuve.Horloge.load();
         for (const su of Object.values(entendu)) su.relu = true;
         for (const vu of Object.values(suivi)) vu.su = null;
-        for (const m of Object.values(muets)) m.relances++;
+        for (const m of [...Object.values(muets), ...appareils]) m.relances++;
         apiDepuis = alerteLue = t;
         api = neuve;
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
@@ -880,7 +922,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Alerte, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
     for (const regle of REGLES) await api.Regle.create(regle);
     const idDe = {};
@@ -1058,6 +1100,24 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             const [id, debut, longueur] = [temps.parmi(['bas', 'haut']), a(n, temps.entre(0, 23)), temps.entre(9, 90) * MIN];
             prevoir(debut, () => debrancher(id, longueur, false));
             if (temps.chance(0.6)) relancer(debut, longueur);
+        }
+    }
+    // La serrure muette et le robot bloqué, assez longtemps pour prévenir ou pas, l'API qui redémarre au milieu. Un tirage à part.
+    const ennuis = hasard(graine + 49979687);
+    const taire = (d) => { serrure.muette = true; dire('la serrure se tait'); prevoir(t + d, () => { serrure.muette = false; serrure.parleDepuis = t; dire('la serrure répond'); }); };
+    const coincer = (d) => {
+        robot.capot = true;
+        robot.block('brosse coincée');
+        dire('le robot se bloque');
+        prevoir(t + d, () => { robot.capot = false; robot.release(); robot.dock(); dire('le robot est dégagé'); });
+    };
+    for (let n = 0; n < jours; n++) {
+        for (const [faire, juste] of [[taire, 10], [coincer, 2]]) {
+            const [debut, d, redemarre, milieu] = [a(n, ennuis.entre(0, 22)), ennuis.parmi([0.3, 0.9, 1.3, 4, 9]) * juste * MIN, ennuis.chance(0.5), ennuis.entre(0, 1)];
+            // Le premier jour, de quoi prévenir à coup sûr.
+            const duree = n === 0 ? 4 * juste * MIN : d;
+            prevoir(debut, () => faire(duree));
+            if (redemarre) prevoir(debut + milieu * duree, () => redemarrer(ennuis.entre(2, 90) * S));
         }
     }
     // Une vraie coupure : tout s'arrête et tout revient ensemble.

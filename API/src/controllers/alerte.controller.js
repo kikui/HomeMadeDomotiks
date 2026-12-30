@@ -1,8 +1,9 @@
 const Alerte = require('../models/alerte.model');
+const Appareil = require('../models/appareil.model');
 const Carte = require('../models/carte.model');
 
 exports.getAll = function (req, res) {
-    res.set('Cache-Control', 'no-store').send({ alertes: [...Carte.findAll(), ...Alerte.findAll()], seuils: Alerte.thresholds() });
+    res.set('Cache-Control', 'no-store').send({ alertes: [...Appareil.findAll(), ...Carte.findAll(), ...Alerte.findAll()], seuils: Alerte.thresholds() });
 };
 
 exports.replace = async function (req, res) {

@@ -30,6 +30,7 @@ test('deux jours de vie en accéléré : règles, horaires, réveils, minuteries
         'allumée : règle', 'éteinte : règle', 'éteinte : minuterie', 'éteinte : absence', 'allumée : absence',
         'annoncé, arrivé : horaire', 'annoncé, arrivé : reveil', 'annoncé, arrivé : minuterie', 'annoncé, arrivé : pause',
         'alerte : ne répond plus', 'alerte : capteur muet', 'alerte : trop froid', 'alerte : trop humide',
+        'alerte : Serrure : ne répond plus', 'alerte : Robot aspirateur : bloqué', 'fin d’alerte : Serrure : répond à nouveau', 'fin d’alerte : Robot aspirateur : débloqué',
         'fin d’alerte : répond à nouveau', 'fin d’alerte : le capteur répond à nouveau', 'fin d’alerte : température revenue à la normale', 'fin d’alerte : humidité revenue à la normale']) {
         assert.ok(vecu[quoi] > 0, `${quoi} : jamais arrivé`);
     }

@@ -21,6 +21,7 @@ const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Alerte = require('../src/models/alerte.model');
 const Ambiance = require('../src/models/ambiance.model');
+const Appareil = require('../src/models/appareil.model');
 const Capteur = require('../src/models/capteur.model');
 const Carte = require('../src/models/carte.model');
 const Horaire = require('../src/models/horaire.model');
@@ -79,7 +80,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Alerte, Ambiance, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -1234,6 +1235,39 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
     await Journal.flush();
     const { events } = await Journal.read({ id: String(lea._id), isAdmin: true });
     assert.equal(events.some(({ text }) => /tout va bien/i.test(text)), false);
+});
+
+test('« est-ce que tout va bien ? » dit aussi le robot bloqué et la serrure muette, tout de suite puis en alerte', async (t) => {
+    alHeure(t, '2030-01-15T11:00:00Z');
+    await apprendre(lea, LEA);
+    const demande = async (phrase = 'Est-ce que tout va bien ?') => (await dire(phrase)).done;
+    const passer = async (minutes) => {
+        for (let i = 0; i < minutes; i++) {
+            mock.timers.tick(60_000);
+            await carte.sync();
+            await Promise.all([Alerte.run(), Appareil.run(), Carte.run()]);
+        }
+    };
+    await passer(1);
+    assert.equal(await demande(), 'Oui, aucune alerte.');
+    let estMuette = true;
+    const parler = (faire) => () => { if (estMuette) throw new Error('muette'); return faire(); };
+    Porte.use({ name: 'Muette', isSimulated: true, read: parler(() => ({ isLocked: true })) });
+    robot.block('brosse coincée');
+    assert.equal(await demande(), 'Aucune alerte. Sans nouvelles en ce moment : serrure. Robot aspirateur : bloqué en ce moment (brosse coincée).');
+    await passer(10);
+    assert.equal(await demande(), 'Non, 2 alertes. Serrure : ne répond plus depuis 12 h 01. Robot aspirateur : bloqué depuis 12 h 01 (brosse coincée).');
+    assert.equal(await demande('Est-ce que les lampes répondent ?'),
+        'Oui, aucune carte de lampes muette. Mais 2 autres alertes : Serrure : ne répond plus depuis 12 h 01. Robot aspirateur : bloqué depuis 12 h 01 (brosse coincée).');
+    assert.equal(robot.read().status, 'error', 'demander ne commande rien');
+    // Dégagé à l'instant : la réponse le sait déjà.
+    robot.release();
+    assert.equal(await demande('Y a-t-il une alerte ?'), 'Oui, 1 alerte. Serrure : ne répond plus depuis 12 h 01.');
+    // Aucune carte ni capteur : la serrure se dit quand même.
+    await Promise.all([Alerte.clear(), Carte.clear()]);
+    assert.equal(await demande(), "Je ne sais pas : aucune carte ni aucun capteur ne s'est encore annoncé. Mais 1 alerte : Serrure : ne répond plus depuis 12 h 01.");
+    estMuette = false;
+    assert.equal(await demande(), "Je ne sais pas : aucune carte ni aucun capteur ne s'est encore annoncé.");
 });
 
 test('beaucoup d’alertes : les premières, puis combien il en reste', async (t) => {
