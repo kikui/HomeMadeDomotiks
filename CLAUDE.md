@@ -26,7 +26,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, des minuteries et des pauses, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les prises `ventilateur` et `deshumidificateur`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, une règle salle de bain trop humide → déshumidificateur, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, des minuteries et des pauses, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 30 s, dont 20 pour `semaine.test.js` ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - Semaine en accéléré : `npm run semaine -- [nombre] [graine]` (environ une minute par semaine). À lancer après tout changement des règles, horaires, réveils, minuteries ou de l'absence.
   `test/maison-simulee.js` tire au sort une vie et des pannes, et son arbitre relève ce qui contredit les promesses du README, d'après les lampes et le journal seulement. Chaque
@@ -65,6 +65,13 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
   carte annonce l'état voulu. Réglages (`isActive`, `color`, `brightness`) : tous décrits dans `SETTINGS`, chacun confirmé ou
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
+- Prises (ventilateur, déshumidificateur) : `src/models/prise.model.js`, en mémoire comme les lampes, mais à part, exprès : tout ce qui commande des lampes (« tout allumer », ambiances, minuteries, voix,
+  présence simulée) lancerait sinon un appareil. `plugs` et `plugOrders` dans l'échange, `prises` dans `GET /lumos`. `KINDS` : ce qu'une prise peut porter et les mesures qui la lancent ; **jamais un chauffage**.
+  Une carte qui n'a que des prises prévient aussi quand elle se tait (`carte.model.js` les range à la suite des lampes).
+- Règles des prises : `src/models/air.model.js` (`/air`, lues dans `GET /regles`), en base, `Air.run(absence)` chaque seconde par `horloge.js`, pas par les échanges : le capteur peut se taire et la prise tourner. `calls` : la
+  pièce passe le seuil (`HOLD_MINUTES`, puis `back` pour cesser ; `LOST_MINUTES` sans mesure : éteindre). `settle` décide prise par prise : `lit` (à la règle), `refused` (éteinte par quelqu'un), `leaving` (extinction
+  en cours), `left` (déjà éteinte depuis le départ), en base (`remembered`) ; `shining` non, exprès : une prise revenue éteinte d'une coupure de courant repart. Au départ, toutes les prises s'éteignent, une fois.
+  `air.model.js` n'importe ni `regle.model.js`, qui l'importe pour les pauses (`findRooms`), ni `absence.model.js`. La semaine en accéléré ne les connaît pas encore.
 - Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
   appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
   - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.
@@ -211,7 +218,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `test/minuteries.test.js` : minuteries, avec une base ; l'heure est simulée, `passer(durée)` fait échanger les cartes et appelle `Minuterie.run()`.
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
 - `test/capteurs.test.js` : capteurs et historique, avec une base ; l'heure est simulée, `Capteur.flush()` attend l'écriture.
-  La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un.
+  La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un, `feel(id, mesures)` impose des mesures.
+- `test/prises.test.js` : prises et leurs règles, avec une base ; `air` est le temps qu'il fait, `passer(minutes)` échange et appelle `Air.run()` toutes les 10 s ; un ordre expire en 5 s, donc `basculer` échange aussitôt.
 - `test/alertes.test.js` : alertes, avec une base ; l'heure est simulée, `passer(minutes)` fait échanger la carte et appelle `Alerte.run()` chaque minute.
 - `test/cartes.test.js` : cartes de lampes muettes, sur le même modèle ; `passer(minutes, ...cartes)` ne fait échanger que les cartes données.
 - `test/appareils.test.js` : robot bloqué ou muet, serrure muette, avec une base ; `passer(minutes)` avance de 30 s en 30 s, `muets` dit qui se tait.
@@ -273,6 +281,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
   `minuterie.component` : la liste « Éteindre dans… », pour une lampe allumée ou une pièce ; fermée, elle dit le temps qui reste (`minutesLeft`, compté par
   l'API : l'horloge du téléphone n'est pas celle du serveur).
+  `prises.component` : les prises, dans leur propre partie sous les pièces, en vert (`--accent`) et pas en orange.
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
@@ -283,7 +292,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
-- `Core/regles/` : le mode absence, les pauses par pièce, les règles, les horaires et les réveils (`reveil.component`, `reveils.ts`), relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français ; `prevu.component` montre ce qui est prévu, `prevu.ts` en écrit les lignes et dit lesquelles se sautent, `toggleSkip` de la page le fait) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
+- `Core/regles/` : le mode absence, les pauses par pièce, les règles, les horaires et les réveils (`reveil.component`, `reveils.ts`), relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français ; `prevu.component` montre ce qui est prévu, `prevu.ts` en écrit les lignes et dit lesquelles se sautent, `toggleSkip` de la page le fait ; `air.component` est le formulaire d'une règle de prise, `airs.ts` ses bornes, les mêmes que `MEASURES` d'`air.model.js`) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (le bouton « Parler »
   et la réponse, posés par le menu par-dessus toutes les pages ; tous les ordres s'y disent) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos et Porte (`lien-voix.component`) : ni onglet, ni place dans l'en-tête.
@@ -307,7 +316,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
-  `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort), `plugs(oui ou non)` (carte débranchée, rebranchée), `blocks('brosse coincée' ou null)` (robot bloqué, dégagé) et `mutes(oui ou non)` (serrure muette) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
+  `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort), `feels(capteur, mesures)` (il y fait chaud, ou humide), `plugs(oui ou non)` (carte débranchée, rebranchée), `blocks('brosse coincée' ou null)` (robot bloqué, dégagé) et `mutes(oui ou non)` (serrure muette) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
   communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak`.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les

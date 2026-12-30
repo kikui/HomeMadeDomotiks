@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), un horaire (« Bonne nuit » tous les jours à 23 h), une porte simulée et un robot aspirateur simulé. Une minute de robot, ou d'attente avant une alerte, y passe en une seconde.
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED, deux prises et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), une règle de prise (salle de bain trop humide → déshumidificateur), un horaire (« Bonne nuit » tous les jours à 23 h), une porte simulée et un robot aspirateur simulé. Une minute de robot, ou d'attente avant une alerte, y passe en une seconde.
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -34,8 +34,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /user/:id/password` | compte connecté | changer son mot de passe ; pour un administrateur, aussi celui d'un compte simple |
 | `DELETE /user/:id` | administrateur | supprimer un compte |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
-| `GET /lumos` | compte connecté | lister les lampes (`lumos`) et les minuteries en cours (`minuteries`) |
+| `GET /lumos` | compte connecté | lister les lampes (`lumos`), les minuteries en cours (`minuteries`) et les prises (`prises`) |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
+| `PUT /prises/:card/:id` | compte connecté | allumer ou éteindre une prise : `isActive` |
 | `POST /minuteries` | compte connecté | éteindre une lampe ou une pièce au bout d'un temps choisi |
 | `DELETE /minuteries/:id` | compte connecté | annuler |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
@@ -47,7 +48,8 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
 | `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
 | `DELETE /alertes/:card` | compte connecté | oublier une carte de lampes qui ne répond plus |
-| `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
+| `GET /regles`, `POST /regles` | compte connecté | lister (celles des prises dans `air`), créer les règles automatiques |
+| `POST /air`, `PUT /air/:id`, `DELETE /air/:id` | compte connecté | créer, remplacer en entier, supprimer une règle de prise : trop chaud, trop humide |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
 | `PUT /regles/pause` | compte connecté | mettre en pause les règles d'une pièce pour un temps choisi, ou les reprendre |
 | `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance ou le robot |
@@ -229,6 +231,28 @@ Tout cela est en base : après un redémarrage de l'API, une règle éteint enco
 couleur d'avant, et ne rallume pas ce que quelqu'un avait éteint. Une lampe éteinte pendant l'arrêt lui-même ne compte pas comme éteinte par quelqu'un.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.
 
+### Trop chaud, trop humide : lancer une prise
+
+Une pièce passe un seuil, un ventilateur ou un déshumidificateur se lance ; la mesure redescend, il s'arrête :
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/air \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' \
+  -d '{"sensor":{"card":"demo","id":"salon"},"plug":{"card":"demo","id":"ventilateur"},"measure":"temperature","above":26}'
+```
+
+- `measure` : `temperature` (`above` de 15 à 40 °C) ou `humidity` (de 30 à 95 %). Un déshumidificateur réchauffe la pièce : il ne se lance que pour l'humidité ;
+- elle allume au-dessus de `above`, et éteint 1 °C ou 5 % plus bas ; dans les deux sens, la mesure doit tenir une minute ;
+- `isEnabled` : `true` par défaut. Désactivée ou supprimée, elle éteint ce qu'elle avait allumé.
+
+Une prise allumée à la main n'est jamais éteinte par une règle ; éteinte à la main, elle ne se rallume seule qu'à la prochaine fois que la pièce passe le seuil. Plusieurs règles pour
+une prise : elle tourne tant que l'une la demande. Sans mesure depuis 10 minutes (capteur muet), la prise s'éteint. En mode absence, toutes les prises s'éteignent
+au départ, même allumées à la main, et les règles se taisent jusqu'au retour. La pause d'une pièce vaut aussi pour ces règles. Tout cela tient à un redémarrage de l'API ; après une coupure de courant, la prise repart si la
+pièce est toujours au-dessus. Un ventilateur ne refroidit pas l'air : il peut tourner jusqu'à la fraîcheur du soir. Dans la démo, une minute passe en une seconde. Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
+
+Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni les minuteries, ni la voix, ni la présence simulée n'y touchent. Jamais de chauffage
+sur une prise commandée : l'API refuse ce genre d'appareil. Refus d'un ordre : `400` ordre mal formé, `404` prise inconnue, `409` carte hors ligne.
+
 ### Mettre une pièce en pause
 
 Une soirée film, des invités : les règles de la pièce se taisent pour un temps choisi, puis reprennent seules.
@@ -358,7 +382,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/absence \
 # {"isActive":true,"simulates":true,"cleans":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}],"robotProblem":null,"doorProblem":null}
 ```
 
-Tout s'éteint, les règles, les horaires et les réveils se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
+Tout s'éteint, prises comprises, les règles, les horaires et les réveils se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
 pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
 une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
 d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant, redémarrage de l'API compris. Au retour, la lampe allumée par
@@ -376,7 +400,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 # {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire : 23:00","person":null,"problem":null}, …],"hasMore":true}
 ```
 
-Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs, des cartes, du robot et de la serrure, et robot
+Ambiances lancées, lampes et prises allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs, des cartes, du robot et de la serrure, et robot
 lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;
@@ -602,7 +626,7 @@ siwis CC BY 4.0, upmc CC BY-SA 4.0, gilles CC0).
 
 ## Une carte simulée de plus
 
-Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural ; `salon`, quelqu'un y entre ou en sort) :
+Dans un autre terminal (taper `plafond` puis Entrée appuie sur son interrupteur mural ; `salon`, quelqu'un y entre ou en sort ; `ventilateur`, le bouton de la prise ; `salon 29`, il y fait 29 °C) :
 
 ```sh
 CARD_KEY=essai npm run demo                    # terminal 1 : l'API avec une clé connue
