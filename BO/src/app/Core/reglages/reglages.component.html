@@ -1,0 +1,55 @@
+<main>
+    <h1>Enregistrer les réglages</h1>
+    @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+    }
+    <p class="done" role="status">{{ done() }}</p>
+    @if (previous() && !pending()) {
+        <div class="actions back">
+            <button matButton="outlined" type="button" [disabled]="busy()" (click)="undo()">Revenir aux réglages d'avant</button>
+        </div>
+    }
+    <section aria-labelledby="save">
+        <h2 id="save">Garder une copie</h2>
+        <p>Dans un fichier&nbsp;: les ambiances, les règles, les horaires, les réveils, les seuils des pièces, et les réglages du mode absence et du
+            verrouillage de la porte.</p>
+        <p class="hint">Aucun compte, mot de passe, téléphone ni voix n'y est. Ce qui ne sert qu'une fois non plus&nbsp;: pauses, minuteries, jours sautés,
+            réveils d'un seul jour.</p>
+        <div class="actions">
+            <button matButton="filled" type="button" [disabled]="busy()" (click)="save()">Enregistrer dans un fichier</button>
+        </div>
+    </section>
+    <section aria-labelledby="restore">
+        <h2 id="restore">Remettre une copie</h2>
+        @if (pending(); as pending) {
+            <p class="file">{{ pending.name }}@if (pending.savedAt) {<br>
+                <span class="hint">Enregistré le {{ pending.savedAt | date: 'dd/MM/yyyy à HH:mm' }}</span>}</p>
+            @if (pending.hasChanges) {
+                <dl>
+                    @for (line of pending.lines; track line.label) {
+                        <div>
+                            <dt>{{ line.label }}</dt>
+                            <dd>{{ line.text }}</dd>
+                        </div>
+                    }
+                </dl>
+                <p>Remettre ces réglages remplace ceux de la maison.</p>
+                <div class="actions">
+                    <button matButton="filled" type="button" [disabled]="busy()" (click)="restore()">Remettre ces réglages</button>
+                    <button matButton="outlined" type="button" [disabled]="busy()" (click)="close()">Annuler</button>
+                </div>
+            } @else {
+                <p>Ces réglages sont déjà ceux de la maison&nbsp;: rien à remettre.</p>
+                <div class="actions">
+                    <button matButton="outlined" type="button" (click)="close()">Fermer</button>
+                </div>
+            }
+        } @else {
+            <p>Choisir un fichier enregistré ici. La page montre d'abord ce qui changerait.</p>
+            <div class="actions">
+                <button matButton="outlined" type="button" [disabled]="busy()" (click)="picker.click()">Choisir un fichier</button>
+            </div>
+        }
+        <input #picker hidden type="file" accept=".json,application/json" (change)="choose(picker)">
+    </section>
+</main>

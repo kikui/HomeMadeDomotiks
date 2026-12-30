@@ -10,6 +10,7 @@ import { LumosComponent } from './Core/lumos/lumos.component';
 import { MenuComponent } from './Core/menu/menu.component';
 import { MotDePasseComponent } from './Core/mot-de-passe/mot-de-passe.component';
 import { PorteComponent } from './Core/porte/porte.component';
+import { ReglagesComponent } from './Core/reglages/reglages.component';
 import { ReglesComponent } from './Core/regles/regles.component';
 import { RobotComponent } from './Core/robot/robot.component';
 import { VoixComponent } from './Core/voix/voix.component';
@@ -25,6 +26,7 @@ export const routes: Routes = [
         children: [
             { path: 'infos', component: InfoServerComponent },
             { path: 'comptes', component: ComptesComponent, canActivate: [adminGuard] },
+            { path: 'reglages', component: ReglagesComponent, canActivate: [adminGuard] },
             { path: 'mot-de-passe', component: MotDePasseComponent },
             { path: 'lumos', component: LumosComponent },
             { path: 'ambiances', component: AmbiancesComponent },
