@@ -621,11 +621,29 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (airsDe(cle).some(({ sur }) => sur)) contredit('une prise tourne tant qu’une règle la demande', cle);
         if (priseEnPause(cle) && priseEnPause(cle, t - SUITE)) contredit('une pause laisse la prise comme elle est', cle);
     }
+    // Ce que la page Lumos en dit : qui l'a allumée, et depuis quand.
+    function verifierPourquoi(cle) {
+        const vu = suiviPrises[cle];
+        if (vu.juge !== vu.change) return;
+        const { running } = api.Air.explain(api.Prise.findAll().find((prise) => nomDe(prise) === cle));
+        if (!vraiePrise(cle).isActive) {
+            if (running) contredit('une prise à l’arrêt ne dit pas pourquoi elle tourne', cle);
+            return;
+        }
+        if (!running) return void contredit('une prise qui tourne dit pourquoi', cle);
+        if (!vu.estVue) return;
+        compter('prise qui dit pourquoi elle tourne');
+        if (vu.par.size === 1 && vu.par.has('règle') !== (running.by === 'rule')) contredit('une prise dit qui l’a allumée', `${cle} : ${running.by} au lieu de ${[...vu.par]}`);
+        if (running.minutes === null || Math.abs(running.minutes - (t - vu.change) / MIN) > 1.5) contredit('une prise dit depuis quand elle tourne', `${cle} : ${running.minutes} min au lieu de ${(t - vu.change) / MIN}`);
+    }
     function surveillerPrises() {
         jugerAir();
         for (const cle of clesPrises) {
             const [vu, sa, { isActive }] = [suiviPrises[cle], lampe(cle).card, vraiePrise(cle)];
+            // L'API a-t-elle vu ce changement ? Un redémarrage après lui ne doit rien lui faire oublier.
+            if (vu.juge !== vu.change && t - vu.change >= 20 * S) Object.assign(vu, { juge: vu.change, estVue: calme(vu.change - 20 * S, 'api', sa) });
             if (!calme(t - 20 * S, 'api', sa)) continue;
+            verifierPourquoi(cle);
             if (absence.active) {
                 if (isActive && t - absence.depuis > 20 * S && !(vu.par.has('main') && vu.change >= absence.depuis)) contredit('pendant l’absence, les prises sont éteintes', cle);
                 continue;
