@@ -398,7 +398,9 @@ Tout s'éteint, prises comprises, les règles, les horaires et les réveils se t
 pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
 une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
 d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant, redémarrage de l'API compris. Au retour, la lampe allumée par
-cette présence simulée ne le reste pas : elle s'éteint, ou, si une règle éteint d'habitude cette lampe, une fois la pièce vide.
+cette présence simulée ne le reste pas : elle s'éteint, ou, si une règle éteint d'habitude cette lampe, une fois la pièce vide. Sa carte ne répond pas à cet
+instant, ou l'API vient de redémarrer : elle s'éteint dès que la carte reparle, et le journal le dit. Sauf si quelqu'un a demandé entre-temps à l'allumer, ou si la carte s'est tue plus de 12 heures :
+elle est alors à qui vit là.
 
 Avec `cleans` (`true` par défaut, gardé d'une fois sur l'autre), le robot aspirateur part au départ, une seule fois par absence.
 S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.

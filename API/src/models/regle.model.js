@@ -392,7 +392,10 @@ exports.leave = () => {
 // pièce vide. Rend false si aucune ne le fera.
 exports.adopt = function (lamp) {
     const isMine = [...regles.values()].some((regle) => regle.isEnabled && regle.offAfterMinutes !== null && serves(regle, lamp));
-    if (isMine) lit.add(keyOf(lamp));
+    if (isMine) {
+        lit.add(keyOf(lamp));
+        exports.flush();
+    }
     return isMine;
 };
 

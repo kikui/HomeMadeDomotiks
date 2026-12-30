@@ -24,7 +24,7 @@ const SETTING_NAMES = Object.keys(SETTINGS);
 // card id → { lastSeen, lamps: Map(lamp id → { name, room, state: { isActive, color?, brightness? }, orders }) }
 // orders : réglage → { value, expiresAt }, chacun confirmé ou oublié séparément.
 const cards = new Map();
-// « card/id » → le numéro du dernier ordre refusé faute de carte. Un peu plus que toutes les lampes possibles, les plus anciens s'en vont.
+// « card/id » → { count, isWished } : le numéro du dernier ordre refusé faute de carte, et s'il la voulait allumée. Un peu plus que toutes les lampes possibles, les plus anciens s'en vont.
 const refusals = new Map();
 const MAX_REFUSALS = 2 * MAX_CARDS * MAX_LAMPS;
 let refusalCount = 0;
@@ -105,13 +105,16 @@ exports.sync = function (message) {
 exports.findAll = () =>
     [...cards].flatMap(([cardId, card]) => [...card.lamps].map(([id, lamp]) => toLumos(cardId, card, id, lamp)));
 
-function noteRefusal(key) {
+function noteRefusal(key, { isActive }) {
     refusals.delete(key);
-    refusals.set(key, ++refusalCount);
+    // Une couleur ou une intensité seule : quelqu'un s'en sert.
+    refusals.set(key, { count: ++refusalCount, isWished: isActive !== false });
     if (refusals.size > MAX_REFUSALS) refusals.delete(refusals.keys().next().value);
 }
 // Change à chaque ordre refusé faute de carte : quelqu'un a voulu autre chose de cette lampe, même sans être suivi.
-exports.refusalsOf = ({ card, id }) => refusals.get(`${card}/${id}`) ?? 0;
+exports.refusalsOf = ({ card, id }) => refusals.get(`${card}/${id}`)?.count ?? 0;
+// Le dernier ordre refusé la voulait-il allumée ?
+exports.isWished = ({ card, id }) => refusals.get(`${card}/${id}`)?.isWished ?? false;
 
 // Dépose un ordre que la carte prendra à sa prochaine synchronisation. Un réglage absent ne change pas.
 exports.order = function (cardId, lampId, changes) {
@@ -120,7 +123,7 @@ exports.order = function (cardId, lampId, changes) {
     if (names.length === 0) fail(400, `Au moins un réglage attendu : ${SETTING_NAMES.join(', ')}`);
     const card = cards.get(cardId);
     const lamp = card?.lamps.get(lampId);
-    if (!lamp || !isOnline(card)) noteRefusal(`${cardId}/${lampId}`);
+    if (!lamp || !isOnline(card)) noteRefusal(`${cardId}/${lampId}`, settings);
     if (!lamp) fail(404, 'Lampe inconnue');
     const missing = names.find((name) => !(name in lamp.state));
     if (missing) fail(400, `${missing} : cette lampe n'a pas ce réglage`);

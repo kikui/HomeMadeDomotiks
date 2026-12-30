@@ -886,6 +886,142 @@ test('retour en pleine soirée simulée : la lampe d’une règle attend que la 
     assert.deepEqual(allumees(), []);
 });
 
+// La carte se tait `duree`, pendant que l'API continue ; puis elle reparle.
+function seTaire(duree) {
+    mock.timers.tick(duree);
+    Absence.handBack();
+}
+async function reparler() {
+    for (let i = 0; i < 3; i++) {
+        await carte.sync();
+        Absence.handBack();
+    }
+}
+const revenir = async () => assert.equal((await appeler('PUT', '/absence', { isActive: false })).status, 200);
+// L'API s'arrête puis revient, sans aucune carte annoncée.
+async function relancer() {
+    await Promise.all([Absence.flush(), Regle.flush()]);
+    Lumos.clear();
+    await Promise.all([Absence.load(), Regle.load()]);
+}
+const lignesDeRetour = async () => {
+    await Journal.flush();
+    return (await lire('/journal')).events.filter(({ how }) => how?.includes('présence simulée'));
+};
+
+test('retour, carte muette : la lampe simulée s’éteint quand la carte reparle, et le journal le dit une fois', async () => {
+    const lampe = await soireeSimulee();
+    mock.timers.tick(MINUTE);
+    await revenir();
+    seTaire(3 * HEURE);
+    assert.deepEqual(allumees(), [lampe]);
+    await reparler();
+    assert.deepEqual(allumees(), []);
+    const nom = carte.lamps.find(({ id }) => id === lampe).name;
+    assert.deepEqual((await lignesDeRetour()).map(({ text }) => text), [`Éteint : ${nom}`]);
+    // Suivie jusque-là seulement : rallumée ensuite, elle est à quelqu'un.
+    carte.press(lampe);
+    await reparler();
+    assert.deepEqual(allumees(), [lampe]);
+});
+
+test('retour, carte qui vient de se taire : encore dite en ligne, l’ordre se perd, il repart à son retour', async () => {
+    const lampe = await soireeSimulee();
+    mock.timers.tick(2 * SECONDE);
+    await revenir();
+    seTaire(SECONDE);
+    seTaire(20 * MINUTE);
+    assert.deepEqual(allumees(), [lampe]);
+    await reparler();
+    assert.deepEqual(allumees(), []);
+});
+
+test('retour juste après un redémarrage de l’API, ou suivi d’un autre : la lampe simulée s’éteint quand même', async () => {
+    for (const quand of ['avant', 'après', 'les deux']) {
+        await Absence.clear();
+        mock.timers.setTime(MIDI);
+        await passer();
+        await soireeSimulee();
+        if (quand !== 'après') await relancer();
+        await revenir();
+        if (quand !== 'avant') await relancer();
+        seTaire(HEURE);
+        await reparler();
+        assert.deepEqual(allumees(), [], quand);
+    }
+});
+
+test('retour, ordre d’allumer parti mais jamais confirmé : la lampe est éteinte aussi, redémarrage compris', async () => {
+    await partir();
+    await passer();
+    mock.timers.setTime(Date.parse('2030-01-15T19:00:00Z'));
+    // Deux échanges : le premier fait naître l'ordre, le second le donne à la carte, qui ne pourra plus le confirmer.
+    await carte.sync();
+    await carte.sync();
+    assert.equal(allumees().length, 1);
+    await relancer();
+    await revenir();
+    seTaire(HEURE);
+    await reparler();
+    assert.deepEqual(allumees(), []);
+});
+
+test('retour, carte muette, API redémarrée : la lampe d’une règle, même de toute une pièce, attend que la pièce soit vide', async () => {
+    presence.salon = true;
+    await creer(PIECE);
+    await creer({ lamp: { card: 'demo', id: 'chevet' } });
+    const lampe = await soireeSimulee();
+    await relancer();
+    await revenir();
+    seTaire(HEURE);
+    await reparler();
+    for (let i = 0; i < 10; i++) { await passer(MINUTE); Absence.handBack(); }
+    assert.deepEqual(allumees(), [lampe], 'quelqu’un est dessous');
+    await occuper('salon', false);
+    for (let i = 0; i < 6; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('retour, carte muette : voulue allumée entre-temps, la lampe reste ; voulue éteinte en dernier, elle s’éteint', async () => {
+    for (const [voulus, reste] of [[[true], true], [[false], false], [[true, false], false], [[false, true], true]]) {
+        await Absence.clear();
+        mock.timers.setTime(MIDI);
+        for (const id of allumees()) carte.press(id);
+        await passer();
+        const lampe = await soireeSimulee();
+        mock.timers.tick(MINUTE);
+        await revenir();
+        for (const isActive of voulus) {
+            seTaire(MINUTE);
+            assert.throws(() => Lumos.order('demo', lampe, { isActive }), /hors ligne/);
+        }
+        seTaire(MINUTE);
+        await reparler();
+        assert.deepEqual(allumees(), reste ? [lampe] : [], voulus.join());
+    }
+});
+
+test('retour, carte muette plus d’une demi-journée : quelqu’un a vécu là, la lampe reste', async () => {
+    const lampe = await soireeSimulee();
+    mock.timers.tick(MINUTE);
+    await revenir();
+    seTaire(13 * HEURE);
+    await reparler();
+    assert.deepEqual(allumees(), [lampe]);
+});
+
+test('retour : la lampe d’un visiteur reste, carte muette ou non', async () => {
+    await partir({ simulates: false });
+    await passer();
+    carte.press('chevet');
+    await passer(MINUTE);
+    mock.timers.tick(MINUTE);
+    await revenir();
+    seTaire(HEURE);
+    await reparler();
+    assert.deepEqual(allumees(), ['chevet']);
+});
+
 test('un redémarrage de l’API pendant l’absence ne l’arrête pas et garde la même soirée', async () => {
     await partir();
     mock.timers.setTime(Date.parse('2030-01-15T20:00:00Z'));
