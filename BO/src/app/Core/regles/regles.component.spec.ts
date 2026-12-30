@@ -364,10 +364,10 @@ describe('Page Règles', () => {
         field('Seulement').click();
         await wait();
         await set('Heure ou soleil : De', 'sunset');
-        await set('Heure ou soleil : à', 'sunset');
+        await set('Heure ou soleil : À', 'sunset');
         expect(button('Enregistrer').disabled).toBe(true);
-        await set('Heure ou soleil : à', 'sunrise');
-        await set('Avant ou après : à', '-30');
+        await set('Heure ou soleil : À', 'sunrise');
+        await set('Avant ou après : À', '-30');
         await press('Enregistrer');
         const { id, ...rest } = SALON;
         const body = { ...rest, from: 'sunset', to: 'sunrise-30' };

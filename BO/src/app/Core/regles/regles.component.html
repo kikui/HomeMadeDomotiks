@@ -33,7 +33,7 @@
             </label>
             @if (draft.hasHours) {
                 <app-moment label="De" [time]="draft.from" [fixed]="evening.from" [soleil]="soleil()" (changed)="change({ from: $event })" />
-                <app-moment label="à" [time]="draft.to" [fixed]="evening.to" [soleil]="soleil()" (changed)="change({ to: $event })" />
+                <app-moment label="À" [time]="draft.to" [fixed]="evening.to" [soleil]="soleil()" (changed)="change({ to: $event })" />
             }
             <p class="hint">Une lampe déjà allumée à la main n'est jamais éteinte par une règle.</p>
             @if (!draft.sensor || !draft.lamp) {

@@ -1,4 +1,4 @@
-<div class="moment" role="group" [attr.aria-label]="label()">
+<div class="moment">
     <span>{{ label() }}</span>
     <div>
         <select #kind [attr.aria-label]="'Heure ou soleil : ' + label()" (change)="choose(kind.value)">

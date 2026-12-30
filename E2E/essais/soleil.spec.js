@@ -20,7 +20,7 @@ test('un horaire et une règle suivent le soleil, et la page dit à quelle heure
     await page.getByRole('button', { name: 'Modifier : Salon → Plafonnier' }).click();
     await page.getByLabel('Seulement à certaines heures').check();
     await page.getByLabel('Heure ou soleil : De').selectOption('Coucher du soleil');
-    await page.getByLabel('Heure ou soleil : à').selectOption('Lever du soleil');
+    await page.getByLabel('Heure ou soleil : À').selectOption('Lever du soleil');
     await expectToFit(page);
     await page.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(page.getByText(`du coucher du soleil au lever du soleil (aujourd'hui, de ${sunset} à`)).toBeVisible();
