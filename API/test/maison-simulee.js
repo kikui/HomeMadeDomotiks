@@ -163,6 +163,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const libre = (id) => Math.max(entendu[id].vide, pauses[id].fin);
     const pieceVide = (cle, marge = -S) => reglesDe(cle).every(({ sensor, offAfterMinutes }) =>
         entendu[sensor.id].present === false && !enPause(sensor.id) && t - libre(sensor.id) >= offAfterMinutes * MIN + marge);
+    // Un capteur pas entendu depuis le démarrage ne laisse pas la lampe allumée pour toujours : sa pièce compte comme vide depuis lui.
+    const compteVide = (cle) => reglesDe(cle).every(({ sensor, offAfterMinutes }) => !enPause(sensor.id) && t >= offAfterMinutes * MIN - S
+        + (entendu[sensor.id].relu ? Math.max(apiDepuis, pauses[sensor.id].fin) : entendu[sensor.id].present === false ? libre(sensor.id) : Infinity));
     const enSoiree = () => {
         const { minute } = api.Clock.houseTime(t);
         return t >= absence.depuis + 15 * MIN - S && minute >= 18 * 60 && minute <= 23 * 60 + 15;
@@ -198,7 +201,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             return null;
         }
         if (vu.par.has('absence') && t - absence.finie <= SUITE) return 'retour';
-        if ((vu.par.has('règle') || vu.par.has('absence')) && reglesDe(cle).length > 0 && pieceVide(cle)) return 'règle';
+        if ((vu.par.has('règle') || vu.par.has('absence')) && reglesDe(cle).length > 0 && (pieceVide(cle) || compteVide(cle))) return 'règle';
         return null;
     }
 
