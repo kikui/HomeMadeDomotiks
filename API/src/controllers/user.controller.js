@@ -76,6 +76,13 @@ exports.getAll = async function (req, res) {
     res.send({ users: await User.findAll() });
 };
 
+// Le compte connecté, pour lui-même.
+exports.getMine = async function (req, res) {
+    const user = await User.findById(req.user.id);
+    if (!user) fail(404, 'Ce compte n’existe plus.');
+    res.send(userMapper(user));
+};
+
 // L'identifiant de l'adresse, écrit comme dans les jetons : MongoDB accepte aussi les majuscules, une comparaison non.
 function readId({ params: { id } }) {
     if (!mongoose.isObjectIdOrHexString(id)) fail(404, 'Ce compte n’existe plus.');
@@ -85,10 +92,12 @@ function readId({ params: { id } }) {
 // Le changement déconnecte ce compte partout ; pour le sien, la réponse donne un jeton neuf à l'appareil qui l'a demandé.
 exports.setPassword = async function (req, res) {
     const id = readId(req);
+    const isMine = id === req.user.id;
+    // Avant de lire la base : un compte simple n'apprend pas quels comptes existent.
+    if (!isMine && !req.user.isAdmin) fail(403, 'Vous ne pouvez changer que votre propre mot de passe.');
     const { password, current } = req.body || {};
     const user = await User.findById(id);
     if (!user) fail(404, 'Ce compte n’existe plus.');
-    const isMine = id === req.user.id;
     // Avec la connexion automatique, quiconque joint l'API est administrateur : il ne doit ni garder un accès une fois cette connexion
     // retirée, ni entrer dans le compte d'un autre administrateur pour y enregistrer sa voix et son téléphone, et ouvrir la porte.
     if (isMine && !(isFilledString(current) && await bcrypt.compare(current, user.password))) {

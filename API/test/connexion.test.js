@@ -216,22 +216,65 @@ test('connexion automatique sans administrateur : 409 qui dit quoi faire, jamais
 
 const ouvrir = async (email, password = 'bon-mdp', remember) => (await (await post('/login', { email, password, remember })).json()).token;
 const lire = (token) => fetch(url + '/all', { headers: bearer(token) });
+const moi = (token) => fetch(url + '/me', { headers: bearer(token) });
 const envoyer = (method, chemin, token, corps) => fetch(url + chemin, {
     method, headers: { 'Content-Type': 'application/json', ...(token && bearer(token)) }, body: corps && JSON.stringify(corps),
 });
 const changer = (id, token, corps) => envoyer('PUT', `/${id}/password`, token, corps);
 const supprimer = (id, token) => envoyer('DELETE', `/${id}`, token);
 
-test('changer un mot de passe, supprimer un compte : refusés sans jeton d’administrateur valable', async () => {
+test('changer le mot de passe d’un autre, supprimer un compte : refusés sans jeton d’administrateur valable', async () => {
+    const autre = await User.createUser('autre@exemple.test', 'autre', await bcrypt.hash('bon-mdp', 4));
     for (const [nom, entetes, statut] of refus()) {
-        for (const [method, chemin] of [['PUT', `/${membre.id}/password`], ['DELETE', `/${membre.id}`]]) {
+        for (const [method, chemin] of [['PUT', `/${autre.id}/password`], ['DELETE', `/${autre.id}`]]) {
             const res = await fetch(url + chemin, {
-                method, headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify({ password: 'nouveau-mdp' }),
+                method, headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify({ password: 'nouveau-mdp', current: 'bon-mdp' }),
             });
             assert.equal(res.status, statut, `${method} ${nom}`);
         }
     }
-    assert.equal((await post('/login', { email: membre.email, password: 'bon-mdp' })).status, 200);
+    assert.equal((await post('/login', { email: autre.email, password: 'bon-mdp' })).status, 200);
+});
+
+test('un compte simple change son mot de passe : l’actuel est demandé, il reste simple et connecté ici seulement', async () => {
+    const [ici, ailleurs] = [await ouvrir(membre.email, 'bon-mdp', true), await ouvrir(membre.email)];
+    for (const current of [undefined, '', 'mauvais', { $gt: '' }]) {
+        const res = await changer(membre.id, ici, { password: 'nouveau-mdp', current });
+        assert.equal(res.status, 403);
+        assert.match((await res.json()).message, /actuel/);
+    }
+    assert.equal((await changer(membre.id, ici, { password: 'court', current: 'bon-mdp' })).status, 400);
+    assert.equal((await moi(ailleurs)).status, 200, 'un refus ne déconnecte personne');
+
+    const res = await changer(membre.id, ici, { password: 'nouveau-mdp', current: 'bon-mdp', isAdmin: true });
+    assert.equal(res.status, 200);
+    const { token } = await res.json();
+    const [avant, apres] = [jwt.verify(ici, SECRET), jwt.verify(token, SECRET)];
+    assert.deepEqual([apres.id, apres.isAdmin, apres.expiresAt], [avant.id, false, avant.expiresAt]);
+    assert.equal((await moi(token)).status, 200);
+    assert.equal((await lire(token)).status, 403);
+    for (const vieux of [ici, ailleurs]) assert.equal((await moi(vieux)).status, 401);
+    assert.equal((await post('/login', { email: membre.email, password: 'bon-mdp' })).status, 400);
+    assert.equal((await post('/login', { email: membre.email, password: 'nouveau-mdp' })).status, 200);
+});
+
+test('un compte simple ne touche à aucun autre mot de passe, et n’apprend pas quels comptes existent', async () => {
+    const sien = await ouvrir(membre.email);
+    const reponses = [];
+    for (const id of [admin.id, '0123456789abcdef01234567']) {
+        const res = await changer(id, sien, { password: 'nouveau-mdp', current: 'bon-mdp' });
+        reponses.push([res.status, await res.text()]);
+    }
+    assert.equal(reponses[0][0], 403);
+    assert.deepEqual(reponses[0], reponses[1]);
+    assert.equal((await post('/login', { email: admin.email, password: 'bon-mdp' })).status, 200);
+});
+
+test('son compte : chacun lit le sien, sans le mot de passe ; rien sans connexion', async () => {
+    const res = await moi(await ouvrir(membre.email));
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { id: String(membre.id), pseudo: 'membre', email: membre.email, isAdmin: false });
+    assert.equal((await fetch(url + '/me')).status, 401);
 });
 
 test('mot de passe d’un membre changé : l’ancien et ses jetons sont refusés aussitôt, les autres comptes gardent les leurs', async () => {

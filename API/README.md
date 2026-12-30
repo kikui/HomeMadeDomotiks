@@ -30,7 +30,8 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /user/login/auto` | tout le monde, si `MAISON_CONNEXION_AUTO=1` | se connecter sans mot de passe, comme le premier administrateur ; sinon `403` |
 | `POST /user/create` | administrateur | créer un compte simple |
 | `GET /user/all` | administrateur | lister les comptes |
-| `PUT /user/:id/password` | administrateur | changer un mot de passe |
+| `GET /user/me` | compte connecté | son propre compte |
+| `PUT /user/:id/password` | compte connecté | changer son mot de passe ; pour un administrateur, aussi celui d'un compte simple |
 | `DELETE /user/:id` | administrateur | supprimer un compte |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
 | `GET /lumos` | compte connecté | lister les lampes |
@@ -81,8 +82,8 @@ curl -X DELETE http://127.0.0.1:7000/api/v1/user/… -H 'Authorization: Bearer �
 
 Mot de passe d'administrateur oublié : en créer un autre avec `npm run creer-admin` (une autre adresse e-mail), se connecter avec, puis supprimer l'ancien.
 
-Refus : `400` nom, adresse ou mot de passe mal formé (8 caractères au moins), `403` mot de passe actuel faux, ou celui d'un autre
-administrateur, `404` compte inconnu, `409` adresse déjà prise, ou suppression de son propre compte.
+Refus : `400` nom, adresse ou mot de passe mal formé (8 caractères au moins), `403` mot de passe actuel faux, celui d'un autre
+administrateur, ou celui d'un autre compte demandé par un compte simple, `404` compte inconnu, `409` adresse déjà prise, ou suppression de son propre compte.
 
 ## Lampes (Lumos)
 
