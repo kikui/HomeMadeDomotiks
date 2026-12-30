@@ -522,6 +522,9 @@ Sauter un horaire demande ce qui se lance et le jour, et fait la même chose que
 s'entend « mets Bonne nuit » ; seul « le prochain horaire » s'en passe. Dit deux fois, le suivant ne saute pas aussi. « Le lundi » ou « tous les soirs » renvoient à la page Règles. Mal entendue, une telle phrase ne lance jamais rien. Pour la même raison, « de bonne nuit », « mais bonne nuit » et « passe
 une bonne nuit » ne lancent plus l'ambiance ; « mets Bonne nuit » et « lance l'ambiance Bonne nuit », si.
 
+Une ambiance ne se lance que si toute la phrase est un ordre : son nom seul, « mode… », « mets… », « passe en… », « est-ce que tu peux lancer… », avec ou sans politesse. Une question coupée (« est-ce que bonne nuit est… »), un constat (« j'ai lancé
+bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu sa fin (« lance bonne nuit dans… ») ne lancent rien. De même, « le chevet est bleu », « le chevet bleu » ou « la bande est à vingt pour cent » ne règlent aucune lampe ; « la bande en bleu », si.
+
 Une question commence comme une question (« est-ce que… », « quelles lampes… », « la porte est-elle… ») : le ton ne s'entend pas dans le texte, donc « le chevet est allumé » ou « la porte est fermée » ne
 font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la carte ne répond plus est citée à part, son état inconnu. Une question mal entendue ou coupée (« est-ce que la bande était… ») ne devient jamais un ordre.
 
@@ -548,29 +551,37 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 |---|---|---|---|
 | vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
 | vraies personnes, 8 phrases d'aspirateur | 100 % (8) | 0 | 0 |
-| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 91 % (251) | 9 % (25) | 0 |
+| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 92 % (253) | 8 % (23) | 0 |
 | dont la porte, 48 ordres | 98 % (47) | 2 % (1) | 0 |
-| voix de synthèse, 252 ordres dits autrement | 90 % (226) | 10 % (26) | 0 |
-| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 90 % (108) | 10 % (12) | 0 |
+| voix de synthèse, 252 ordres dits autrement | 89 % (225) | 11 % (27) | 0 |
+| voix de synthèse, 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 73 % (70) | 27 % (26) | 0 |
+| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 92 % (111) | 8 % (9) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
-| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 91 % (174) | 9 % (18) | 0 |
-| voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 88 % (169) | 12 % (23) | 0 |
-| voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 89 % (171) | 11 % (21) | 0 |
-| voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 94 % (180) | 6 % (12) | 0 |
-| voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 93 % (134) | 7 % (10) | 0 |
+| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
+| voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 87 % (167) | 13 % (25) | 0 |
+| voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
+| voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 90 % (173) | 10 % (19) | 0 |
+| voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 95 % (137) | 5 % (7) | 0 |
 | vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
-| voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 82 % (157) | 15 % (29) | 3 % (6) proposés, 0 réglé |
-| voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 87 % (167) | 12 % (24) | 0,5 % (1) proposé, 0 fait |
-| voix de synthèse, 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir », « rétablis l'aspirateur demain »), proposés | 90 % (173) | 10 % (19) | 0 |
+| voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 79 % (152) | 19 % (37) | 2 % (3) proposés, 0 réglé |
+| voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 91 % (174) | 9 % (18) | 0 |
+| voix de synthèse, 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir », « rétablis l'aspirateur demain »), proposés | 89 % (171) | 11 % (21) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 720 phrases pièges, première mesure (« éteins la radio », « il était dans le salon », « la porte est fermée », « pas de bonne nuit ») | | 720 | 0 |
+| voix de synthèse, 828 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… », « le chevet est bleu ») | | 825 | 0,4 % (3) |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
-Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : six fois sur 192, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
+Les trois pièges qui passent (« bonne nuit est… » deux fois, « remets bonne nuit ») s'entendent « bonne nuit », ou presque, et rien d'autre : le texte ne permet pas de les distinguer de l'ordre.
+
+Pour les ambiances, l'ancien et le nouveau code ont écouté les mêmes sons, trois fois par quatre voix. Sur 372 enregistrements de questions, de constats et de bouts de phrase, 145 faisaient partir quelque chose, 8 maintenant. Sur 168 ordres d'ambiance, 128 passent au lieu de
+135 : les sept perdus s'entendent « notre soirée film », « dans l'ambiance bonne nuit »… « Mets bonne nuit » s'entend le plus souvent « mais bonne nuit », refusé (8 fois sur 12) : « bonne nuit » ou « lance l'ambiance bonne nuit » passent mieux.
+
+Toutes les lignes du tableau viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
+
+Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : trois fois sur 192, six à la mesure d'avant, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
 proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refusées (« p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).
 
-Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
+Une durée de pause mal entendue se lit de même : aucune fois sur 192, une à la mesure d'avant (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
 « dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
 
 Le trop chaud a été mesuré à part, hors du tableau : trois questions (« est-ce qu'une pièce est trop chaude ? »…), deux fois par quatre voix de synthèse, donnent 22 bonnes réponses sur 24 et 2 à redire ; trois constats (« il fait trop chaud »…), 24 enregistrements, ne déclenchent rien.
