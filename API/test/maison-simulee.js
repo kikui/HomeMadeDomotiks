@@ -120,7 +120,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const suivi = Object.fromEntries(cles.map((cle) => [cle, {
         // Qui a pu l'allumer.
         // su : l'état que l'API a entendu en dernier, null si elle a redémarré depuis.
-        su: null, par: new Set(), change: 0, ordre: { at: 0 }, geste: 0, coupure: 0, gout: null,
+        su: null, par: new Set(), change: 0, ordre: { at: 0 }, geste: 0, coupure: 0, minutee: 0, gout: null,
     }]));
     const entendu = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { present: null, vide: 0, arrivee: 0 }]));
     const echeances = [];
@@ -285,7 +285,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             // Un ordre d'éteindre, même perdu, l'a peut-être finie.
             const estTouchee = m.cles.some((cle) => {
                 const vu = suivi[cle];
-                return t - vu.change <= 7 * S || (vu.ordre.isActive === false && vu.ordre.at >= m.debut) || vu.par.has('règle') || vu.par.has('absence') || vu.coupure >= m.debut
+                return t - vu.change <= 7 * S || (vu.ordre.isActive === false && vu.ordre.at >= m.debut) || vu.par.has('règle') || vu.par.has('absence') || vu.coupure >= m.debut || vu.minutee >= m.debut
                     || echeances.some((e) => e.vuA >= m.debut && veut(e.horaire?.ambiance, cle)?.isActive === false);
             });
             ajouter('minuterie', m.qui, m.at, etatsA(m.at), !m.flou && !estTouchee && absence.depuis < m.debut && t < m.at);
@@ -404,6 +404,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 && noms.every((nom) => siennes.some((cle) => vraie(cle).name === nom)));
             if (m) arrive('minuterie', m.qui, m.at, !calme(m.at - 10 * S, 'api', ...m.cles.map((cle) => lampe(cle).card)));
             else contredit('une minuterie éteint à l’heure', text);
+            // Une autre minuterie qui l'attendait aussi n'a peut-être plus rien à éteindre.
+            for (const cle of m?.cles ?? []) if (noms.includes(vraie(cle).name)) suivi[cle].minutee = t;
         } else if (text.startsWith('Pause des règles finie : ')) {
             const id = text.slice('Pause des règles finie : '.length).toLowerCase();
             arrive('pause', id, pauses[id].jusqua, !calme(pauses[id].jusqua - 10 * S, 'api'));
