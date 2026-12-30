@@ -13,7 +13,8 @@ const KINDS = exports.KINDS = {
     dehumidifier: { measures: ['humidity'] },
 };
 
-// card id → Map(plug id → { name, room, kind, isActive, order: { value, expiresAt } ou null })
+// card id → Map(plug id → { name, room, kind, isActive, how, order: { value, expiresAt, how } ou null })
+// how : le dernier allumage vu, 'hand' (l'appli, le bouton) ou 'voice' ; null si elle l'était déjà quand l'API l'a découverte.
 const cards = new Map();
 
 const wanted = ({ order }) => (order && Date.now() < order.expiresAt ? { isActive: order.value } : null);
@@ -44,9 +45,12 @@ exports.record = function (card, plugs) {
     const orders = [];
     const next = new Map();
     for (const { id, ...plug } of plugs) {
-        const order = known?.get(id)?.order;
+        const before = known?.get(id);
+        const order = before?.order;
         const isLeft = order && Date.now() < order.expiresAt && order.value !== plug.isActive;
-        next.set(id, { ...plug, order: isLeft ? order : null });
+        const isStarting = before && !before.isActive && plug.isActive;
+        const how = isStarting ? (order?.value ? order.how : 'hand') : before?.how ?? null;
+        next.set(id, { ...plug, how, order: isLeft ? order : null });
         if (isLeft) orders.push({ id, isActive: order.value });
     }
     cards.set(card, next);
@@ -55,13 +59,15 @@ exports.record = function (card, plugs) {
 
 exports.findAll = () => [...cards].flatMap(([card, plugs]) => [...plugs].map(([id, plug]) => toPrise(card, id, plug)));
 
+exports.howOf = ({ card, id }) => cards.get(card)?.get(id)?.how ?? null;
+
 // Dépose un ordre que la carte prendra à son prochain échange.
-exports.order = function (card, id, { isActive } = {}) {
+exports.order = function (card, id, { isActive } = {}, how = 'hand') {
     if (typeof isActive !== 'boolean') fail(400, 'isActive : true ou false');
     const plug = cards.get(card)?.get(id) ?? fail(404, 'Prise inconnue');
     if (!Lumos.isCardOnline(card)) fail(409, 'Carte hors ligne');
     // Même déjà dans cet état, l'ordre est gardé : la carte peut être en train d'en exécuter un contraire.
-    plug.order = { value: isActive, expiresAt: Date.now() + ORDER_LIFETIME_MS };
+    plug.order = { value: isActive, expiresAt: Date.now() + ORDER_LIFETIME_MS, how };
     return toPrise(card, id, plug);
 };
 

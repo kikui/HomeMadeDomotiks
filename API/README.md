@@ -256,6 +256,15 @@ le capteur le redemande, jamais d'après une mesure d'avant la panne. Un ordre d
 Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni les minuteries, ni la présence simulée n'y touchent ; à la voix, il faut dire son nom. Jamais de chauffage
 sur une prise commandée : l'API refuse ce genre d'appareil. Refus d'un ordre : `400` ordre mal formé, `404` prise inconnue, `409` carte hors ligne.
 
+Pour une prise qui tourne, `GET /lumos` dit aussi pourquoi et depuis quand, dans `running` (`null` à l'arrêt ou carte muette) :
+
+```json
+{ "by": "rule", "measure": "humidity", "room": "Chambre", "isPaused": false, "minutes": 40 }
+```
+
+`by` : `rule` (une règle, avec sa mesure et la pièce de son capteur), `hand` (l'application ou le bouton de la prise) ou `voice`. `isPaused` : la pièce est redescendue, mais la pause de ses règles la laisse tourner.
+`minutes` vaut `null` si la prise tournait déjà quand l'API l'a découverte. Tout cela tient à un redémarrage de l'API.
+
 ### Mettre une pièce en pause
 
 Une soirée film, des invités : les règles de la pièce se taisent pour un temps choisi, puis reprennent seules.

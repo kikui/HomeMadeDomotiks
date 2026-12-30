@@ -61,6 +61,11 @@ const left = new Set();
 const rooms = new Map();
 // Vues vraiment allumées au dernier passage. Pas en base, exprès : après une coupure de courant, une prise revient éteinte sans que personne y ait touché.
 const shining = new Set();
+// « card/id » des prises qui tournent → { since, how } : depuis quand (null : elle tournait déjà quand l'API l'a découverte), et 'hand' ou 'voice'
+// pour celles qui ne sont pas à une règle. En base : la page le dit encore après un redémarrage.
+const running = new Map();
+// Vues éteintes au dernier passage : celles dont on verra l'allumage.
+const resting = new Set();
 
 // Le mode absence, donné par run() : absence.model.js importe déjà regle.model.js, qui importe celui-ci.
 let isAway = false;
@@ -105,7 +110,7 @@ function keep(saved) {
 const remembered = () => ({
     calling: [...calls].filter(([, { isCalling }]) => isCalling).map(([id]) => id),
     silent: [...calls].filter(([, { isCalling, silentSince }]) => isCalling && silentSince).map(([id, { silentSince }]) => [id, silentSince]),
-    lit: [...lit], leaving: [...leaving], refused: [...refused], left: [...left], rooms: [...rooms],
+    lit: [...lit], leaving: [...leaving], refused: [...refused], left: [...left], rooms: [...rooms], running: [...running],
 });
 function recall(memory) {
     shining.clear();
@@ -118,6 +123,9 @@ function recall(memory) {
     }
     rooms.clear();
     for (const [key, room] of memory?.rooms ?? []) rooms.set(key, room);
+    resting.clear();
+    running.clear();
+    for (const [key, start] of memory?.running ?? []) running.set(key, start);
     lit.clear();
     for (const [key, id] of memory?.lit ?? []) lit.set(key, id);
     for (const [name, known] of Object.entries({ leaving, refused, left })) {
@@ -254,14 +262,46 @@ function noticeGestures(plug, key) {
     else shining.delete(key);
 }
 
+function noticeRunning(plug, key) {
+    if (!plug.isActive) {
+        running.delete(key);
+        resting.add(key);
+        return;
+    }
+    if (!running.has(key)) running.set(key, { since: resting.has(key) ? Date.now() : null, how: Prise.howOf(plug) ?? 'hand' });
+    resting.delete(key);
+}
+
+const rulesOf = (plug) => [...regles.values()].filter((regle) => regle.isEnabled && keyOf(regle.plug) === keyOf(plug) && suits(regle, plug));
+
+// La prise, et pourquoi elle tourne (running) ; null à l'arrêt, carte muette, ou pas encore vue par run().
+exports.explain = function (plug) {
+    const key = keyOf(plug);
+    const start = running.get(key);
+    if (!start || !plug.isActive || !plug.isOnline) return { ...plug, running: null };
+    const minutes = start.since === null ? null : Math.max(0, Math.floor((Date.now() - start.since) / minuteMs));
+    if (!lit.has(key)) return { ...plug, running: { by: start.how, measure: null, room: null, isPaused: false, minutes } };
+    const regle = regles.get(lit.get(key));
+    return {
+        ...plug,
+        running: {
+            by: 'rule', measure: regle?.measure ?? null, room: regle ? Capteur.findRoom(regle.sensor) ?? rooms.get(keyOf(regle.sensor)) ?? null : null,
+            // La pièce est redescendue : seule la pause la laisse tourner.
+            isPaused: !(regle && isCalling(regle)) && isPaused(plug, rulesOf(plug)), minutes,
+        },
+    };
+};
+
 function settle(plug) {
     const key = keyOf(plug);
     if (!plug.isOnline) {
         // Revenue éteinte d'une coupure de courant : personne ne l'a voulu.
         shining.delete(key);
+        resting.delete(key);
         return;
     }
     noticeGestures(plug, key);
+    noticeRunning(plug, key);
     if (leaving.has(key)) {
         if (plug.wanted === null) Prise.order(plug.card, plug.id, { isActive: false });
         return;
@@ -278,7 +318,7 @@ function settle(plug) {
         return;
     }
     left.delete(key);
-    const mine = [...regles.values()].filter((regle) => regle.isEnabled && keyOf(regle.plug) === key && suits(regle, plug));
+    const mine = rulesOf(plug);
     const caller = mine.find(isHeard) ?? mine.find(isCalling);
     if (!caller) refused.delete(key);
     const isHeld = isPaused(plug, mine);

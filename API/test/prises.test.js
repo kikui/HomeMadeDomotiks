@@ -118,7 +118,7 @@ const envoyer = (plugs) => fetch(`${url}/api/v1/card/sync`, {
 });
 
 test('prises : lues avec les lampes, allumées et éteintes, l’état réel venant de la carte', async () => {
-    assert.deepEqual((await lire('/lumos')).prises, PLUGS.map((prise) => ({ card: 'demo', ...prise, wanted: null, isOnline: true })));
+    assert.deepEqual((await lire('/lumos')).prises, PLUGS.map((prise) => ({ card: 'demo', ...prise, wanted: null, isOnline: true, running: null })));
     const res = await commander(true);
     assert.equal(res.status, 202);
     assert.deepEqual((({ isActive, wanted }) => ({ isActive, wanted }))(await res.json()), { isActive: false, wanted: { isActive: true } });
@@ -475,6 +475,67 @@ test('API redémarrée pendant une pause, capteur muet : la pause de sa pièce t
     await appeler('PUT', '/regles/pause', { room: 'Salle de bain', minutes: 30 });
     await vivre(0.2, false);
     assert.equal(loin.plugs[0].isActive, false);
+});
+
+const pourquoi = async (id = 'ventilateur') => (await lire('/lumos')).prises.find((prise) => prise.id === id).running;
+const MAIN = { by: 'hand', measure: null, room: null, isPaused: false };
+
+test('pourquoi elle tourne : la règle, la pièce de son capteur et depuis quand, redémarrage compris', async () => {
+    const { id } = await creer({ ...CHAUD, plug: { card: 'demo', id: 'ventilateur' }, sensor: HUMIDE.sensor, measure: 'humidity', above: 65 });
+    air.bain.humidity = 80;
+    await passer(1.5);
+    const regle = { by: 'rule', measure: 'humidity', room: 'Salle de bain', isPaused: false };
+    assert.deepEqual(await pourquoi(), { ...regle, minutes: 0 });
+    await passer(40);
+    assert.deepEqual(await pourquoi(), { ...regle, minutes: 40 });
+    await redemarrer();
+    assert.deepEqual((await lire('/lumos')).prises, []);
+    await passer(5);
+    assert.deepEqual(await pourquoi(), { ...regle, minutes: 45 });
+    // Redescendue pendant une pause : ce n'est plus l'humidité qui la fait tourner.
+    await appeler('PUT', '/regles/pause', { room: 'Salle de bain', minutes: 30 });
+    assert.equal((await pourquoi()).isPaused, false);
+    air.bain.humidity = 50;
+    await passer(2);
+    assert.deepEqual(await pourquoi(), { ...regle, isPaused: true, minutes: 47 });
+    await appeler('DELETE', `/air/${id}`);
+    await passer(0.5);
+    assert.equal(await pourquoi(), null);
+});
+
+test('pourquoi elle tourne : à la main, par l’appli ou le bouton, même si une règle la demande ensuite', async () => {
+    await creer(CHAUD);
+    await basculer(true);
+    assert.deepEqual(await pourquoi(), { ...MAIN, minutes: 0 });
+    air.salon.temperature = 28;
+    await passer(3);
+    assert.deepEqual(await pourquoi(), { ...MAIN, minutes: 3 });
+    await basculer(false);
+    assert.equal(await pourquoi(), null);
+    // Rallumée, le compte repart.
+    carte.press('ventilateur');
+    await passer(1);
+    assert.equal((await pourquoi()).by, 'hand');
+    assert.equal((await pourquoi()).minutes, 0);
+});
+
+test('pourquoi elle tourne : à la voix, redémarrage compris', async () => {
+    Prise.order('demo', 'ventilateur', { isActive: true }, 'voice');
+    await echanger();
+    await passer(2);
+    assert.deepEqual(await pourquoi(), { ...MAIN, by: 'voice', minutes: 2 });
+    await redemarrer();
+    await passer(1);
+    assert.deepEqual(await pourquoi(), { ...MAIN, by: 'voice', minutes: 3 });
+});
+
+test('pourquoi elle tourne : allumée sans que l’API le voie, pas de durée inventée ; carte muette, rien', async () => {
+    await passer(1, false);
+    carte.press('ventilateur');
+    await passer(5);
+    assert.deepEqual(await pourquoi(), { ...MAIN, minutes: null });
+    await passer(1, false);
+    assert.equal(await pourquoi(), null);
 });
 
 test('carte muette qui ne porte que des prises : elle prévient et les nomme', async () => {

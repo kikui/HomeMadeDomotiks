@@ -182,7 +182,7 @@ function orderPlugs({ orders, done }) {
     const missed = [];
     for (const { card, id, isActive } of orders) {
         try {
-            Prise.order(card, id, { isActive });
+            Prise.order(card, id, { isActive }, 'voice');
         } catch (err) {
             if (!err.status) throw err;
             missed.push({ card, id, message: err.message });
