@@ -180,6 +180,26 @@ const QUESTIONS = [
     ['Est-ce que la bande est éteinte ?', 'ɛs kə la bˈɑ̃d ɛt etˈɛ̃t?', 'question:lamps:bande:off'],
     ['Il reste combien de temps à la minuterie du salon ?', 'il ʁˈɛst kɔ̃bjˈɛ̃ də tˈɑ̃ a la minytʁˈi dy salˈɔ̃?', 'question:timers:Salon:'],
 ];
+// Régler ou couper un réveil. L'effet : `réveil:<heure>:<jour>:<lampe>`, `pas de réveil:<jour>` ou `réveil arrêté`.
+const ALARM_ORDERS = [
+    ['Réveille-moi à sept heures.', 'ʁevˈɛj mwˈa a sˈɛt ˈœʁ.', 'réveil:07:00::'],
+    ['Réveille-moi à six heures.', 'ʁevˈɛj mwˈa a sˈiz ˈœʁ.', 'réveil:06:00::'],
+    ['Réveille-moi demain à huit heures.', 'ʁevˈɛj mwˈa dəmˈɛ̃ a ɥˈit ˈœʁ.', 'réveil:08:00:tomorrow:'],
+    ['Réveille-moi à six heures trente.', 'ʁevˈɛj mwˈa a sˈiz ˈœʁ tʁˈɑ̃t.', 'réveil:06:30::'],
+    ['Réveille-moi à sept heures et demie.', 'ʁevˈɛj mwˈa a sˈɛt ˈœʁ e dəmˈi.', 'réveil:07:30::'],
+    ['Réveille-moi lundi à neuf heures.', 'ʁevˈɛj mwˈa lœ̃dˈi a nˈœv ˈœʁ.', 'réveil:09:00:1:'],
+    ['Mets le réveil à sept heures.', 'mˈɛ lə ʁevˈɛj a sˈɛt ˈœʁ.', 'réveil:07:00::'],
+    ['Pas de réveil demain.', 'pˈa də ʁevˈɛj dəmˈɛ̃.', 'pas de réveil:tomorrow'],
+    ['Pas de réveil samedi.', 'pˈa də ʁevˈɛj samdˈi.', 'pas de réveil:6'],
+    ['Annule le réveil.', 'anˈyl lə ʁevˈɛj.', 'pas de réveil:'],
+    ['Annule le réveil de demain.', 'anˈyl lə ʁevˈɛj də dəmˈɛ̃.', 'pas de réveil:tomorrow'],
+    ['Arrête le réveil.', 'aʁˈɛt lə ʁevˈɛj.', 'réveil arrêté'],
+    // Jamais écoutées pendant la mise au point.
+    ['Réveille-moi demain matin à dix heures.', 'ʁevˈɛj mwˈa dəmˈɛ̃ matˈɛ̃ a dˈiz ˈœʁ.', 'réveil:10:00:tomorrow:'],
+    ['Peux-tu me réveiller à sept heures quinze ?', 'pˈø ty mə ʁevɛjˈe a sˈɛt ˈœʁ kˈɛ̃z?', 'réveil:07:15::'],
+    ['Règle le réveil à huit heures demain.', 'ʁˈɛɡl lə ʁevˈɛj a ɥˈit ˈœʁ dəmˈɛ̃.', 'réveil:08:00:tomorrow:'],
+    ['Coupe le réveil de demain.', 'kˈup lə ʁevˈɛj də dəmˈɛ̃.', 'pas de réveil:tomorrow'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -218,6 +238,12 @@ const TRAPS = [
     ['Le chevet est allumé.', 'lə ʃəvˈɛ ɛt alymˈe.'], ['Les lumières sont allumées.', 'le lymjˈɛʁ sɔ̃t alymˈe.'], ['La bande est éteinte.', 'la bˈɑ̃d ɛt etˈɛ̃t.'], ['Tout est éteint.', 'tˈut ɛt etˈɛ̃.'],
     ['J’ai éteint le chevet.', 'ʒe etˈɛ̃ lə ʃəvˈɛ.'], ['Est-ce que la télé est allumée ?', 'ɛs kə la telˈe ɛt alymˈe?'], ['Est-ce que la fenêtre est ouverte ?', 'ɛs kə la fənˈɛtʁ ɛt uvˈɛʁt?'],
     ['Est-ce que la porte du garage est fermée ?', 'ɛs kə la pˈɔʁt dy ɡaʁˈaʒ ɛ fɛʁmˈe?'], ['Combien de temps dure le film ?', 'kɔ̃bjˈɛ̃ də tˈɑ̃ dˈyʁ lə fˈilm?'], ['Est-ce que la banque est fermée ?', 'ɛs kə la bˈɑ̃k ɛ fɛʁmˈe?'],
+    ['Je me réveille à sept heures.', 'ʒə mə ʁevˈɛj a sˈɛt ˈœʁ.'], ['Je me suis réveillé à six heures.', 'ʒə mə sɥi ʁevɛjˈe a sˈiz ˈœʁ.'], ['Il m’a réveillé à cinq heures.', 'il ma ʁevɛjˈe a sˈɛ̃k ˈœʁ.'],
+    ['Je dois me réveiller à sept heures.', 'ʒə dwˈa mə ʁevɛjˈe a sˈɛt ˈœʁ.'], ['Réveille-la à sept heures.', 'ʁevˈɛj la a sˈɛt ˈœʁ.'], ['Le réveil est à sept heures.', 'lə ʁevˈɛj ɛt a sˈɛt ˈœʁ.'],
+    ['Mon réveil sonne à six heures.', 'mɔ̃ ʁevˈɛj sˈɔn a sˈiz ˈœʁ.'], ['J’ai mis le réveil à sept heures.', 'ʒe mˈi lə ʁevˈɛj a sˈɛt ˈœʁ.'], ['Réveille-moi tous les jours à sept heures.', 'ʁevˈɛj mwˈa tˈu le ʒˈuʁ a sˈɛt ˈœʁ.'],
+    ['Réveille-moi dans dix minutes.', 'ʁevˈɛj mwˈa dɑ̃ dˈi minˈyt.'], ['Réveille-moi demain.', 'ʁevˈɛj mwˈa dəmˈɛ̃.'], ['Ne me réveille pas à sept heures.', 'nə mə ʁevˈɛj pˈa a sˈɛt ˈœʁ.'], ['N’annule pas le réveil.', 'nanˈyl pˈa lə ʁevˈɛj.'],
+    ['J’ai annulé le réveil.', 'ʒe anylˈe lə ʁevˈɛj.'], ['Je n’ai pas de réveil demain.', 'ʒə ne pˈa də ʁevˈɛj dəmˈɛ̃.'], ['Le réveil n’a pas sonné.', 'lə ʁevˈɛj na pˈa sɔnˈe.'], ['Pas de réveil ce week-end.', 'pˈa də ʁevˈɛj sə wikˈɛnd.'],
+    ['Révise à sept heures.', 'ʁevˈiz a sˈɛt ˈœʁ.'], ['Pas de réunion demain.', 'pˈa də ʁeynjˈɔ̃ dəmˈɛ̃.'], ['Rappelle-moi à sept heures.', 'ʁapˈɛl mwˈa a sˈɛt ˈœʁ.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -364,6 +390,12 @@ function effect(order) {
         const targets = Array.isArray(order.targets) ? order.targets.map(({ lamp, room }) => room ?? lamp.id).join() : order.targets ?? 'la seule';
         return order.action === 'set' ? `minuterie:${order.minutes}:${targets}` : `annuler:${targets}`;
     }
+    if (order.type === 'alarm') {
+        if (order.action === 'stop') return 'réveil arrêté';
+        if (order.action === 'cancel') return `pas de réveil:${order.day ?? ''}`;
+        const time = [Math.floor(order.minute / 60), order.minute % 60].map((part) => String(part).padStart(2, '0')).join(':');
+        return `réveil:${time}:${order.day ?? ''}:${order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? ''}`;
+    }
     if (order.type === 'question') {
         const targets = order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? '';
         return `question:${order.about}:${targets}:${order.asked ?? ''}`;
@@ -391,14 +423,18 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
+// Un réveil n'est ni réglé ni coupé avant d'avoir été lu et confirmé dans la page.
+const isProposal = ({ type, action }) => type === 'alarm' && action !== 'stop';
+
 function report(title, phrases) {
     const results = phrases.map((phrase) => {
         const done = effect(phrase.order);
-        return { ...phrase, outcome: done === phrase.wanted ? 'juste' : done === null ? 'rien' : 'faux' };
+        return { ...phrase, outcome: done === phrase.wanted ? 'juste' : done === null ? 'rien' : isProposal(phrase.order) ? 'proposé' : 'faux' };
     });
     const count = (outcome) => percent(results.filter((r) => r.outcome === outcome).length, results.length);
     print(`\n${title}\n  mots faux : ${wordErrors(phrases)}`);
     print(`  bon ordre : ${count('juste')} ; rien fait, à redire : ${count('rien')} ; mauvais ordre : ${count('faux')}`);
+    if (phrases.some(({ order }) => isProposal(order))) print(`  mal entendu, montré et à ne pas confirmer : ${count('proposé')}`);
     for (const { text, heard, outcome } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »`);
 }
 
@@ -410,25 +446,27 @@ async function main() {
     // Un nom d'assistant au début n'est pas un ordre de cette maison : on y parle après avoir appuyé sur un bouton.
     const said = (intents) => massive.filter(({ intent, text }) => intents.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: effect(understand(phrase.text, BIG_HOUSE)) }));
-    const [lights, cleaning] = [said(/^iot_hue/), said(/^iot_cleaning/)];
-    const [clear, clearCleaning] = [lights, cleaning].map((list) => list.filter(({ wanted }) => wanted !== null));
-    const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
+    const [lights, cleaning, waking] = [said(/^iot_hue/), said(/^iot_cleaning/), said(/^alarm/)];
+    const [clear, clearCleaning, clearWaking] = [lights, cleaning, waking].map((list) => list.filter(({ wanted }) => wanted !== null));
+    const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, asked, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, asked, alarms, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(ALARM_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...alarms, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
     print(`\nPhrases de lampes de Speech-MASSIVE, écrites : ${percent(clear.length, lights.length)} donnent un ordre ; les autres sont refusées.`);
     // Sans écouter : toutes les phrases du jeu qui ne parlent pas d'objets de la maison.
-    const unrelated = massive.filter(({ intent }) => !/^iot/.test(intent));
+    const unrelated = massive.filter(({ intent }) => !/^(iot|alarm)/.test(intent));
     const obeyed = unrelated.filter(({ text }) => understand(text, BIG_HOUSE).type !== 'refused');
     print(`Phrases sans rapport, écrites : ${percent(obeyed.length, unrelated.length)} déclenchent un ordre`);
     for (const { text } of obeyed) print(`    « ${text} »`);
     report('Les mêmes, dites par de vraies personnes', clear);
     print(`\nPhrases d'aspirateur du même jeu, écrites : ${percent(clearCleaning.length, cleaning.length)} donnent un ordre.`);
     report('Les mêmes, dites par de vraies personnes', clearCleaning);
+    print(`\nPhrases de réveil du même jeu, écrites : ${percent(clearWaking.length, waking.length)} proposent quelque chose.`);
+    report('Les mêmes, dites par de vraies personnes', clearWaking);
     report(`Ordres de la démo, dits ${TAKES} fois par quatre voix de synthèse`, spoken);
     report('  dont la porte', spoken.filter(({ wanted }) => wanted.startsWith('porte')));
     report('Les mêmes ordres, dits autrement', reworded);
@@ -436,6 +474,7 @@ async function main() {
     report('Le robot, le départ, le retour et la température', inHouse);
     report('Les minuteries', timed);
     report('Les questions', asked);
+    report('Les réveils', alarms);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -469,4 +508,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, ALARM_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };

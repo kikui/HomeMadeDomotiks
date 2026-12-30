@@ -111,6 +111,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - `isTouched` compare la lampe à la dernière intensité demandée (`given`) et à la dernière vue (`seen`) : tout autre changement ou ordre, d'où qu'il vienne, l'arrête pour ce jour-là. Rien à
     prévenir ailleurs : une nouvelle façon de commander une lampe n'a pas à connaître les réveils. Il n'ordonne `isActive: true` qu'avant de l'avoir vue allumée, jamais ensuite : il rallumerait ce qu'on éteint.
   - `borrowed` : l'intensité d'avant (`before`), avec la dernière demandée (`given`) et celle qu'avait la lampe à ce moment (`last`, si l'ordre se perd), rendue une fois la lampe éteinte (`giveBack`, à appeler avant les ordres du tour), comme pour les règles, mais retenue en base.
+  - `date` : une seule fois (demandé à la voix), effacé par `run()` le surlendemain ; `skipped` : jours sautés. `setOnce` et `skipDay` agissent, `lookOnce` et `lookSkip` disent ce qui changerait.
+    `isAhead` compte aussi les jours sautés, exprès : « annule le réveil » dit deux fois n'en annule pas deux. `putOut` éteint la lampe de celui qui monte.
   - Les calculs d'heure et de jours partagés avec les horaires (`dateOf`, `weekday`, `shiftDay`, `isDays`) sont dans `helpers/clock.js`.
 - Journal : `src/models/journal.model.js` (`evenements`, effacés après 8 jours). `Journal.note({ text, how, user, problem, isPrivate })` ne s'attend
   pas et ne lève rien ; base arrêtée, les lignes attendent en mémoire. C'est le modèle qui agit qui note (ambiances, règles, absence, porte), avec ce
@@ -145,10 +147,13 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     ordre : « est-ce que la porte est verrouillée ? » contient les mots de « verrouille la porte ». Il faut la forme d'une question, car le ton ne s'écrit pas ; un constat (« le chevet est allumé »,
     « la porte est fermée ») est refusé (`isStatement`, `findDoor`). `isAsked` marque une question pas comprise : la seconde écoute ne peut alors donner qu'une réponse. Une voix inconnue n'en obtient aucune
     (la réponse dit si la maison est vide ou ouverte). Une lampe dont la carte est muette : dire qu'on ne sait pas, jamais « tout est éteint ».
+  - Réveils (« réveille-moi à 7 heures ») : `src/voix/reveils.js` lit la phrase, l'heure et le jour, sans connaître l'heure qu'il est ; `src/voix/reveiller.js` choisit le jour et la lampe. Une heure mal entendue l'est
+    aussi à la seconde écoute (mesuré, quatre écoutes) : régler ou couper n'est donc jamais fait par la voix, seulement proposé (`proposal`), et fait par `confirm` quand la page le rend. Ne pas sauter cette étape.
+    Seul « arrête le réveil » agit tout de suite. `isAlarm`, `isNoAlarm` : la seconde écoute ne peut alors donner qu'un réveil, ou que l'annuler.
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`).
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
-  - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
+  - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Tué faute de mémoire après avoir fabriqué des sons neufs : le relancer, ils sont gardés. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
   - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
     d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
   - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
@@ -242,6 +247,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (le bouton « Parler »
   et la réponse, posés par le menu par-dessus toutes les pages ; tous les ordres s'y disent) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos et Porte (`lien-voix.component`) : ni onglet, ni place dans l'en-tête.
+  - Un réveil proposé (`proposal`) montre « Confirmer » dans la réponse ; fermer, changer de page ou un autre ordre y renonce. Dans la page Règles, un réveil d'une seule fois ne peut qu'être supprimé.
   - `Services/voix.service.ts` tient l'état pour toutes les pages : `state` (relu à chaque changement de page), `reply` (la réponse montrée), `ordered` (un ordre vient d'être
     suivi). Une page qui montre ce qu'un ordre peut changer joint `ordered` à ses relectures, comme `Core/robot/`.
   - Changer de page efface la réponse, mais ne coupe ni une phrase en cours ni un ordre parti. Sur `/voix`, « Parler » attend que la voix soit apprise : jamais deux micros.
