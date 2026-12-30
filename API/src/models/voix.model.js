@@ -7,7 +7,7 @@ const { tellMinutes } = require('../voix/durees');
 const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
-const { answer: answerQuestion } = require('../voix/repondre');
+const { answer: answerQuestion, tellStillRunning } = require('../voix/repondre');
 const { answer: answerAlarm } = require('../voix/reveiller');
 const { answer: answerSkip } = require('../voix/sauter');
 const { answer: answerPause } = require('../voix/suspendre');
@@ -237,5 +237,7 @@ exports.order = async function (wav) {
     if (order.type === 'absence') return { ...answer, ...await setAbsence(order.isActive, person._id) };
     const { ordered, missed } = Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);
-    return { ...answer, done: order.done, missed };
+    // « Éteins tout » n'arrête aucune prise : dire celles qui tournent encore.
+    const still = order.withPlugs ? tellStillRunning(order.targets.length > 0 ? order.targets : null) : '';
+    return { ...answer, done: order.done + still, missed };
 };

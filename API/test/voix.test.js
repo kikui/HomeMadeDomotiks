@@ -676,6 +676,20 @@ test('« tout » et « ce qui est allumé » comptent aussi les prises ; « les 
         'y a-t-il de la lumière dans la chambre', 'est-ce que le salon est allumé', 'le salon est-il éteint', 'est-ce que le chevet est allumé']) assert.equal(avecPrises(phrase), false, phrase);
 });
 
+test('« éteins tout » dira les prises encore en marche ; « les lumières », une pièce ou une lampe, non', () => {
+    const maison = { ...PIECES, plugs: PRISES.plugs };
+    const avecPrises = (phrase) => {
+        const { type, orders, withPlugs } = understand(phrase, maison);
+        assert.equal(type, 'lamps', phrase);
+        assert.ok(orders.every(({ id }) => PIECES.lamps.some((lamp) => lamp.id === id)), `« ${phrase} » : des lampes seulement`);
+        return withPlugs;
+    };
+    for (const phrase of ['Éteins tout', 'éteins tout s’il te plaît', 'éteins tout de suite', 'éteins toute la maison', 'éteins tout dans la maison', 'éteins partout', 'éteins tout dans le salon', 'éteins toute la chambre'])
+        assert.equal(avecPrises(phrase), true, phrase);
+    for (const phrase of ['Éteins toutes les lumières', 'éteins les lampes', 'éteins toutes les lumières du salon', 'éteins le salon', 'éteins tout de suite le salon', 'éteins le chevet', 'Allume tout', 'allume tout dans le salon'])
+        assert.equal(avecPrises(phrase), false, phrase);
+});
+
 test('demander l’état de la porte ne la verrouille pas et ne l’ouvre pas', () => {
     for (const [attendu, phrases] of Object.entries({
         'porte locked': ['Est-ce que la porte est verrouillée ?', 'La porte est-elle verrouillée ?', 'est-ce que la porte est bien fermée', 'est-ce que la porte d’entrée est fermée à clé', 'dis-moi si la porte est fermée',
@@ -1642,6 +1656,52 @@ test('ce qui est allumé : les prises en marche aussi, sans rien allumer ni éte
     }
 });
 
+test('« éteins tout » dit les prises encore en marche, et ne les arrête pas', async () => {
+    await apprendre(lea, LEA);
+    const entetes = jeton(lea);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    const prises = new SimulatedCard({ url, key: KEY, id: 'prises', lamps: [], plugs: [{ ...PLUGS[1], id: 'cave', name: 'Déshumidificateur', room: 'Cave' }] });
+    await carte.sync();
+    const LAMPES = 'Éteint : Plafonnier, Lampe de chevet, Bande LED.';
+    const faire = async (phrase) => {
+        const { status, done } = await dire(phrase, LEA, { entetes });
+        assert.equal(status, 202, phrase);
+        await carte.sync();
+        await carte.sync();
+        return done;
+    };
+    const enMarche = () => carte.plugs.filter(({ isActive }) => isActive).map(({ id }) => id);
+
+    assert.equal(await faire('Éteins tout'), LAMPES, 'rien ne tourne : rien à ajouter');
+    await faire('Allume le ventilateur');
+    await faire('Allume tout');
+    assert.equal(await faire('Éteins toutes les lumières'), LAMPES);
+    assert.equal(await faire('Éteins le salon'), 'Éteint : Plafonnier, Bande LED.');
+    assert.equal(await faire('Éteins tout dans la chambre'), 'Éteint : Lampe de chevet.', 'il tourne ailleurs');
+    assert.equal(await faire('Éteins tout dans le salon'), 'Éteint : Plafonnier, Bande LED. Toujours en marche : Ventilateur.');
+    assert.equal(await faire('Éteins tout'), `${LAMPES} Toujours en marche : Ventilateur (Salon).`);
+    assert.equal(await faire('Allume tout'), 'Allumé : Plafonnier, Lampe de chevet, Bande LED.');
+    await faire('Allume le déshumidificateur');
+    assert.equal(await faire('Éteins tout'), `${LAMPES} Toujours en marche : Ventilateur (Salon), Déshumidificateur (Salle de bain).`);
+    assert.deepEqual(enMarche(), PLUGS.map(({ id }) => id));
+    assert.ok(Prise.findAll().every(({ wanted }) => wanted === null), 'aucun ordre à une prise');
+
+    // Déjà commandée, pas encore confirmée : elle s'arrête.
+    await faire('Éteins le déshumidificateur');
+    assert.equal((await dire('Éteins le ventilateur', LEA, { entetes })).status, 202);
+    assert.equal(await faire('Éteins tout'), LAMPES);
+
+    // Une prise dont la carte se tait : on ne sait pas, et on le dit.
+    await prises.sync();
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        await carte.sync();
+        assert.equal(await faire('Éteins tout'), `${LAMPES} Carte hors ligne, état inconnu : Déshumidificateur (Cave).`);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
 test('la porte : son état, le verrouillage à venir, et une serrure muette', async (t) => {
     await apprendre(lea, LEA);
     const demande = async (phrase) => (await dire(phrase)).done;
@@ -2000,7 +2060,7 @@ test('une prise obéit à une voix connue ; « allume tout » n’y touche pas',
     assert.deepEqual(await dire('Allume le ventilateur.'),
         { status: 202, text: 'Allume le ventilateur.', person: 'Léa', done: 'Allumé : Ventilateur.', missed: [], isDoorLocked: null, needsPhone: false });
     assert.deepEqual(await enMarche(), ['ventilateur']);
-    assert.equal((await dire('Éteins tout')).status, 202);
+    assert.equal((await dire('Éteins tout')).done, 'Éteint : Plafonnier, Lampe de chevet, Bande LED. Toujours en marche : Ventilateur (Salon).');
     assert.deepEqual(await enMarche(), ['ventilateur'], '« éteins tout » : les lampes seulement');
     assert.deepEqual(await allumees(), []);
     assert.equal((await dire('Éteins le ventilateur et le déshumidificateur')).done, 'Éteint : Ventilateur, Déshumidificateur.');

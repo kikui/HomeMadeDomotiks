@@ -13,14 +13,27 @@ const isOn = ({ wanted, isActive }) => wanted?.isActive ?? isActive;
 const isSame = (lamp, target) => (target.room === null ? lamp.card === target.lamp.card && lamp.id === target.lamp.id : Lumos.isInRoom(lamp, target.room));
 const nameOf = ({ lamp, room }) => room ?? Lumos.nameOf(lamp);
 const namesOf = (targets) => [...new Set(targets.map(nameOf))].join(', ');
+// Pour toute la maison (targets null), la pièce aide à trouver l'appareil.
+const tellDevices = (list, targets) => list.map(({ name, room }) => (targets === null && room ? `${name} (${room})` : name)).join(', ');
+const findPlugs = (targets) => Prise.findAll().filter((plug) => targets === null || targets.some(({ room }) => room !== null && Lumos.isInRoom(plug, room)));
+
+// Après « éteins tout », qui n'éteint que les lampes : les prises qui tournent encore, ou dont on ne sait rien. Vide s'il n'y en a pas.
+exports.tellStillRunning = function (targets) {
+    const plugs = findPlugs(targets);
+    const running = plugs.filter((plug) => plug.isOnline && isOn(plug));
+    const lost = plugs.filter((plug) => !plug.isOnline);
+    return [
+        running.length > 0 && ` Toujours en marche : ${tellDevices(running, targets)}.`,
+        lost.length > 0 && ` Carte hors ligne, état inconnu : ${tellDevices(lost, targets)}.`,
+    ].filter(Boolean).join('');
+};
 
 // withPlugs : la question porte sur « tout » ou « ce qui », pas sur les lampes seulement ; un ventilateur qui tourne compte alors aussi.
 function tellLamps({ targets, asked, isEvery, withPlugs = false }) {
     const lamps = Lumos.findAll().filter((lamp) => targets === null || targets.some((target) => isSame(lamp, target)));
-    const plugs = withPlugs ? Prise.findAll().filter((plug) => targets === null || targets.some(({ room }) => room !== null && Lumos.isInRoom(plug, room))) : [];
+    const plugs = withPlugs ? findPlugs(targets) : [];
     if (lamps.length + plugs.length === 0) return "Aucune lampe ne s'est annoncée.";
-    // Pour toute la maison, la pièce aide à trouver la lampe.
-    const tell = (list) => list.map(({ name, room }) => (targets === null && room ? `${name} (${room})` : name)).join(', ');
+    const tell = (list) => tellDevices(list, targets);
     const isOnline = (device) => device.isOnline;
     const lit = lamps.filter((lamp) => lamp.isOnline && isOn(lamp));
     const dark = lamps.filter((lamp) => lamp.isOnline && !isOn(lamp));

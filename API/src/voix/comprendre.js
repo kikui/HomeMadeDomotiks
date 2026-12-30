@@ -383,7 +383,7 @@ function readAsked(words, lamps) {
 /**
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
- * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées)
+ * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
  * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
  * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence, température), findQuestion, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
@@ -537,7 +537,10 @@ function read(text, { lamps, ambiances, sensors = [], plugs = [] }) {
     }
 
     const targets = named.length > 0 ? named.map(lampTarget) : roomTargets(rooms);
-    return { targets, ...toOrders({ verb, color, level, step, named, lamps: among }) };
+    // « Éteins tout », « éteins tout dans le salon » : la réponse dira les prises qui tournent encore. Pas « les lumières », ni « le salon » seul, comme dans une question.
+    const saysAll = words.some((word, i) => !names.has(i) && ALL.has(word) && !(word === 'tout' && words[i + 1] === 'de' && words[i + 2] === 'suite'));
+    const withPlugs = (verb === 'off' || level === 0) && named.length === 0 && !saysLights && (rooms.length === 0 || saysAll);
+    return { targets, withPlugs, ...toOrders({ verb, color, level, step, named, lamps: among }) };
 }
 
 // « Le chevet est allumé », « le chevet allumé », « j'ai éteint le chevet » (qui s'entend « j'éteins le chevet ») : un constat, ou une question

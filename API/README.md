@@ -575,6 +575,9 @@ font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la ca
 « Qu'est-ce qui est allumé ? » et « est-ce que tout est éteint ? » comptent aussi les prises en marche, toute la maison ou une pièce : « Non, aucune lampe allumée, mais en marche : Ventilateur (Salon). » « Quelles lampes sont allumées ? », « est-ce que les lumières
 sont éteintes ? » et « est-ce que le salon est éteint ? » ne parlent que des lampes, comme « éteins tout » ne touche qu'à elles.
 
+« Éteins tout » n'arrête donc aucune prise, mais la réponse dit celles qui tournent encore : « Éteint : Plafonnier, Lampe de chevet. Toujours en marche : Ventilateur (Salon). » Pareil pour « éteins tout dans le salon », avec les prises du salon. Une prise dont la carte
+ne répond plus est citée à part, son état inconnu. « Éteins les lumières » et « éteins le salon » ne disent rien des prises.
+
 Le prochain réveil et le prochain horaire se disent avec leur jour, leur heure et ce qui se lance : « Prochain réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED. » Un jour mal entendu se voit donc dans la réponse.
 Un réveil coupé ce jour-là est cité comme coupé, avec le suivant ; le mode absence et une carte hors ligne sont dits aussi. « Demain » vaut comme pour régler un réveil : jusqu'à 4 h, c'est le matin qui vient. « J'ai un réveil
 demain » ou « mon réveil est à sept heures » ne demandent rien. Les horaires sont ceux de la maison, pas ceux d'un agenda.
