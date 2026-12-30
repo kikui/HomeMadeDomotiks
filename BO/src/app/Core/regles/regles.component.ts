@@ -5,8 +5,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, Observable, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
 import { Ambiance } from '../../Models/ambiance.model';
+import { Capteur } from '../../Models/capteur.model';
 import { Horaire } from '../../Models/horaire.model';
 import { Lumos } from '../../Models/lumos.model';
+import { Prise, RegleAir } from '../../Models/prise.model';
 import { Prevu } from '../../Models/prevu.model';
 import { Absence, Regle, ReglesRoom, Target } from '../../Models/regle.model';
 import { Reveil } from '../../Models/reveil.model';
@@ -15,6 +17,7 @@ import { AmbianceService } from '../../Services/ambiance.service';
 import { CapteurService } from '../../Services/capteur.service';
 import { HoraireService } from '../../Services/horaire.service';
 import { LumosService } from '../../Services/lumos.service';
+import { PriseService } from '../../Services/prise.service';
 import { PrevuService } from '../../Services/prevu.service';
 import { RegleService } from '../../Services/regle.service';
 import { ReveilService } from '../../Services/reveil.service';
@@ -22,6 +25,8 @@ import { SoleilService } from '../../Services/soleil.service';
 import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { durationText } from '../durees';
+import { AirComponent } from './air.component';
+import { airSummary, MEASURES } from './airs';
 import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
@@ -87,7 +92,7 @@ const toChoices = (all: (Target & { name: string; room?: string | null })[]): Ch
 
 @Component({
     selector: 'app-regles',
-    imports: [HoraireComponent, MatButtonModule, MomentComponent, PrevuComponent, ReveilComponent, RouterLink],
+    imports: [AirComponent, HoraireComponent, MatButtonModule, MomentComponent, PrevuComponent, ReveilComponent, RouterLink],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']
@@ -101,6 +106,7 @@ export class ReglesComponent {
     private lumosService = inject(LumosService);
     private reveilService = inject(ReveilService);
     private prevuService = inject(PrevuService);
+    private priseService = inject(PriseService);
     private soleilService = inject(SoleilService);
     private document = inject(DOCUMENT);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -124,6 +130,11 @@ export class ReglesComponent {
     readonly reveils = signal<Reveil[]>([]);
     // De même pour un réveil.
     readonly reveilForm = signal<{ reveil: Reveil | null } | null>(null);
+    // Les règles des prises : trop chaud, trop humide.
+    readonly airs = signal<RegleAir[]>([]);
+    readonly airForm = signal<{ regle: RegleAir | null } | null>(null);
+    readonly capteurs = signal<Capteur[]>([]);
+    readonly prises = signal<Prise[]>([]);
     readonly soleil = signal<Soleil | null>(null);
     readonly prevu = signal<Prevu | null>(null);
     readonly evening = EVENING;
@@ -196,7 +207,7 @@ export class ReglesComponent {
                 ambiances: this.ambianceService.getAll(),
                 absence: this.regleService.getAbsence(),
                 capteurs: this.capteurService.getAll(),
-                lamps: this.lumosService.getAll(),
+                lights: this.lumosService.read(),
                 soleil: this.soleilService.get(),
                 prevu: this.prevuService.get()
             }).pipe(
@@ -207,9 +218,12 @@ export class ReglesComponent {
                 })
             )))),
             takeUntilDestroyed()
-        ).subscribe(({ rules, horaires, reveils, ambiances, absence, capteurs, lamps, soleil, prevu }) => {
+        ).subscribe(({ rules, horaires, reveils, ambiances, absence, capteurs, lights: { lumos: lamps, prises = [] }, soleil, prevu }) => {
             this.regles.set(rules.regles);
             this.reglesRooms.set(rules.rooms);
+            this.airs.set(rules.air ?? []);
+            this.capteurs.set(capteurs);
+            this.prises.set(prises);
             this.horaires.set(horaires);
             this.reveils.set(reveils);
             this.ambiances.set(ambiances);
@@ -260,7 +274,7 @@ export class ReglesComponent {
     }
 
     // Une règle a deux pièces au plus, celle où l'on entre et celle qu'elle allume : la pause la plus longue compte.
-    pauseOf({ id }: Regle): string {
+    pauseOf({ id }: Regle | RegleAir): string {
         const left = this.reglesRooms().filter(({ regles }) => regles.includes(id)).map(({ minutesLeft }) => minutesLeft ?? 0);
         const longest = Math.max(0, ...left);
         return longest > 0 ? durationText(longest) : '';
@@ -289,6 +303,37 @@ export class ReglesComponent {
                 : "Elles ne s'éteignent pas seules.");
         }
         return "Quelqu'un entre : la lampe s'allume" + light + hours + (offAfterMinutes ? `Elle s'éteint ${offAfterMinutes} min après le départ.` : "Elle ne s'éteint pas seule.");
+    }
+
+    airTitle({ sensor, plug, measure }: RegleAir): string {
+        const rooms = this.capteurs().map(({ card, id, room }) => ({ key: keyOf({ card, id }), name: room }));
+        const plugs = this.prises().map(prise => ({ key: keyOf(prise), name: prise.name }));
+        return `${this.nameOf(rooms, keyOf(sensor))} : ${MEASURES[measure].label} → ${this.nameOf(plugs, keyOf(plug))}`;
+    }
+
+    readonly airSummary = airSummary;
+
+    enableAir({ id, ...rest }: RegleAir, isEnabled: boolean) {
+        this.action.run(this.priseService.saveRule(id, { ...rest, isEnabled }), saved => {
+            this.airs.update(airs => airs.map(air => air.id === id ? saved : air));
+            this.done.set(`« ${this.airTitle(saved)} » est ${isEnabled ? 'activée' : 'désactivée'}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    openAir(regle: RegleAir | null) {
+        this.action.clear();
+        this.airForm.set({ regle });
+        this.host.nativeElement.scrollIntoView?.();
+    }
+
+    // done : comme pour un horaire.
+    closeAir(done = '') {
+        this.airForm.set(null);
+        this.error.set('');
+        if (!done) return;
+        this.done.set(done);
+        this.refresh.next(0);
     }
 
     // Suit le soleil, alors que le serveur ne sait plus où est la maison : ne se déclenche pas.

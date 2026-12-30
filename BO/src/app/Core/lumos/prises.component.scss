@@ -1,0 +1,5 @@
+// En plus des styles de la page Lumos : l'orange dit une lampe allumée, le vert un appareil en marche.
+li.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--carte));
+}

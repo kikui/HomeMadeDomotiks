@@ -1,0 +1,63 @@
+<h1>{{ regle() ? 'Modifier la règle' : 'Nouvelle règle de prise' }}</h1>
+<form (submit)="$event.preventDefault(); save()">
+    <label>
+        <span>Quand la pièce est</span>
+        <select #measure (change)="setMeasure(measure.value === 'humidity' ? 'humidity' : 'temperature')">
+            @for (one of measures; track one.key) {
+                <option [value]="one.key" [selected]="one.key === draft().measure">{{ one.name }}</option>
+            }
+        </select>
+    </label>
+    <label>
+        <span>Pièce</span>
+        <select #room (change)="change({ sensor: room.value })">
+            @for (one of sensors(); track one.key) {
+                <option [value]="one.key" [selected]="one.key === sensor()">{{ one.name }}</option>
+            }
+        </select>
+    </label>
+    <label>
+        <span>Au-dessus de ({{ limits().unit }})</span>
+        <input #above type="number" inputmode="decimal" step="any" [min]="limits().min" [max]="limits().max" [value]="draft().above"
+            (input)="change({ above: above.valueAsNumber })">
+    </label>
+    <label>
+        <span>Allumer</span>
+        <select #appliance (change)="change({ plug: appliance.value })">
+            @for (one of plugs(); track one.key) {
+                <option [value]="one.key" [selected]="one.key === plug()">{{ one.name }}</option>
+            }
+        </select>
+    </label>
+    <p class="hint">
+        @if (isValid()) {
+            {{ summary() }}
+        } @else {
+            De {{ limits().min }} à {{ limits().max }} {{ limits().unit }}.
+        }
+        Allumé à la main, l'appareil n'est jamais éteint par la règle ; éteint à la main, il ne repart qu'à la prochaine fois.
+        Rien ne s'allume pendant le mode absence.
+    </p>
+    @if (!sensor() || !plug()) {
+        <p class="offline">Il faut un capteur qui donne cette mesure et une prise qui y sert : aucune carte n'en a annoncé à l'API.</p>
+    }
+    @if (action().error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+    }
+    <div class="actions">
+        <button matButton="filled" type="submit" [disabled]="!canSave()">Enregistrer</button>
+        <button matButton="outlined" type="button" (click)="closed.emit()">Annuler</button>
+        @if (regle() && !confirmingRemoval()) {
+            <button class="remove" matButton="outlined" type="button" (click)="confirmingRemoval.set(true)">Supprimer</button>
+        }
+    </div>
+    <!-- Sur sa propre ligne : un double appui sur « Supprimer » ne doit pas tomber dessus. -->
+    @if (confirmingRemoval()) {
+        <div class="removal">
+            <p>Supprimer cette règle ?</p>
+            <button class="remove" matButton="outlined" type="button" [disabled]="action().busy()" (click)="remove()">
+                Confirmer la suppression
+            </button>
+        </div>
+    }
+</form>

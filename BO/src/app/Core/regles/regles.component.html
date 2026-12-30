@@ -99,6 +99,8 @@
                 </div>
             }
         </form>
+    } @else if (airForm(); as form) {
+        <app-air [regle]="form.regle" [capteurs]="capteurs()" [prises]="prises()" [action]="action" (saved)="closeAir($event)" (closed)="closeAir()" />
     } @else if (horaireForm(); as form) {
         <app-horaire [horaire]="form.horaire" [ambiances]="ambiances()" [soleil]="soleil()" [action]="action"
             (saved)="closeHoraire($event)" (closed)="closeHoraire()" />
@@ -120,7 +122,7 @@
                 @if (absence.isActive) {
                     <p class="summary">Activé depuis le {{ since(absence) }}. Les règles, les horaires et les réveils sont suspendus.</p>
                 } @else {
-                    <p class="summary">Éteint toutes les lampes, verrouille la porte et suspend les règles, les horaires et les réveils jusqu'au retour.</p>
+                    <p class="summary">Éteint toutes les lampes et les prises, verrouille la porte et suspend les règles, les horaires et les réveils jusqu'au retour.</p>
                 }
                 @if (absence.stillOn.length > 0) {
                     <p class="offline">Pas encore éteint : {{ stillOn(absence) }}. Une carte hors ligne éteindra à son retour.</p>
@@ -198,6 +200,33 @@
                 <p>Aucune règle. Une règle allume une lampe, ou toute une pièce, quand quelqu'un entre.</p>
             }
             <button class="new" matButton="outlined" type="button" (click)="create()">Nouvelle règle</button>
+            @if (prises().length > 0 || airs().length > 0) {
+                <h2 class="part">Prises</h2>
+                <ul>
+                    @for (air of airs(); track air.id) {
+                        <li [class.off]="!air.isEnabled">
+                            <h3>{{ airTitle(air) }}</h3>
+                            <p class="summary">{{ airSummary(air) }}</p>
+                            @if (air.isEnabled && pauseOf(air); as left) {
+                                <p class="offline">En pause encore {{ left }}.</p>
+                            }
+                            <div class="actions">
+                                <label class="check">
+                                    <input #enabled type="checkbox" [attr.aria-label]="'Active : ' + airTitle(air)" [checked]="air.isEnabled"
+                                        [disabled]="busy()" (change)="enableAir(air, enabled.checked); enabled.checked = air.isEnabled">
+                                    Active
+                                </label>
+                                <button matButton="outlined" type="button" [attr.aria-label]="'Modifier : ' + airTitle(air)"
+                                    (click)="openAir(air)">Modifier</button>
+                            </div>
+                        </li>
+                    }
+                </ul>
+                @if (airs().length === 0) {
+                    <p>Aucune règle de prise. Une règle lance un ventilateur ou un déshumidificateur quand une pièce est trop chaude ou trop humide.</p>
+                }
+                <button class="new" matButton="outlined" type="button" (click)="openAir(null)">Nouvelle règle de prise</button>
+            }
             <h2 class="part">Horaires</h2>
             <ul>
                 @for (horaire of horaires(); track horaire.id) {

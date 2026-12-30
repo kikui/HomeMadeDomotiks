@@ -76,6 +76,9 @@
         } @empty {
             <p class="empty">Aucune lampe : aucune carte ne s'est annoncée à l'API.</p>
         }
+        @if (prises().length > 0) {
+            <app-prises [prises]="prises()" [failed]="failed()" (ordered)="refreshPrises($event)" />
+        }
     } @else if (!failed()) {
         <p>Chargement…</p>
     }

@@ -7,11 +7,13 @@ import {
 } from 'rxjs';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
 import { Minuterie, MinuterieTarget } from '../../Models/minuterie.model';
+import { Prise } from '../../Models/prise.model';
 import { LumosService } from '../../Services/lumos.service';
 import { VoixService } from '../../Services/voix.service';
 import { AlertesComponent } from '../capteurs/alertes.component';
 import { LienVoixComponent } from '../voix/lien-voix.component';
 import { MinuterieComponent } from './minuterie.component';
+import { PrisesComponent } from './prises.component';
 
 // Le rythme des cartes : un ordre se voit confirmé en une à deux secondes.
 const REFRESH_MS = 1000;
@@ -26,7 +28,7 @@ const keyOf = ({ card, id }: { card: string, id: string }) => `${card}/${id}`;
 
 @Component({
     selector: 'app-lumos',
-    imports: [AlertesComponent, LienVoixComponent, MinuterieComponent],
+    imports: [AlertesComponent, LienVoixComponent, MinuterieComponent, PrisesComponent],
     templateUrl: './lumos.component.html',
     styleUrl: './lumos.component.scss'
 })
@@ -44,6 +46,7 @@ export class LumosComponent {
     private readonly queued = new Map<string, Partial<LumosSettings>>();
     private readonly restart = new Subject<void>();
 
+    readonly prises = signal<Prise[]>([]);
     readonly failed = signal(false);
     readonly orderError = signal('');
     // Par ordre alphabétique, les lampes sans pièce à la fin. Deux cartes peuvent servir la même pièce, « Salon » ou « salon ».
@@ -75,9 +78,10 @@ export class LumosComponent {
                 ))
             )),
             takeUntilDestroyed()
-        ).subscribe(({ lumos, minuteries = [] }) => {
+        ).subscribe(({ lumos, minuteries = [], prises = [] }) => {
             this.lamps.set(lumos);
             this.timers.set(minuteries);
+            this.prises.set(prises);
             this.failed.set(false);
         });
     }
@@ -140,6 +144,12 @@ export class LumosComponent {
                 this.restart.next();
             }
         });
+    }
+
+    // Un ordre vient de partir vers une prise : la lecture en cours montrerait son ancien état.
+    refreshPrises(updated: Prise | null) {
+        if (updated) this.prises.update(prises => prises.map(prise => keyOf(prise) === keyOf(updated) ? updated : prise));
+        this.restart.next();
     }
 
     order(lamp: Lumos, changes: Partial<LumosSettings>) {

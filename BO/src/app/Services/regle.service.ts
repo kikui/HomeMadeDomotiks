@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
+import { RegleAir } from '../Models/prise.model';
 import { Absence, PauseProposal, Regle, ReglesRoom } from '../Models/regle.model';
 
 const URL = API_URL + '/regles';
@@ -14,9 +15,9 @@ export class RegleService {
 
     private httpClient = inject(HttpClient);
 
-    // Les règles, et les pièces qu'elles concernent.
-    read(): Observable<{ regles: Regle[], rooms: ReglesRoom[] }> {
-        return this.httpClient.get<{ regles: Regle[], rooms: ReglesRoom[] }>(URL);
+    // Les règles, celles des prises (air), et les pièces qu'elles concernent.
+    read(): Observable<{ regles: Regle[], rooms: ReglesRoom[], air?: RegleAir[] }> {
+        return this.httpClient.get<{ regles: Regle[], rooms: ReglesRoom[], air?: RegleAir[] }>(URL);
     }
 
     // minutes : null pour reprendre tout de suite.

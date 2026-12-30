@@ -4,6 +4,7 @@ import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
 import { Lumos, LumosSettings } from '../Models/lumos.model';
 import { Minuterie, MinuterieTarget } from '../Models/minuterie.model';
+import { Prise } from '../Models/prise.model';
 
 @Injectable({
     providedIn: 'root'
@@ -16,9 +17,9 @@ export class LumosService {
         return this.read().pipe(map(({ lumos }) => lumos));
     }
 
-    // Les lampes et leurs minuteries, au même instant.
-    read(): Observable<{ lumos: Lumos[], minuteries?: Minuterie[] }> {
-        return this.httpClient.get<{ lumos: Lumos[], minuteries?: Minuterie[] }>(API_URL + '/lumos');
+    // Les lampes, leurs minuteries et les prises, au même instant.
+    read(): Observable<{ lumos: Lumos[], minuteries?: Minuterie[], prises?: Prise[] }> {
+        return this.httpClient.get<{ lumos: Lumos[], minuteries?: Minuterie[], prises?: Prise[] }>(API_URL + '/lumos');
     }
 
     // Rend la lampe avec l'ordre en attente : elle ne change qu'une fois la carte passée.

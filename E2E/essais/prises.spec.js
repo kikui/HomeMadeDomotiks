@@ -1,0 +1,54 @@
+const { test, expect, expectToFit, login, open, lamp } = require('../essai');
+
+const isOn = async (maison, id = 'ventilateur') => (await maison.read('lumos')).prises.find((prise) => prise.id === id).isActive;
+
+test('allumer et éteindre le ventilateur depuis Lumos, sans toucher aux lampes', async ({ page, maison }) => {
+    await login(page, 'membre@exemple.test');
+    const ventilateur = lamp(page, 'Ventilateur');
+    await expect(ventilateur).toContainText("À l'arrêt");
+    await page.getByRole('button', { name: 'Tout allumer : Salon' }).click();
+    await expect(lamp(page, 'Plafonnier')).toContainText('Allumée');
+    expect(await isOn(maison)).toBe(false);
+
+    await ventilateur.click();
+    await expect(ventilateur).toContainText('En marche');
+    expect(await isOn(maison)).toBe(true);
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('lumos.png'), fullPage: true });
+    await ventilateur.click();
+    await expect(ventilateur).toContainText("À l'arrêt");
+    expect(await isOn(maison)).toBe(false);
+});
+
+test('une règle lance le ventilateur au salon trop chaud, l’arrête ensuite, et se tait en mode absence', async ({ page, maison }) => {
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Règles');
+    await expect(page.getByRole('heading', { name: 'Salle de bain : trop humide → Déshumidificateur' })).toBeVisible();
+    await page.getByRole('button', { name: 'Nouvelle règle de prise' }).click();
+    await page.getByLabel('Pièce').selectOption('Salon');
+    await page.getByLabel(/^Au-dessus de/).fill('27');
+    await expect(page.getByText("S'allume au-dessus de 27 °C, s'éteint à 26 °C.")).toBeVisible();
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('formulaire.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('heading', { name: 'Salon : trop chaud → Ventilateur' })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('regles.png'), fullPage: true });
+
+    // Dans la démo, une minute passe en une seconde.
+    await maison.feels('salon', { temperature: 29 });
+    await expect.poll(() => isOn(maison)).toBe(true);
+    await maison.feels('salon', { temperature: 22 });
+    await expect.poll(() => isOn(maison)).toBe(false);
+    await maison.feels('salon', { temperature: 29 });
+    await expect.poll(() => isOn(maison)).toBe(true);
+
+    await page.getByRole('button', { name: 'Je pars : tout éteindre' }).click();
+    await expect.poll(() => isOn(maison)).toBe(false);
+    // Plusieurs fois le temps qu'il faut à la règle.
+    await page.waitForTimeout(3000);
+    expect(await isOn(maison)).toBe(false);
+    await page.getByRole('link', { name: 'Journal de la maison' }).click();
+    await expect(page.getByText('Allumé : Ventilateur')).toHaveCount(2);
+    await expect(page.getByText(/Règle : trop chaud \(Salon, 29 °C\)/).first()).toBeVisible();
+    await expect(page.getByText('Au départ').first()).toBeVisible();
+});

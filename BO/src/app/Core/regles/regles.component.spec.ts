@@ -7,6 +7,7 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Horaire } from '../../Models/horaire.model';
+import { Prise, PriseKind, RegleAir } from '../../Models/prise.model';
 import { Prevu, PrevuEvent } from '../../Models/prevu.model';
 import { Absence, Regle, ReglesRoom } from '../../Models/regle.model';
 import { Reveil } from '../../Models/reveil.model';
@@ -837,6 +838,88 @@ describe('Page Règles', () => {
         await wait(5000);
         await answerPrevu([], true);
         expect(text('app-prevu')).toContain('Mode absence : aucun horaire ni réveil avant le retour.');
+    });
+
+    const CHAUD: RegleAir = {
+        id: 'p1', sensor: { card: 'demo', id: 'cave' }, plug: { card: 'demo', id: 'ventilateur' }, measure: 'temperature', above: 26, isEnabled: true
+    };
+    const prise = (id: string, name: string, kind: PriseKind): Prise =>
+        ({ card: 'demo', id, name, room: 'Cave', kind, isActive: false, wanted: null, isOnline: true });
+    // La cave n'a qu'une température ; le grenier, les deux.
+    async function answerAir(air: RegleAir[], prises = [prise('ventilateur', 'Ventilateur', 'fan'), prise('sec', 'Déshumidificateur', 'dehumidifier')], rooms: ReglesRoom[] = []) {
+        api.expectOne(URL).flush({ regles: [], rooms, air });
+        api.expectOne(HORAIRES).flush({ horaires: [] });
+        api.expectOne(REVEILS).flush({ reveils: [] });
+        api.expectOne(AMBIANCES).flush({ ambiances: [] });
+        api.expectOne(ABSENCE).flush(MAISON);
+        api.expectOne(CAPTEURS).flush({ capteurs: [capteur('cave', 'Cave', { temperature: 12 }), capteur('grenier', 'Grenier', { temperature: null, humidity: 50 })] });
+        api.expectOne(LUMOS).flush({ lumos: [], prises });
+        api.expectOne(SOLEIL).flush(HIVER);
+        api.expectOne(PREVU).flush(RIEN);
+        await wait();
+    }
+    const options = (label: string) => [...field<HTMLSelectElement>(label).options].map(option => option.textContent!.trim());
+
+    it('prises : sans prise annoncée ni règle, rien ne s’affiche', async () => {
+        await answerAir([], []);
+        expect(button('Nouvelle règle de prise')).toBeUndefined();
+    });
+
+    it('règle de prise : lue, en pause avec sa pièce, désactivée', async () => {
+        await answerAir([CHAUD], undefined, [{ room: 'Cave', minutesLeft: 90, regles: ['p1'] }]);
+        expect(text('li h3')).toBe('Cave : trop chaud → Ventilateur');
+        expect(text('li .summary')).toBe("S'allume au-dessus de 26 °C, s'éteint à 25 °C.");
+        expect(text('li .offline')).toBe('En pause encore 1 h 30.');
+        field('Active : Cave : trop chaud → Ventilateur').click();
+        const { id, ...regle } = CHAUD;
+        expectCall('PUT', `api/v1/air/${id}`, { ...regle, isEnabled: false }).flush({ ...CHAUD, isEnabled: false });
+        await wait();
+        expect(text('.done')).toBe('« Cave : trop chaud → Ventilateur » est désactivée.');
+        // Relue aussitôt.
+        await answerAir([{ ...CHAUD, isEnabled: false }]);
+    });
+
+    it('règle de prise : trop humide ne propose que les pièces qui le mesurent ; trop chaude, jamais le déshumidificateur', async () => {
+        await answerAir([]);
+        await press('Nouvelle règle de prise');
+        expect(options('Pièce')).toEqual(['Cave', 'Grenier']);
+        expect(options('Allumer')).toEqual(['Ventilateur (Cave)']);
+        await set('Quand la pièce est', 'humidity');
+        expect(options('Pièce')).toEqual(['Grenier']);
+        expect(options('Allumer')).toEqual(['Ventilateur (Cave)', 'Déshumidificateur (Cave)']);
+        expect(field('Au-dessus de').value).toBe('65');
+        await set('Au-dessus de', '20');
+        expect(button('Enregistrer').disabled).toBe(true);
+        await set('Au-dessus de', '');
+        expect(button('Enregistrer').disabled).toBe(true);
+        await set('Au-dessus de', '70');
+        expect(text('.hint')).toContain("S'allume au-dessus de 70 %, s'éteint à 65 %.");
+        await set('Allumer', 'demo/sec');
+        await press('Enregistrer');
+        const regle = { sensor: { card: 'demo', id: 'grenier' }, plug: { card: 'demo', id: 'sec' }, measure: 'humidity', above: 70, isEnabled: true };
+        expectCall('POST', 'api/v1/air', regle).flush({ id: 'p2', ...regle });
+        await wait();
+        expect(text('.done')).toBe('Règle enregistrée.');
+        // Relue aussitôt.
+        await answerAir([]);
+    });
+
+    it('règle de prise : modifiée carte débranchée sans changer de cible, refus montré, puis supprimée', async () => {
+        await answerAir([{ ...CHAUD, plug: { card: 'loin', id: 'vieux' } }]);
+        await press('Modifier : Cave : trop chaud → vieux (carte loin)');
+        await set('Au-dessus de', '27.5');
+        await press('Enregistrer');
+        expectCall('PUT', 'api/v1/air/p1', { sensor: CHAUD.sensor, plug: { card: 'loin', id: 'vieux' }, measure: 'temperature', above: 27.5, isEnabled: true })
+            .flush({ message: "Cette règle n'existe plus" }, { status: 400, statusText: 'Bad Request' });
+        await wait();
+        expect(text('[role=alert]')).toBe("Cette règle n'existe plus");
+        await press('Supprimer');
+        await press('Confirmer la suppression');
+        expectCall('DELETE', 'api/v1/air/p1').flush(null);
+        await wait();
+        expect(text('.done')).toBe('Règle supprimée.');
+        // Relue aussitôt.
+        await answerAir([]);
     });
 
     it('API en panne : le dit, garde ce qui était affiché, et se remet seule', async () => {

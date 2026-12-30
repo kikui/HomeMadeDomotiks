@@ -8,6 +8,7 @@ import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
 import { Minuterie } from '../../Models/minuterie.model';
+import { Prise } from '../../Models/prise.model';
 
 const URL = 'api/v1/lumos';
 const TIMERS = 'api/v1/minuteries';
@@ -438,5 +439,48 @@ describe('Page Lumos', () => {
         expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Flumos');
         await wait(10_000);
         api.expectNone(URL);
+    });
+
+    const VENTILATEUR: Prise = { card: 'demo', id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: false, wanted: null, isOnline: true };
+    async function answerPrises(...prises: Prise[]) {
+        api.expectOne(URL).flush({ lumos: [PLAFOND, BANDE], prises });
+        await wait(0);
+    }
+
+    it('prises : à part des lampes, allumées d’un appui, « Tout allumer » ne les touche pas', async () => {
+        await answerPrises(VENTILATEUR);
+        expect(shown('Ventilateur')).toEqual(['false', "À l'arrêt (Salon)"]);
+        page.querySelector<HTMLButtonElement>('[aria-label="Tout allumer : Salon"]')!.click();
+        await wait(0);
+        expectOrder('plafond', { isActive: true }).flush({ ...PLAFOND, wanted: { isActive: true } });
+        await gap();
+        await answerPrises(VENTILATEUR);
+
+        lamp('Ventilateur').click();
+        lamp('Ventilateur').click();
+        await wait(0);
+        expect(shown('Ventilateur')).toEqual(['true', 'Démarrage… (Salon)']);
+        const order = api.expectOne('api/v1/prises/demo/ventilateur');
+        expect([order.request.method, order.request.body]).toEqual(['PUT', { isActive: true }]);
+        order.flush({ ...VENTILATEUR, wanted: { isActive: true } });
+        await wait(1);
+        expect(shown('Ventilateur')).toEqual(['true', 'Démarrage… (Salon)']);
+        await answerPrises({ ...VENTILATEUR, isActive: true });
+        expect(shown('Ventilateur')).toEqual(['true', 'En marche (Salon)']);
+    });
+
+    it('prises : hors ligne, rien ne part ; refusé, la page le dit et revient', async () => {
+        await answerPrises({ ...VENTILATEUR, isOnline: false });
+        expect(shown('Ventilateur')).toEqual(['false', "À l'arrêt (Salon), hors ligne"]);
+        lamp('Ventilateur').click();
+        await wait(1000);
+        await answerPrises(VENTILATEUR);
+        lamp('Ventilateur').click();
+        await wait(0);
+        api.expectOne('api/v1/prises/demo/ventilateur').flush({ message: 'Carte hors ligne' }, { status: 409, statusText: 'Conflict' });
+        await wait(1);
+        expect(alert()).toBe("Ventilateur : la carte est hors ligne, l'ordre n'est pas passé.");
+        expect(shown('Ventilateur')[0]).toBe('false');
+        await answerPrises(VENTILATEUR);
     });
 });

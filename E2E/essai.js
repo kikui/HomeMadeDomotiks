@@ -38,6 +38,11 @@ class Maison {
         return this.#tell({ walk: sensor });
     }
 
+    // Il y fait chaud, ou humide : { temperature: 29 }.
+    feels(sensor, measures) {
+        return this.#tell({ feel: { sensor, measures } });
+    }
+
     // La carte de la démo perd son alimentation (false), ou la retrouve (true).
     plugs(isPlugged) {
         return this.#tell({ plugged: isPlugged });
