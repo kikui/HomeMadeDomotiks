@@ -267,3 +267,86 @@ test('horaire ou réveil sauté : reste dans la liste, dit comme tel, et se rét
     mock.timers.setTime(Date.parse('2030-01-15T22:00:00Z'));
     assert.ok(!(await resume()).some((line) => line.startsWith('2030-01-15')), 'l’heure passée, il n’y est plus');
 });
+
+test('l’API revient trois minutes après l’heure : ce qu’elle va encore faire est annoncé, en retard, avant même d’être tenté', async () => {
+    await lancer(nuit, '12:30');
+    await allumer('plafond');
+    await Minuterie.create({ lamp: PLAFOND, minutes: 30 });
+    mock.timers.setTime(MIDI + 33 * MINUTE);
+    await Promise.all([Horaire.load(), Minuterie.load()]);
+    await carte.sync();
+    // Elle attend les cartes quelques secondes.
+    await Horaire.run();
+    Minuterie.run();
+    assert.deepEqual(await resume(), ['2030-01-15 12:30 horaire late', '2030-01-15 12:30 minuterie late', '2030-01-16 12:30 horaire planned']);
+    mock.timers.tick(Lumos.WAIT_CARDS_MS);
+    await carte.sync();
+    await Horaire.run();
+    Minuterie.run();
+    await carte.sync();
+    assert.deepEqual(await resume(), ['2030-01-16 12:30 horaire planned']);
+});
+
+test('à l’heure dite, un horaire reste annoncé jusqu’à ce qu’il parte', async () => {
+    await lancer(nuit, '12:30', { days: [2] });
+    mock.timers.setTime(MIDI + 30 * MINUTE);
+    assert.deepEqual(await resume(), ['2030-01-15 12:30 horaire planned']);
+    await carte.sync();
+    await Horaire.run();
+    assert.deepEqual(await resume(), []);
+});
+
+test('réveil interrompu par une carte muette : passé son heure, il est en retard, plus en train de monter', async () => {
+    await reveiller('13:00', { days: [2] });
+    mock.timers.setTime(MIDI + 45 * MINUTE);
+    await carte.sync();
+    Reveil.run();
+    await carte.sync();
+    assert.deepEqual(await resume(), ['2030-01-15 13:00 reveil rising']);
+    mock.timers.setTime(MIDI + 61 * MINUTE);
+    Reveil.run();
+    assert.deepEqual(await resume(), ['2030-01-15 13:00 reveil late']);
+    // La carte revient : la lampe atteint son intensité, plus rien n'est à venir.
+    for (let i = 0; i < 4; i++) {
+        await carte.sync();
+        Reveil.run();
+    }
+    assert.equal(Lumos.findAll().find(({ id }) => id === 'bande').brightness, 80);
+    assert.deepEqual(await resume(), []);
+});
+
+// 02:00 à 02:59 passe deux fois : d'abord à l'heure d'été (minuit et demi UTC), puis à l'heure d'hiver (une heure et demie UTC).
+test('heure doublée : manqué au premier passage, il est annoncé pour le second, et part à la minute dite', async () => {
+    mock.timers.setTime(Date.parse('2030-10-26T22:00:00Z'));
+    await lancer(nuit, '02:05', { days: [7] });
+    const annonce = ['2030-10-27 02:05 horaire planned'];
+    assert.deepEqual(await resume(), annonce);
+    // L'API revient au premier passage, bien trop tard : le second reste.
+    mock.timers.setTime(Date.parse('2030-10-27T00:40:00Z'));
+    await Horaire.load();
+    assert.deepEqual(await resume(), annonce);
+    const lance = [];
+    for (let now = Date.parse('2030-10-27T00:41:00Z'); now < Date.parse('2030-10-27T02:30:00Z'); now += MINUTE) {
+        mock.timers.setTime(now);
+        await carte.sync();
+        await Horaire.run();
+        const { last } = Horaire.findAll()[0];
+        if (last && lance.at(-1) !== last.at) lance.push(last.at);
+    }
+    assert.deepEqual(lance, ['2030-10-27T01:05:00.000Z']);
+    assert.deepEqual(await resume(), []);
+});
+
+test('heure doublée : robot empêché à 02:55, dix minutes d’essais, puis de nouveau au second passage', async () => {
+    mock.timers.setTime(Date.parse('2030-10-27T00:54:00Z'));
+    await lancerRobot('02:55', [7]);
+    robot.block('Bloqué');
+    const etats = {};
+    for (const heure of ['00:55', '01:04', '01:06', '01:54', '01:55', '02:04', '02:06']) {
+        mock.timers.setTime(Date.parse(`2030-10-27T${heure}:00Z`));
+        await Horaire.run();
+        etats[heure] = (await resume()).join();
+    }
+    const [late, planned] = ['late', 'planned'].map((etat) => `2030-10-27 02:55 horaire ${etat}`);
+    assert.deepEqual(etats, { '00:55': late, '01:04': late, '01:06': planned, '01:54': planned, '01:55': late, '02:04': late, '02:06': '' });
+});

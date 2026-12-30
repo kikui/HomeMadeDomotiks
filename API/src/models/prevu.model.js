@@ -12,7 +12,10 @@ const split = (at) => {
     const [day, time] = momentOf(at).split(' ');
     return { day, time };
 };
-const stateOf = (isLate) => (isLate ? 'late' : 'planned');
+// En retard aussi dès que la minute dite est passée, quelle qu'en soit la raison : la maison vient de redémarrer, par exemple.
+const MINUTE_MS = 60_000;
+const isOver = (at) => Math.floor(at / MINUTE_MS) < Math.floor(Date.now() / MINUTE_MS);
+const stateOf = (at, state) => (isOver(at) ? 'late' : state);
 
 // { today, isAway, events: [{ kind, day, time, state, … }] } ; state : « planned », « late » (l'heure est passée, elle réessaie), « skipped »
 // (horaire ou réveil sauté ce jour-là), et pour un réveil « rising » (en cours). id et on : de quoi en sauter un, ou le rétablir (setSkipped).
@@ -25,10 +28,10 @@ exports.get = function () {
     const events = [
         // Pendant une absence, ils passent leur tour ; personne ne sait quand elle finira.
         ...(isAway ? [] : Horaire.findUntil(tomorrow).map(({ at, id, on, action, ambiance, time, state }) =>
-            ({ at, kind: 'horaire', state, id, on, action, ambiance, moment: time }))),
+            ({ at, kind: 'horaire', state: stateOf(at, state), id, on, action, ambiance, moment: time }))),
         ...(isAway ? [] : Reveil.findUntil(end).map(({ at, id, on, lamp, brightness, time, state }) =>
-            ({ at, kind: 'reveil', state, id, on, lamp, brightness, until: time }))),
-        ...Minuterie.findUntil(end).map(({ at, lamp, room, isLate }) => ({ at, kind: 'minuterie', state: stateOf(isLate), lamp, room })),
+            ({ at, kind: 'reveil', state: state === 'rising' ? stateOf(at, state) : state, id, on, lamp, brightness, until: time }))),
+        ...Minuterie.findUntil(end).map(({ at, lamp, room, isLate }) => ({ at, kind: 'minuterie', state: stateOf(at, isLate ? 'late' : 'planned'), lamp, room })),
         ...Pause.findUntil(end).map(({ at, room }) => ({ at, kind: 'pause', state: 'planned', room })),
     ];
     return {

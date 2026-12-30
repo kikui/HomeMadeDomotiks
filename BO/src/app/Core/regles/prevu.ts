@@ -50,7 +50,7 @@ function describe(event: PrevuEvent, names: Names): { text: string; how: string 
             return {
                 text: `Réveil en lumière : ${lamp}`,
                 how: event.state === 'skipped' ? `Sauté : pas de réveil à ${event.until} ce jour-là.`
-                    : isLate ? `En retard : la carte ne répond pas. Il commencera à son retour, jusqu'à 10 minutes après ${event.until}.`
+                    : isLate ? `En retard : la carte ne répond pas. La lumière montera à son retour, jusqu'à 10 minutes après ${event.until}.`
                     : `La lumière commence à monter, jusqu'à ${goal}.`
             };
         }

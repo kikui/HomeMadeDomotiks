@@ -766,6 +766,7 @@ describe('Page Règles', () => {
         await answerPrevu([
             { kind: 'horaire', id: 'h1', on: '2030-01-14', day: '2030-01-14', time: '23:55', state: 'late', action: 'robot', ambiance: null, moment: '23:55' },
             { kind: 'minuterie', day: '2030-01-14', time: '23:58', state: 'late', lamp: { card: 'demo', id: 'plafond' }, room: null },
+            { ...reveil, day: '2030-01-15', time: '00:05', until: '00:05', state: 'late' },
             { ...reveil, day: '2030-01-15', time: '00:10', state: 'rising' },
             { ...reveil, day: '2030-01-15', time: '23:40', state: 'skipped' }
         ]);
@@ -773,10 +774,11 @@ describe('Page Règles', () => {
         expect(prevuLines()).toEqual([
             ['23:55', 'Robot aspirateur', 'En retard : nouvel essai toutes les 30 secondes, pendant 10 minutes.'],
             ['23:58', 'Éteindre : Plafonnier', "En retard : une carte ne répond pas. S'éteindra à son retour, dans les 10 minutes."],
+            ['00:05', 'Réveil en lumière : spot (carte grenier)', "En retard : la carte ne répond pas. La lumière montera à son retour, jusqu'à 10 minutes après 00:05."],
             ['00:10', 'Réveil en lumière : spot (carte grenier)', "La lumière monte en ce moment, jusqu'à 80 % à 00:10."],
             ['23:40', 'Réveil en lumière : spot (carte grenier)', 'Sauté : pas de réveil à 00:10 ce jour-là.']
         ]);
-        expect(page.querySelectorAll('app-prevu .late').length).toBe(2);
+        expect(page.querySelectorAll('app-prevu .late').length).toBe(3);
         expect(page.querySelectorAll('app-prevu li.skipped').length).toBe(1);
     });
 

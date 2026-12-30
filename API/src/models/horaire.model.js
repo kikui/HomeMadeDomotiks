@@ -1,7 +1,7 @@
 // Les horaires : une ambiance ou le robot aspirateur, lancés seuls, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
 // Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
 const mongoose = require('mongoose');
-const { dayText, firstDateOf, isDay, isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
+const { datesOf, dayText, isDay, isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
@@ -150,17 +150,24 @@ exports.forgetAmbiance = async function (ambiance) {
     for (const horaire of horaires.values()) if (horaire.ambiance === ambiance) horaires.delete(horaire.id);
 };
 
+// Le lancement réglé pour ce jour, s'il reste à faire : { moment, at }, ou null. at : l'instant où il part, ou aurait dû partir il y a moins de dix
+// minutes. Au passage à l'heure d'hiver, une heure manquée à son premier passage a le second.
+function launchOf({ time, handled }, day) {
+    const moment = Soleil.momentOn(day, time);
+    if (!moment || moment <= handled) return null;
+    const at = datesOf(moment).find((date) => Date.now() < date + LATE_MS);
+    return at === undefined ? null : { moment, at };
+}
+
 // Le moment prévu qui vient d'arriver et n'est pas encore réglé, ou null.
-function dueMoment({ time, days, isEnabled, skipped, handled }, from, now) {
-    if (!isEnabled) return null;
-    // La veille aussi : le délai de retard peut passer minuit, et « 3 h après le coucher » aussi. Le lendemain : « 3 h avant
-    // le lever ». Au passage à l'heure d'été, 02:30 n'existe pas, mais tombe bien entre 01:50 et 03:00.
-    const today = now.slice(0, 10);
-    const due = [today, shiftDay(today, -1), shiftDay(today, 1)]
-        .filter((day) => days.includes(weekday(day)) && !skipped.includes(day))
-        .map((day) => Soleil.momentOn(day, time))
-        .find((moment) => moment && moment > from && moment <= now);
-    return due && due > handled ? due : null;
+function dueMoment(horaire) {
+    if (!horaire.isEnabled) return null;
+    // La veille aussi : le délai de retard peut passer minuit, et « 3 h après le coucher » aussi. Le lendemain : « 3 h avant le lever ».
+    const today = momentOf(Date.now()).slice(0, 10);
+    return [today, shiftDay(today, -1), shiftDay(today, 1)]
+        .filter((day) => horaire.days.includes(weekday(day)) && !horaire.skipped.includes(day))
+        .map((day) => launchOf(horaire, day))
+        .find((launch) => launch && launch.at <= Date.now())?.moment ?? null;
 }
 
 // Les prochains lancements, sans les jours sautés, dans l'ordre : [{ moment, time, action, ambiance }]. day null : le prochain de chaque horaire ; sinon, ceux qui
@@ -178,23 +185,21 @@ exports.findNext = function (day = null) {
 };
 
 // Tout ce qui se lancera d'ici la fin de ce jour (« AAAA-MM-JJ »), dans aucun ordre : [{ at, id, on, action, ambiance, time, state }]. on : le
-// jour réglé, à rendre à setSkipped. state : « planned », « skipped » (sauté) ou « late » (l'heure est passée, le lancement a échoué et se réessaie).
-// Ne change rien.
+// jour réglé, à rendre à setSkipped. state : « planned », « skipped » (sauté) ou « late » (le lancement a échoué et se réessaie).
+// Celui dont l'heure vient d'arriver y est jusqu'à ce qu'il parte. Ne change rien.
 exports.findUntil = function (lastDay) {
-    const [now, from] = [momentOf(Date.now()), momentOf(Date.now() - LATE_MS)];
-    const today = now.slice(0, 10);
     // La veille et le lendemain aussi : le soleil peut faire tomber un moment le jour d'à côté.
     const around = [];
-    for (let day = shiftDay(today, -1); day <= shiftDay(lastDay, 1); day = shiftDay(day, 1)) around.push(day);
+    for (let day = shiftDay(momentOf(Date.now()).slice(0, 10), -1); day <= shiftDay(lastDay, 1); day = shiftDay(day, 1)) around.push(day);
     return [...horaires.values()].filter(({ isEnabled }) => isEnabled).flatMap((horaire) => {
-        const { id, time, days, action, ambiance, skipped, handled, failed } = horaire;
-        const late = dueMoment(horaire, from, now);
+        const { id, time, days, action, ambiance, skipped, failed } = horaire;
         return around.filter((day) => days.includes(weekday(day))).flatMap((on) => {
-            const moment = Soleil.momentOn(on, time);
-            const isAhead = moment && moment > now && moment > handled && moment.slice(0, 10) <= lastDay;
-            const isLate = moment && moment === late && late === failed;
-            if (!isAhead && !isLate) return [];
-            return [{ at: firstDateOf(moment), id, on, action, ambiance, time, state: isLate ? 'late' : skipped.includes(on) ? 'skipped' : 'planned' }];
+            const { moment, at } = launchOf(horaire, on) ?? {};
+            if (!moment || moment.slice(0, 10) > lastDay) return [];
+            const [isDue, isSkipped] = [at <= Date.now(), skipped.includes(on)];
+            // Sauté, et l'heure est passée : plus rien à en dire.
+            if (isDue && isSkipped) return [];
+            return [{ at, id, on, action, ambiance, time, state: isSkipped ? 'skipped' : isDue && moment === failed ? 'late' : 'planned' }];
         });
     });
 };
@@ -251,10 +256,11 @@ function leaveTo(newest, lamps) {
 const howOf = ({ time }) => `Horaire : ${Soleil.textOf(time)}`;
 
 // Règle les lampes dont la carte est revenue. Rend true s'il y a de quoi écrire en base.
-function catchUp(horaire, from) {
+function catchUp(horaire) {
     const { late: { isUnsaved = false, ...late }, last } = horaire;
     // last.at aussi : à l'heure d'hiver, la même heure passe deux fois.
-    if (Absence.isActive() || late.moment <= from || Date.now() - last.at >= LATE_MS || late.lamps.length === 0) {
+    const isInTime = datesOf(late.moment).some((at) => Date.now() >= at && Date.now() < at + LATE_MS);
+    if (Absence.isActive() || !isInTime || Date.now() - last.at >= LATE_MS || late.lamps.length === 0) {
         horaire.late = null;
         return true;
     }
@@ -298,13 +304,11 @@ exports.run = async function () {
     if (isRunning || Date.now() < startsAt) return;
     isRunning = true;
     try {
-        const now = momentOf(Date.now());
-        const from = momentOf(Date.now() - LATE_MS);
         // Avant les lancements : ce qui part maintenant l'emporte sur ce qui restait à rattraper.
-        const changed = [...horaires.values()].filter((horaire) => horaire.late && catchUp(horaire, from));
+        const changed = [...horaires.values()].filter((horaire) => horaire.late && catchUp(horaire));
         for (const horaire of changed) await note(horaire, {});
         for (const horaire of [...horaires.values()]) {
-            const moment = dueMoment(horaire, from, now);
+            const moment = dueMoment(horaire);
             // Supprimé ou remplacé pendant le lancement d'un autre.
             if (!moment || horaires.get(horaire.id) !== horaire) continue;
             if (Absence.isActive()) await note(horaire, { handled: moment });
