@@ -116,6 +116,17 @@ const ROOM_ORDERS = [
     ['Éteins le salon et la chambre.', 'etˈɛ̃ lə salˈɔ̃ e la ʃˈɑ̃bʁ.', { plafond: off, bande: off, chevet: off }],
     ['Allume le plafonnier du salon.', 'alˈym lə plafɔnjˈe dy salˈɔ̃.', { plafond: on }],
 ];
+// Lancer une ambiance, de toutes les façons admises (`isLaunch`, comprendre.js).
+const AMBIANCE_ORDERS = [
+    ['Mets bonne nuit.', 'mˈɛ bˈɔn nyˈi.', 'nuit'],
+    ['Lance bonne nuit.', 'lˈɑ̃s bˈɔn nyˈi.', 'nuit'],
+    ['Lance la soirée film.', 'lˈɑ̃s la swaʁˈe fˈilm.', 'film'],
+    ['Passe en mode soirée film.', 'pˈas ɑ̃ mˈɔd swaʁˈe fˈilm.', 'film'],
+    ['Peux-tu lancer bonne nuit ?', 'pˈø ty lɑ̃sˈe bˈɔn nyˈi?', 'nuit'],
+    ['Est-ce que tu peux mettre l’ambiance soirée film ?', 'ɛs kə ty pˈø mˈɛtʁ lɑ̃bjˈɑ̃s swaʁˈe fˈilm?', 'film'],
+    ['Bonne nuit, s’il te plaît.', 'bˈɔn nyˈi, sil tə plˈɛ.', 'nuit'],
+    ['Je voudrais l’ambiance bonne nuit.', 'ʒə vudʁˈɛ lɑ̃bjˈɑ̃s bˈɔn nyˈi.', 'nuit'],
+];
 // Le robot aspirateur, le départ, le retour et la température.
 const HOUSE_ORDERS = [
     ['Lance l’aspirateur.', 'lˈɑ̃s laspiʁatˈœʁ.', 'robot:start'],
@@ -356,6 +367,12 @@ const TRAPS = [
     ['N’annule pas l’aspirateur demain.', 'nanˈyl pa laspiʁatˈœʁ dəmˈɛ̃.'], ['Annule le rendez-vous de demain.', 'anˈyl lə ʁɑ̃devˈu də dəmˈɛ̃.'], ['Lance l’aspirateur demain.', 'lˈɑ̃s laspiʁatˈœʁ dəmˈɛ̃.'], ['Pas d’aspirateur le lundi.', 'pˈa daspiʁatˈœʁ lə lœ̃dˈi.'],
     ['Le robot est bloqué.', 'lə ʁobˈo ɛ blokˈe.'], ['L’aspirateur est coincé.', 'laspiʁatˈœʁ ɛ kwɛ̃sˈe.'], ['La serrure répond.', 'la seʁˈyʁ ʁepˈɔ̃.'], ['La serrure ne répond plus.', 'la seʁˈyʁ nə ʁepɔ̃ plˈy.'], ['Débloque le robot.', 'deblˈɔk lə ʁobˈo.'],
     ['Débloque la serrure.', 'deblˈɔk la seʁˈyʁ.'], ['Est-ce que la voiture est bloquée ?', 'ɛs kə la vwatˈyʁ ɛ blokˈe?'], ['Est-ce que la porte est bloquée ?', 'ɛs kə la pˈɔʁt ɛ blokˈe?'], ['Est-ce que maman répond ?', 'ɛs kə mamˈɑ̃ ʁepˈɔ̃?'], ['Est-ce que la serrure est bloquée ?', 'ɛs kə la seʁˈyʁ ɛ blokˈe?'],
+    // Des questions et des constats, entiers ou coupés, qui nomment une ambiance ou une lampe.
+    ['Est-ce que bonne nuit est', 'ɛs kə bˈɔn nyˈi ɛ.'], ['Est-ce que bonne nuit est lancé ?', 'ɛs kə bˈɔn nyˈi ɛ lɑ̃sˈe?'], ['Est-ce que soirée film', 'ɛs kə swaʁˈe fˈilm.'],
+    ['Est-ce que l’ambiance soirée film est active ?', 'ɛs kə lɑ̃bjˈɑ̃s swaʁˈe fˈilm ɛt aktˈiv?'], ['Est-ce que tu as mis bonne nuit ?', 'ɛs kə ty a mˈi bˈɔn nyˈi?'], ['Qu’est-ce que bonne nuit', 'kɛs kə bˈɔn nyˈi.'],
+    ['Bonne nuit est', 'bˈɔn nyˈi ɛ.'], ['L’ambiance soirée film est lancée.', 'lɑ̃bjˈɑ̃s swaʁˈe fˈilm ɛ lɑ̃sˈe.'], ['J’ai lancé bonne nuit.', 'ʒe lɑ̃sˈe bˈɔn nyˈi.'], ['Pour bonne nuit il faut', 'puʁ bˈɔn nyˈi il fˈo.'],
+    ['Bonne nuit et à', 'bˈɔn nyˈi e a.'], ['Bonne nuit à toi.', 'bˈɔn nyˈi a twˈa.'], ['Lance bonne nuit dans', 'lˈɑ̃s bˈɔn nyˈi dɑ̃.'], ['Mets soirée film à', 'mˈɛ swaʁˈe fˈilm a.'],
+    ['Le chevet est bleu.', 'lə ʃəvˈɛ ɛ blˈø.'], ['La bande est à vingt pour cent.', 'la bˈɑ̃d ɛt a vˈɛ̃ puʁ sˈɑ̃.'], ['Allume le chevet est-ce que', 'alˈym lə ʃəvˈɛ ɛs kə.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -569,8 +586,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, watched, devices, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...devices, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, launched, inRooms, inHouse, timed, asked, planned, watched, devices, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...devices, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -588,6 +605,7 @@ async function main() {
     report(`Ordres de la démo, dits ${TAKES} fois par quatre voix de synthèse`, spoken);
     report('  dont la porte', spoken.filter(({ wanted }) => wanted.startsWith('porte')));
     report('Les mêmes ordres, dits autrement', reworded);
+    report('Lancer une ambiance', launched);
     report('Les pièces', inRooms);
     report('Le robot, le départ, le retour et la température', inHouse);
     report('Les minuteries', timed);
@@ -631,4 +649,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
