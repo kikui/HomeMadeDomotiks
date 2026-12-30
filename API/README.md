@@ -531,8 +531,9 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
 | voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 82 % (157) | 15 % (29) | 3 % (6) proposés, 0 réglé |
 | voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 87 % (167) | 12 % (24) | 0,5 % (1) proposé, 0 fait |
+| voix de synthèse, 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir », « rétablis l'aspirateur demain »), proposés | 90 % (173) | 10 % (19) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 648 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée », « tout va bien ») | | 648 | 0 |
+| voix de synthèse, 720 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée », « pas de bonne nuit ») | | 720 | 0 |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
@@ -541,6 +542,9 @@ proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refu
 
 Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
 « dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
+
+Pour les horaires sautés, « remets bonne nuit ce soir » est la phrase la plus souvent à redire (5 fois sur 12). Une première version laissait passer quatre pièges sur 72, qui lançaient l'ambiance aussitôt : « pas de bonne nuit » entendu « de bonne nuit », « remets bonne nuit » entendu « mais bonne nuit », et deux
+« passe une bonne nuit » ; les trois tournures sont maintenant refusées. Les seize phrases de cette ligne ont servi à la mise au point. Les autres lignes, réécoutées ce jour-là sur les mêmes sons, ont donné de 81 à 94 % de bons ordres pour les voix de synthèse, et aucun mauvais.
 
 Pour les alertes, « est-ce que tout va bien ? » a été compris à chaque fois ; « quelles sont les alertes ? » et « est-ce que les lampes répondent ? » sont à redire plus souvent. Les seize phrases de cette ligne ont servi à la mise au point. Les autres
 lignes, remesurées ce jour-là, ont donné de 80 à 96 % de bons ordres pour les voix de synthèse, de 94 à 100 % pour les vraies personnes, et toujours aucun mauvais.
