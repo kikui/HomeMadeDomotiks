@@ -15,6 +15,8 @@ exports.hear = async function (ear, samples, house) {
     // Un temps entendu ne se perd pas non plus : « éteins le salon dans une lame » ne devient jamais « éteins le salon ». Une question non
     // plus : « est-ce que le chevet est à l'humeur » ne devient jamais « allume le chevet ».
     const isAnswer = second.type === 'question' || second.type === 'temperature';
-    const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && second.type !== 'timer');
+    // Ni un réveil : « réveille-moi à guitare » n'allume rien, et un « pas de réveil » ne peut pas en régler un.
+    const isAlarm = second.type === 'alarm' && !(order.isNoAlarm && second.action === 'set');
+    const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && second.type !== 'timer') || (order.isAlarm && !isAlarm);
     return second.type === 'refused' || isLost ? { text, print, order } : { text: again.text, print, order: second };
 };

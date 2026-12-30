@@ -8,6 +8,7 @@ const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
 const { answer: answerQuestion } = require('../voix/repondre');
+const { answer: answerAlarm } = require('../voix/reveiller');
 const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
 const Capteur = require('./capteur.model');
@@ -173,7 +174,8 @@ function cancelTimers(targets) {
 }
 
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
-// needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte.
+// needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte ;
+// proposal : un réveil à confirmer dans la page (POST /reveils/confirm), rien n'est encore réglé.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
 exports.order = async function (wav) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
@@ -209,6 +211,7 @@ exports.order = async function (wav) {
     if (order.type === 'question') return { ...answer, ...await answerQuestion(order) };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
     if (order.type === 'timer') return { ...answer, ...(order.action === 'set' ? await setTimers(order) : cancelTimers(order.targets)) };
+    if (order.type === 'alarm') return { ...answer, ...answerAlarm(order) };
     if (order.type === 'absence') return { ...answer, ...await setAbsence(order.isActive, person._id) };
     const { ordered, missed } = Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);

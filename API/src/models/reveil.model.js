@@ -1,7 +1,7 @@
 // Les réveils en lumière : une lampe monte doucement jusqu'à l'intensité voulue, atteinte à l'heure réglée, certains jours. En base,
-// et tous en mémoire (load). Dès que quelqu'un ou autre chose change la lampe, il s'arrête pour ce jour-là et n'y touche plus.
+// et tous en mémoire (load). Demandé à la voix, il ne sert qu'une fois (date) ; un jour peut être sauté (skipped). Dès que quelqu'un ou autre chose change la lampe, il s'arrête pour ce jour-là et n'y touche plus.
 const mongoose = require('mongoose');
-const { dateOf, isDays, isTime, momentOf, shiftDay, weekday } = require('../helpers/clock');
+const { dateOf, dayText, isDay, isDays, isTime, momentOf, shiftDay, weekday } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Absence = require('./absence.model');
 const Journal = require('./journal.model');
@@ -10,8 +10,11 @@ const Lumos = require('./lumos.model');
 const MINUTE_MS = 60_000;
 const MAX_REVEILS = 20;
 const MAX_MINUTES = 120;
+const MAX_SKIPPED = 31;
 // Carte débranchée ou API arrêtée à l'heure dite : la lampe s'allume encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * MINUTE_MS;
+// « Annule le réveil » dit juste après : on parle sans doute de celui qui vient de finir, pas du suivant.
+const JUST_ENDED_MS = 60 * MINUTE_MS;
 
 const part = (fields) => ({ type: new mongoose.Schema(fields, { _id: false, id: false }), default: null });
 
@@ -25,6 +28,10 @@ const Reveil = mongoose.model('reveils', new mongoose.Schema({
     time: { type: String, required: true },
     // 1 : lundi … 7 : dimanche. Le jour de l'heure réglée : une montée peut commencer la veille.
     days: { type: [Number], required: true },
+    // « AAAA-MM-JJ » : une seule fois, ce jour-là ; days n'a alors que lui. Ou null.
+    date: { type: String, default: null },
+    // Les jours à sauter, « AAAA-MM-JJ ».
+    skipped: { type: [String], default: [] },
     isEnabled: { type: Boolean, required: true },
     // « AAAA-MM-JJ HH:MM » : tout réveil prévu jusque-là est réglé, fini, arrêté ou passé.
     handled: { type: String, required: true },
@@ -44,21 +51,27 @@ const borrowed = new Map();
 // Réveils et lampes dont l'état est à écrire en base.
 const dirty = new Set();
 const returned = new Set();
+// Réveils d'une seule fois, finis ou remplacés, à effacer de la base.
+const gone = new Set();
 let writing = null;
 let hasFailed = false;
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const latest = (...moments) => moments.filter(Boolean).sort().at(-1);
 
-const toReveil = ({ id, lamp, brightness, minutes, time, days, isEnabled, climb, last }) => ({
-    id, lamp, brightness, minutes, time, days, isEnabled, isRising: climb !== null,
+const today = () => momentOf(Date.now()).slice(0, 10);
+
+const toReveil = ({ id, lamp, brightness, minutes, time, days, date, skipped, isEnabled, climb, last }) => ({
+    id, lamp, brightness, minutes, time, days, date, skipped: skipped.filter((day) => day >= today()), isEnabled, isRising: climb !== null,
     last: last && { at: last.at.toISOString(), note: last.note ?? null, problem: last.problem ?? null },
 });
 
 // state : ce qui ne se règle pas (handled, climb, last).
-function keep({ _id, lamp, brightness, minutes, time, days, isEnabled }, { handled, climb = null, last = null }) {
+function keep({ _id, lamp, brightness, minutes, time, days, date, skipped, isEnabled }, { handled, climb = null, last = null }) {
     const reveil = {
-        id: String(_id), lamp: { card: lamp.card, id: lamp.id }, brightness, minutes, time, days: [...days], isEnabled, handled, climb, last,
+        id: String(_id), lamp: { card: lamp.card, id: lamp.id }, brightness, minutes, time, days: [...days],
+        // Enregistré par une version d'avant : ni l'un ni l'autre.
+        date: date ?? null, skipped: [...skipped ?? []], isEnabled, handled, climb, last,
     };
     reveils.set(reveil.id, reveil);
     return toReveil(reveil);
@@ -76,7 +89,13 @@ function read(source) {
     if (Lumos.findAll().some((known) => keyOf(known) === keyOf(lamp) && known.brightness === null)) {
         fail(400, "Cette lampe n'a pas d'intensité réglable");
     }
-    return { lamp: { card: lamp.card, id: lamp.id }, brightness, minutes, time, days: days.toSorted(), isEnabled };
+    const { skipped } = source;
+    if (skipped !== undefined && !(Array.isArray(skipped) && skipped.length <= MAX_SKIPPED && skipped.every(isDay))) fail(400, 'skipped : des jours AAAA-MM-JJ');
+    return {
+        lamp: { card: lamp.card, id: lamp.id }, brightness, minutes, time, days: days.toSorted(), date: null, isEnabled,
+        // Pas dit : ceux d'avant restent.
+        ...(skipped && { skipped: [...new Set(skipped)].sort() }),
+    };
 }
 
 const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
@@ -84,7 +103,7 @@ const found = (reveil) => reveil ?? fail(404, "Ce réveil n'existe plus");
 
 exports.load = async function () {
     const saved = await Reveil.find().sort({ _id: 1 }).lean();
-    for (const known of [reveils, borrowed, dirty, returned]) known.clear();
+    for (const known of [reveils, borrowed, dirty, returned, gone]) known.clear();
     for (const reveil of saved) {
         // Il avait commencé : une lampe éteinte entre-temps l'a été par quelqu'un.
         keep(reveil, { ...reveil, climb: reveil.climb && { ...reveil.climb, isLit: true, seen: null } });
@@ -94,13 +113,13 @@ exports.load = async function () {
 
 exports.findAll = () => [...reveils.values()].map(toReveil);
 
-exports.create = async function (source) {
-    const reveil = read(source);
+const create = async function (reveil) {
     if (reveils.size >= MAX_REVEILS) fail(409, `${MAX_REVEILS} réveils au plus`);
     // Réglé pendant le temps de la montée, il commence aussitôt ; l'heure déjà passée attend le prochain jour.
     const handled = momentOf(Date.now());
     return keep(await Reveil.create({ ...reveil, handled }), { handled });
 };
+exports.create = (source) => create(read(source));
 
 exports.replace = async function (id, source) {
     const reveil = read(source);
@@ -124,9 +143,9 @@ async function write() {
             dirty.delete(id);
             const reveil = reveils.get(id);
             if (!reveil) continue;
-            const { handled, climb, last, lamp } = reveil;
+            const { handled, climb, last, lamp, skipped } = reveil;
             try {
-                await Reveil.updateOne({ _id: id }, { $set: { handled, climb, last, borrowed: borrowed.get(keyOf(lamp)) ?? null } });
+                await Reveil.updateOne({ _id: id }, { $set: { handled, climb, last, skipped, borrowed: borrowed.get(keyOf(lamp)) ?? null } });
             } catch (err) {
                 dirty.add(id);
                 throw err;
@@ -136,6 +155,10 @@ async function write() {
             const [card, id] = lamp.split('/');
             if (!borrowed.has(lamp)) await Reveil.updateMany({ 'borrowed.card': card, 'borrowed.id': id }, { $set: { borrowed: null } });
             returned.delete(lamp);
+        }
+        for (const id of [...gone]) {
+            await Reveil.deleteOne({ _id: id });
+            gone.delete(id);
         }
         hasFailed = false;
     } catch (err) {
@@ -164,17 +187,121 @@ function giveUp(reveil, moment, problem) {
     finish(reveil, moment, { problem });
 }
 
+// Prévu ce jour-là, sauté ou non.
+const isPlanned = ({ date, days, isEnabled }, day) => isEnabled && (date ? date === day : days.includes(weekday(day)));
+
 // Le réveil dont c'est le moment, de sa première lueur à la fin du retard permis : { moment, endsAt }, ou undefined.
-function dueOf({ time, days, minutes, isEnabled, handled }, now) {
-    if (!isEnabled) return undefined;
-    const today = momentOf(now).slice(0, 10);
+function dueOf(reveil, now) {
+    const { time, minutes, skipped, handled } = reveil;
+    const day = today();
     // Hier : le retard peut passer minuit. Demain : la montée aussi.
-    return [shiftDay(today, -1), today, shiftDay(today, 1)]
-        .filter((day) => days.includes(weekday(day)) && `${day} ${time}` > handled)
-        .map((day) => ({ moment: `${day} ${time}`, endsAt: dateOf(`${day} ${time}`) }))
+    return [shiftDay(day, -1), day, shiftDay(day, 1)]
+        .filter((one) => isPlanned(reveil, one) && !skipped.includes(one) && `${one} ${time}` > handled)
+        .map((one) => ({ moment: `${one} ${time}`, endsAt: dateOf(`${one} ${time}`) }))
         // Une minute de plus que le retard permis : le temps de dire qu'il est raté.
         .find(({ endsAt }) => now >= endsAt - minutes * MINUTE_MS && now < endsAt + LATE_MS + MINUTE_MS);
 }
+
+// Encore à venir ce jour-là, sauté ou non, ou en train de monter pour ce jour-là.
+function isAhead(reveil, day) {
+    if (reveil.climb) return reveil.climb.moment.slice(0, 10) === day;
+    const moment = `${day} ${reveil.time}`;
+    return isPlanned(reveil, day) && moment > momentOf(Date.now()) && moment > reveil.handled;
+}
+
+// Le jour du prochain réveil de la maison, même sauté : « annule le réveil » dit deux fois n'en annule pas deux. Ou null.
+function nextDay() {
+    const first = today();
+    return Array.from({ length: 9 }, (_, i) => shiftDay(first, i)).find((day) => [...reveils.values()].some((reveil) => isAhead(reveil, day))) ?? null;
+}
+
+// Celui qui monte s'arrête, et sa lampe s'éteint : c'est lui qui l'avait allumée.
+function putOut(reveil) {
+    finish(reveil, reveil.climb.moment, { note: 'Arrêté à la demande' });
+    if (Lumos.isCardOnline(reveil.lamp.card)) Lumos.orderAll([{ ...reveil.lamp, isActive: false }]);
+}
+
+function skip(reveil, day) {
+    if (reveil.climb) putOut(reveil);
+    change(reveil, { skipped: [...new Set([...reveil.skipped, day])].filter((one) => one >= shiftDay(today(), -1)).sort() });
+}
+
+function drop({ id }) {
+    reveils.delete(id);
+    gone.add(id);
+}
+
+// Ce que changerait setOnce : { same, others }, le réveil déjà réglé ainsi, sauté ou non, et ceux de cette lampe qu'il remplacerait.
+function planOnce({ lamp, moment }) {
+    const [date, time] = moment.split(' ');
+    const planned = [...reveils.values()].filter((reveil) => keyOf(reveil.lamp) === keyOf(lamp) && isAhead(reveil, date));
+    const same = planned.find((reveil) => reveil.time === time);
+    return { same, others: planned.filter((reveil) => reveil !== same) };
+}
+const timesOn = (list, day) => [...new Set(list.filter(({ skipped }) => !skipped.includes(day)).map(({ time }) => time))].sort();
+// { replaced, isNew } : les heures que remplacerait ce réveil, et false s'il est déjà réglé ainsi. Ne change rien.
+exports.lookOnce = function (asked) {
+    const { same, others } = planOnce(asked);
+    const [date] = asked.moment.split(' ');
+    return { replaced: timesOn(others, date), isNew: !same || same.skipped.includes(date) };
+};
+
+// Un réveil pour une seule fois, à la place de ceux de cette lampe ce jour-là. moment : « AAAA-MM-JJ HH:MM » ; by : { how, user }.
+exports.setOnce = async function ({ lamp, moment }, by) {
+    const [date, time] = moment.split(' ');
+    if (moment <= momentOf(Date.now())) fail(409, 'Cette heure est passée.');
+    const { same, others } = planOnce({ lamp, moment });
+    // Confirmé deux fois.
+    if (same && !same.skipped.includes(date) && timesOn(others, date).length === 0) return;
+    if (same) {
+        change(same, { skipped: same.skipped.filter((day) => day !== date) });
+    } else {
+        // Réglé comme celui de tous les jours, s'il y en a un.
+        const onLamp = [...reveils.values()].filter((reveil) => keyOf(reveil.lamp) === keyOf(lamp));
+        const { brightness = 80, minutes = 30 } = onLamp.find((reveil) => reveil.isEnabled && !reveil.date) ?? onLamp.at(-1) ?? {};
+        const { id } = await create({ ...read({ lamp, brightness, minutes, time, days: [weekday(date)] }), date });
+        // Ce qu'un réveil remplacé doit encore rendre à la lampe s'écrit avec celui-ci.
+        dirty.add(id);
+    }
+    // Relu : la base a pu prendre son temps.
+    for (const reveil of planOnce({ lamp, moment }).others) {
+        skip(reveil, date);
+        if (reveil.date) drop(reveil);
+    }
+    Journal.note({ text: `Réveil réglé pour ${dayText(date)} à ${time} : ${Lumos.nameOf(lamp)}`, ...by });
+    exports.flush();
+};
+
+const plannedOn = (day) => [...reveils.values()].filter((reveil) => isAhead(reveil, day) && !reveil.skipped.includes(day));
+// Ce que sauterait skipDay : { day, times }. asked null : le jour du prochain réveil ; day null : aucun n'est prévu. Ne change rien.
+exports.lookSkip = function (asked) {
+    if (asked === null && ![...reveils.values()].some(({ climb }) => climb)) {
+        const ended = [...reveils.values()].find(({ last }) => last && !last.problem && Date.now() - last.at < JUST_ENDED_MS);
+        if (ended) fail(409, `Le réveil de ${ended.time} est déjà fini. Pour couper le prochain, dites son jour : « pas de réveil demain ».`);
+    }
+    const day = asked ?? nextDay();
+    return { day, times: day === null ? [] : timesOn(plannedOn(day), day) };
+};
+
+// Aucun réveil ce jour-là (« AAAA-MM-JJ »), pour toute la maison ; les jours suivants ne changent pas. Rend les heures sautées.
+exports.skipDay = function (day, by) {
+    const planned = plannedOn(day);
+    const times = timesOn(planned, day);
+    planned.forEach((reveil) => skip(reveil, day));
+    if (times.length > 0) {
+        Journal.note({ text: `Pas de réveil ${dayText(day)} (${times.join(', ')})`, ...by });
+        exports.flush();
+    }
+    return times;
+};
+
+// Ceux qui montent en ce moment : arrêtés, lampe éteinte. Rend leurs heures.
+exports.stop = function () {
+    const rising = [...reveils.values()].filter(({ climb }) => climb);
+    rising.forEach(putOut);
+    if (rising.length > 0) exports.flush();
+    return rising.map(({ time }) => time);
+};
 
 // Ce que le réveil donne en ce moment, de 1 % à l'intensité voulue ; commencé en retard, il monte plus vite.
 function levelAt({ brightness }, { startedAt, endsAt }, now) {
@@ -261,6 +388,9 @@ function giveBack(lamps) {
     }
 }
 
+// Un réveil d'une seule fois reste visible jusqu'au lendemain, et tant que sa lampe n'a pas retrouvé son intensité : elle est retenue avec lui.
+const isOver = ({ date, lamp }) => date !== null && date < shiftDay(today(), -1) && !borrowed.has(keyOf(lamp));
+
 // Appelé chaque seconde par server.js, comme les horaires, et n'attend jamais la base.
 exports.run = function () {
     const now = Date.now();
@@ -276,15 +406,19 @@ exports.run = function () {
             else rise(reveil, lamp, now);
             continue;
         }
+        if (isOver(reveil)) {
+            drop(reveil);
+            continue;
+        }
         const due = dueOf(reveil, now);
         if (due && isAway) change(reveil, { handled: due.moment });
         else if (due) start(reveil, due, lamp, now);
     }
-    if (dirty.size + returned.size > 0) exports.flush();
+    if (dirty.size + returned.size + gone.size > 0) exports.flush();
 };
 
 exports.clear = async function () {
     await writing;
-    for (const known of [reveils, borrowed, dirty, returned]) known.clear();
+    for (const known of [reveils, borrowed, dirty, returned, gone]) known.clear();
     await Reveil.deleteMany({});
 };

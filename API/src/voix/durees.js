@@ -15,7 +15,7 @@ function say(n) {
 const NUMBERS = new Map(Array.from({ length: 199 }, (_, i) => [wordsOf(say(i + 1)).join(' '), i + 1]));
 for (const [words, n] of [...NUMBERS]) if (/\bun$/.test(words)) NUMBERS.set(`${words}e`, n);
 NUMBERS.set('quatre vingts', 80);
-const readNumber = (words) => (/^\d{1,4}$/.test(words) ? Number(words) : NUMBERS.get(words) ?? null);
+const readNumber = exports.readNumber = (words) => (/^\d{1,4}$/.test(words) ? Number(words) : NUMBERS.get(words) ?? null);
 
 const MINUTE = '(?:minutes?|min|mn)';
 const HOUR = '(?:heures?|h)';

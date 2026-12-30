@@ -46,6 +46,11 @@ const DAY_MS = 24 * 60 * 60_000;
 // Le jour de la semaine de « AAAA-MM-JJ », 1 : lundi … 7 : dimanche.
 exports.weekday = (day) => new Date(day).getUTCDay() || 7;
 exports.shiftDay = (day, days) => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
+// « jeudi 31 janvier »
+const dayFormat = new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+exports.dayText = (day) => dayFormat.format(Date.parse(day));
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+exports.isDay = (day) => typeof day === 'string' && DAY.test(day) && !Number.isNaN(Date.parse(day)) && exports.shiftDay(day, 0) === day;
 // Une liste de jours de la semaine, au moins un, sans doublon.
 exports.isDays = (days) => Array.isArray(days) && days.length > 0 && new Set(days).size === days.length
     && days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7);

@@ -22,7 +22,9 @@ const Ambiance = require('../src/models/ambiance.model');
 const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
 const Minuterie = require('../src/models/minuterie.model');
+const Journal = require('../src/models/journal.model');
 const Porte = require('../src/models/porte.model');
+const Reveil = require('../src/models/reveil.model');
 const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
 const Voix = require('../src/models/voix.model');
@@ -71,7 +73,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Ambiance, Capteur, Minuterie, Porte, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Ambiance, Capteur, Minuterie, Porte, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -576,6 +578,209 @@ test('une question mal entendue ne devient jamais un ordre à la seconde écoute
     // « Éteins tout », mal entendu, n'est pas une question.
     reentendu = 'Éteins tout';
     assert.match((await dire('Est-il tout')).done, /^Éteint/);
+});
+
+// Ce que demande une phrase : « 07:00 demain chevet », « annule demain », « arrête » ; null : rien. Un autre ordre fait échouer le test.
+const JOURS = { tomorrow: 'demain', after: 'après-demain', 1: 'lundi', 2: 'mardi', 3: 'mercredi', 4: 'jeudi', 5: 'vendredi', 6: 'samedi', 7: 'dimanche' };
+const reveiller = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'alarm', `${phrase} : ${ordre.type}`);
+    if (ordre.action === 'stop') return 'arrête';
+    if (ordre.action === 'cancel') return `annule ${JOURS[ordre.day] ?? 'le prochain'}`;
+    const heure = [Math.floor(ordre.minute / 60), ordre.minute % 60].map((n) => String(n).padStart(2, '0')).join(':');
+    return [heure, JOURS[ordre.day], ordre.targets?.map(({ lamp, room }) => room ?? lamp.id).join('+')].filter(Boolean).join(' ');
+};
+
+test('régler un réveil à la voix : l’heure, le jour, la lampe', () => {
+    for (const [phrase, attendu] of [
+        ['Réveille-moi à 7 heures.', '07:00'], ['Réveille-moi à sept heures', '07:00'], ['Réveille-moi à cette heures', '07:00'], ['Éveille-moi le dit à neuf heures', '09:00 lundi'], ['Veille-moi à six heures', '06:00'], ['Réveille-moi la six heures', '06:00'], ['Réveille-moire à sept heures', '07:00'], ['réveil moi à sept heures', '07:00'], ['réveillez-moi à sept heures, s’il vous plaît', '07:00'], ['Réveille-nous à huit heures', '08:00'],
+        ['Peux-tu me réveiller à sept heures ?', '07:00'], ['est-ce que tu peux me réveiller à sept heures', '07:00'], ['je voudrais que tu me réveilles à sept heures', '07:00'],
+        ['Mets le réveil à six heures', '06:00'], ['règle mon réveil sur six heures', '06:00'], ['mets un réveil pour six heures demain', '06:00 demain'], ['mets le réveil de demain à six heures', '06:00 demain'],
+        ['réveille-moi à 7h30', '07:30'], ['réveille-moi à sept heures trente', '07:30'], ['réveille-moi à sept heures et demie', '07:30'], ['réveille-moi à sept heures et quart', '07:15'], ['réveille-moi à sept heures moins le quart', '06:45'],
+        ['réveille-moi à sept heures moins dix', '06:50'], ['réveille-moi à six heures quarante-cinq', '06:45'], ['réveille-moi à six trente', '06:30'], ['réveille-moi à une heure', '01:00'], ['réveille-moi à vingt et une heures', '21:00'],
+        ['réveille-moi à midi', '12:00'], ['réveille-moi à minuit et demi', '00:30'], ['réveille-moi à neuf heures du matin', '09:00'], ['réveille-moi à neuf heures du soir', '21:00'], ['réveille-moi à trois heures de l’après-midi', '15:00'],
+        ['Réveille-moi demain à sept heures', '07:00 demain'], ['réveille-moi demain matin à sept heures', '07:00 demain'], ['réveille-moi à sept heures demain matin', '07:00 demain'], ['réveille-moi après-demain à sept heures', '07:00 après-demain'],
+        ['réveille-moi lundi à sept heures', '07:00 lundi'], ['réveille-moi à sept heures dimanche', '07:00 dimanche'],
+        ['réveille-moi à sept heures avec la lampe de chevet', '07:00 chevet'], ['réveille-moi demain à sept heures avec la bande', '07:00 demain bande'], ['réveille-moi à sept heures dans la chambre', '07:00 Chambre'],
+    ]) assert.equal(reveiller(phrase), attendu, phrase);
+});
+
+test('couper un réveil à la voix : un jour, le prochain, ou celui qui monte', () => {
+    for (const [phrase, attendu] of [
+        ['Pas de réveil demain.', 'annule demain'], ['pas de réveil demain matin s’il te plaît', 'annule demain'], ['pas de réveil samedi', 'annule samedi'], ['pas de réveil pour lundi', 'annule lundi'], ['pas de réveil après-demain', 'annule après-demain'],
+        ['Ne me réveille pas demain', 'annule demain'], ['Pas du réveil demain', 'annule demain'], ['Annule leur réveil de demain', 'annule demain'], ['À nul de réveil de demain', 'annule demain'], ['Arrête lui réveille', 'arrête'], ['me réveille pas dimanche', 'annule dimanche'],
+        ['Annule le réveil', 'annule le prochain'], ['coupe mon réveil', 'annule le prochain'], ['peux-tu désactiver le réveil', 'annule le prochain'], ['annule le réveil de demain', 'annule demain'], ['annule les réveils de demain', 'annule demain'], ['supprime le réveil de lundi', 'annule lundi'],
+        ['Arrête le réveil', 'arrête'], ['éteins le réveil', 'arrête'], ['stop le réveil', 'arrête'], ['arrête le réveil de demain', 'annule demain'],
+    ]) assert.equal(reveiller(phrase), attendu, phrase);
+});
+
+test('un réveil dont on parle, une heure ou un jour pas sûrs : rien n’est réglé ni coupé', () => {
+    for (const phrase of [
+        // Des constats, des souvenirs, quelqu'un d'autre.
+        'je me réveille à sept heures', 'je me suis réveillé à sept heures', 'il m’a réveillé à sept heures', 'je dois me réveiller à sept heures', 'me réveiller à sept heures', 'tu me réveilles à sept heures', 'réveille-la à sept heures', 'réveille maman à sept heures',
+        'le réveil est à sept heures', 'mon réveil sonne à sept heures', 'mais le réveil est à sept heures', 'réveil à sept heures', 'j’ai mis le réveil à sept heures', 'j’ai réglé le réveil à sept heures', 'réglé le réveil à sept heures', 'annulé le réveil', 'j’ai annulé le réveil',
+        'il n’y a pas de réveil demain', 'je n’ai pas de réveil demain', 'demain pas de réveil', 'le réveil n’a pas sonné', 'le réveil',
+        // Une heure absente, coupée ou impossible.
+        'réveille-moi', 'réveille-moi demain', 'réveille-moi à', 'réveille-moi à sept', 'réveille-moi à guitare', 'réveille-moi à sept heures et', 'réveille-moi à vingt-cinq heures', 'réveille-moi à sept heures soixante', 'réveille-moi à quinze heures du matin', 'réveille-moi demain matin à quinze heures',
+        'réveille-moi vers sept heures', 'réveille-moi avant sept heures', 'réveille-moi dans dix minutes', 'réveille-moi quand il fait jour', 'réveille-moi tôt', 'réveille-moi à sept heures ou huit heures', 'réveille-moi à sept heures et à huit heures', 'réveille-moi à sept heures sauf demain',
+        // Plusieurs jours : la page Règles.
+        'réveille-moi tous les jours à sept heures', 'réveille-moi à sept heures en semaine', 'réveille-moi le lundi à sept heures', 'réveille-moi à sept heures chaque matin', 'réveille-moi demain à sept heures lundi', 'pas de réveil ce week-end', 'pas de réveil cette semaine',
+        // Une lampe ou une pièce inconnue, ou toutes.
+        'réveille-moi à sept heures avec la radio', 'réveille-moi à sept heures dans la cuisine', 'réveille-moi à sept heures avec toutes les lumières', 'réveille-moi à sept heures et éteins tout',
+        // Couper : quel jour ?
+        'pas de réveil', 'ne me réveille pas', 'ne me réveille pas à sept heures', 'pas de réveil demain à sept heures', 'pas de réveil sauf demain', 'annule les réveils', 'n’annule pas le réveil', 'n’arrête pas le réveil', 'annule le réveil et allume tout', 'coupe', 'pas de révision demain', 'pas de pain demain', 'annule le rendez-vous de demain',
+    ]) assert.equal(reveiller(phrase), null, phrase);
+    assert.match(understand('réveille-moi tous les jours à sept heures', CAPTEURS).reason, /page Règles/);
+    assert.match(understand('réveille-moi à guitare', CAPTEURS).reason, /l’heure/);
+    // Les noms de la maison passent d'abord.
+    assert.equal(comprendre('Réveille-moi à sept heures', { ...CAPTEURS, ambiances: [{ id: 'aube', name: 'Réveille-moi à sept heures' }] }), 'aube');
+    const lampes = [...CAPTEURS.lamps, lampe('aube', 'Réveil')];
+    assert.deepEqual(comprendre('Éteins le réveil', { ...CAPTEURS, lamps: lampes }), eteindre('aube'));
+});
+
+test('un réveil mal entendu ne devient rien d’autre à la seconde écoute, et un « pas de réveil » jamais un réveil', async () => {
+    await apprendre(lea, LEA);
+    for (const [phrase, ensuite] of [
+        ['Réveille-moi à guitare', 'Allume le salon'], ['Réveille-moi à guitare', 'Éteins le salon dans sept heures'], ['Pas de réveil de main', 'Réveille-moi demain à sept heures'], ['Pas de réveil de main', 'Allume tout'],
+        ['Est-ce que le réveil est à guitare', 'Réveille-moi à sept heures'],
+    ]) {
+        reentendu = ensuite;
+        assert.equal((await dire(phrase)).status, 422, phrase);
+    }
+    assert.deepEqual([await allumees(), Reveil.findAll(), Minuterie.findAll()], [[], [], []]);
+    reentendu = 'Réveille-moi demain à sept heures avec la bande';
+    assert.match((await dire('Réveille-moi à guitare')).done, /^Réveil .* à 7 h : Bande LED\. À confirmer\.$/);
+});
+
+// Un mardi d'hiver, 22 h à Paris.
+const MARDI_SOIR = '2030-01-15T21:00:00Z';
+const alHeure = (t, date) => {
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
+    t.after(() => mock.timers.reset());
+};
+// Une lampe de chevet à intensité réglable, ce que la carte de démo n'a pas.
+async function reglerChevet() {
+    Object.assign(carte.lamps.find(({ id }) => id === 'chevet'), { brightness: 70 });
+    await carte.sync();
+}
+// Un ordre de réveil, puis « Confirmer » dans la page. Rend la proposition et ce qui est fait.
+async function confirmer(phrase) {
+    const { done, proposal } = await dire(phrase);
+    assert.ok(proposal, `${phrase} : ${done}`);
+    const avant = JSON.stringify(Reveil.findAll());
+    const res = await fetch(`${url}/api/v1/reveils/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...jeton(lea) }, body: JSON.stringify(proposal) });
+    assert.equal(res.status, 200, phrase);
+    return { done, fait: (await res.json()).done, avant };
+}
+const prevus = () => Reveil.findAll().map(({ lamp, time, date, skipped }) => [lamp.id, time, date, skipped]);
+const HABITUEL = { lamp: { card: 'demo', id: 'bande' }, brightness: 40, minutes: 20, time: '06:45', days: [1, 2, 3, 4, 5] };
+
+test('« réveille-moi à 7 heures » : rien avant de confirmer, puis une seule fois, à la place du réveil habituel de ce jour-là', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await reglerChevet();
+    assert.equal((await dire('Réveille-moi à sept heures', INCONNU)).status, 403);
+    // Deux lampes à intensité réglable, dont une seule dans une chambre.
+    assert.deepEqual(await dire('Réveille-moi à sept heures'), {
+        status: 202, text: 'Réveille-moi à sept heures', person: 'Léa', done: 'Réveil demain, mercredi 16 janvier, à 7 h : Lampe de chevet. À confirmer.',
+        proposal: { action: 'set', lamp: { card: 'demo', id: 'chevet' }, date: '2030-01-16', time: '07:00' }, missed: [], isDoorLocked: null, needsPhone: false,
+    });
+    assert.deepEqual(prevus(), []);
+    assert.equal((await confirmer('Réveille-moi à sept heures')).fait, 'Réveil réglé pour demain, mercredi 16 janvier, à 7 h : Lampe de chevet.');
+    assert.deepEqual(prevus(), [['chevet', '07:00', '2030-01-16', []]]);
+    const encore = await dire('Réveille-moi à sept heures');
+    assert.deepEqual([encore.proposal, encore.done], [undefined, 'Réveil déjà réglé pour demain, mercredi 16 janvier, à 7 h : Lampe de chevet.']);
+    assert.equal((await confirmer('Réveille-moi à sept heures et demie')).done, 'Réveil demain, mercredi 16 janvier, à 7 h 30 : Lampe de chevet. À la place de 7 h. À confirmer.');
+    assert.deepEqual(prevus(), [['chevet', '07:30', '2030-01-16', []]]);
+
+    await Reveil.clear();
+    const { id } = await Reveil.create(HABITUEL);
+    assert.equal((await dire('Réveille-moi à sept heures')).done, 'Réveil demain, mercredi 16 janvier, à 7 h : Bande LED. À la place de 6 h 45. À confirmer.');
+    assert.deepEqual(prevus(), [['bande', '06:45', null, []]], 'pas confirmé : l’habituel reste');
+    await confirmer('Réveille-moi à sept heures');
+    assert.deepEqual(prevus(), [['bande', '06:45', null, ['2030-01-16']], ['bande', '07:00', '2030-01-16', []]]);
+    const [, unique] = Reveil.findAll();
+    assert.deepEqual([unique.brightness, unique.minutes, unique.days], [40, 20, [3]], 'réglé comme d’habitude');
+    // Finalement, l'heure habituelle : il reprend, et l'autre s'en va.
+    assert.match((await confirmer('Réveille-moi demain à six heures quarante-cinq')).done, /À la place de 7 h\. À confirmer\.$/);
+    assert.deepEqual(prevus(), [['bande', '06:45', null, []]]);
+    assert.equal(Reveil.findAll()[0].id, id);
+    // Gardés après un redémarrage.
+    await confirmer('Réveille-moi samedi à neuf heures');
+    await Reveil.flush();
+    await Reveil.load();
+    assert.deepEqual(prevus(), [['bande', '06:45', null, []], ['bande', '09:00', '2030-01-19', []]]);
+    const { events } = await Journal.read({ id: String(lea._id), isAdmin: true });
+    assert.deepEqual(events.filter(({ text }) => /samedi/.test(text)).map(({ text, how, person }) => [text, how, person]), [['Réveil réglé pour samedi 19 janvier à 09:00 : Bande LED', 'À la voix', 'Léa']]);
+});
+
+test('le jour d’un réveil : celui qui vient, même passé minuit', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    for (const [date, phrase, attendu] of [
+        [MARDI_SOIR, 'à sept heures', '2030-01-16 07:00'], [MARDI_SOIR, 'à vingt-trois heures', '2030-01-15 23:00'], [MARDI_SOIR, 'demain à sept heures', '2030-01-16 07:00'], [MARDI_SOIR, 'après-demain à sept heures', '2030-01-17 07:00'],
+        [MARDI_SOIR, 'mercredi à sept heures', '2030-01-16 07:00'], [MARDI_SOIR, 'mardi à sept heures', '2030-01-22 07:00'], [MARDI_SOIR, 'lundi à sept heures', '2030-01-21 07:00'],
+        // 0 h 30 mercredi : « demain », c'est au réveil.
+        ['2030-01-15T23:30:00Z', 'demain à sept heures', '2030-01-16 07:00'], ['2030-01-15T23:30:00Z', 'mercredi à sept heures', '2030-01-16 07:00'], ['2030-01-15T23:30:00Z', 'à sept heures', '2030-01-16 07:00'],
+        ['2030-01-16T01:00:00Z', 'demain à une heure', '2030-01-17 01:00'], ['2030-01-16T01:00:00Z', 'mercredi à une heure', '2030-01-23 01:00'],
+        // Cinq heures : la journée a commencé.
+        ['2030-01-16T04:00:00Z', 'demain à sept heures', '2030-01-17 07:00'], ['2030-01-16T06:00:00Z', 'à sept heures', '2030-01-17 07:00'],
+        // La sieste : à préciser. Le soir et le matin, non.
+        ['2030-01-16T12:15:00Z', 'à deux heures', null], ['2030-01-16T16:00:00Z', 'à sept heures', null], ['2030-01-16T17:30:00Z', 'à sept heures', '2030-01-17 07:00'], ['2030-01-16T12:15:00Z', 'à sept heures', '2030-01-17 07:00'],
+        ['2030-01-16T12:15:00Z', 'à quatorze heures', '2030-01-16 14:00'], ['2030-01-16T12:15:00Z', 'à deux heures de l’après-midi', '2030-01-16 14:00'], ['2030-01-16T12:15:00Z', 'à deux heures du matin', '2030-01-17 02:00'], ['2030-01-16T12:15:00Z', 'demain à deux heures', '2030-01-17 02:00'],
+        // La nuit du passage à l'heure d'été.
+        ['2030-03-30T22:00:00Z', 'demain à sept heures', '2030-03-31 07:00'],
+    ]) {
+        mock.timers.setTime(Date.parse(date));
+        await carte.sync();
+        const { status, message, proposal } = await dire(`Réveille-moi ${phrase}`);
+        assert.equal(proposal ? `${proposal.date} ${proposal.time}` : null, attendu, `${phrase}, ${date}`);
+        assert.equal(status, attendu ? 202 : 422);
+        if (!attendu) assert.match(message, /du matin, ou (14|19) h \?/);
+    }
+});
+
+test('quelle lampe : celle des réveils, celle qui est dite, ou il demande', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await reglerChevet();
+    const refus = async (phrase) => { const { status, message } = await dire(phrase); return `${status} ${message}`; };
+    assert.match(await refus('Réveille-moi à sept heures avec le plafonnier'), /^422 .*intensité réglable, pas : Plafonnier/);
+    assert.match((await dire('Réveille-moi à sept heures dans le salon')).done, /Bande LED\. À confirmer\.$/, 'la seule du salon qui le puisse');
+    await Reveil.create(HABITUEL);
+    await Reveil.create({ ...HABITUEL, lamp: { card: 'demo', id: 'chevet' } });
+    assert.match(await refus('Réveille-moi à sept heures'), /^422 .*Quelle lampe : Bande LED, Lampe de chevet \?/);
+    assert.match((await confirmer('Réveille-moi à sept heures avec le chevet')).done, /: Lampe de chevet\. À la place de 6 h 45\./);
+    assert.deepEqual(prevus()[0], ['bande', '06:45', null, []], 'l’autre lampe garde le sien');
+    await Absence.set({ isActive: true, simulates: false, cleans: false });
+    mock.timers.tick(60_000);
+    assert.match((await dire('Réveille-moi à huit heures avec le chevet')).done, /Sa carte est hors ligne en ce moment\. Le mode absence est activé/);
+});
+
+test('« pas de réveil demain » saute ce jour-là seulement ; « annule le réveil », deux fois, n’en saute pas deux', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await carte.sync();
+    assert.equal((await dire('Annule le réveil')).done, 'Aucun réveil prévu.');
+    await Reveil.create(HABITUEL);
+    assert.equal((await dire('Pas de réveil demain', INCONNU)).status, 403);
+    assert.equal((await dire('Pas de réveil samedi')).done, 'Aucun réveil prévu samedi 19 janvier.');
+    const demain = await dire('Pas de réveil demain');
+    assert.equal(demain.done, 'Pas de réveil demain, mercredi 16 janvier (6 h 45) ; les autres jours ne changent pas. À confirmer.');
+    assert.deepEqual(prevus(), [['bande', '06:45', null, []]], 'pas confirmé : il sonnera');
+    assert.equal((await confirmer('Pas de réveil demain')).fait, 'Pas de réveil demain, mercredi 16 janvier.');
+    assert.equal((await dire('Annule le réveil')).done, 'Aucun réveil prévu demain, mercredi 16 janvier.');
+    assert.deepEqual(prevus(), [['bande', '06:45', null, ['2030-01-16']]]);
+    await confirmer('Pas de réveil vendredi');
+    await Reveil.flush();
+    await Reveil.load();
+    assert.deepEqual(prevus(), [['bande', '06:45', null, ['2030-01-16', '2030-01-18']]]);
+
+    await confirmer('Réveille-moi à sept heures');
+    assert.match((await confirmer('Annule le réveil')).done, /\(7 h\)/);
+    assert.deepEqual(prevus(), [['bande', '06:45', null, ['2030-01-16', '2030-01-18']], ['bande', '07:00', '2030-01-16', ['2030-01-16']]]);
+    assert.equal((await dire('Arrête le réveil')).status, 409, 'aucun ne monte');
 });
 
 test('ce qui est allumé : la réponse suit la maison, sans rien y changer', async () => {

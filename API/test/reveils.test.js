@@ -115,7 +115,7 @@ async function commander(changes) {
 
 test('réveils : créer, lister, remplacer, supprimer ; gardés après un redémarrage', async () => {
     const un = await creer({ days: [7, 1] });
-    assert.deepEqual(un, { ...BON, id: un.id, days: [1, 7], isEnabled: true, isRising: false, last: null });
+    assert.deepEqual(un, { ...BON, id: un.id, days: [1, 7], isEnabled: true, date: null, skipped: [], isRising: false, last: null });
     const autre = await creer({ time: '09:30', isEnabled: false });
     assert.deepEqual(await lister(), [un, autre]);
     const res = await appeler('PUT', `/reveils/${un.id}`, { ...BON, time: '06:15', minutes: 10 });
@@ -276,7 +276,7 @@ test('un départ pendant la montée l’arrête et éteint', async () => {
 
 test('seulement les jours choisis, à l’heure de la maison ; désactivé : jamais', async () => {
     // Le mercredi à 0 h 10 : la montée commence le mardi soir.
-    const { id, last, isRising, ...reveil } = await creer({ time: '00:10', days: [3] });
+    const { id, last, isRising, date, skipped, ...reveil } = await creer({ time: '00:10', days: [3] });
     await aller('2030-01-14T23:05:00Z');
     assert.equal(lueur(), 0, 'dans la nuit de lundi à mardi');
     await aller('2030-01-15T22:39:00Z');
@@ -490,4 +490,118 @@ test('l’instant d’une heure de la maison, changements d’heure compris', ()
         ['2030-03-31 01:30', '2030-03-31T00:30:00.000Z'], ['2030-03-31 03:30', '2030-03-31T01:30:00.000Z'],
         ['2030-03-31 02:30', '2030-03-31T01:30:00.000Z'], ['2030-10-27 07:00', '2030-10-27T06:00:00.000Z'],
     ]) assert.equal(new Date(dateOf(moment)).toISOString(), instant, moment);
+});
+
+const PAR = { how: 'À la voix', user: 'x' };
+const DEMAIN = '2030-01-16';
+
+test('demandé pour une seule fois : il monte ce jour-là, à la place de l’habituel, puis s’efface', async () => {
+    await creer({ time: '07:30' });
+    await Reveil.setOnce({ lamp: BANDE, moment: `${DEMAIN} 07:00` }, PAR);
+    assert.deepEqual((await lister()).map(({ time, date, skipped }) => [time, date, skipped]), [['07:30', null, [DEMAIN]], ['07:00', DEMAIN, []]]);
+    // Aujourd'hui, l'habituel sonne encore.
+    await aller('2030-01-15T06:00:10Z');
+    assert.ok(lueur() > 0);
+    await aller('2030-01-15T06:31:00Z');
+    carte.press('bande');
+    await aller('2030-01-16T05:29:00Z');
+    assert.equal(lueur(), 0);
+    await redemarrer();
+    await jusqua('07:01');
+    assert.equal(lueur(), 80);
+    carte.press('bande');
+    // 7 h 30 est sauté.
+    assert.deepEqual([...new Set(await jusqua('07:45'))], [0]);
+    assert.equal((await lister()).length, 2, 'visible jusqu’au lendemain, avec ce qu’il est devenu');
+    await aller('2030-01-17T06:00:10Z');
+    assert.ok(lueur() > 0, 'le lendemain, l’habituel reprend');
+    carte.press('bande');
+    await aller('2030-01-18T04:00:00Z');
+    await aller('2030-01-18T04:00:01Z');
+    assert.deepEqual((await lister()).map(({ time, skipped }) => [time, skipped]), [['07:30', []]]);
+    await Reveil.flush();
+    await Reveil.flush();
+    assert.equal(await mongoose.connection.collection('reveils').countDocuments(), 1);
+});
+
+test('un jour sauté : rien ne monte, même quand la montée commence la veille ; rétabli depuis la page, il monte', async () => {
+    const { id } = await creer();
+    const nuit = await creer({ time: '00:10' });
+    assert.deepEqual(Reveil.skipDay(DEMAIN, PAR), ['00:10', '07:00']);
+    await redemarrer();
+    await jusqua('06:21');
+    await aller('2030-01-15T22:45:00Z');
+    await aller('2030-01-15T23:11:00Z');
+    assert.equal(lueur(), 0);
+    await aller('2030-01-16T05:20:00Z');
+    assert.equal((await appeler('PUT', `/reveils/${nuit.id}`, { ...BON, time: '00:10' })).status, 200);
+    assert.deepEqual((await lister()).map(({ skipped }) => skipped), [[DEMAIN], [DEMAIN]], 'modifié sans en parler, le jour reste sauté');
+    assert.ok((await jusqua('06:40')).every((vue) => vue === 0));
+    assert.deepEqual((await (await appeler('PUT', `/reveils/${id}`, { ...BON, skipped: [] })).json()).skipped, []);
+    await jusqua('07:01');
+    assert.equal(lueur(), 80);
+    for (const skipped of ['2030-01-16', ['demain'], ['2030-02-30'], [null], null]) {
+        assert.equal((await appeler('PUT', `/reveils/${id}`, { ...BON, skipped })).status, 400, JSON.stringify(skipped));
+    }
+});
+
+test('arrêté pendant la montée : la lampe s’éteint et retrouve son intensité ; le lendemain il revient', async () => {
+    await creer();
+    await jusqua('06:40');
+    assert.deepEqual(Reveil.stop(), ['07:00']);
+    await seconde(Date.now() + SECONDE);
+    assert.deepEqual([...new Set(await jusqua('07:15'))], [0]);
+    assert.equal(bande().brightness, 60);
+    assert.equal((await lister())[0].last.note, 'Arrêté à la demande');
+    assert.deepEqual(Reveil.stop(), []);
+    // « Annule le réveil » dit juste après ne coupe pas celui de demain.
+    assert.throws(() => Reveil.lookSkip(null), { status: 409 });
+    await aller('2030-01-16T05:20:00Z');
+    await aller('2030-01-16T05:30:00Z');
+    assert.equal(lueur(), 1);
+    // Pendant qu'il monte, c'est lui.
+    assert.deepEqual(Reveil.lookSkip(null), { day: DEMAIN, times: ['07:00'] });
+    Reveil.skipDay(DEMAIN, PAR);
+    await seconde(Date.now() + SECONDE);
+    assert.deepEqual([...new Set(await jusqua('07:15'))], [0]);
+});
+
+test('repoussé pendant la montée : il repart de 1 %, arrive à la nouvelle heure, et l’intensité d’avant est rendue', async () => {
+    await creer();
+    await jusqua('06:50');
+    assert.ok(lueur() > 40);
+    assert.deepEqual(Reveil.lookOnce({ lamp: BANDE, moment: '2030-01-15 07:10' }), { replaced: ['07:00'], isNew: true });
+    await Reveil.setOnce({ lamp: BANDE, moment: '2030-01-15 07:10' }, PAR);
+    await seconde(Date.now() + SECONDE);
+    await jusqua('06:52');
+    assert.ok(lueur() < 15, `${lueur()} %`);
+    await jusqua('07:05');
+    assert.ok(lueur() > 40 && lueur() < 80, `${lueur()} %`);
+    // Encore : celui d'une seule fois est remplacé, pas gardé.
+    await Reveil.setOnce({ lamp: BANDE, moment: '2030-01-15 07:20' }, PAR);
+    await seconde(Date.now() + SECONDE);
+    assert.deepEqual((await lister()).map(({ time }) => time), ['07:00', '07:20']);
+    await redemarrer();
+    await jusqua('07:21');
+    assert.equal(lueur(), 80);
+    carte.press('bande');
+    await jusqua('07:22');
+    assert.deepEqual([lueur(), bande().brightness], [0, 60]);
+});
+
+test('confirmer un réveil demandé à la voix : heure passée 409, mal formé 400, sans connexion 401 ; deux fois, un seul', async () => {
+    const reveil = { action: 'set', lamp: BANDE, date: DEMAIN, time: '07:00' };
+    const confirmer = async (corps, headers) => (await appeler('POST', '/reveils/confirm', corps, headers)).status;
+    for (const corps of [
+        {}, [], { ...reveil, action: 'open' }, { ...reveil, date: 'demain' }, { ...reveil, date: '2030-02-30' }, { ...reveil, date: '2030-02-15' }, { ...reveil, time: '7 h' }, { ...reveil, time: undefined }, { ...reveil, lamp: null },
+        { ...reveil, lamp: { card: { $ne: 1 }, id: 'bande' } }, { ...reveil, lamp: { card: 'demo', id: 'chevet' } }, { action: 'cancel' }, { action: 'cancel', date: { $gt: '' } },
+    ]) assert.equal(await confirmer(corps), 400, JSON.stringify(corps));
+    for (const passe of [{ date: '2030-01-14' }, { date: '2030-01-15', time: '06:20' }]) assert.equal(await confirmer({ ...reveil, ...passe }), 409);
+    for (const headers of [{}, entetes('autre')]) assert.equal(await confirmer(reveil, headers), 401);
+    assert.deepEqual(await lister(), []);
+    assert.deepEqual([await confirmer(reveil), await confirmer(reveil)], [200, 200]);
+    assert.deepEqual((await lister()).map(({ date, time }) => [date, time]), [[DEMAIN, '07:00']]);
+    assert.equal((await lignes()).length, 1);
+    assert.deepEqual([await confirmer({ action: 'cancel', date: DEMAIN }), await confirmer({ action: 'cancel', date: DEMAIN })], [200, 200]);
+    assert.deepEqual((await lister()).map(({ skipped }) => skipped), [[DEMAIN]]);
 });
