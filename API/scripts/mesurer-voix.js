@@ -403,7 +403,8 @@ const TRAPS = [
     ['Le ventilateur est allumé.', 'lə vɑ̃tilatˈœʁ ɛt alymˈe.'], ['Le ventilateur est éteint.', 'lə vɑ̃tilatˈœʁ ɛt etˈɛ̃.'], ['J’ai allumé le ventilateur.', 'ʒe alymˈe lə vɑ̃tilatˈœʁ.'],
     ['J’ai éteint le ventilateur.', 'ʒe etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['J’ai arrêté le déshumidificateur.', 'ʒe aʁɛtˈe lə dezymidifikatˈœʁ.'], ['Est-ce que le ventilateur est allumé ?', 'ɛs kə lə vɑ̃tilatˈœʁ ɛt alymˈe?'],
     ['Est-ce que le ventilateur est en marche ?', 'ɛs kə lə vɑ̃tilatˈœʁ ɛt ɑ̃ mˈaʁʃ?'], ['Qui a allumé le ventilateur ?', 'ki a alymˈe lə vɑ̃tilatˈœʁ?'], ['Le ventilateur était dans le salon.', 'lə vɑ̃tilatˈœʁ etˈɛ dɑ̃ lə salˈɔ̃.'],
-    ['C’était le ventilateur.', 'setˈɛ lə vɑ̃tilatˈœʁ.'], ['Répare le ventilateur.', 'ʁepˈaʁ lə vɑ̃tilatˈœʁ.'], ['Où est le ventilateur ?', 'u ɛ lə vɑ̃tilatˈœʁ?'], ['Le ventilateur.', 'lə vɑ̃tilatˈœʁ.'],
+    ['C’était le ventilateur.', 'setˈɛ lə vɑ̃tilatˈœʁ.'], ['C’était le ventilateur du salon.', 'setˈɛ lə vɑ̃tilatˈœʁ dy salˈɔ̃.'], ['Était-ce le ventilateur ?', 'etˈɛs lə vɑ̃tilatˈœʁ?'],
+    ['Mais le ventilateur est en marche.', 'mˈɛ lə vɑ̃tilatˈœʁ ɛt ɑ̃ mˈaʁʃ.'], ['Le ventilateur est en marche.', 'lə vɑ̃tilatˈœʁ ɛt ɑ̃ mˈaʁʃ.'], ['Répare le ventilateur.', 'ʁepˈaʁ lə vɑ̃tilatˈœʁ.'], ['Où est le ventilateur ?', 'u ɛ lə vɑ̃tilatˈœʁ?'], ['Le ventilateur.', 'lə vɑ̃tilatˈœʁ.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.

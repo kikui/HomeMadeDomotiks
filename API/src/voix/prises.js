@@ -8,14 +8,16 @@ const { AFTER, BEFORE } = require('./phrases');
 const KIND_NAMES = { fan: ['ventilateur', 'ventilo'], dehumidifier: ['déshumidificateur'] };
 
 const TARGET = '(?<target>.+?)';
-// Pas « mais », qui s'entend pour « mets » : « mais le ventilateur en marche… » parle d'autre chose. « Active » non plus, la fin de « désactive ».
-const PUT = '(?:mets?|metez|metre)';
+// « Mais » : « mets », tel qu'il s'entend, seulement devant « … en marche ». Pas « active », la fin de « désactive ».
+const PUT = '(?:mets?|mais|metez|metre)';
 const RUNNING = 'en (?:marche|route)';
 const FORMS = [
     [true, `(?:r?alume|lance|demare)[rsz]? ${TARGET}`],
     [true, `${PUT} (?:${RUNNING} ${TARGET})`],
     [true, `${PUT} ${TARGET} ${RUNNING}`],
     [false, `(?:etein[st]?|eteindre|eteignez|(?:coupe|arete|stope)[rsz]?|stop) ${TARGET}`],
+    // « Éteins », tel qu'il s'entend, tout au début : « c'était le ventilateur » n'en est pas un.
+    [false, `(?<misheard>etait|etais) (?=(?:le|la|les|l) )${TARGET}`],
 ].map(([isActive, words]) => [isActive, new RegExp(`^${BEFORE}${words}${AFTER}$`)]);
 
 const ARTICLE = /^(?:le|la|les|l|mon|ma|mes|notre|nos|ce|cet|cete) /;
