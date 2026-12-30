@@ -254,7 +254,7 @@ describe('Page Lumos', () => {
         start.flush(salon);
         await wait(1);
         await answerWith([salon], PLAFOND, BANDE, CHEVET);
-        expect([timer('toute la pièce Salon'), timer('Bande LED')]).toEqual(['Attend la carte pour éteindre', 'Éteindre dans…']);
+        expect([timer('toute la pièce Salon'), timer('Bande LED')]).toEqual(['Attend la carte', 'Éteindre dans…']);
     });
 
     it('minuterie refusée ou API en panne : la page dit pourquoi et se relit', async () => {

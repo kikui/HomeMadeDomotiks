@@ -41,7 +41,7 @@ export class MinuterieComponent {
     status(): string {
         const timer = this.timer();
         if (!timer) return 'Éteindre dans…';
-        return timer.minutesLeft > 0 ? `S'éteint dans ${textOf(timer.minutesLeft)}` : 'Attend la carte pour éteindre';
+        return timer.minutesLeft > 0 ? `S'éteint dans ${textOf(timer.minutesLeft)}` : 'Attend la carte';
     }
 
     choose(list: HTMLSelectElement) {
