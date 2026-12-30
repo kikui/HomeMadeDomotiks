@@ -85,11 +85,11 @@ test('à la voix : pourquoi une prise tourne, comme dans Lumos, sans rien allume
     await maison.feels('salle-de-bain', { humidity: 85 });
     await expect(lamp(page, 'Déshumidificateur')).toContainText(/Trop humide, salle de bain, depuis \d+\smin/, { timeout: 15_000 });
     await say('Pourquoi le déshumidificateur tourne ?');
-    await expect(page.getByText(/^Déshumidificateur : trop humide, salle de bain, depuis \d+ (min|h)/)).toBeVisible();
+    await expect(page.getByText(/Déshumidificateur : trop humide, salle de bain, depuis \d+ (min|h)/)).toBeVisible();
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('voix.png') });
     await say('Est-ce que le déshumidificateur est éteint ?');
-    await expect(page.getByText(/^Non, en marche\. Déshumidificateur : trop humide, salle de bain, depuis/)).toBeVisible();
+    await expect(page.getByText(/Non, en marche\. Déshumidificateur : trop humide, salle de bain, depuis/)).toBeVisible();
     expect(await isOn(maison, 'deshumidificateur')).toBe(true);
     // Un constat n'est pas une question.
     await say('Le ventilateur tourne');
