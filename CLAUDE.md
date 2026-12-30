@@ -220,7 +220,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.
 
 ## Essais de bout en bout (`E2E/`)
-- Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`, deux fois).
+- Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`).
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
