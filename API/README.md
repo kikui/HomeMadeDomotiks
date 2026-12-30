@@ -48,6 +48,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
+| `PUT /regles/pause` | compte connecté | mettre en pause les règles d'une pièce pour un temps choisi, ou les reprendre |
 | `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance ou le robot |
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /reveils`, `POST /reveils` | compte connecté | lister, créer les réveils en lumière |
@@ -213,6 +214,24 @@ lampe plutôt que celle de sa pièce, puis la plus ancienne. Seule une arrivée 
 Tout cela est en base : après un redémarrage de l'API, une règle éteint encore ce qu'elle avait allumé, au bout du même temps sans personne, rend l'intensité et la
 couleur d'avant, et ne rallume pas ce que quelqu'un avait éteint. Une lampe éteinte pendant l'arrêt lui-même ne compte pas comme éteinte par quelqu'un.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.
+
+### Mettre une pièce en pause
+
+Une soirée film, des invités : les règles de la pièce se taisent pour un temps choisi, puis reprennent seules.
+
+```sh
+curl -X PUT http://127.0.0.1:7000/api/v1/regles/pause \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"room":"Salon","minutes":180}'
+# {"rooms":[{"room":"Salon","minutesLeft":180,"regles":["…"]}]}
+```
+
+- `minutes` : de 1 à 1440 (un jour) ; `null` : reprendre tout de suite. Une nouvelle pause remplace celle de la pièce ;
+- `rooms`, relu dans `GET /regles` : les pièces qui ont des règles actives (`regles`, leurs `id`) et celles en pause ; `minutesLeft` : ce qui reste, arrondi au-dessus, `null` si elle n'est pas en pause.
+
+Une règle est de deux pièces : celle du capteur et celle de ce qu'elle allume. L'une des deux en pause suffit à la taire : elle n'allume plus et n'éteint plus. Une lampe
+qu'elle avait allumée le reste donc, et ne s'éteint qu'une fois la pièce vide pendant `offAfterMinutes` après la fin de la pause. Si la règle d'une autre pièce sert aussi
+cette lampe, elle l'éteint encore, une fois les deux pièces vides. Les horaires, les réveils, les minuteries et le mode absence ne sont pas concernés ; pendant une absence, le temps de la pause passe.
+La pause est en base : un redémarrage ne l'arrête pas et ne la prolonge pas. Dans la démo, une minute passe en une seconde. Refus : `400` demande mal formée, `404` aucune règle active dans cette pièce.
 
 ## Horaires
 

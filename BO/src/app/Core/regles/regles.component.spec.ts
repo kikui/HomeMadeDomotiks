@@ -7,7 +7,7 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Horaire } from '../../Models/horaire.model';
-import { Absence, Regle } from '../../Models/regle.model';
+import { Absence, Regle, ReglesRoom } from '../../Models/regle.model';
 import { Reveil } from '../../Models/reveil.model';
 import { Soleil } from '../../Models/soleil.model';
 
@@ -71,8 +71,8 @@ describe('Page Règles', () => {
     }
 
     async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')],
-        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = []) {
-        api.expectOne(URL).flush({ regles });
+        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = [], rooms: ReglesRoom[] = []) {
+        api.expectOne(URL).flush({ regles, rooms });
         api.expectOne(HORAIRES).flush({ horaires });
         api.expectOne(REVEILS).flush({ reveils });
         api.expectOne(AMBIANCES).flush({ ambiances });
@@ -309,6 +309,45 @@ describe('Page Règles', () => {
         await wait();
         await answer([]);
         expect(text('[role=status]')).toBe('Règle supprimée.');
+    });
+
+    it('met une pièce en pause pour un temps choisi, le dit sur ses règles, et reprend avant la fin', async () => {
+        const answerRooms = (...rooms: ReglesRoom[]) => answer([SALON, GRENIER], MAISON, undefined, [], undefined, undefined, [], rooms);
+        const salon: ReglesRoom = { room: 'Salon', minutesLeft: null, regles: ['r1'] };
+        const cave: ReglesRoom = { room: 'Cave', minutesLeft: null, regles: ['r1'] };
+        const list = () => field<HTMLSelectElement>('Pause : Salon');
+        const paused = () => [...page.querySelectorAll('li')].map(li => li.querySelector('.offline')?.textContent ?? null);
+        await answerRooms(cave, salon);
+        expect(list().selectedOptions[0].text).toBe('Mettre en pause…');
+        expect(button('Reprendre : Salon')).toBeUndefined();
+        expect(paused()).toEqual([null, null]);
+
+        await set('Pause : Salon', '180');
+        expectCall('PUT', `${URL}/pause`, { room: 'Salon', minutes: 180 }).flush({ rooms: [cave, { ...salon, minutesLeft: 180 }] });
+        await wait();
+        await answerRooms(cave, { ...salon, minutesLeft: 95 });
+        expect(text('[role=status]')).toBe('Règles en pause pendant 3 h : Salon.');
+        expect(list().value).toBe('');
+        expect(list().selectedOptions[0].text).toBe('En pause encore 1 h 35');
+        expect(paused()).toEqual(['En pause encore 1 h 35.', null]);
+
+        await press('Reprendre : Salon');
+        expectCall('PUT', `${URL}/pause`, { room: 'Salon', minutes: null }).flush({ rooms: [cave, salon] });
+        await wait();
+        await answerRooms(cave, salon);
+        expect(text('[role=status]')).toBe('Les règles reprennent : Salon.');
+        expect(paused()).toEqual([null, null]);
+    });
+
+    it('pause refusée : la page dit pourquoi et se relit ; sans règle active, rien à mettre en pause', async () => {
+        await answer([SALON], MAISON, undefined, [], undefined, undefined, [], [{ room: 'Salon', minutesLeft: null, regles: ['r1'] }]);
+        await set('Pause : Salon', '30');
+        expectCall('PUT', `${URL}/pause`, { room: 'Salon', minutes: 30 })
+            .flush({ message: 'Aucune règle active dans cette pièce' }, { status: 404, statusText: 'Not Found' });
+        await wait();
+        expect(text('[role=alert]')).toBe('Aucune règle active dans cette pièce');
+        await answer([]);
+        expect(page.querySelector('#pause')).toBeNull();
     });
 
     it('mode absence : partir, voir ce qui reste allumé, revenir', async () => {

@@ -20,6 +20,14 @@ export interface Regle {
     isEnabled: boolean;
 }
 
+// Une pièce qui a des règles actives (leurs id), ou que l'on a mise en pause : ses règles n'allument ni n'éteignent rien pendant ce temps.
+export interface ReglesRoom {
+    room: string;
+    // null : pas en pause.
+    minutesLeft: number | null;
+    regles: string[];
+}
+
 export interface Absence {
     isActive: boolean;
     // Le soir, une lampe à la fois s'allume comme si quelqu'un était là.

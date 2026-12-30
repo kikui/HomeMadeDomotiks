@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Absence, Regle } from '../Models/regle.model';
+import { Absence, Regle, ReglesRoom } from '../Models/regle.model';
 
 const URL = API_URL + '/regles';
 const ABSENCE_URL = API_URL + '/absence';
@@ -14,8 +14,14 @@ export class RegleService {
 
     private httpClient = inject(HttpClient);
 
-    getAll(): Observable<Regle[]> {
-        return this.httpClient.get<{ regles: Regle[] }>(URL).pipe(map(({ regles }) => regles));
+    // Les règles, et les pièces qu'elles concernent.
+    read(): Observable<{ regles: Regle[], rooms: ReglesRoom[] }> {
+        return this.httpClient.get<{ regles: Regle[], rooms: ReglesRoom[] }>(URL);
+    }
+
+    // minutes : null pour reprendre tout de suite.
+    setPause(room: string, minutes: number | null): Observable<ReglesRoom[]> {
+        return this.httpClient.put<{ rooms: ReglesRoom[] }>(`${URL}/pause`, { room, minutes }).pipe(map(({ rooms }) => rooms));
     }
 
     // Sans id : une nouvelle règle. Avec : elle est remplacée en entier.

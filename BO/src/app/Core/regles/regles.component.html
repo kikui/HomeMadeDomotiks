@@ -147,11 +147,35 @@
             </section>
         }
         @if (regles(); as regles) {
+            @if (reglesRooms().length > 0) {
+                <section aria-labelledby="pause">
+                    <h2 id="pause">Pause</h2>
+                    <p class="summary">Pour une soirée film ou des invités&nbsp;: les règles d'une pièce n'y allument et n'y éteignent plus rien, puis reprennent seules.</p>
+                    @for (room of reglesRooms(); track room.room) {
+                        <div class="pause">
+                            <span>{{ room.room }}</span>
+                            <select #list [attr.aria-label]="'Pause : ' + room.room" [disabled]="busy()" (change)="choosePause(room, list)">
+                                <option value="">{{ pauseStatus(room) }}</option>
+                                @for (choice of pauses; track choice.minutes) {
+                                    <option [value]="choice.minutes">pendant {{ choice.text }}</option>
+                                }
+                            </select>
+                            @if (room.minutesLeft !== null) {
+                                <button matButton="outlined" type="button" [attr.aria-label]="'Reprendre : ' + room.room"
+                                    (click)="pause(room, null)">Reprendre</button>
+                            }
+                        </div>
+                    }
+                </section>
+            }
             <ul>
                 @for (regle of regles; track regle.id) {
                     <li [class.off]="!regle.isEnabled">
                         <h2>{{ title(regle) }}</h2>
                         <p class="summary">{{ summary(regle) }}@if (regle.color) {<span class="swatch" [style.background]="regle.color"></span>}</p>
+                        @if (regle.isEnabled && pauseOf(regle); as left) {
+                            <p class="offline">En pause encore {{ left }}.</p>
+                        }
                         @if (lostSun(regle.from, regle.to)) {
                             <p class="offline">Suspendue : la position de la maison n'est pas réglée sur le serveur.</p>
                         }

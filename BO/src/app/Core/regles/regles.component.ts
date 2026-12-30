@@ -7,7 +7,7 @@ import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWi
 import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
 import { Lumos } from '../../Models/lumos.model';
-import { Absence, Regle, Target } from '../../Models/regle.model';
+import { Absence, Regle, ReglesRoom, Target } from '../../Models/regle.model';
 import { Reveil } from '../../Models/reveil.model';
 import { Soleil } from '../../Models/soleil.model';
 import { AmbianceService } from '../../Services/ambiance.service';
@@ -19,6 +19,7 @@ import { ReveilService } from '../../Services/reveil.service';
 import { SoleilService } from '../../Services/soleil.service';
 import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
+import { durationText } from '../durees';
 import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
@@ -30,6 +31,7 @@ const REFRESH_MS = 5000;
 // Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
 const SETTLE_MS = 2000;
 const DELAYS = [1, 2, 5, 10, 15, 30, 60];
+const PAUSES = [30, 60, 120, 180, 240, 360, 720, 1440].map(minutes => ({ minutes, text: durationText(minutes) }));
 // Devant le nom d'une pièce, là où l'on choisit aussi une lampe : jamais dans un « carte/id ».
 const ROOM = 'room:';
 // Proposées en cochant : une lumière douce et chaude, pour la nuit.
@@ -107,6 +109,9 @@ export class ReglesComponent {
     readonly busy = this.action.busy;
 
     readonly regles = signal<Regle[] | null>(null);
+    // Celles à mettre en pause, ou qui le sont.
+    readonly reglesRooms = signal<ReglesRoom[]>([]);
+    readonly pauses = PAUSES;
     readonly horaires = signal<Horaire[]>([]);
     readonly ambiances = signal<Ambiance[]>([]);
     // Le formulaire d'un horaire, à la place de la page ; horaire null : un nouveau.
@@ -171,7 +176,7 @@ export class ReglesComponent {
         merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh, inject(VoixService).ordered.pipe(map(() => SETTLE_MS))).pipe(
             startWith(0),
             switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(exhaustMap(() => forkJoin({
-                regles: this.regleService.getAll(),
+                rules: this.regleService.read(),
                 horaires: this.horaireService.getAll(),
                 reveils: this.reveilService.getAll(),
                 ambiances: this.ambianceService.getAll(),
@@ -187,8 +192,9 @@ export class ReglesComponent {
                 })
             )))),
             takeUntilDestroyed()
-        ).subscribe(({ regles, horaires, reveils, ambiances, absence, capteurs, lamps, soleil }) => {
-            this.regles.set(regles);
+        ).subscribe(({ rules, horaires, reveils, ambiances, absence, capteurs, lamps, soleil }) => {
+            this.regles.set(rules.regles);
+            this.reglesRooms.set(rules.rooms);
             this.horaires.set(horaires);
             this.reveils.set(reveils);
             this.ambiances.set(ambiances);
@@ -217,6 +223,31 @@ export class ReglesComponent {
             }
             this.refresh.next(SETTLE_MS);
         });
+    }
+
+    pause({ room }: ReglesRoom, minutes: number | null) {
+        this.action.run(this.regleService.setPause(room, minutes), rooms => {
+            this.reglesRooms.set(rooms);
+            this.done.set(minutes === null ? `Les règles reprennent : ${room}.` : `Règles en pause pendant ${durationText(minutes)} : ${room}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    choosePause(room: ReglesRoom, list: HTMLSelectElement) {
+        if (list.value !== '') this.pause(room, Number(list.value));
+        // La première ligne dit ce qui est en cours.
+        list.value = '';
+    }
+
+    pauseStatus({ minutesLeft }: ReglesRoom): string {
+        return minutesLeft === null ? 'Mettre en pause…' : `En pause encore ${durationText(minutesLeft)}`;
+    }
+
+    // Une règle a deux pièces au plus, celle où l'on entre et celle qu'elle allume : la pause la plus longue compte.
+    pauseOf({ id }: Regle): string {
+        const left = this.reglesRooms().filter(({ regles }) => regles.includes(id)).map(({ minutesLeft }) => minutesLeft ?? 0);
+        const longest = Math.max(0, ...left);
+        return longest > 0 ? durationText(longest) : '';
     }
 
     since({ since }: Absence): string {

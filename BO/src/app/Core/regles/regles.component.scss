@@ -20,6 +20,34 @@ section {
     }
 }
 
+// Une pièce à mettre en pause. Case étroite : « Reprendre » passe dessous.
+.pause {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+
+    & + & {
+        margin-top: 0.75rem;
+    }
+
+    > span {
+        flex: 1 0 100%;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
+
+    > select {
+        flex: 0 1 16rem;
+    }
+
+    @media (min-width: 480px) {
+        > span {
+            flex: 0 0 8rem;
+        }
+    }
+}
+
 // Le titre de la seconde liste de la page.
 .part {
     margin-top: 2rem;

@@ -1,14 +1,8 @@
 import { Component, input, output } from '@angular/core';
 import { Minuterie } from '../../Models/minuterie.model';
+import { durationText } from '../durees';
 
 const CHOICES = [5, 10, 15, 30, 45, 60, 90, 120, 180, 240];
-
-// « 45 min », « 1 h », « 1 h 05 »
-function textOf(minutes: number): string {
-    if (minutes < 60) return `${minutes} min`;
-    const rest = minutes % 60;
-    return `${Math.floor(minutes / 60)} h${rest > 0 ? ' ' + String(rest).padStart(2, '0') : ''}`;
-}
 
 // Éteindre au bout d'un temps choisi : une liste, qui montre aussi le temps qui reste et permet d'en changer.
 @Component({
@@ -36,12 +30,12 @@ export class MinuterieComponent {
     readonly chosen = output<number>();
     readonly cancelled = output<string>();
 
-    readonly choices = CHOICES.map(minutes => ({ minutes, text: textOf(minutes) }));
+    readonly choices = CHOICES.map(minutes => ({ minutes, text: durationText(minutes) }));
 
     status(): string {
         const timer = this.timer();
         if (!timer) return 'Éteindre dans…';
-        return timer.minutesLeft > 0 ? `S'éteint dans ${textOf(timer.minutesLeft)}` : 'Attend la carte';
+        return timer.minutesLeft > 0 ? `S'éteint dans ${durationText(timer.minutesLeft)}` : 'Attend la carte';
     }
 
     choose(list: HTMLSelectElement) {
