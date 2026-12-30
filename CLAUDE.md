@@ -32,6 +32,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `test/maison-simulee.js` tire au sort une vie et des pannes, et son arbitre relève ce qui contredit les promesses du README, d'après les lampes et le journal seulement. Chaque
   redémarrage y recharge tous les modules de `src/` : ce qui n'est pas en base est vraiment perdu. Une chose de plus que la maison fait seule : lui donner une raison dans
   `raisonsAllumer` ou `raisonEteindre`, et de quoi se produire dans la semaine. Un signalement peut venir de l'arbitre : lire la trace avant de corriger la maison.
+  Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
+  Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
@@ -116,7 +118,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Une chose de plus à lancer : une ligne dans `LAUNCHES` (qui note au journal et lève une erreur si c'est à réessayer), `read`, et `horaire.component` côté back-office.
 - Ce qui est prévu : `src/models/prevu.model.js` (`GET /prevu`, la case « D'ici demain soir » de la page Règles) ne garde rien ; il réunit le `findUntil` des horaires, réveils, minuteries et
   pauses, trié à l'instant réel. Changer quand l'un d'eux se lance (retard permis, jours, absence) : changer aussi son `findUntil`. `test/prevu.test.js` compare l'annonce au journal d'un jour
-  et demi vécu minute par minute. Une chose de plus que la maison fait à une heure connue : son `findUntil`, `prevu.model.js`, et `prevu.ts` côté back-office. `firstDateOf` (`clock.js`) : le premier instant où il est cette heure.
+  et demi vécu minute par minute. Passé la minute dite, tout ce qui reste est « late » (`stateOf`). Les horaires n'ont qu'un calcul, `launchOf`, pour partir et pour annoncer : ne pas en refaire un.
+  Une chose de plus que la maison fait à une heure connue : son `findUntil`, `prevu.model.js`, et `prevu.ts` côté back-office. `datesOf` (`clock.js`) : le ou les instants où il est cette heure.
 - Réveils en lumière : `src/models/reveil.model.js`, en base et recopiés en mémoire (`load`). `Reveil.run()` est appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui
   change s'écrit par `flush`, réessayé. `climb` : la montée en cours, en base aussi, pour la reprendre après un redémarrage.
   - `isTouched` compare la lampe à la dernière intensité demandée (`given`) et à la dernière vue (`seen`) : tout autre changement ou ordre, d'où qu'il vienne, l'arrête pour ce jour-là. Rien à

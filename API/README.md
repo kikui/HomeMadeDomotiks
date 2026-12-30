@@ -318,8 +318,9 @@ curl http://127.0.0.1:7000/api/v1/prevu -H 'Authorization: Bearer …'
 
 - `day` et `time` : à l'heure de la maison (`TIME_ZONE`), soleil du jour et changement d'heure compris ; `moment` : l'heure telle qu'elle est réglée ;
 - un réveil est annoncé à sa première lueur ; `until` est son heure ;
-- `state` : `planned` ; `late`, l'heure est passée et la maison réessaie (carte muette, robot empêché) ; `skipped`, horaire ou réveil sauté ce jour-là ; `rising`, réveil qui monte (`time` est alors son heure) ;
+- `state` : `planned` ; `late`, l'heure est passée et la maison réessaie, dix minutes au plus (carte muette, robot empêché, serveur qui redémarre) ; `skipped`, horaire ou réveil sauté ce jour-là ; `rising`, réveil qui monte (`time` est alors son heure) ;
 - `id` et `on` : l'horaire ou le réveil, et le jour à donner pour le [sauter](#sauter-une-seule-fois) ;
+- au passage à l'heure d'hiver, un horaire réglé entre 02:00 et 02:59 part au premier passage de l'heure ; manqué de plus de dix minutes, il est annoncé, et part, au second ;
 - `isAway` : mode absence ; les horaires et les réveils passent leur tour et ne sont pas dans la liste.
 
 N'y sont pas : les règles, qui attendent une arrivée, la présence simulée du mode absence, le verrouillage automatique de la porte (page Porte), et les lampes d'une
@@ -621,5 +622,5 @@ npm run semaine
 
 fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
-raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…). Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
+raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.

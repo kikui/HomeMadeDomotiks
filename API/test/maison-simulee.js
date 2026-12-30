@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'regle', 'reveil', 'robot'];
+const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'prevu', 'regle', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -49,7 +49,7 @@ const HORAIRES_DE_BASE = [
     { ambiance: 'Bonne nuit', time: '23:00', days: TOUS },
     { ambiance: 'Soirée', time: 'sunset+15', days: TOUS },
     // N'existe pas le jour du passage à l'heure d'été, passe deux fois à celui de l'heure d'hiver.
-    { ambiance: 'Ronde', time: '02:30', days: TOUS },
+    { ambiance: 'Ronde', time: '02:30', days: TOUS }, // ou 02:00, ou 02:55
     { action: 'robot', time: '10:00', days: [1, 3, 5] },
 ];
 const REVEILS_DE_BASE = [
@@ -77,7 +77,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const de = hasard(graine);
     // Des délais et des heures différents d'une graine à l'autre.
     const REGLES = REGLES_DE_BASE.map((regle) => ({ ...regle, offAfterMinutes: Math.ceil(de.entre(0, 12)) }));
-    const HORAIRES = HORAIRES_DE_BASE.map((horaire) => (horaire.ambiance === 'Bonne nuit' ? { ...horaire, time: de.parmi(['22:15', '23:00', '23:45', '00:00']) } : horaire));
+    // Un tirage à part, comme tout ce qui s'est ajouté depuis : les graines d'avant rejouent à peu près la même vie.
+    const nuits = hasard(graine + 15485863);
+    const ronde = nuits.parmi(['02:00', '02:30', '02:55']);
+    const HORAIRES = HORAIRES_DE_BASE.map((horaire) => (horaire.ambiance === 'Bonne nuit' ? { ...horaire, time: de.parmi(['22:15', '23:00', '23:45', '00:00']) }
+        : horaire.ambiance === 'Ronde' ? { ...horaire, time: ronde } : horaire));
     const REVEILS = REVEILS_DE_BASE.map((reveil) => ({ ...reveil, minutes: de.parmi([1, 10, 30, 45, 90]) }));
     const contradictions = [];
     const vecu = {};
@@ -236,6 +240,101 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         verifs.push({ at: t + S, faire: suivre });
     }
 
+    // ---- « D'ici demain soir », comparé à ce que l'arbitre attend lui-même
+    // Ce qui était annoncé à la dernière lecture : « horaire Soirée 2030-01-15 17:36 ».
+    let annonce = new Set();
+    let minuteLue = 0;
+    // Les horaires sautés depuis la page : ils restent dans la liste, dits comme tels, jusqu'à leur heure.
+    const sautes = new Set();
+    const nomDe = (l) => `${l.card}/${l.id}`;
+    const annonceDe = (sorte, qui, at) => `${sorte} ${qui} ${api.Clock.momentOf(at)}`;
+    const quiDe = ({ ambiance }) => ambiance ?? 'robot';
+    // Un réveil porte aussi son heure : deux pour la même lampe peuvent commencer ensemble.
+    const quiReveil = ({ lamp, time }) => `${nomDe(lamp)} pour ${time}`;
+    const cibleDe = ({ lamp, room }) => (lamp ? nomDe(lamp) : room.toLowerCase());
+    // Ce qui doit y être : [{ cle, at, etats, sur }]. sur false : l'arbitre ne peut pas savoir, y être ou non va.
+    function attendus() {
+        const liste = [];
+        const ajouter = (sorte, qui, at, etats, sur = true) => liste.push({ cle: annonceDe(sorte, qui, at), at, etats, sur });
+        // La minute de l'heure dite, les deux se disent ; ensuite, c'est en retard.
+        const etatsA = (at, avant = 'planned') => (t < at ? [avant] : t < at + MIN ? [avant, 'late'] : ['late']);
+        for (const e of absence.active ? [] : echeances) {
+            const depart = e.debut ?? e.at;
+            if (depart > t + 50 * H) continue;
+            if (e.horaire) {
+                if (e.lancements > 0) continue;
+                // L'heure doublée : manqué au premier passage, il reste le second.
+                const estPasse = t > e.at + RETARD + MIN;
+                const at = estPasse && api.Clock.momentOf(e.at + H) === api.Clock.momentOf(e.at) ? e.at + H : e.at;
+                if (t > at + RETARD + MIN) continue;
+                // L'heure passée pendant l'absence : son tour aussi.
+                if (at <= absence.finie) { if (at < absence.depuis || t < absence.finie + 17 * S) ajouter('horaire', quiDe(e.horaire), at, ['planned', 'late'], false); continue; }
+                ajouter('horaire', quiDe(e.horaire), at, etatsA(at), t < at + RETARD - MIN);
+                continue;
+            }
+            const [qui, sa] = [quiReveil(e.reveil), e.reveil.lamp.card];
+            if (e.finiA || t > e.at + RETARD + 2 * MIN) continue;
+            // Arrivé, plus rien n'est à venir.
+            if (e.lancements > 0 && t > e.at + 17 * S && calme(e.at - 60 * S, 'api', sa)) continue;
+            const estSur = !e.gene && depart > absence.finie;
+            if (e.lancements > 0) ajouter('reveil', qui, e.at, etatsA(e.at, 'rising'), estSur && t < e.at);
+            else ajouter('reveil', qui, depart, enPanne(sa) ? etatsA(depart) : t < depart ? ['planned'] : ['planned', 'late'], estSur && t < e.at + RETARD - MIN);
+        }
+        for (const m of minuteries) {
+            if (!m.vivante) continue;
+            // Un ordre d'éteindre, même perdu, l'a peut-être finie.
+            const estTouchee = m.cles.some((cle) => {
+                const vu = suivi[cle];
+                return t - vu.change <= 7 * S || (vu.ordre.isActive === false && vu.ordre.at >= m.debut) || vu.par.has('règle') || vu.par.has('absence') || vu.coupure >= m.debut
+                    || echeances.some((e) => e.vuA >= m.debut && veut(e.horaire?.ambiance, cle)?.isActive === false);
+            });
+            ajouter('minuterie', m.qui, m.at, etatsA(m.at), !m.flou && !estTouchee && absence.depuis < m.debut && t < m.at);
+        }
+        for (const [id, { jusqua }] of Object.entries(pauses)) if (t < jusqua) ajouter('pause', id, jusqua, ['planned']);
+        return liste;
+    }
+    function lireAnnonce() {
+        minuteLue = Math.floor(t / MIN);
+        const { today, isAway, events } = api.Prevu.get();
+        if (isAway !== absence.active || today !== api.Clock.houseTime(t).day) contredit('l’annonce sait quel jour on est et si la maison est vide', `${today} ${isAway}`);
+        const [demain, bout] = [api.Clock.shiftDay(today, 1), `${jourA(jours)} 00:00`];
+        // Les derniers jours, l'arbitre n'attend plus rien : la vie s'arrête là.
+        const estLu = (cle) => cle.slice(-16) <= bout;
+        const voulus = new Map(attendus().filter(({ cle }) => cle.slice(-16, -6) <= demain && estLu(cle)).map((voulu) => [voulu.cle, voulu]));
+        const tous = events.map((event) => {
+            const { kind, day, time, state } = event;
+            const qui = kind === 'reveil' ? quiReveil({ lamp: event.lamp, time: event.until }) : kind !== 'horaire' ? cibleDe(event)
+                : quiDe({ ambiance: event.action === 'robot' ? null : Object.keys(idDe).find((nom) => idDe[nom] === event.ambiance) });
+            return { kind, cle: `${kind} ${qui} ${day} ${time}`, state };
+        }).filter(({ cle }) => estLu(cle));
+        const lus = tous.filter(({ state }) => state !== 'skipped');
+        const dits = tous.filter(({ kind, state }) => state === 'skipped' && kind === 'horaire').map(({ cle }) => cle).sort().join(', ');
+        const aDire = absence.active ? [] : [...sautes].filter(({ at }) => at > t).map(({ horaire, at }) => annonceDe('horaire', quiDe(horaire), at));
+        const voulusSautes = aDire.filter((cle) => cle.slice(-16, -6) <= demain && estLu(cle)).sort().join(', ');
+        if (dits !== voulusSautes) contredit('un horaire sauté est dit comme tel', `${dits || 'rien'} au lieu de ${voulusSautes || 'rien'}`);
+        compter('annonce lue');
+        annonce = new Set(lus.map(({ cle }) => cle));
+        if (annonce.size < lus.length) contredit('rien n’est annoncé deux fois', lus.map(({ cle }) => cle).join(', '));
+        let avant = 0;
+        for (const { cle, state } of lus) {
+            const voulu = voulus.get(cle);
+            if (!voulu) { contredit('n’est annoncé que ce qui est prévu, à la bonne minute', `${cle} (${state})`); continue; }
+            if (!voulu.etats.includes(state)) contredit('l’annonce dit ce qui est en retard', `${cle} : ${state} au lieu de ${voulu.etats.join(' ou ')}`);
+            if (state === 'late') compter('annoncé en retard');
+            if (voulu.at < avant) contredit('l’annonce est dans l’ordre', cle);
+            avant = voulu.at;
+        }
+        for (const { cle, sur } of voulus.values()) if (sur && !annonce.has(cle)) contredit('l’annonce n’oublie rien', cle);
+    }
+    // Ce que la maison vient de faire seule : annoncé juste avant, et fait dans la minute dite si rien ne l'en empêchait.
+    function arrive(sorte, qui, at, estEmpeche) {
+        compter(`annoncé, arrivé : ${sorte}`);
+        const cle = annonceDe(sorte, qui, at);
+        // Une pause finit d'elle-même à l'instant dit : elle n'y est déjà plus.
+        if (sorte !== 'pause' && !annonce.has(cle)) contredit('ce qui arrive seul était annoncé', cle);
+        if (Math.floor(t / MIN) !== Math.floor(at / MIN) && !estEmpeche) contredit('ce qui est annoncé arrive à la minute dite', cle);
+    }
+
     // Une ligne du journal de la maison.
     function ligne({ text, how, problem }) {
         dire(`journal : ${text} | ${how}${problem ? ` | ${problem}` : ''}`);
@@ -247,17 +346,22 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 if (absence.active && t - absence.depuis > SUITE) contredit('un horaire se tait pendant l’absence', text);
                 return;
             }
+            if (e && text.includes('pas lancé')) e.estRefuse = true;
             // Une ambiance dont aucune lampe ne répond est lancée quand même : ses lampes suivront. Le robot, lui, réessaie.
             if (!/ lancée?(,|$)/.test(text) || (text.includes('pas lancé') && !(text.startsWith('Ambiance') && problem.includes('joignable')))) return;
             if (!e) {
-                // 02:30 passe deux fois à l'heure d'hiver : manqué au premier passage, il part au second.
-                const second = echeances.find(({ horaire, at, lancements }) => horaire?.time === '02:30' && how.endsWith('02:30') && lancements === 0
+                // L'heure de la ronde passe deux fois à l'heure d'hiver : manquée au premier passage, elle part au second.
+                const second = echeances.find(({ horaire, at, lancements }) => horaire?.time === ronde && how.endsWith(ronde) && lancements === 0
                     && t >= at + H && t <= at + H + RETARD + MIN && api.Clock.momentOf(at) === api.Clock.momentOf(at + H));
-                if (second) Object.assign(second, { at: second.at + H, lancements: 1 });
+                if (second) {
+                    Object.assign(second, { at: second.at + H, lancements: 1 });
+                    arrive('horaire', quiDe(second.horaire), second.at, second.estRefuse || !calme(second.at - 10 * S, 'api'));
+                }
                 else contredit('un horaire part à son heure', text);
                 return;
             }
             compter('horaire lancé');
+            arrive('horaire', quiDe(e.horaire), e.at, e.estRefuse || !calme(e.at - 10 * S, 'api'));
             if (++e.lancements > 1) contredit('un horaire ne part qu’une fois', text);
             if (absence.active && t - absence.depuis > SUITE) contredit('un horaire se tait pendant l’absence', text);
             if (problem?.includes('Pas réglé') && calme(t - SUITE, 'bas', 'haut')) contredit('un horaire règle toutes les lampes joignables', `${text} : ${problem}`);
@@ -286,6 +390,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             } else {
                 compter('réveil commencé');
                 if (++e.lancements > 1) contredit('un réveil ne commence qu’une fois', text);
+                arrive('reveil', quiReveil(e.reveil), e.debut, !calme(e.debut - 10 * S, 'api', e.reveil.lamp.card));
             }
         } else if (text.startsWith('Réveil en lumière arrêté')) {
             const e = echeances.find((x) => x.reveil && t >= x.debut && t <= x.at + RETARD && text.endsWith(vraie(`${x.reveil.lamp.card}/${x.reveil.lamp.id}`).name));
@@ -293,6 +398,15 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             // Un instant après : le journal parle avant que la lampe ait changé (une minuterie, par exemple).
             if (e) verifs.push({ at: t + SUITE, faire: () => { if (!e.gene) contredit('un réveil ne s’arrête que si on touche à la lampe', text); } });
             if (e) e.finiA = t;
+        } else if (text.startsWith('Éteint : ') && how?.startsWith('Minuterie de ')) {
+            const noms = text.slice('Éteint : '.length).split(', ');
+            const m = minuteries.find(({ minutes, at, cles: siennes }) => how === `Minuterie de ${minutes} min` && t >= at && t <= at + RETARD
+                && noms.every((nom) => siennes.some((cle) => vraie(cle).name === nom)));
+            if (m) arrive('minuterie', m.qui, m.at, !calme(m.at - 10 * S, 'api', ...m.cles.map((cle) => lampe(cle).card)));
+            else contredit('une minuterie éteint à l’heure', text);
+        } else if (text.startsWith('Pause des règles finie : ')) {
+            const id = text.slice('Pause des règles finie : '.length).toLowerCase();
+            arrive('pause', id, pauses[id].jusqua, !calme(pauses[id].jusqua - 10 * S, 'api'));
         } else if (text === 'Robot aspirateur lancé' && how === 'Au départ') {
             if (++absence.robots > 1) contredit('le robot part une fois par absence', heure(absence.depuis));
         }
@@ -371,6 +485,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         surveillerAbsence();
         surveillerEcheances();
         surveillerMinuteries();
+        if (t < agiteJusqua || Math.floor(t / MIN) !== minuteLue) lireAnnonce();
     }
 
     function surveillerAbsence() {
@@ -566,7 +681,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const lesCles = cible.lamp ? [`${cible.lamp.card}/${cible.lamp.id}`] : cles.filter((cle) => vraie(cle).room === cible.room);
         dire(`minuterie : ${lesCles.join(', ')} dans ${minutes} min`);
         for (const m of minuteries) if (m.nom === JSON.stringify(cible)) m.vivante = false;
-        const m = { id, nom: JSON.stringify(cible), cles: lesCles, at: t + minutes * MIN, vivante: true };
+        const m = { id, nom: JSON.stringify(cible), cles: lesCles, qui: cibleDe({ lamp: null, room: null, ...cible }), minutes, debut: t, at: t + minutes * MIN, vivante: true };
         minuteries.push(m);
         prevoir(m.at, () => {});
         if (de.chance(0.2)) {
@@ -583,6 +698,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         compter(minutes === null ? 'pause annulée' : 'pause');
         dire(minutes === null ? `règles reprises : ${id}` : `règles en pause : ${id}, ${minutes} min`);
         pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
+        prevoir(pauses[id].jusqua, () => {});
     });
     // « Pas de Bonne nuit ce soir », depuis la page : ce lancement n'est plus attendu, et serait une contradiction ; ou il l'est de nouveau.
     const sauter = (e, isSkipped) => demander(async () => {
@@ -593,6 +709,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const i = echeances.indexOf(e);
         if (i >= 0) echeances.splice(i, 1);
         if (!isSkipped) echeances.push(e);
+        sautes[isSkipped ? 'add' : 'delete'](e);
     });
     // « Réveille-moi demain à… », « pas de réveil demain » : ce qui était prévu ce jour-là ne l'est plus. time null : aucun réveil.
     const dicterReveil = (jour, cle, time) => {
@@ -775,6 +892,12 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const [id, d, sansCourant] = [de.parmi(['bas', 'haut']), duree(), de.chance(0.3)];
         prevoir(pireMoment(), () => debrancher(id, d, sansCourant));
     }
+    // La nuit du changement d'heure, l'API s'arrête autour de la ronde ou de l'heure doublée, parfois pour plus de dix minutes.
+    for (let n = 0; n < jours; n++) {
+        const minuit = a(n, 0);
+        const [debut, d] = [minuit + nuits.entre(1.9, 3.2) * H, nuits.parmi([nuits.entre(5, 60) * S, nuits.entre(1, 9) * MIN, nuits.entre(11, 75) * MIN])];
+        if (a(n + 1, 0) - minuit !== 24 * H && nuits.chance(0.8)) prevoir(debut, () => redemarrer(d));
+    }
     // Une vraie coupure : tout s'arrête et tout revient ensemble.
     for (let i = 0; i < 2; i++) {
         const d = duree();
@@ -801,6 +924,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 await agenda.shift().faire();
                 agenda.sort((x, y) => x.at - y.at);
             }
+            // Juste avant que la maison agisse : ce qu'elle va faire dans l'instant doit y être aussi.
+            if (api && t < agiteJusqua) lireAnnonce();
             const avant = Object.fromEntries(cles.map((cle) => [cle, { ...vraie(cle) }]));
             const echanger = async () => {
                 for (const c of de.chance(0.5) ? [cartes.bas, cartes.haut] : [cartes.haut, cartes.bas]) {
