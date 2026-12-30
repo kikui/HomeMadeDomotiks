@@ -101,6 +101,36 @@ test('à la voix : demander ce qui est allumé, l’état de la porte et le temp
     expect((await maison.read('porte')).isLocked).toBe(before.isLocked);
 });
 
+test('à la voix : demander le prochain réveil et le prochain horaire ne change rien', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Ai-je un réveil demain ?');
+    await expect(page.getByText(/^Non, aucun réveil prévu demain, /)).toBeVisible();
+    await say('Réveille-moi demain à sept heures avec la bande');
+    await page.getByRole('button', { name: 'Confirmer' }).click();
+    await expect(page.getByText(/^Réveil réglé pour demain, /)).toBeVisible();
+
+    await say('À quelle heure est mon réveil ?');
+    await expect(page.getByText(/^Prochain réveil demain, .+, à 7 h : Bande LED\.$/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirmer' })).toHaveCount(0);
+    await expectToFit(page);
+    // L'horaire de la démo, « Bonne nuit » à 23 h.
+    await say('À quelle heure est bonne nuit ?');
+    await expect(page.getByText(/^Prochain horaire .+, à 23 h : Bonne nuit\.$/)).toBeVisible();
+    await expectToFit(page);
+
+    // Un constat n'est pas une question, ni un ordre.
+    await say('J’ai un réveil demain');
+    await expect(page.getByRole('alert')).toContainText('J’ai un réveil demain');
+    const { reveils } = await maison.read('reveils');
+    expect(reveils.map(({ time, skipped }) => [time, skipped])).toEqual([['07:00', []]]);
+    expect(await maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
+});
+
 test('« Parler » depuis n’importe quelle page : la page ouverte suit aussitôt, sans passer par Lumos', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await expect(page.getByRole('button', { name: 'Parler' })).toHaveCount(0);
