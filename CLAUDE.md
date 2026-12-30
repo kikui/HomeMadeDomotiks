@@ -76,6 +76,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `air.model.js` n'importe ni `regle.model.js`, qui l'importe pour les pauses (`findRooms`), ni `absence.model.js`.
   - Pour allumer, il faut `isHeard` : la mesure le dit à l'instant. Le souvenir d'avant une panne (`isCalling`) ne sert qu'à laisser tourner. Un ordre d'éteindre venu de quelqu'un peut se perdre : `lit` et `left` n'en tiennent compte
     qu'une fois la prise vraiment éteinte, sinon plus personne ne l'éteindrait. `silentSince` : un capteur muet depuis plus d'une minute, en base, sinon chaque redémarrage redonnerait dix minutes.
+    `rooms` : la pièce de chaque capteur, en base aussi, pour que sa pause tienne tant qu'il n'a pas été réentendu.
 - Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
   appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
   - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.

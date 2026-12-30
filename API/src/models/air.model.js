@@ -57,6 +57,8 @@ const leaving = new Set();
 const refused = new Set();
 // Déjà éteintes depuis le départ : qui vient arroser les plantes peut rallumer.
 const left = new Set();
+// « card/id » du capteur de chaque règle → sa pièce : après un redémarrage, un capteur pas encore entendu ne ferait pas oublier la pause de la sienne.
+const rooms = new Map();
 // Vues vraiment allumées au dernier passage. Pas en base, exprès : après une coupure de courant, une prise revient éteinte sans que personne y ait touché.
 const shining = new Set();
 
@@ -103,7 +105,7 @@ function keep(saved) {
 const remembered = () => ({
     calling: [...calls].filter(([, { isCalling }]) => isCalling).map(([id]) => id),
     silent: [...calls].filter(([, { isCalling, silentSince }]) => isCalling && silentSince).map(([id, { silentSince }]) => [id, silentSince]),
-    lit: [...lit], leaving: [...leaving], refused: [...refused], left: [...left],
+    lit: [...lit], leaving: [...leaving], refused: [...refused], left: [...left], rooms: [...rooms],
 });
 function recall(memory) {
     shining.clear();
@@ -114,6 +116,8 @@ function recall(memory) {
         const silentSince = silent.get(id) ?? null;
         calls.set(id, { isCalling: true, since: null, knownAt: Math.max(silentSince ?? now, now - (LOST_MINUTES - QUIET_MINUTES) * minuteMs), silentSince });
     }
+    rooms.clear();
+    for (const [key, room] of memory?.rooms ?? []) rooms.set(key, room);
     lit.clear();
     for (const [key, id] of memory?.lit ?? []) lit.set(key, id);
     for (const [name, known] of Object.entries({ leaving, refused, left })) {
@@ -215,11 +219,7 @@ const isCalling = ({ id }) => calls.get(id)?.isCalling === true;
 // Et la dernière mesure le dit encore : pour allumer, ni un souvenir d'avant une panne, ni une pièce déjà redescendue ne suffisent.
 const isHeard = (regle) => isCalling(regle) && calls.get(regle.id).since === null && valueOf(regle) !== undefined;
 
-// Une de ces pièces est en pause, ou l'est peut-être : la pièce d'un capteur pas entendu depuis le démarrage n'est pas connue.
-function isPaused(plug, mine) {
-    const rooms = mine.map(({ sensor }) => Capteur.findRoom(sensor));
-    return [plug.room, ...rooms].some((room) => room && Pause.isPaused(room)) || (rooms.includes(undefined) && Pause.findAll().length > 0);
-}
+const isPaused = (plug, mine) => [plug.room, ...mine.map(({ sensor }) => Capteur.findRoom(sensor) ?? rooms.get(keyOf(sensor)))].some((room) => room && Pause.isPaused(room));
 
 function whyOff(regle, key) {
     if (!regle?.isEnabled || keyOf(regle.plug) !== key) return 'Règle arrêtée';
@@ -307,6 +307,9 @@ exports.run = function (away) {
     isAway = away;
     for (const id of calls.keys()) if (!regles.get(id)?.isEnabled) calls.delete(id);
     for (const regle of regles.values()) if (regle.isEnabled) listen(regle);
+    const sensors = new Set(exports.findAll().map(({ sensor }) => keyOf(sensor)));
+    for (const key of rooms.keys()) if (!sensors.has(key)) rooms.delete(key);
+    for (const { sensor } of regles.values()) if (Capteur.findRoom(sensor)) rooms.set(keyOf(sensor), Capteur.findRoom(sensor));
     Prise.findAll().forEach(settle);
     return exports.flush();
 };

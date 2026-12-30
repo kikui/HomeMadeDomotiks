@@ -445,7 +445,7 @@ test('coupure de courant pendant une pause : rallumée à la main, la prise le r
     assert.deepEqual(allumees(), ['ventilateur']);
 });
 
-test('API redémarrée pendant une pause : tant que la pièce du capteur n’est pas connue, la prise ne bouge pas', async () => {
+test('API redémarrée pendant une pause, capteur muet : la pause de sa pièce tient, celle d’une autre ne retient rien', async () => {
     const [ventilateur, deshumidificateur] = PLUGS;
     // La prise est dans une autre pièce que le capteur, sur une autre carte.
     const loin = new SimulatedCard({ url, key: KEY, id: 'loin', lamps: [], sensors: [], plugs: [{ ...ventilateur, room: 'Couloir' }] });
@@ -472,6 +472,7 @@ test('API redémarrée pendant une pause : tant que la pièce du capteur n’est
     await vivre(12, false);
     assert.equal(loin.plugs[0].isActive, true);
     await pause(null);
+    await appeler('PUT', '/regles/pause', { room: 'Salle de bain', minutes: 30 });
     await vivre(0.2, false);
     assert.equal(loin.plugs[0].isActive, false);
 });
