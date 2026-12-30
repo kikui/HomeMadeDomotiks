@@ -12,9 +12,9 @@ const WHETHER = `(?:${START}est ce que? |${BEFORE}${TELL}si )`;
 const STILL = '(?:(?:bien|encore|toujours|deja) )?';
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
-// « Allumé » s'entend aussi « allumer » et « allumait » ; « est éteint », « est déteint ».
-const ON = 'alum(?:e[srz]?|ait|aient)';
-const OFF = 'd?etein(?:te?s?|s)';
+// « Allumé » s'entend aussi « allumer », « rallumé » et « mallumé » ; « est éteint », « est déteint ».
+const ON = '[rm]?alum(?:e[srz]?|ait|aient)';
+const OFF = 'd?etein(?:te?s?|es?|s)';
 const IS = '(?:est|et|sont|son|reste|restent)';
 const LAMPS = '(?:lumieres?|lampes?|ampoules?)';
 // Seulement si la phrase ne se comprend pas sans : « en ce moment » n'est pas un lieu.
@@ -100,5 +100,6 @@ exports.findQuestion = function (text, readTargets) {
 
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
 const POLITE = new RegExp(`^${START}`);
-const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|y a t il|reste t il|il reste|quand|ou en )|\b(?:est|sont) (?:t )?(?:il|ele)s?\b/;
+// « Est-il tout », au début, est « éteins tout » mal entendu, pas une question.
+const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|y a t il|reste t il|il reste|quand|ou en )|. (?:est|sont) (?:t )?(?:il|ele)s?\b/;
 exports.soundsAsked = (words) => ASKS.test(words.join(' ').replace(POLITE, ''));

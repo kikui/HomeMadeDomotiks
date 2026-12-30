@@ -517,7 +517,7 @@ test('demander ce qui est allumé : partout, dans une pièce, ou une lampe', () 
         ['Est-ce que tout est éteint ?', 'lampes off'], ['est-ce que les lumières sont éteintes', 'lampes off'], ['est-ce que la lumière est allumée dans le salon', 'lampes Salon on'],
         ['Est-ce que le salon est allumé ?', 'lampes Salon on'], ['le salon est-il éteint', 'lampes Salon off'], ['est-ce que toutes les lampes du salon sont allumées', 'lampes Salon on'], ['est-ce que la salle de bains est éteinte', 'lampes Salle de bain off'],
         ['Est-ce que le chevet est allumé ?', 'lampes chevet on'], ['La lampe de chevet est-elle allumée ?', 'lampes chevet on'], ['dis-moi si la bande est éteinte', 'lampes bande off'], ['est-ce que le plafonnier du salon est allumé', 'lampes plafond on'],
-        ['est-ce que le cheval est allumé', 'lampes chevet on'], ['est-ce que tout est déteint', 'lampes off'],
+        ['est-ce que le cheval est allumé', 'lampes chevet on'], ['est-ce que tout est déteint', 'lampes off'], ['quelles lampes sont mallumées dans la chambre', 'lampes Chambre'],
     ]) assert.equal(demander(phrase), attendu, phrase);
 });
 
@@ -573,6 +573,9 @@ test('une question mal entendue ne devient jamais un ordre à la seconde écoute
     assert.deepEqual([await allumees(), (await serrure.read()).isLocked, Minuterie.findAll()], [[], false, []]);
     reentendu = 'Est-ce que le chevet est allumé';
     assert.equal((await dire('Est-ce que le chevet est à l’humeur')).done, 'Non, éteint : Lampe de chevet.');
+    // « Éteins tout », mal entendu, n'est pas une question.
+    reentendu = 'Éteins tout';
+    assert.match((await dire('Est-il tout')).done, /^Éteint/);
 });
 
 test('ce qui est allumé : la réponse suit la maison, sans rien y changer', async () => {
