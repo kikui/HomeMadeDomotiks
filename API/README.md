@@ -10,7 +10,7 @@ npm run demo
 ```
 
 L'API écoute sur `http://127.0.0.1:7000`, avec un MongoDB jetable en mémoire (téléchargé au premier lancement), deux
-comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), un horaire (« Bonne nuit » tous les jours à 23 h), une porte simulée et un robot aspirateur simulé, dont une minute passe en une seconde.
+comptes d'exemple (`admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`), une carte simulée (deux lampes, une bande LED et les capteurs de trois pièces), une semaine de mesures inventées, deux ambiances (« Soirée film », « Bonne nuit »), une règle (salon → plafonnier), un horaire (« Bonne nuit » tous les jours à 23 h), une porte simulée et un robot aspirateur simulé. Une minute de robot, ou d'attente avant une alerte, y passe en une seconde.
 Tout est perdu à l'arrêt.
 
 ```sh
@@ -41,6 +41,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
+| `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) et les seuils de chaque pièce (`seuils`) |
+| `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
+| `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance |
@@ -144,6 +147,26 @@ curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H '
 Les mesures sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
 une panne de la base, les points attendent en mémoire, un jour au plus. Refus : `400` période inconnue, `404` capteur inconnu.
 
+## Alertes
+
+Une pièce trop froide ou trop humide depuis 30 minutes, un capteur muet depuis 10 :
+
+```sh
+curl http://127.0.0.1:7000/api/v1/alertes -H 'Authorization: Bearer …'
+# {"alertes":[{"card":"demo","id":"salon","room":"Salon","kind":"humid","label":"trop humide","detail":"78 %, 70 % au plus","since":"…","canForget":false}],
+#  "seuils":[{"card":"demo","id":"salon","minTemperature":15,"maxHumidity":70}, …]}
+curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"minTemperature":17,"maxHumidity":null}'
+```
+
+- `minTemperature` (de -10 à 35 °C, 15 par défaut) et `maxHumidity` (de 20 à 100 %, 70 par défaut), les deux à chaque fois ; `null` : ne pas prévenir ;
+- `kind` : `cold`, `humid` ou `silent` (muet : carte ou capteur sans nouvelles, ou mesure impossible à lire, que `detail` nomme alors) ;
+- une alerte cesse quand la mesure repasse le seuil d'un demi-degré ou de 3 points d'humidité : elle ne clignote pas ;
+- `canForget` : le capteur ne répond plus du tout, on peut l'oublier. Il perd ses seuils ; s'il revient, il est neuf.
+
+Le début et la fin de chaque alerte vont au journal. Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
+qui n'est jamais revenu. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur inconnu, `409` oublier un capteur qui répond.
+
 ## Règles automatiques
 
 Quelqu'un entre dans une pièce, une lampe s'allume ; la pièce reste vide, elle s'éteint :
@@ -217,7 +240,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 # {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire : 23:00","person":null,"problem":null}, …],"hasMore":true}
 ```
 
-Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée) et robot
+Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs et robot
 lancé au départ, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;

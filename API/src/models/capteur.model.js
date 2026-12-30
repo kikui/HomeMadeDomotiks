@@ -130,6 +130,9 @@ exports.findAll = () => [...cards].flatMap(([card, sensors]) => [...sensors].map
     isOnline: Lumos.isCardOnline(card),
 })));
 
+// Un capteur retiré : sa carte ne l'annonce plus. Son historique s'efface seul, comme les autres.
+exports.forget = (card, id) => cards.get(card)?.delete(id);
+
 exports.roomOf = ({ card, id }) => cards.get(card)?.get(id)?.room ?? `${id} (carte ${card})`;
 
 exports.history = async function (card, id, period = 'day') {
