@@ -90,6 +90,7 @@ describe('Commande vocale', () => {
             await wait();
         }
         expect(text('h2')).toBe('Votre voix est apprise');
+        for (const order of ["Lance l'aspirateur", 'Quelle est la température du salon', "Je m'en vais"]) expect(text('section')).toContain(order);
         expect(button('Lire la phrase')).toBeUndefined();
     });
 

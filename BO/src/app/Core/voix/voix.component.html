@@ -15,8 +15,9 @@
             <section aria-live="polite">
                 @if (isLearned()) {
                     <h2>Votre voix est apprise</h2>
-                    <p>Touchez « Parler » dans <a routerLink="/lumos">Lumos</a>, puis dites par exemple « Éteins toutes les lumières »
-                        ou le nom d'une ambiance.</p>
+                    <p>Touchez « Parler » dans <a routerLink="/lumos">Lumos</a>, puis dites par exemple « Éteins toutes les lumières »,
+                        le nom d'une ambiance, « Lance l'aspirateur » ou « Quelle est la température du salon ? ».</p>
+                    <p>« Je m'en vais » active le mode absence, « Je suis rentré » y met fin.</p>
                 } @else {
                     <h2>Phrase {{ voix.learned + 1 }} sur {{ voix.phrases.length }}</h2>
                     <p class="phrase">« {{ voix.phrases[voix.learned] }} »</p>
@@ -24,7 +25,7 @@
                 }
             </section>
             <p class="hint">Vos phrases ne sont pas gardées : seule une empreinte de votre voix l'est, sur ce serveur. Seule une voix
-                apprise commande les lampes et les ambiances, ou demande d'ouvrir la porte.</p>
+                apprise commande la maison ; n'importe laquelle peut verrouiller la porte.</p>
             @if (voix.learned > 0) {
                 @if (confirmingRemoval()) {
                     <p>Effacer votre voix ? Il faudra relire les {{ voix.phrases.length }} phrases.</p>
