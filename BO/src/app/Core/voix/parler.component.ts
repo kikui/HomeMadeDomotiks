@@ -5,6 +5,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, EMPTY, filter, map, retry, startWith, switchMap, timeout } from 'rxjs';
 import { NOT_LOCKED } from '../../Models/porte.model';
 import { VoixOrder } from '../../Models/voix.model';
+import { HoraireService } from '../../Services/horaire.service';
 import { RegleService } from '../../Services/regle.service';
 import { ReveilService } from '../../Services/reveil.service';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
@@ -48,6 +49,7 @@ export class ParlerComponent {
     private voixService = inject(VoixService);
     private reveilService = inject(ReveilService);
     private regleService = inject(RegleService);
+    private horaireService = inject(HoraireService);
     readonly action = new Action(inject(DestroyRef), () => { });
 
     private readonly url = signal('');
@@ -98,12 +100,19 @@ export class ParlerComponent {
     }
 
     confirm(proposal: NonNullable<VoixOrder['proposal']>) {
-        const confirmed = proposal.action === 'pause' ? this.regleService.confirmPause(proposal) : this.reveilService.confirm(proposal);
-        this.action.run(confirmed, ({ done }) => {
+        this.action.run(this.send(proposal), ({ done }) => {
             // Fermée ou déjà suivie d'un autre ordre entre-temps : ne pas répondre à sa place.
             if (this.voixService.reply()?.proposal === proposal) this.confirmed.set(done);
             this.voixService.ordered.next();
         });
+    }
+
+    private send(proposal: NonNullable<VoixOrder['proposal']>) {
+        switch (proposal.action) {
+            case 'pause': return this.regleService.confirmPause(proposal);
+            case 'skip': case 'restore': return this.horaireService.confirm(proposal);
+            default: return this.reveilService.confirm(proposal);
+        }
     }
 
     order(wav: Blob) {

@@ -17,3 +17,9 @@ export interface Horaire {
 
 // Ce qui se règle.
 export type HoraireSettings = Omit<Horaire, 'id' | 'skipped' | 'last'>;
+
+// Des lancements à sauter une seule fois, ou à rétablir, demandés à la voix. day : le jour réglé, « AAAA-MM-JJ ».
+export interface HoraireProposal {
+    action: 'skip' | 'restore';
+    horaires: { id: string, day: string }[];
+}

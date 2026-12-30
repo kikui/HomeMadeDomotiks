@@ -199,6 +199,21 @@ describe('Commande vocale', () => {
         expect([text('app-parler .heard'), button('Confirmer')]).toEqual(['Règles en pause pendant 2 h : Salon.', undefined]);
     });
 
+    it('un horaire à sauter ou à rétablir se confirme aussi, auprès des horaires', async () => {
+        await open('/lumos', APPRISE);
+        for (const action of ['skip', 'restore']) {
+            const proposal = { action, horaires: [{ id: 'h1', day: '2030-01-15' }] };
+            (await speak('Parler', `${URL}/ordre`)).flush({ ...REPONSE, done: "Aujourd'hui, à 23 h : Bonne nuit. À confirmer.", proposal });
+            await wait();
+            await press('Confirmer');
+            const request = api.expectOne(r => r.method === 'POST' && r.url === 'api/v1/horaires/confirm');
+            expect(request.request.body).toEqual(proposal);
+            request.flush({ done: `Fait : ${action}.` });
+            await wait();
+            expect([text('app-parler .heard'), button('Confirmer')]).toEqual([`Fait : ${action}.`, undefined]);
+        }
+    });
+
     it('dans Lumos, rien si le serveur ne sait pas écouter ; seulement le lien si aucune voix n’est apprise', async () => {
         await open('/lumos', { ...VOIX, isInstalled: false });
         expect([text('app-parler'), text('app-lien-voix')]).toEqual(['', '']);

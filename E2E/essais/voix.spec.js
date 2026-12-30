@@ -223,6 +223,42 @@ test('« réveille-moi » et « pas de réveil » : réglé ou sauté pour un se
     expect(await alarms()).toEqual([['bande', '07:00', false, 0]]);
 });
 
+test('« pas de Bonne nuit ce soir » : à confirmer, puis sauté dans la page Règles ; « rétablis » le remet', async ({ page, maison }) => {
+    await login(page, 'membre@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Règles');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const confirm = page.getByRole('button', { name: 'Confirmer', exact: true });
+    const lines = page.getByRole('region', { name: "D'ici demain soir" }).getByRole('listitem');
+    const skipped = async () => (await maison.read('horaires')).horaires.map((horaire) => horaire.skipped.length);
+    // Sans jour, l'ambiance ne se lance pas non plus.
+    await say('Pas de bonne nuit');
+    await expect(page.getByRole('alert')).toContainText('Quel jour ?');
+    await expect(confirm).toHaveCount(0);
+
+    await say('Pas de bonne nuit ce soir');
+    await expect(page.getByText(/Sauter une seule fois : aujourd'hui, .*, à 23 h : Bonne nuit\. .* À confirmer\.$/)).toBeVisible();
+    expect(await skipped()).toEqual([0]);
+    await expectToFit(page);
+    await confirm.click();
+    await expect(page.getByText(/^Sauté une seule fois : aujourd'hui, .*, à 23 h : Bonne nuit\.$/)).toBeVisible();
+    await expect(lines).toHaveText([/Sauté cette fois\.\s*Rétablir$/, /»\s*Sauter$/]);
+    expect(await skipped()).toEqual([1]);
+    await expectToFit(page);
+
+    await say('Rétablis bonne nuit ce soir');
+    await expect(page.getByText(/Rétablir : aujourd'hui, .* À confirmer\.$/)).toBeVisible();
+    expect(await skipped()).toEqual([1]);
+    await confirm.click();
+    await expect(lines).toHaveText([/»\s*Sauter$/, /»\s*Sauter$/]);
+    expect(await skipped()).toEqual([0]);
+    // Rien ne s'est lancé.
+    expect((await maison.read('journal')).events.map(({ text, how }) => [text.split(',')[0], how])).toEqual([['Horaire rétabli', 'À la voix'], ['Horaire sauté', 'À la voix']]);
+});
+
 // Dans la démo, dix minutes de silence passent en dix secondes.
 test('à la voix : « est-ce que tout va bien ? » suit les alertes, sans rien y changer', async ({ page, maison }) => {
     test.setTimeout(120_000);
