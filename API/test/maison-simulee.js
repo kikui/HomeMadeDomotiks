@@ -554,7 +554,12 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
     });
     // « Réveille-moi demain à… », « pas de réveil demain » : ce qui était prévu ce jour-là ne l'est plus. time null : aucun réveil.
-    const dicterReveil = (jour, cle, time) => demander(async () => {
+    const dicterReveil = (jour, cle, time) => {
+        // Maison en panne : il redemande une minute plus tard, tant que ce n'est pas déjà le jour dit.
+        if (!api) return void (t + MIN < Clock.dateOf(`${jour} 00:00`) && prevoir(t + MIN, () => dicterReveil(jour, cle, time)));
+        return demander(() => regler(jour, cle, time));
+    };
+    const regler = async (jour, cle, time) => {
         const by = { how: 'À la voix' };
         if (time) await api.Reveil.setOnce({ lamp: lampe(cle), moment: `${jour} ${time}` }, by);
         else api.Reveil.skipDay(jour, by);
@@ -570,7 +575,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const e = { reveil: { lamp: lampe(cle), time, brightness, minutes }, at, debut: at - minutes * MIN, lancements: 0 };
         echeances.push(e);
         for (const quand of [e.debut, e.at]) prevoir(quand, () => {});
-    });
+    };
     async function absenter(isActive) {
         if (!api) return prevoir(t + MIN, () => absenter(isActive));
         if (absence.active === isActive) return undefined;
