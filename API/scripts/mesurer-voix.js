@@ -253,7 +253,6 @@ const ALERT_QUESTIONS = [
     ['Est-ce qu’une pièce est trop humide ?', 'ɛs kyn pjˈɛs ɛ tʁop ymˈid?', 'question:alerts::any:humid'],
     ['Qu’est-ce qui ne va pas ?', 'kɛs ki nə va pˈa?', 'question:alerts:::'],
     ['Dis-moi si tout va bien.', 'di mwˈa si tˈu va bjˈɛ̃.', 'question:alerts::well:'],
-    // Jamais écoutées pendant la mise au point.
     ['Est-ce que tout va bien chez moi ?', 'ɛs kə tˈu va bjˈɛ̃ ʃe mwˈa?', 'question:alerts::well:'],
     ['Est-ce qu’il y a des alertes en cours ?', 'ɛs kil i a dez alˈɛʁt ɑ̃ kˈuʁ?', 'question:alerts::any:'],
     ['Y a-t-il un problème à la maison ?', 'i atˈil œ̃ pʁoblˈɛm a la mɛzˈɔ̃?', 'question:alerts::any:'],
