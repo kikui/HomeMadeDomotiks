@@ -4,22 +4,13 @@ import { Seuils } from '../../Models/alerte.model';
 import { Capteur } from '../../Models/capteur.model';
 import { AlerteService } from '../../Services/alerte.service';
 import { Action } from '../action';
-import { formatMeasure } from './mesures';
-
-type Name = 'minTemperature' | 'maxTemperature' | 'maxHumidity';
+import { boundText, Limit, LimitName, LIMITS } from './limites';
 
 // Un champ : value est ce qui est écrit, gardé case décochée.
 interface Field {
     isOn: boolean;
     value: string;
 }
-
-// Les mêmes bornes que l'API (alerte.model.js) ; value : ce que propose une case qu'on coche.
-const FIELDS = [
-    { name: 'minTemperature', measure: 'temperature', label: 'Trop froid : moins de', unit: '°C', min: -10, max: 35, step: 0.5, value: 15 },
-    { name: 'maxTemperature', measure: 'temperature', label: 'Trop chaud : plus de', unit: '°C', min: 10, max: 50, step: 0.5, value: 28 },
-    { name: 'maxHumidity', measure: 'humidity', label: 'Trop humide : plus de', unit: '%', min: 20, max: 100, step: 1, value: 70 }
-] as const;
 
 // Quand prévenir, pour une pièce.
 @Component({
@@ -35,30 +26,26 @@ export class SeuilsComponent {
 
     readonly capteur = input.required<Capteur>();
 
-    private readonly saved = computed(() => {
-        const { card, id } = this.capteur();
-        return this.alerteService.state()?.seuils.find(one => one.card === card && one.id === id) ?? null;
-    });
+    private readonly saved = computed(() => this.alerteService.seuilsOf(this.capteur()));
     // Seulement ce que ce capteur mesure.
-    readonly fields = computed(() => this.saved() ? FIELDS.filter(({ measure }) => this.capteur().measures[measure] !== undefined) : []);
+    readonly fields = computed(() => this.saved() ? LIMITS.filter(({ measure }) => this.capteur().measures[measure] !== undefined) : []);
 
     private readonly key = computed(() => `${this.capteur().card}/${this.capteur().id}`);
 
     // Un texte : une relecture qui n'apporte rien ne touche pas à ce qui est en train d'être écrit ; changer de pièce, si.
     private readonly source = computed(() => JSON.stringify(this.saved()));
-    readonly draft = linkedSignal<string, Record<Name, Field>>({
+    readonly draft = linkedSignal<string, Record<LimitName, Field>>({
         source: this.source,
         computation: source => {
             const saved = JSON.parse(source) as Seuils | null;
-            const field = ({ name, value }: (typeof FIELDS)[number]) => ({ isOn: (saved?.[name] ?? null) !== null, value: `${saved?.[name] ?? value}` });
-            return { minTemperature: field(FIELDS[0]), maxTemperature: field(FIELDS[1]), maxHumidity: field(FIELDS[2]) };
+            const field = ({ name, value }: Limit) => ({ isOn: (saved?.[name] ?? null) !== null, value: `${saved?.[name] ?? value}` });
+            return { minTemperature: field(LIMITS[0]), maxTemperature: field(LIMITS[1]), maxHumidity: field(LIMITS[2]) };
         }
     });
 
     readonly summary = computed(() => {
         const saved = this.saved();
-        const parts = this.fields().filter(({ name }) => saved![name] !== null).map(({ name, measure }) =>
-            `${name === 'minTemperature' ? 'moins de' : 'plus de'} ${formatMeasure(measure, { [measure]: saved![name] })}`);
+        const parts = this.fields().filter(({ name }) => saved![name] !== null).map(field => boundText(field, saved!));
         return parts.join(', ') || 'seulement si le capteur est muet';
     });
     // La même température serait trop froide et trop chaude à la fois ; l'API le refuse aussi.
@@ -80,7 +67,7 @@ export class SeuilsComponent {
         });
     }
 
-    change(name: Name, changes: Partial<Field>) {
+    change(name: LimitName, changes: Partial<Field>) {
         this.action.clear();
         this.draft.update(draft => ({ ...draft, [name]: { ...draft[name], ...changes } }));
     }
@@ -89,7 +76,7 @@ export class SeuilsComponent {
         const saved = this.saved();
         if (!saved || !this.canSave()) return;
         const { card, id, room } = this.capteur();
-        const read = (name: Name) => {
+        const read = (name: LimitName) => {
             // Une mesure que ce capteur n'a pas garde son seuil.
             if (!this.fields().some(field => field.name === name)) return saved[name];
             const { isOn, value } = this.draft()[name];

@@ -85,6 +85,11 @@ path {
     stroke-linecap: round;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
+
+    &.beyond {
+        stroke: var(--orange);
+        stroke-width: 3;
+    }
 }
 
 .band {
@@ -116,4 +121,59 @@ path {
     background: var(--accent);
     transform: translate(-50%, -50%);
     pointer-events: none;
+
+    &.beyond {
+        background: var(--orange);
+    }
+}
+
+// Un moment au-delà d'un seuil : jamais plus fin qu'un trait, même court sur une semaine.
+.over {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 3px;
+    background: color-mix(in srgb, var(--orange) 22%, transparent);
+}
+
+.limit {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 2px dashed var(--orange);
+    transform: translateY(-1px);
+
+    span {
+        position: absolute;
+        right: 0;
+        bottom: 4px;
+        padding: 0 2px;
+        background: color-mix(in srgb, var(--carte) 75%, transparent);
+        font-size: 12px;
+        line-height: 1;
+    }
+}
+
+.limits {
+    margin: -1rem 0 2rem;
+    padding: 0;
+    color: var(--doux);
+    font-size: 14px;
+    list-style: none;
+
+    li {
+        margin-top: 0.25rem;
+        padding-left: 0.5rem;
+        border-left: 4px solid var(--trait);
+    }
+
+    strong {
+        color: var(--texte);
+        font-weight: 500;
+    }
+
+    .beyond {
+        border-color: var(--orange);
+        color: var(--texte);
+    }
 }

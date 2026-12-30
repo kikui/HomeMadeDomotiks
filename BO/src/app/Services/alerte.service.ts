@@ -28,6 +28,11 @@ export class AlerteService {
     readonly robot = computed(() => this.about('robot'));
     readonly door = computed(() => this.about('lock'));
 
+    // Les seuils d'un capteur ; null : pas encore lus.
+    seuilsOf({ card, id }: { card: string; id: string }): Seuils | null {
+        return this.state()?.seuils.find(one => one.card === card && one.id === id) ?? null;
+    }
+
     private about(kind: AlerteAppareil['kind']): AlerteAppareil[] {
         return (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteAppareil => alerte.kind === kind);
     }

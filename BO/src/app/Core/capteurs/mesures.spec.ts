@@ -1,5 +1,5 @@
 import { History } from '../../Models/capteur.model';
-import { formatMeasure, formatSince, runs, timeTicks, valueTicks } from './mesures';
+import { formatMeasure, formatSince, overruns, overrunsText, runs, timeTicks, valueTicks } from './mesures';
 
 describe('Mesures', () => {
     const at = (minutes: number) => new Date(Date.UTC(2026, 0, 10) + minutes * 60_000).toISOString();
@@ -45,5 +45,52 @@ describe('Mesures', () => {
         const all = runs(history, index => history.points[index].temperature !== null);
         expect(all.map(run => run.map(({ index }) => index))).toEqual([[0, 1], [3], [4], [5]]);
         expect(all[3][0].x).toBe(100);
+    });
+
+    describe('au-delà d\'un seuil', () => {
+        // Une journée qui finit à 12 h, heure de l'appareil ; un point toutes les 5 min, les derniers donnés.
+        const to = new Date(2026, 0, 10, 12).getTime();
+        const day = (values: (number | null)[], first = to - values.length * 300_000): History => ({
+            from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5,
+            points: values.map((humidity, i) => ({ at: new Date(first + i * 300_000).toISOString(), humidity }))
+        });
+        const over70 = (history: History) => overruns(history, 'humidity', 70, value => value > 70);
+        const text = (history: History) => overrunsText(over70(history), history, false);
+
+        it('commence et finit là où la courbe coupe le seuil', () => {
+            // Points au milieu de leurs 5 min : 11:42:30 (60), 11:47:30 (80), 11:52:30 (80), 11:57:30 (60).
+            const history = day([60, 80, 80, 60]);
+            const all = over70(history);
+            expect(all.length).toBe(1);
+            expect(all[0].line.map(({ value }) => value)).toEqual([70, 80, 80, 70]);
+            expect((all[0].end - all[0].start) / 100 * 1440).toBeCloseTo(10);
+            expect(text(history)).toBe('1 fois, 10 min, de 11:45 à 11:55');
+        });
+
+        it('juste au seuil, rien n\'est dépassé', () => {
+            expect(text(day([70, 70, 69]))).toBe('jamais');
+        });
+
+        it('compte chaque moment, et dit celui qui dure encore', () => {
+            expect(text(day([80, 60, 60, 80, 80]))).toBe('2 fois, 15 min en tout ; la dernière en ce moment, depuis 11:50');
+        });
+
+        it('un trou coupe le moment ; un point seul dure ses 5 minutes', () => {
+            const history = day([80, null, 80, 60]);
+            expect(over70(history).map(({ isNow }) => isNow)).toEqual([false, false]);
+            expect(text(day([60, null, 80, null]))).toBe('1 fois, 5 min, de 11:50 à 11:55');
+        });
+
+        it('déjà dépassé au début de la période : le vrai début est inconnu', () => {
+            const values = Array<number>(288).fill(80);
+            expect(text(day(values))).toBe('1 fois, 24 h, en ce moment, depuis le début de la période');
+            values.fill(60, 12);
+            expect(text(day(values))).toMatch(/^1 fois, 1 h, jusqu'à 13:00$/);
+        });
+
+        it('marche aussi pour un minimum', () => {
+            const history = day([80, 60, 60, 80]);
+            expect(overruns(history, 'humidity', 70, value => value < 70).length).toBe(1);
+        });
     });
 });

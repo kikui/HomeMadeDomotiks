@@ -1,6 +1,8 @@
 import { Component, computed, input, model } from '@angular/core';
 import { History, MeasureName } from '../../Models/capteur.model';
-import { formatMeasure, formatTime, LABELS, places, runs, timeTicks, valueTicks } from './mesures';
+import { Seuils } from '../../Models/alerte.model';
+import { boundText, isOver, LIMITS } from './limites';
+import { formatMeasure, formatTime, LABELS, overruns, overrunsText, places, runs, timeTicks, valueTicks } from './mesures';
 
 // L'historique d'une seule mesure : une courbe, ou une frise pour la présence.
 @Component({
@@ -12,6 +14,8 @@ export class CourbeComponent {
 
     readonly history = input.required<History>();
     readonly measure = input.required<MeasureName>();
+    // Les seuils réglés pour la pièce ; null : pas encore lus.
+    readonly seuils = input<Seuils | null>(null);
     // Le point montré du doigt, partagé entre les courbes d'une même pièce.
     readonly cursor = model<number | null>(null);
 
@@ -25,8 +29,26 @@ export class CourbeComponent {
         .map(point => point[this.measure()])
         .filter(value => typeof value === 'number'));
 
+    // Les seuils de cette mesure, avec les moments où elle les a dépassés.
+    readonly limits = computed(() => {
+        const seuils = this.seuils();
+        const values = this.values();
+        const [min, max] = [Math.min(...values), Math.max(...values)];
+        return LIMITS.filter(limit => limit.measure === this.measure()).flatMap(limit => {
+            const value = seuils?.[limit.name] ?? null;
+            if (value === null) return [];
+            const over = overruns(this.history(), limit.measure, value, one => isOver(limit, one, value));
+            return [{
+                limit, value, over, label: limit.label, bound: boundText(limit, seuils!),
+                isShown: values.length > 0 && (over.length > 0 || (value >= min - limit.reach && value <= max + limit.reach)),
+                text: values.length > 0 ? overrunsText(over, this.history(), this.isWeek()) : ''
+            }];
+        });
+    });
+    readonly shownLimits = computed(() => this.limits().filter(({ isShown }) => isShown));
+
     readonly ticks = computed(() => this.isPresence() || this.values().length === 0
-        ? [] : valueTicks(this.values(), this.measure() === 'temperature' ? 3 : 15));
+        ? [] : valueTicks([...this.values(), ...this.shownLimits().map(({ value }) => value)], this.measure() === 'temperature' ? 3 : 15));
 
     // Hauteur d'une valeur, en % depuis le haut.
     y(value: number): number {
@@ -43,6 +65,11 @@ export class CourbeComponent {
             .map(run => 'M' + run.map(({ index, x }) => `${x.toFixed(2)} ${this.y(value(index) as number).toFixed(2)}`).join('L') + 'h0.01')
             .join('');
     });
+
+    // La courbe au-delà des seuils, à redessiner par-dessus.
+    readonly overLine = computed(() => this.limits().flatMap(({ over }) => over)
+        .map(({ line }) => 'M' + line.map(({ x, value }) => `${x.toFixed(2)} ${this.y(value).toFixed(2)}`).join('L') + 'h0.01')
+        .join(''));
 
     // Les bandes de la frise : pièce relevée (vide ou non), et pièce occupée.
     readonly bands = computed(() => {
@@ -71,10 +98,12 @@ export class CourbeComponent {
         if (!place) return null;
         const point = this.history().points[place.index];
         const value = point[this.measure()];
+        const over = typeof value === 'number' ? this.limits().find(one => isOver(one.limit, value, one.value)) : undefined;
         return {
             x: place.x,
+            isOver: over !== undefined,
             y: typeof value === 'number' ? this.y(value) : null,
-            text: `${formatMeasure(this.measure(), point)} · ${formatTime(new Date(point.at), this.isWeek())}`
+            text: `${formatMeasure(this.measure(), point)} · ${formatTime(new Date(point.at), this.isWeek())}${over ? ` · ${over.label.toLowerCase()}` : ''}`
         };
     });
 

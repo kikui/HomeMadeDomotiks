@@ -4,19 +4,27 @@
         <span class="tick" [style.top.%]="y(tick)">{{ tick }}</span>
     }
     <div class="plot" (pointerdown)="point($event)" (pointermove)="point($event)" (pointerleave)="leave($event)">
+        @for (limit of shownLimits(); track limit.label) {
+            @for (over of limit.over; track $index) {
+                <span class="over" [style.left.%]="over.start" [style.width.%]="over.end - over.start"></span>
+            }
+        }
         @for (tick of ticks(); track tick) {
             <span class="grid" [style.top.%]="y(tick)"></span>
+        }
+        @for (limit of shownLimits(); track limit.label) {
+            <span class="limit" [style.top.%]="y(limit.value)"><span>{{ limit.label }}</span></span>
         }
         @for (band of bands(); track $index) {
             <span class="band" [class.busy]="band.busy" [style.left.%]="band.start" [style.width.%]="band.width"></span>
         }
         @if (line()) {
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="line()" /></svg>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="line()" />@if (overLine()) {<path class="beyond" [attr.d]="overLine()" />}</svg>
         }
         @if (mark(); as mark) {
             <span class="cursor" [style.left.%]="mark.x"></span>
             @if (mark.y !== null) {
-                <span class="dot" [style.left.%]="mark.x" [style.top.%]="mark.y"></span>
+                <span class="dot" [class.beyond]="mark.isOver" [style.left.%]="mark.x" [style.top.%]="mark.y"></span>
             }
         }
     </div>
@@ -24,3 +32,12 @@
         <span class="time"><span [style.left.%]="time.x">{{ time.label }}</span></span>
     }
 </div>
+@if (limits().length > 0) {
+    <ul class="limits" [attr.aria-label]="'Seuils : ' + label()">
+        @for (limit of limits(); track limit.label) {
+            <li [class.beyond]="limit.over.length > 0">
+                <strong>{{ limit.label }}</strong> ({{ limit.bound }}{{ limit.isShown || !limit.text ? '' : ', hors de la courbe' }}){{ limit.text ? ' : ' + limit.text : '' }}
+            </li>
+        }
+    </ul>
+}

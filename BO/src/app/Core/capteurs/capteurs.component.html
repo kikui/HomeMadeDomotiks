@@ -48,7 +48,7 @@
                 }
                 @if (history(); as history) {
                     @for (name of names(selected); track name) {
-                        <app-courbe [history]="history" [measure]="name" [(cursor)]="cursor" />
+                        <app-courbe [history]="history" [measure]="name" [seuils]="seuils()" [(cursor)]="cursor" />
                     }
                     <details [open]="tableOpen()" (toggle)="tableOpen.set(details.open)" #details>
                         <summary>Voir les chiffres</summary>

@@ -60,6 +60,11 @@ export class CapteursComponent {
         return loaded?.of === this.wanted() ? loaded.history : null;
     });
 
+    readonly seuils = computed(() => {
+        const selected = this.selected();
+        return selected && this.alerteService.seuilsOf(selected);
+    });
+
     readonly rows = computed(() => {
         const history = this.history();
         if (!history || !this.tableOpen()) return [];

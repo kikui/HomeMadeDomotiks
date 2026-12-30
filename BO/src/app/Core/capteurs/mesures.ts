@@ -1,4 +1,5 @@
 import { History, MeasureName, Measures } from '../../Models/capteur.model';
+import { durationText } from '../durees';
 
 export const LABELS: Record<MeasureName, string> = { temperature: 'Température', humidity: 'Humidité', presence: 'Présence' };
 
@@ -87,4 +88,66 @@ export function runs(history: History, isIn: (index: number) => boolean): Place[
         previous = at;
     }
     return all;
+}
+
+// Un moment passé au-delà d'un seuil : son début et sa fin sur l'axe du temps (x en %), et la courbe entre les deux.
+export interface Overrun {
+    start: number;
+    end: number;
+    line: { x: number; value: number }[];
+    // Déjà dépassé au premier point : le vrai début est plus ancien.
+    isFromStart: boolean;
+    // Encore dépassé maintenant.
+    isNow: boolean;
+}
+
+// Les moments où une mesure a dépassé un seuil. Entre deux points, le seuil est franchi là où la courbe le coupe ; au bord d'un trou, au bout du point.
+export function overruns(history: History, name: MeasureName, threshold: number, isOver: (value: number) => boolean): Overrun[] {
+    const { from, to, stepMinutes, points } = history;
+    const step = stepMinutes * 60_000;
+    const half = step / 2 / (Date.parse(to) - Date.parse(from)) * 100;
+    const valueOf = (index: number) => points[index][name] as number;
+    const all: Overrun[] = [];
+    for (const run of runs(history, index => typeof points[index][name] === 'number')) {
+        let current: Overrun | null = null;
+        run.forEach(({ index, x }, i) => {
+            const value = valueOf(index);
+            const crossing = () => {
+                const before = run[i - 1];
+                return before.x + (threshold - valueOf(before.index)) / (value - valueOf(before.index)) * (x - before.x);
+            };
+            if (isOver(value)) {
+                if (!current) {
+                    const start = i > 0 ? crossing() : Math.max(0, x - half);
+                    current = {
+                        start, end: start, line: i > 0 ? [{ x: start, value: threshold }] : [],
+                        isFromStart: index === 0 && Date.parse(points[0].at) - Date.parse(from) <= step, isNow: false
+                    };
+                    all.push(current);
+                }
+                current.line.push({ x, value });
+                current.end = Math.min(100, x + half);
+                current.isNow = index === points.length - 1 && Date.parse(points[index].at) + step >= Date.parse(to);
+            } else if (current) {
+                current.end = crossing();
+                current.line.push({ x: current.end, value: threshold });
+                current.isNow = false;
+                current = null;
+            }
+        });
+    }
+    return all;
+}
+
+// « 3 fois, 2 h 10 en tout ; la dernière de 07:10 à 07:55 »
+export function overrunsText(all: Overrun[], { from, to }: History, withDay: boolean): string {
+    const last = all.at(-1);
+    if (!last) return 'jamais';
+    const start = Date.parse(from);
+    const length = Date.parse(to) - start;
+    const time = (x: number) => formatTime(new Date(start + x / 100 * length), withDay);
+    const minutes = Math.max(1, Math.round(all.reduce((sum, one) => sum + one.end - one.start, 0) / 100 * length / 60_000));
+    const since = last.isFromStart ? 'depuis le début de la période' : `depuis ${time(last.start)}`;
+    const when = last.isNow ? `en ce moment, ${since}` : last.isFromStart ? `jusqu'à ${time(last.end)}` : `de ${time(last.start)} à ${time(last.end)}`;
+    return all.length === 1 ? `1 fois, ${durationText(minutes)}, ${when}` : `${all.length} fois, ${durationText(minutes)} en tout ; la dernière ${when}`;
 }

@@ -200,6 +200,39 @@ describe('Alertes', () => {
         expect(inputs('number')[0].value).toBe('8.5');
     });
 
+    it('montre sur les courbes les seuils de la pièce et les moments où ils sont dépassés', async () => {
+        await open('/capteurs');
+        await answer();
+        const history = (points: object[]) => {
+            const to = Date.now();
+            return {
+                from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5,
+                points: points.map((point, i) => ({ at: new Date(to - (points.length - i) * 300_000).toISOString(), temperature: 20, humidity: 60, ...point }))
+            };
+        };
+        for (const request of api.match('api/v1/capteurs').filter(({ cancelled }) => !cancelled)) request.flush({ capteurs: [SALON, CAVE] });
+        await wait(1);
+        api.expectOne(({ url }) => url.endsWith('/salon/history')).flush(history([{}, { humidity: 80 }, { humidity: 80 }, {}]));
+        await wait(1);
+        expect(text('app-courbe .limit')).toEqual(['Trop froid', 'Trop chaud', 'Trop humide']);
+        expect(text('app-courbe .limits li').slice(0, 2)).toEqual(['Trop froid (moins de 15,0 °C) : jamais', 'Trop chaud (plus de 28,0 °C) : jamais']);
+        expect(text('app-courbe .limits li')[2]).toMatch(/^Trop humide \(plus de 70 %\) : 1 fois, 10 min, de \d\d:\d\d à \d\d:\d\d$/);
+        expect(page.querySelectorAll('app-courbe .over').length).toBe(1);
+        expect(page.querySelectorAll('app-courbe path.beyond').length).toBe(1);
+        // Le seuil est dans le cadre, repères compris.
+        const tops = [...page.querySelectorAll<HTMLElement>('app-courbe .limit')].map(line => parseFloat(line.style.top));
+        expect(tops.every(top => top >= 0 && top <= 100)).toBe(true);
+
+        // Des seuils changés, lus au tour suivant : les courbes suivent sans relire l'historique. Trop loin, un seuil se dit sans aplatir la courbe.
+        await wait(10_000);
+        for (const request of api.match('api/v1/capteurs').filter(({ cancelled }) => !cancelled)) request.flush({ capteurs: [SALON, CAVE] });
+        await answer([], [{ ...SEUILS[0], minTemperature: -5, maxTemperature: 19, maxHumidity: null }]);
+        expect(text('app-courbe .limit')).toEqual(['Trop chaud']);
+        expect(text('app-courbe .limits li')[0]).toBe('Trop froid (moins de -5,0 °C, hors de la courbe) : jamais');
+        expect(text('app-courbe .limits li')[1]).toMatch(/^Trop chaud \(plus de 19,0 °C\) : 1 fois, 20 min, en ce moment, depuis/);
+        expect(text('app-courbe .limits li').length).toBe(2);
+    });
+
     it('trop chaud : se dit, se marque sur la pièce et se règle, jamais plus bas que trop froid', async () => {
         await open('/capteurs');
         await answer([{ ...HUMIDE, kind: 'hot', label: 'trop chaud', detail: '31 °C, 28 °C au plus' }]);

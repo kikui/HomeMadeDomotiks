@@ -11,6 +11,7 @@ class QuietAlerteService {
     readonly sensors = signal([]);
     readonly robot = signal([]);
     readonly door = signal([]);
+    seuilsOf = () => null;
     watch = () => NEVER;
     reload = () => { };
 }
