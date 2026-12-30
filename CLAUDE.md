@@ -36,6 +36,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
   `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit. Une règle de prise de plus : `AIRS_DE_BASE`.
+  Une semaine sur deux, l'applique du couloir n'a pas de règle (`sansRegle`) : c'est là que se juge la lampe simulée au retour (`aRendre`). Les sorties du soir, carte muette au retour, ont leur tirage (`soirees`).
   Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
@@ -114,7 +115,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   une lampe éteinte autrement que par une règle (`refused`, déduit de `shining` à chaque échange) que si la pièce est restée vide le temps de la règle.
   Elle donne aussi une intensité et une couleur (`brightness`, `color`, `null` : ne pas y toucher), retenues dans `borrowed` et rendues par `giveBack` une fois la lampe vraiment éteinte :
   jamais dans l'ordre d'éteindre, elle brillerait un instant. Plusieurs règles pour une lampe : `precision` choisit (des heures, puis la lampe plutôt que la pièce) ; l'absence impose un état
-  une seule fois (`reached`, en base), puis laisse la main ; au retour, `handBack` confie la lampe simulée à sa règle (`Regle.adopt`) ou l'éteint. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
+  une seule fois (`reached`, en base), puis laisse la main ; au retour, `handBack` confie la lampe simulée à sa règle (`Regle.adopt`) ou l'éteint. Elle est suivie (`leftOn`, en base, 12 h au plus) jusqu'à être vue éteinte : sa carte peut se taire, ou
+  l'API venir de redémarrer et ne connaître encore aucune lampe. `handBack` tourne donc chaque seconde, par `horloge.js`, entre les horaires et les réveils. Un ordre d'allumer refusé entre-temps (`Lumos.isWished`) la rend à qui l'a demandé. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
   il réessaie chaque minute (`launchRobot`, appelé par `run`, donc seulement si une carte échange).
   Ce qu'une règle retient tient à un redémarrage : `remembered` le rassemble en un document (`memoires`), que `flush` écrit après chaque échange s'il a changé
   (rien qui change chaque seconde ne doit donc y entrer) et que `load` relit. Une chose de plus à retenir : `remembered` et `recall`. `shining` n'y est pas, exprès : une carte

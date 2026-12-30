@@ -28,6 +28,8 @@ const EXCES = {
 
 // L'API n'interroge le robot et la serrure que toutes les 30 secondes.
 const LECTURE = 30 * S + MARGE;
+// Après le retour, une lampe simulée dont la carte s'est tue plus longtemps est à qui vit là.
+const OUBLI = 12 * H;
 // Ce qui peut leur arriver, et l'attente avant de prévenir.
 const SOUCIS = { 'ne répond plus': { attente: 10 * MIN, fin: 'répond à nouveau' }, bloqué: { attente: 2 * MIN, fin: 'débloqué' } };
 
@@ -107,7 +109,10 @@ function hasard(graine) {
 exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const de = hasard(graine);
     // Des délais et des heures différents d'une graine à l'autre.
-    const REGLES = REGLES_DE_BASE.map((regle) => ({ ...regle, offAfterMinutes: Math.ceil(de.entre(0, 12)) }));
+    const soirees = hasard(graine + 86028121);
+    // Une semaine sur deux, l'applique du couloir n'a pas de règle : au retour, rien d'autre que l'absence ne l'éteindra.
+    const sansRegle = soirees.chance(0.5);
+    const REGLES = REGLES_DE_BASE.map((regle) => ({ ...regle, offAfterMinutes: Math.ceil(de.entre(0, 12)) })).filter(({ sensor }) => !(sansRegle && sensor.id === 'couloir'));
     // Un tirage à part, comme tout ce qui s'est ajouté depuis : les graines d'avant rejouent à peu près la même vie.
     const nuits = hasard(graine + 15485863);
     const ronde = nuits.parmi(['02:00', '02:30', '02:55']);
@@ -157,6 +162,10 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         // Qui a pu l'allumer.
         // su : l'état que l'API a entendu en dernier, null si elle a redémarré depuis.
         su: null, par: new Set(), change: 0, ordre: { at: 0 }, geste: 0, coupure: 0, minutee: 0, gout: null,
+        // Allumée par la présence simulée au moment du retour, et pas encore vue éteinte par l'API : à éteindre.
+        aRendre: false,
+        // Entendue éteinte depuis : jugée d'abord, oubliée ensuite.
+        estRendue: false,
     }]));
     const entendu = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { present: null, vide: 0, arrivee: 0 }]));
     const echeances = [];
@@ -222,7 +231,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             return null;
         }
         if (vu.par.has('absence') && t - absence.finie <= SUITE) return 'retour';
-        if ((vu.par.has('règle') || vu.par.has('absence')) && reglesDe(cle).length > 0 && (pieceVide(cle) || compteVide(cle))) return 'règle';
+        if (vu.aRendre && reglesDe(cle).length === 0 && t - absence.finie <= OUBLI && !calme(t - SUITE, 'api', lampe(cle).card)) return 'retour, carte revenue';
+        if ((vu.par.has('règle') || vu.par.has('absence') || vu.aRendre) && reglesDe(cle).length > 0 && (pieceVide(cle) || compteVide(cle))) return 'règle';
         return null;
     }
 
@@ -697,6 +707,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 const cle = `${l.card}/${l.id}`;
                 gener(cle);
                 if (!enPanne(l.card)) choisir(cle, l);
+                else if (l.isActive && vraie(cle).isActive) suivi[cle].par.add('horaire');
                 if (e.horaire && (enPanne(l.card) || !calme(t - SUITE, l.card))) attendreRetour(e, cle, l, text);
                 verifs.push({ at: t + SUITE, faire: (at = e.vuA) => {
                     if (!calme(at - SUITE, 'api', l.card) || absence.depuis >= at || suivi[cle].geste >= at || entendu.salon.arrivee >= at || entendu.couloir.arrivee >= at || entendu.chambre.arrivee >= at) return;
@@ -786,6 +797,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             const vrai = vraie(cle);
             const sa = lampe(cle).card;
             const estCalme = calme(t - 17 * S, 'api', sa);
+            if (vu.estRendue) vu.aRendre = false;
             // Une règle éteint ce qu'elle a allumé.
             if (vrai.isActive && vu.par.has('règle') && vu.par.size === 1 && !absence.active) {
                 const mises = reglesDe(cle).map(({ sensor, offAfterMinutes }) => (entendu[sensor.id].present === false && !enPause(sensor.id) ? libre(sensor.id) + offAfterMinutes * MIN : Infinity));
@@ -795,6 +807,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             if (vrai.isActive && vu.par.has('absence') && vu.par.size === 1 && !absence.active && t - absence.finie > 15 * MIN && pieceVide(cle, 20 * S)
                 && calme(t - 15 * MIN, 'api', 'bas', 'haut')) {
                 contredit('la lampe de la présence simulée s’éteint après le retour', cle);
+            }
+            // Sans règle, elle n'attend personne : éteinte dès que l'API et sa carte se parlent.
+            if (vrai.isActive && vu.aRendre && vu.par.size === 1 && vu.par.has('absence') && reglesDe(cle).length === 0 && t - absence.finie > 20 * S && t - absence.finie < OUBLI
+                && calme(t - 20 * S, 'api', sa)) {
+                contredit('la lampe de la présence simulée s’éteint au retour de sa carte', cle);
             }
             // Éteinte, elle a retrouvé ce que l'habitant avait choisi.
             if (!vrai.isActive && t - vu.change > 17 * S && estCalme && !absence.active && t - absence.finie > 17 * S && t - Math.max(vu.ordre.at, vu.goutA ?? 0) > 17 * S) {
@@ -929,7 +946,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             ecouter(this.id);
             ecouterClimat(message);
             ecouterAir(message);
-            for (const { id, isActive } of message.lamps) suivi[`${this.id}/${id}`].su = { isActive };
+            for (const { id, isActive } of message.lamps) {
+                const vu = suivi[`${this.id}/${id}`];
+                vu.su = { isActive };
+                vu.estRendue ||= !isActive;
+            }
             return reponse;
         }
     }
@@ -1041,9 +1062,14 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (!estHaut) Object.assign(a, { sur: false, peut: false, plusDepuis: t });
         Object.assign(a, { haut: { ...compte(a.valeur > above), ...(estHaut && a.haut.tot && { tot: a.haut.tot }) }, bas: compte(a.valeur <= above - RECUL[measure]) });
     });
+    function vouloir(cle) {
+        if (!api.Lumos.isCardOnline(lampe(cle).card) && vraie(cle).isActive) suivi[cle].par.add('main');
+    }
     const commander = (cle, reglages) => demander(async () => {
         const { card: sa, id } = lampe(cle);
         const possibles = Object.fromEntries(Object.entries(reglages).filter(([nom]) => nom in vraie(cle)));
+        // Refusé, carte muette : il la voulait allumée, elle est à lui.
+        if (possibles.isActive !== false) vouloir(cle);
         api.Lumos.order(sa, id, possibles);
         compter('appli');
         dire(`appli : ${cle} ${JSON.stringify(possibles)}`);
@@ -1057,6 +1083,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         dire(`appli : ambiance ${nom}`);
         for (const l of AMBIANCES[nom].lamps) {
             const cle = `${l.card}/${l.id}`;
+            if (l.isActive) vouloir(cle);
             if (!api.Lumos.isCardOnline(l.card)) continue;
             gener(cle);
             Object.assign(suivi[cle], { ordre: { at: t, isActive: l.isActive }, geste: t });
@@ -1133,6 +1160,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         compter(isActive ? 'départ' : 'retour');
         // Celle d'un visiteur, si le sort est tombé dessus pendant la soirée, est devenue celle de la présence simulée.
         if (!isActive && enSoiree()) for (const cle of cles) if (vraie(cle).isActive) suivi[cle].par.add('absence');
+        for (const cle of cles) {
+            suivi[cle].aRendre = !isActive && vraie(cle).isActive && suivi[cle].par.has('absence');
+            suivi[cle].estRendue = false;
+            if (suivi[cle].aRendre) compter(enPanne(lampe(cle).card) ? 'lampe simulée au retour, carte muette' : 'lampe simulée au retour');
+        }
         Object.assign(absence, isActive ? { active: true, depuis: t, robots: 0 } : { active: false, finie: t });
         await demander(() => api.Absence.set({ isActive, simulates: true, cleans: true }));
         return undefined;
@@ -1272,6 +1304,26 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (!e.horaire || !estSaute || e.at - avant <= t) continue;
         prevoir(e.at - avant, () => sauter(e, true));
         if (estRetabli) prevoir(e.at - avant * reste, () => { if (!echeances.includes(e)) return sauter(e, false); });
+    }
+
+    // Une sortie du soir : au retour, la carte de la lampe simulée se tait, quelques secondes ou des heures, et l'API vient parfois de redémarrer,
+    // avant ou pendant. Un tirage à part.
+    for (let n = 0; n < jours; n++) {
+        const [sort, sortie, rentree] = [soirees.chance(0.5), a(n, soirees.entre(17, 18.5)), a(n, soirees.entre(19.2, 22.3))];
+        const [avant, d] = [soirees.entre(1, 90) * S, soirees.parmi([soirees.entre(1, 60) * S, soirees.entre(1, 40) * MIN, soirees.entre(1, 5) * H])];
+        const [arretAvant, arretPendant, touche] = [soirees.chance(0.4), soirees.chance(0.4), soirees.chance(0.2)];
+        const [arret, milieu, quand] = [soirees.entre(1, 20) * S, soirees.nombre(), soirees.nombre()];
+        if (!sort) continue;
+        chezLui(sortie, async () => { await absenter(true); aller(null); });
+        chezLui(rentree - avant, () => {
+            const cle = cles.find((une) => vraie(une).isActive && suivi[une].par.has('absence'));
+            if (!absence.active || !cle) return;
+            debrancher(lampe(cle).card, avant + d, false);
+            if (touche) prevoir(t + avant + quand * d, () => appuyer(cle));
+        });
+        if (arretAvant) chezLui(rentree - arret - 2 * S, () => redemarrer(arret));
+        if (arretPendant) chezLui(rentree + milieu * d, () => redemarrer(arret));
+        chezLui(rentree, async () => { aller(soirees.parmi(['salon', 'couloir', 'chambre'])); await absenter(false); });
     }
 
     // Les pannes : la moitié au pire moment, autour d'une échéance.
