@@ -118,9 +118,9 @@
             <section [class.away]="absence.isActive" aria-labelledby="absence">
                 <h2 id="absence">Mode absence</h2>
                 @if (absence.isActive) {
-                    <p class="summary">Activé depuis le {{ since(absence) }}. Les règles et les horaires sont suspendus.</p>
+                    <p class="summary">Activé depuis le {{ since(absence) }}. Les règles, les horaires et les réveils sont suspendus.</p>
                 } @else {
-                    <p class="summary">Éteint toutes les lampes, verrouille la porte et suspend les règles et les horaires jusqu'au retour.</p>
+                    <p class="summary">Éteint toutes les lampes, verrouille la porte et suspend les règles, les horaires et les réveils jusqu'au retour.</p>
                 }
                 @if (absence.stillOn.length > 0) {
                     <p class="offline">Pas encore éteint : {{ stillOn(absence) }}. Une carte hors ligne éteindra à son retour.</p>

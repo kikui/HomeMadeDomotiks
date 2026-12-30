@@ -213,7 +213,7 @@ export class ReglesComponent {
             // Les lampes s'éteignent en ce moment même : ne nommer que celles qui le seraient encore à la relecture.
             this.absence.set({ ...saved, stillOn: [] });
             if (saved.isActive !== absence.isActive) {
-                this.done.set(saved.isActive ? 'Mode absence activé.' : 'Mode absence arrêté, les règles et les horaires reprennent.');
+                this.done.set(saved.isActive ? 'Mode absence activé.' : 'Mode absence arrêté, les règles, les horaires et les réveils reprennent.');
             }
             this.refresh.next(SETTLE_MS);
         });
