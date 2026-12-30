@@ -16,7 +16,7 @@
                         <label class="lamp">
                             <input #included type="checkbox" [attr.aria-label]="'Régler : ' + lamp.name"
                                 [checked]="lamp.included" (change)="change(lamp, { included: included.checked })">
-                            <span>{{ lamp.name }}<small>Carte {{ lamp.card }}</small></span>
+                            <span>{{ lamp.name }}<small>{{ lamp.room ?? 'Carte ' + lamp.card }}</small></span>
                         </label>
                         @if (lamp.included) {
                             <label>

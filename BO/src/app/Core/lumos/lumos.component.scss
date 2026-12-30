@@ -1,8 +1,36 @@
+.room {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    margin: 1rem 0 0.25rem;
+
+    button {
+        flex: none;
+        min-height: 44px;
+        padding: 0 0.5rem;
+        border: 0;
+        border-radius: 10px;
+        background: none;
+        color: var(--accent);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+        touch-action: manipulation;
+
+        &[aria-disabled=true] {
+            color: var(--doux);
+            cursor: default;
+        }
+    }
+}
+
 h2 {
-    margin: 1.5rem 0 0.75rem;
-    color: var(--doux);
-    font-size: 14px;
-    font-weight: 400;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 500;
     overflow-wrap: anywhere;
 }
 
@@ -29,7 +57,7 @@ li {
 }
 
 // Tout le haut de la case se touche, pas seulement l'interrupteur.
-button {
+li button {
     flex: 1;
     display: flex;
     align-items: center;
@@ -149,6 +177,7 @@ button {
 }
 
 // Dernier état connu : la carte ou l'API ne répond plus.
-.old ul {
+.old ul,
+.silent {
     opacity: 0.5;
 }

@@ -15,6 +15,7 @@ interface DraftLamp {
     card: string;
     id: string;
     name: string;
+    room: string | null;
     included: boolean;
     isActive: boolean;
     color: string | null;
@@ -117,7 +118,7 @@ export class AmbiancesComponent {
         // Une lampe débranchée reste dans l'ambiance tant qu'on ne la retire pas.
         const knownKeys = new Set(known.map(keyOf));
         const absent = lamps.filter(lamp => !knownKeys.has(keyOf(lamp))).map(lamp => ({
-            ...lamp, name: this.nameOf(lamp), included: true, color: lamp.color ?? null, brightness: lamp.brightness ?? null
+            ...lamp, name: this.nameOf(lamp), room: null, included: true, color: lamp.color ?? null, brightness: lamp.brightness ?? null
         }));
         this.action.clear();
         this.open({ id, name, lamps: [...known, ...absent], locksDoor });
@@ -187,6 +188,7 @@ export class AmbiancesComponent {
             card: lamp.card,
             id: lamp.id,
             name: lamp.name,
+            room: lamp.room,
             included,
             isActive: saved?.isActive ?? now.isActive,
             color: now.color && (saved?.color ?? now.color),

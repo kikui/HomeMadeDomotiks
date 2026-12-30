@@ -16,6 +16,8 @@ const TIMEOUT_MS = 5000;
 // Un curseur qu'on fait glisser change sans arrêt : au plus un ordre par lampe dans ce délai.
 const ORDER_GAP_MS = 200;
 
+const NO_ROOM = 'Sans pièce';
+
 const keyOf = ({ card, id }: Lumos) => `${card}/${id}`;
 
 @Component({
@@ -39,12 +41,15 @@ export class LumosComponent {
 
     readonly failed = signal(false);
     readonly orderError = signal('');
-    readonly cards = computed(() => {
+    // Par ordre alphabétique, les lampes sans pièce à la fin. Deux cartes peuvent servir la même pièce, « Salon » ou « salon ».
+    readonly rooms = computed(() => {
         const all = this.lamps();
-        return all && [...new Set(all.map(lamp => lamp.card))].map(id => {
-            const lamps = all.filter(lamp => lamp.card === id);
-            return { id, lamps, isOnline: lamps[0].isOnline };
-        });
+        if (!all) return null;
+        const roomOf = (lamp: Lumos) => lamp.room?.toLocaleLowerCase('fr') ?? null;
+        return [...new Set(all.map(roomOf))].map(key => {
+            const lamps = all.filter(lamp => roomOf(lamp) === key);
+            return { key, name: lamps[0].room ?? NO_ROOM, lamps, isOnline: lamps.some(lamp => lamp.isOnline) };
+        }).sort((a, b) => Number(a.key === null) - Number(b.key === null) || a.name.localeCompare(b.name, 'fr'));
     });
 
     constructor() {
@@ -88,6 +93,15 @@ export class LumosComponent {
         // Un double appui ne compte que pour un.
         if (this.sending().get(keyOf(lamp))?.isActive !== undefined) return;
         this.order(lamp, { isActive: !this.target(lamp).isActive });
+    }
+
+    // Les lampes d'une pièce qui ne sont pas déjà dans cet état, ni injoignables.
+    toChange(lamps: Lumos[], isActive: boolean): Lumos[] {
+        return lamps.filter(lamp => this.canOrder(lamp) && this.target(lamp).isActive !== isActive);
+    }
+
+    switchAll(lamps: Lumos[], isActive: boolean) {
+        for (const lamp of this.toChange(lamps, isActive)) this.order(lamp, { isActive });
     }
 
     order(lamp: Lumos, changes: Partial<LumosSettings>) {

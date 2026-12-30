@@ -11,9 +11,9 @@ import { Lumos, LumosSettings } from '../../Models/lumos.model';
 const URL = 'api/v1/lumos';
 // Délai entre deux ordres à une même lampe.
 const GAP = 200;
-const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
+const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
 const BANDE: Lumos = { ...PLAFOND, id: 'bande', name: 'Bande LED', isActive: true, color: '#ffb066', brightness: 60 };
-const CHEVET: Lumos = { ...PLAFOND, id: 'chevet', name: 'Lampe de chevet', isActive: true };
+const CHEVET: Lumos = { ...PLAFOND, id: 'chevet', name: 'Lampe de chevet', room: 'Chambre', isActive: true };
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Page Lumos', () => {
@@ -90,15 +90,19 @@ describe('Page Lumos', () => {
         api.verify();
     });
 
-    it('demande les lampes avec le jeton et les range par carte', async () => {
+    it('demande les lampes avec le jeton et les range par pièce', async () => {
         expect(page.textContent).toContain('Chargement');
         const request = api.expectOne(URL);
         expect(request.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
-        request.flush({ lumos: [PLAFOND, CHEVET, { ...PLAFOND, card: 'salon', name: 'Lampadaire' }] });
+        request.flush({ lumos: [
+            { ...PLAFOND, id: 'spot', name: 'Spot', room: null }, PLAFOND, CHEVET, { ...PLAFOND, card: 'autre', name: 'Lampadaire', room: 'salon' }
+        ] });
         await wait(0);
 
-        expect([...page.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Carte demo', 'Carte salon']);
-        expect(page.querySelectorAll('section')[0].querySelectorAll('[role=switch]').length).toBe(2);
+        expect([...page.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Chambre', 'Salon', 'Sans pièce']);
+        expect([...page.querySelectorAll('section')].map(section => section.querySelectorAll('[role=switch]').length)).toEqual([1, 2, 1]);
+        // Une pièce d'une seule lampe a déjà son interrupteur ; les lampes sans pièce ne vont pas ensemble.
+        expect([...page.querySelectorAll('.room button')].map(b => b.getAttribute('aria-label'))).toEqual(['Tout allumer : Salon', 'Tout éteindre : Salon']);
         expect(shown('Plafonnier')).toEqual(['false', 'Éteinte']);
         expect(shown('Lampe de chevet')).toEqual(['true', 'Allumée']);
         expect(alert()).toBeNull();
@@ -147,6 +151,41 @@ describe('Page Lumos', () => {
         expect(stale.cancelled).toBe(true);
         await answer({ ...PLAFOND, isActive: true });
         expect(shown('Plafonnier')).toEqual(['true', 'Allumée']);
+    });
+
+    it('éteint puis allume toute la pièce, sans toucher aux autres', async () => {
+        const all = (name: string) => page.querySelector<HTMLButtonElement>(`[aria-label="Tout ${name} : Salon"]`)!;
+        await answer(PLAFOND, BANDE, CHEVET);
+        // Le plafonnier est déjà éteint : un seul ordre.
+        all('éteindre').click();
+        await wait(0);
+        expect(shown('Bande LED')).toEqual(['false', 'Extinction…']);
+        expect(all('éteindre').getAttribute('aria-disabled')).toBe('true');
+        all('éteindre').click();
+        expectOrder('bande', { isActive: false }).flush({ ...BANDE, wanted: { isActive: false } });
+        await gap();
+        await answer(PLAFOND, { ...BANDE, isActive: false }, CHEVET);
+
+        all('allumer').click();
+        await wait(0);
+        expect([shown('Plafonnier')[0], shown('Bande LED')[0]]).toEqual(['true', 'true']);
+        expectOrder('plafond', { isActive: true }).flush({ ...PLAFOND, wanted: { isActive: true } });
+        expectOrder('bande', { isActive: true }).flush({ ...BANDE, isActive: false, wanted: { isActive: true } });
+        await gap();
+        await answer({ ...PLAFOND, isActive: true }, BANDE, CHEVET);
+        expect(all('allumer').getAttribute('aria-disabled')).toBe('true');
+    });
+
+    it("pièce à deux cartes, dont une hors ligne : la commande l'épargne et la page le dit", async () => {
+        const silent = { ...PLAFOND, card: 'autre', id: 'spot', name: 'Spot', isOnline: false };
+        await answer(PLAFOND, silent);
+        expect(page.querySelector('.offline')).toBeNull();
+        expect(shown('Spot')).toEqual(['false', 'Éteinte, hors ligne']);
+        page.querySelector<HTMLButtonElement>('[aria-label="Tout allumer : Salon"]')!.click();
+        expectOrder('plafond', { isActive: true }).flush({ ...PLAFOND, wanted: { isActive: true } });
+        api.expectNone(`${URL}/autre/spot`);
+        await gap();
+        await answer(PLAFOND, silent);
     });
 
     it('bande LED allumée : montre couleur et intensité ; éteinte ou lampe simple, aucun réglage', async () => {

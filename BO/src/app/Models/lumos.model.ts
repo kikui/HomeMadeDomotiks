@@ -13,6 +13,8 @@ export interface Lumos {
     card: string;
     id: string;
     name: string;
+    // null : la carte ne dit pas où elle est.
+    room: string | null;
     // État réel, annoncé par la carte.
     isActive: boolean;
     // null : la lampe n'a pas ce réglage.

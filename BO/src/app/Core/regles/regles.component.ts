@@ -56,10 +56,12 @@ const dateText = (iso: string) => {
 };
 
 // Deux cartes peuvent avoir chacune son « Plafonnier » : dire alors laquelle.
-const toChoices = (all: (Target & { name: string })[]): Choice[] => all.map(one => ({
-    key: keyOf(one),
-    name: all.filter(({ name }) => name === one.name).length > 1 ? `${one.name} (carte ${one.card})` : one.name
-}));
+// Deux lampes du même nom : leur pièce les distingue, à défaut leur carte.
+const toChoices = (all: (Target & { name: string; room?: string | null })[]): Choice[] => all.map(one => {
+    const twins = all.filter(({ name }) => name === one.name);
+    const place = one.room && twins.filter(({ room }) => room === one.room).length === 1 ? one.room : `carte ${one.card}`;
+    return { key: keyOf(one), name: twins.length > 1 ? `${one.name} (${place})` : one.name };
+});
 
 @Component({
     selector: 'app-regles',

@@ -7,22 +7,32 @@
     @if (orderError(); as message) {
         <p class="error order-error" role="alert">{{ message }}</p>
     }
-    @if (cards(); as cards) {
-        @for (card of cards; track card.id) {
-            <section [class.old]="failed() || !card.isOnline">
-                <h2>Carte {{ card.id }}</h2>
-                @if (!card.isOnline) {
+    @if (rooms(); as rooms) {
+        @for (room of rooms; track room.key) {
+            <section [class.old]="failed() || !room.isOnline">
+                <div class="room">
+                    <h2>{{ room.name }}</h2>
+                    @if (room.key !== null && room.lamps.length > 1) {
+                        <button type="button" [attr.aria-label]="'Tout allumer : ' + room.name"
+                            [attr.aria-disabled]="toChange(room.lamps, true).length === 0"
+                            (click)="switchAll(room.lamps, true)">Tout allumer</button>
+                        <button type="button" [attr.aria-label]="'Tout éteindre : ' + room.name"
+                            [attr.aria-disabled]="toChange(room.lamps, false).length === 0"
+                            (click)="switchAll(room.lamps, false)">Tout éteindre</button>
+                    }
+                </div>
+                @if (!room.isOnline) {
                     <p class="offline">Hors ligne : dernier état connu.</p>
                 }
                 <ul>
-                    @for (lamp of card.lamps; track lamp.id) {
+                    @for (lamp of room.lamps; track lamp.card + '/' + lamp.id) {
                         @let shown = target(lamp);
-                        <li [class.on]="shown.isActive">
+                        <li [class.on]="shown.isActive" [class.silent]="room.isOnline && !lamp.isOnline">
                             <button type="button" role="switch" [attr.aria-checked]="shown.isActive"
                                 [attr.aria-label]="lamp.name" [attr.aria-disabled]="!canOrder(lamp)" (click)="toggle(lamp)">
                                 <span class="lamp">
                                     <span class="name">{{ lamp.name }}</span>
-                                    <span class="status">{{ status(lamp) }}</span>
+                                    <span class="status">{{ status(lamp) }}{{ room.isOnline && !lamp.isOnline ? ', hors ligne' : '' }}</span>
                                 </span>
                                 <span class="track"></span>
                             </button>

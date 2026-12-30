@@ -32,7 +32,7 @@ const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since:
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
 const capteur = (id: string, room: string, measures: object) => ({ card: 'demo', id, room, measures, presenceAt: null, isOnline: true });
 const lampe = (id: string, name: string) =>
-    ({ card: 'demo', id, name, isActive: false, color: null, brightness: null, wanted: null, isOnline: true });
+    ({ card: 'demo', id, name, room: null as string | null, isActive: false, color: null, brightness: null, wanted: null, isOnline: true });
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Page Règles', () => {
@@ -146,12 +146,15 @@ describe('Page Règles', () => {
         expect(text('li h2')).toBe('Chambre → Bande LED');
     });
 
-    it('deux lampes du même nom : la carte les distingue', async () => {
-        await answer([SALON], MAISON, [lampe('plafond', 'Plafonnier'), { ...lampe('plafond', 'Plafonnier'), card: 'garage' }]);
+    it('lampes du même nom : la pièce les distingue, à défaut la carte', async () => {
+        await answer([SALON], MAISON, [
+            lampe('plafond', 'Plafonnier'), { ...lampe('plafond', 'Plafonnier'), card: 'garage' },
+            { ...lampe('mur', 'Plafonnier'), room: 'Cuisine' }
+        ]);
         expect(text('li h2')).toBe('Salon → Plafonnier (carte demo)');
         await press('Nouvelle règle');
         expect([...field<HTMLSelectElement>('Allumer').options].map(o => o.text))
-            .toEqual(['Plafonnier (carte demo)', 'Plafonnier (carte garage)']);
+            .toEqual(['Plafonnier (carte demo)', 'Plafonnier (carte garage)', 'Plafonnier (Cuisine)']);
     });
 
     it('modifie sans rien perdre : carte débranchée, délai inhabituel, règle désactivée', async () => {

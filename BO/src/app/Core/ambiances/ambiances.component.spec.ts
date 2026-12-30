@@ -11,7 +11,7 @@ import { Lumos } from '../../Models/lumos.model';
 
 const URL = 'api/v1/ambiances';
 const LUMOS = 'api/v1/lumos';
-const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
+const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
 const BANDE: Lumos = { ...PLAFOND, id: 'bande', name: 'Bande LED', isActive: true, color: '#ffb066', brightness: 60 };
 const FILM: Ambiance = {
     id: 'a1', name: 'Soirée film', lamps: [
