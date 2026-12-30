@@ -28,7 +28,7 @@ function describe(event: PrevuEvent, names: Names): { text: string; how: string 
     switch (event.kind) {
         case 'horaire':
             return {
-                text: event.action === 'robot' ? 'Robot aspirateur' : `Ambiance « ${names.ambiance(event.ambiance)} »`,
+                text: event.action === 'robot' ? 'Robot aspirateur' : `Ambiance «\u00a0${names.ambiance(event.ambiance)}\u00a0»`,
                 how: isLate ? 'En retard : nouvel essai toutes les 30 secondes, pendant 10 minutes.' : parseSun(event.moment) ? atText(event.moment) : ''
             };
         case 'reveil': {

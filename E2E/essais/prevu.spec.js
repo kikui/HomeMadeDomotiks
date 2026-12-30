@@ -6,7 +6,7 @@ test('« D’ici demain soir » suit ce qu’on règle : horaire, pause, horaire
     const prevu = page.getByRole('region', { name: "D'ici demain soir" });
     const lines = prevu.getByRole('listitem');
     // « Bonne nuit », tous les soirs dans la démo.
-    await expect(lines).toHaveText([/^23:00\s*Ambiance « Bonne nuit »$/, /^23:00\s*Ambiance « Bonne nuit »$/]);
+    await expect(lines).toHaveText([/^23:00\s*Ambiance «\sBonne nuit\s»$/, /^23:00\s*Ambiance «\sBonne nuit\s»$/]);
     await expect(prevu.getByRole('heading', { level: 3 })).toHaveText(["Aujourd'hui", /^Demain, /]);
 
     await page.getByRole('button', { name: 'Nouvel horaire' }).click();

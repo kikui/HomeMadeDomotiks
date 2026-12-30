@@ -754,8 +754,8 @@ describe('Page Règles', () => {
             ['13:30', 'Éteindre : Plafonnier', 'Minuterie'],
             ['13:45', 'Éteindre toute la pièce : Salon', 'Minuterie'],
             ['15:00', 'Fin de la pause des règles : Salon'],
-            ['17:36', 'Ambiance « Soirée film »', '15 min après le coucher du soleil'],
-            ['23:00', 'Ambiance « Bonne nuit »'],
+            ['17:36', 'Ambiance «\u00a0Soirée film\u00a0»', '15 min après le coucher du soleil'],
+            ['23:00', 'Ambiance «\u00a0Bonne nuit\u00a0»'],
             ['06:30', 'Réveil en lumière : Bande LED', "La lumière commence à monter, jusqu'à 80 % à 07:00."],
             ['10:00', 'Robot aspirateur']
         ]);
