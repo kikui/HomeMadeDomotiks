@@ -145,7 +145,7 @@ function find(name, words, { isFree = () => true, closeEnough = CLOSE_ENOUGH } =
 }
 
 // Une phrase qui finit là-dessus a perdu sa fin : « allume la lampe de » n'est pas « allume les lampes ».
-const UNFINISHED = list('le la les l un une des du de d au aux a en dans sur et ma mon mes pour');
+const UNFINISHED = list('le la les l un une des du de d au aux a en dans sur et ma mon mes pour est sont ce c que qu il');
 
 const refuse = (reason) => ({ type: 'refused', reason });
 // Une condition ou un refus a été entendu : réécouter ou corriger la phrase pourrait le perdre en route.
@@ -156,7 +156,19 @@ const refuseForGood = (reason) => ({ ...refuse(reason), isFinal: true });
 const HALF_SAID = list('de d du des mais');
 const isHalfAmbiance = (words, at) => (at === 1 && HALF_SAID.has(words[0])) || (/^pase[rsz]?$/.test(words[at - 2] ?? '') && words[at - 1] === 'une');
 
-function findAmbiance(words, ambiances, closeEnough) {
+// Autour du nom d'une ambiance, la forme d'un ordre, pas seulement des mots connus : « est-ce que bonne nuit est… » est une question coupée,
+// « bonne nuit et à… » un au revoir, « j'ai lancé bonne nuit » un constat, « lance bonne nuit dans… » a perdu son heure.
+const MOOD = '(?:ambiance|mode|scene)(?: d[eu]?)?';
+const WISH = `(?:(?:et|merci|maintenant|tout de suite) )*${BEFORE}(?:(?:(?:est ce que )?(?:tu|vous) (?:peut|veux|pourais|pouriez)|(?:peut?|pouriez) (?:tu|vous)|je (?:veux|voudrais)|j aimerais|il (?:me |nous )?faut) )?(?:(?:me|nous) )?`;
+const LAUNCHES = '(?:(?:lance|demare|pase|active)[rsz]?|lancement|mets?|mais|metez|metre)(?: (?:moi|nous))?(?: (?:maintenant|tout de suite))?';
+const THE = '(?:en )?(?:(?:le|la|l|les|une?|cete|ma|mon|notre) )?';
+const BEFORE_NAME = new RegExp(`^${WISH}(?:(?:${LAUNCHES} )?${THE}${MOOD} |${LAUNCHES} ${THE}|(?:une )?)$`);
+const AFTER_NAME = new RegExp(`^${AFTER}$`);
+const isLaunch = (words, { taken }) => BEFORE_NAME.test(words.slice(0, taken[0]).map((word) => `${word} `).join(''))
+    && AFTER_NAME.test(words.slice(taken.at(-1) + 1).map((word) => ` ${word}`).join(''));
+
+// isOrder : la phrase entière doit lancer l'ambiance ; sinon, ce ne sont que les mots qui la nomment, dans une question ou un horaire à sauter.
+function findAmbiance(words, ambiances, closeEnough, { isOrder = true } = {}) {
     const found = ambiances.map((ambiance) => ({ ambiance, ...find(wordsOf(ambiance.name), words, { closeEnough }) }))
         // Le reste ne doit être que « lance l'ambiance … ».
         .filter(({ taken }) => taken && words.every((word, i) => taken.includes(i) || LAUNCH.has(word) || (FILLER.has(word) && !REFUSED.has(word))))
@@ -165,7 +177,7 @@ function findAmbiance(words, ambiances, closeEnough) {
     if (found[1]?.score === found[0].score && found[1].taken.length === found[0].taken.length) {
         return refuse(`Plusieurs ambiances ressemblent à ça : ${found[0].ambiance.name}, ${found[1].ambiance.name}.`);
     }
-    if (isHalfAmbiance(words, found[0].taken[0])) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
+    if (isHalfAmbiance(words, found[0].taken[0]) || (isOrder && !isLaunch(words, found[0]))) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
     return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name };
 }
 
@@ -382,11 +394,12 @@ function readAsked(words, lamps) {
 exports.understand = function (said, house) {
     const text = spaced(said);
     const words = wordsOf(text);
-    // Le nom exact d'une ambiance passe avant, comme partout.
-    const isAmbiance = words.length > 0 && findAmbiance(words, house.ambiances, SAME_SOUND) !== null;
+    // Le nom exact d'une ambiance passe avant, comme partout, si la phrase la lance (isFinal : elle la nomme seulement).
+    const exact = words.length > 0 ? findAmbiance(words, house.ambiances, SAME_SOUND) : null;
+    const isAmbiance = exact !== null && !exact.isFinal;
     // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
     const readPlace = (target) => readAsked(target, house.lamps);
-    const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE);
+    const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE, { isOrder: false });
     const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance);
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
@@ -524,9 +537,13 @@ function read(text, { lamps, ambiances, sensors = [] }) {
 
 // « Le chevet est allumé », « le chevet allumé », « j'ai éteint le chevet » (qui s'entend « j'éteins le chevet ») : un constat, ou une question
 // dont le début s'est perdu. « Était » vaut « éteins » avant la lampe ; après (« la bande était »), c'est « la bande est éteinte ».
+// « Le chevet est bleu », « la bande est à cinquante pour cent » : de même, sans verbe devant.
 const NOT_ASKED = list('j je a ai');
 function isStatement(words, raw, names) {
     const lastObject = words.findLastIndex((word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word));
+    const isVerb = (word) => CHANGE.has(word) || VERBS.some(([, pattern]) => pattern.test(word));
+    const first = words.findIndex((word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word));
+    if (first !== -1 && ['est', 'sont'].includes(words[lastObject + 1]) && !words.slice(0, first).some(isVerb)) return true;
     return words.some((word, i) => {
         if (names.has(i) || !VERBS.slice(0, 2).some(([, pattern]) => pattern.test(word))) return false;
         const isDone = /é(e?s?)$/.test(raw[i].normalize('NFC')) || /^(eteint(e?s?)|etai(t|ent))$/.test(word);

@@ -1163,6 +1163,54 @@ test('le prochain horaire : une ambiance, le robot, le soleil, et ceux qu’on d
     assert.equal(Horaire.findAll().length, 3);
 });
 
+test('une ambiance ne se lance que sur un ordre : ni sur une question coupée, ni sur un constat ou un bout de phrase', () => {
+    for (const [phrase, attendu] of [
+        ['Bonne nuit.', 'nuit'], ['mode soirée film', 'film'], ['l’ambiance bonne nuit', 'nuit'], ['mets-moi soirée film', 'film'], ['lance la soirée film', 'film'], ['passe en mode soirée film', 'film'], ['passe en soirée film', 'film'],
+        ['Est-ce que tu peux lancer bonne nuit ?', 'nuit'], ['est-ce que tu peux mettre l’ambiance bonne nuit, s’il te plaît', 'nuit'], ['Peux-tu me mettre soirée film ?', 'film'], ['pourriez-vous lancer bonne nuit', 'nuit'], ['est-ce que tu pourrais lancer bonne nuit', 'nuit'],
+        ['je voudrais l’ambiance soirée film', 'film'], ['j’aimerais lancer soirée film', 'film'], ['il faut lancer bonne nuit', 'nuit'], ['bonne nuit, s’il te plaît', 'nuit'], ['bonne nuit, merci', 'nuit'], ['maintenant bonne nuit', 'nuit'], ['lance bonne nuit maintenant', 'nuit'],
+        ['active la scène soirée film', 'film'], ['lancez l’ambiance de bonne nuit', 'nuit'], ['et bonne nuit', 'nuit'],
+    ]) assert.equal(comprendre(phrase), attendu, phrase);
+
+    // Chaque phrase est dite entière, puis coupée après chaque mot. « Bonne nuit » ou « lance bonne nuit », une fois coupés, sont des ordres entiers.
+    for (const ambiance of ['bonne nuit', 'soirée film', 'soirée fine']) {
+        for (const phrase of [
+            `est-ce que ${ambiance} est prévu`, `est-ce que ${ambiance} est lancé`, `est-ce que l’ambiance ${ambiance} est active`, `est-ce que tu as mis ${ambiance}`, `est-ce que c’est ${ambiance}`, `qu’est-ce que ${ambiance} allume`, `qu’est-ce que fait l’ambiance ${ambiance}`,
+            `${ambiance} est lancé`, `${ambiance} est-il lancé`, `l’ambiance ${ambiance} est lancée`, `la ${ambiance} est ratée`, `ma ${ambiance} est ratée`, `j’ai lancé ${ambiance}`, `je lance ${ambiance} tous les soirs`, `tu mets ${ambiance} tous les soirs`,
+            `${ambiance} à toi`, `${ambiance} et à demain`, `je te donne une ${ambiance}`, `je veux que ${ambiance} soit prévu`, `pour ${ambiance} il faut éteindre`, `dans ${ambiance} il y a le chevet`,
+            `lance ${ambiance} dans dix minutes`, `mets ${ambiance} à dix heures`, `mets ${ambiance} et éteins le chevet`,
+        ]) {
+            const mots = phrase.split(' ');
+            for (let fin = 1; fin <= mots.length; fin++) {
+                const bout = mots.slice(0, fin).join(' ');
+                if (!new RegExp(`^(?:(?:lance|mets|l’ambiance) )?${ambiance}$`).test(bout)) assert.equal(comprendre(bout), null, bout);
+            }
+        }
+    }
+    const question = understand('est-ce que bonne nuit est', MAISON);
+    assert.deepEqual([question.isAsked, question.reason], [true, 'Pour lancer cette ambiance, dites « lance l’ambiance Bonne nuit ».']);
+    // Une ambiance qui porte le nom d'autre chose ne cache pas la question.
+    assert.equal(understand('est-ce que mon réveil est mis', { ...MAISON, ambiances: [{ id: 'reveil', name: 'Réveil' }] }).about, 'alarms');
+});
+
+test('une lampe : ni un constat sur sa couleur ou son intensité, ni une phrase coupée ne la règlent', () => {
+    for (const phrase of [
+        'le chevet est bleu', 'la bande est en rouge', 'la bande est à vingt pour cent', 'la lumière est au maximum', 'les lampes sont en vert', 'tout est en bleu', 'la bande et le chevet sont en bleu',
+        'allume le chevet est', 'allume le chevet est-ce que', 'éteins tout est-ce', 'éteins la bande il',
+    ]) assert.equal(comprendre(phrase), null, phrase);
+    for (const phrase of ['la bande en bleu', 'mets la bande est bleue', 'la bande couleur bleue']) assert.deepEqual(comprendre(phrase), { bande: { ...ON, color: '#0000ff' } }, phrase);
+});
+
+test('une question coupée qui nomme une ambiance ne lance rien, même si la seconde écoute n’entend que son nom', async () => {
+    await apprendre(lea, LEA);
+    await carte.sync();
+    await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    for (const phrase of ['Est-ce que bonne nuit est', 'Qu’est-ce que bonne nuit', 'Bonne nuit et à', 'J’ai lancé bonne nuit', 'Lance bonne nuit dans']) {
+        reentendu = 'Bonne nuit';
+        assert.equal((await dire(phrase)).status, 422, phrase);
+    }
+    assert.deepEqual(await allumees(), []);
+});
+
 // « saute nuit today evening », « rétablit robot tomorrow » ; null : rien. Un autre ordre fait échouer le test.
 const sauter = (phrase, maison = MAISON) => {
     const ordre = understand(phrase, maison);
