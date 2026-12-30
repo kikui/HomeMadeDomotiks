@@ -69,6 +69,30 @@ test('à la voix : éteindre une pièce au bout d’un temps choisi, et annuler'
     await expect.poll(() => maison.lamps(), { timeout: 10_000 }).toEqual({ plafond: true, chevet: false, bande: true });
 });
 
+test('à la voix : une ambiance se lance sur un ordre, pas sur une question coupée ni un constat', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Allume tout');
+    const lit = { plafond: true, chevet: true, bande: true };
+    await expect.poll(() => maison.lamps()).toEqual(lit);
+    for (const text of ['Est-ce que bonne nuit est', 'J’ai lancé bonne nuit', 'Bonne nuit à toi']) {
+        await say(text);
+        await expect(page.getByRole('alert')).toContainText(text);
+        await expect(page.getByRole('alert')).toContainText('dites « lance l’ambiance Bonne nuit »');
+    }
+    await expectToFit(page);
+    expect(await maison.lamps()).toEqual(lit);
+
+    await say('Est-ce que tu peux lancer bonne nuit ?');
+    await expect(page.getByText('Ambiance « Bonne nuit » lancée, porte verrouillée.')).toBeVisible();
+    await expect.poll(async () => (await maison.lamps()).plafond).toBe(false);
+});
+
 test('à la voix : demander ce qui est allumé, l’état de la porte et le temps qui reste ne change rien', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await learnVoice(page);
