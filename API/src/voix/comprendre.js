@@ -4,6 +4,7 @@
 const { findDelays, soundsTimed, spaced } = require('./durees');
 const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE, findPhrase } = require('./phrases');
+const { findPause, soundsNoResume, soundsPause } = require('./pauses');
 const { findQuestion, soundsAsked } = require('./questions');
 const { findAlarm, soundsAlarm, soundsNoAlarm } = require('./reveils');
 
@@ -360,13 +361,15 @@ function readAsked(words, lamps) {
 }
 
 /**
- * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll().
+ * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
+ * rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées)
  * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
- * ou ce que rendent findPhrase (robot, absence, température), findQuestion et findAlarm, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm } (isFinal : ne pas réécouter en espérant mieux ;
+ * ou ce que rendent findPhrase (robot, absence, température), findQuestion, findAlarm et findPause, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;
- * isAlarm : on a parlé d'un réveil, elle ne peut donner que cela ; isNoAlarm : avec un « pas », que l'annuler).
+ * isAlarm : on a parlé d'un réveil, elle ne peut donner que cela ; isNoAlarm : avec un « pas », que l'annuler ;
+ * isPause, isNoResume : pareil pour les règles d'une pièce, qu'un « pas » ou une durée ne peut pas reprendre).
  */
 exports.understand = function (said, house) {
     const text = spaced(said);
@@ -377,14 +380,16 @@ exports.understand = function (said, house) {
     const readPlace = (target) => readAsked(target, house.lamps);
     const question = isAmbiance ? null : findQuestion(text, readPlace);
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
-    const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake })) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
+    const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
+    const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
     if (order.type !== 'refused') {
         // « Est-ce que la bande était… » : une question coupée, pas « éteins la bande ».
         const isAnswer = isAmbiance || order.type === 'question' || order.type === 'temperature';
         return isAnswer || !soundsAsked(words) ? order : { ...refuse('Je n’ai pas compris la question.'), isAsked: true };
     }
     return { ...order, ...(soundsTimed(words) && { isTimed: true }), ...(soundsAsked(words) && { isAsked: true }),
-        ...(soundsAlarm(words) && { isAlarm: true }), ...(soundsNoAlarm(words) && { isNoAlarm: true }) };
+        ...(soundsAlarm(words) && { isAlarm: true }), ...(soundsNoAlarm(words) && { isNoAlarm: true }),
+        ...(soundsPause(words) && { isPause: true }), ...(soundsNoResume(words) && { isNoResume: true }) };
 };
 
 // isAllowed(phrase) : la forme que doit avoir la phrase, telle quelle ou corrigée ; null si aucune des deux ne l'a.

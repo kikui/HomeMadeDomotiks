@@ -9,6 +9,7 @@ const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
 const { answer: answerQuestion } = require('../voix/repondre');
 const { answer: answerAlarm } = require('../voix/reveiller');
+const { answer: answerPause } = require('../voix/suspendre');
 const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
 const Capteur = require('./capteur.model');
@@ -16,6 +17,7 @@ const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Minuterie = require('./minuterie.model');
 const Porte = require('./porte.model');
+const Regle = require('./regle.model');
 const Robot = require('./robot.model');
 const User = require('./user.model');
 
@@ -175,12 +177,12 @@ function cancelTimers(targets) {
 
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte ;
-// proposal : un réveil à confirmer dans la page (POST /reveils/confirm), rien n'est encore réglé.
+// proposal : un réveil ou une pause à confirmer dans la page (POST /reveils/confirm, POST /regles/pause/confirm), rien n'est encore réglé.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
 exports.order = async function (wav) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
     const { text, print, order } = await hear(ear, samples,
-        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: Capteur.findAll() });
+        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: Capteur.findAll(), rooms: Regle.findRooms().map(({ room }) => room) });
     if (order.type === 'door' && order.action === 'lock') {
         await Porte.lock({ how: 'À la voix' });
         return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };
@@ -212,6 +214,7 @@ exports.order = async function (wav) {
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
     if (order.type === 'timer') return { ...answer, ...(order.action === 'set' ? await setTimers(order) : cancelTimers(order.targets)) };
     if (order.type === 'alarm') return { ...answer, ...answerAlarm(order) };
+    if (order.type === 'pause') return { ...answer, ...await answerPause(order, { how: 'À la voix', user: person._id }) };
     if (order.type === 'absence') return { ...answer, ...await setAbsence(order.isActive, person._id) };
     const { ordered, missed } = Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);

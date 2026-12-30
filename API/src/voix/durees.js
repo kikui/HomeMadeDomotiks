@@ -37,12 +37,11 @@ function readDuration(words) {
 }
 
 const LONGEST = 9;
-// Tous les « dans … » de la phrase qui disent une durée : [{ minutes, at, end }], les mots at à end - 1.
-exports.findDelays = function (words) {
+// startOf(at) : où commence la durée annoncée par le mot at, ou null. Rend [{ minutes, at, end }], les mots at à end - 1.
+function findDurations(words, startOf) {
     const found = [];
     for (let at = 0; at < words.length; at++) {
-        const start = words[at] === 'dans' ? at + 1
-            : words[at] === 'au' && words[at + 1] === 'bout' && ['de', 'd'].includes(words[at + 2]) ? at + 3 : null;
+        const start = startOf(at);
         if (start === null) continue;
         // La plus longue : « dans une heure trente » n'est pas « dans une heure ».
         for (let end = Math.min(words.length, start + LONGEST); end > start; end--) {
@@ -54,7 +53,12 @@ exports.findDelays = function (words) {
         }
     }
     return found;
-};
+}
+// Tous les « dans … » de la phrase qui disent une durée.
+exports.findDelays = (words) => findDurations(words, (at) => (words[at] === 'dans' ? at + 1
+    : words[at] === 'au' && words[at + 1] === 'bout' && ['de', 'd'].includes(words[at + 2]) ? at + 3 : null));
+// Tous les « pendant … », « pour … ».
+exports.findSpans = (words) => findDurations(words, (at) => (['pendant', 'durant', 'pour'].includes(words[at]) ? at + 1 : null));
 
 // « 1h30 », « 30min » : séparés, pour que chaque mot ait sa place.
 exports.spaced = (text) => text.replace(/(\d)\s*(heures?|h|minutes?|min|mn)(?=\d|[^\p{L}]|$)/giu, '$1 $2 ');

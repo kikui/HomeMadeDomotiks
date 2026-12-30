@@ -23,7 +23,9 @@ const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
 const Minuterie = require('../src/models/minuterie.model');
 const Journal = require('../src/models/journal.model');
+const Pause = require('../src/models/pause.model');
 const Porte = require('../src/models/porte.model');
+const Regle = require('../src/models/regle.model');
 const Reveil = require('../src/models/reveil.model');
 const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
@@ -73,7 +75,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Ambiance, Capteur, Minuterie, Porte, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Ambiance, Capteur, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -782,6 +784,149 @@ test('« pas de réveil demain » saute ce jour-là seulement ; « annule le ré
     assert.match((await confirmer('Annule le réveil')).done, /\(7 h\)/);
     assert.deepEqual(prevus(), [['bande', '06:45', null, ['2030-01-16', '2030-01-18']], ['bande', '07:00', '2030-01-16', ['2030-01-16']]]);
     assert.equal((await dire('Arrête le réveil')).status, 409, 'aucun ne monte');
+});
+
+const suspendre = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'pause', `${phrase} : ${ordre.type}`);
+    const pieces = Array.isArray(ordre.rooms) ? ordre.rooms.join('+') : ordre.rooms ?? 'la seule';
+    return `${ordre.action === 'set' ? ordre.minutes : 'reprend'} ${pieces}`;
+};
+
+test('mettre en pause les règles d’une pièce : la pièce et la durée, dites de bien des façons', () => {
+    for (const [phrase, attendu] of [
+        ['Pas d’automatismes au salon pendant deux heures.', '120 Salon'], ['pas d’automatisme dans le salon pendant 2h', '120 Salon'], ['pas de règles dans la chambre pendant une heure et demie', '90 Chambre'], ['Pas d’automatismes pendant deux heures au salon', '120 Salon'],
+        ['Pendant deux heures, pas d’automatismes au salon', '120 Salon'], ['aucun automatisme au salon pour trente minutes, s’il te plaît', '30 Salon'],
+        ['Mets les règles du salon en pause pendant deux heures', '120 Salon'], ['Mais les règles du salon en pause pendant une demi-heure', '30 Salon'], ['mets en pause les règles du salon pendant deux heures', '120 Salon'], ['Peux-tu mettre en pause les automatismes du salon pour une heure ?', '60 Salon'],
+        ['Coupe les automatismes du salon pendant deux heures', '120 Salon'], ['arrête les règles de la chambre pendant une heure', '60 Chambre'], ['suspends les règles du salon pendant dix minutes', '10 Salon'], ['désactive les règles automatiques du salon pendant deux heures', '120 Salon'], ['stop les automatismes au salon pendant une heure', '60 Salon'],
+        // Tel qu'il s'entend.
+        ['Mais les règles du salon en posent pendant deux heures', '120 Salon'], ['Mets en pose les règles de la chambre pendant une heure', '60 Chambre'], ['Mais on pose les règles de la chambre pendant une heure', '60 Chambre'], ['Pâte d’automatisme au salon pendant deux heures', '120 Salon'], ['Peux-tu couper l’automatisme de la chambre pendant quatre heures', '240 Chambre'],
+        ['pas d’automatismes au salon et dans la chambre pendant deux heures', '120 Salon+Chambre'], ['coupe les règles de la salle de bains pendant une heure', '60 Salle de bain'], ['coupe les règles de l’entrée pendant une heure', '60 Entrée'], ['pas d’automatismes dans la chambre d’amis pendant une heure', '60 Chambre d’amis'],
+    ]) assert.equal(suspendre(phrase), attendu, phrase);
+    // Une pièce qui n'a plus ni lampe ni capteur en vue, mais des règles.
+    assert.equal(suspendre('coupe les règles du grenier pendant une heure', { ...CAPTEURS, rooms: ['Grenier'] }), '60 Grenier');
+    const deux = { lamps: [lampe('a', 'A', { room: 'Bureau et atelier' }), lampe('b', 'B', { room: 'Chambre' })], ambiances: [] };
+    assert.equal(suspendre('coupe les règles du bureau et atelier et de la chambre pendant une heure', deux), '60 Bureau et atelier+Chambre');
+});
+
+test('reprendre les règles : celles d’une pièce, la seule en pause, ou toutes', () => {
+    for (const [phrase, attendu] of [
+        ['Reprends les règles du salon.', 'reprend Salon'], ['reprend les règles du salon', 'reprend Salon'], ['reprendre les automatismes dans la chambre', 'reprend Chambre'], ['Peux-tu reprendre les règles du salon ?', 'reprend Salon'], ['relance les automatismes du salon', 'reprend Salon'], ['réactive les règles du salon', 'reprend Salon'],
+        ['remets les règles du salon en marche', 'reprend Salon'], ['Annule la pause du salon', 'reprend Salon'], ['annule la pause des règles du salon', 'reprend Salon'], ['Annule la pose du salon', 'reprend Salon'], ['Annu la pose du salon', 'reprend Salon'], ['termine la pause de l’entrée', 'reprend Entrée'], ['reprends les règles du salon et de la chambre', 'reprend Salon+Chambre'],
+        ['Reprends les règles', 'reprend la seule'], ['arrête la pause', 'reprend la seule'], ['reprends toutes les règles', 'reprend all'], ['Reprends toutes tes règles', 'reprend all'], ['Ractive les règles du salon', 'reprend Salon'], ['annule toutes les pauses', 'reprend all'],
+    ]) assert.equal(suspendre(phrase), attendu, phrase);
+});
+
+test('des règles dont on parle, une pièce ou une durée pas sûres : rien n’est mis en pause ni repris', () => {
+    for (const phrase of [
+        // Des constats, des souvenirs, le contraire.
+        'les règles du salon sont en pause pendant deux heures', 'il n’y a pas d’automatismes au salon pendant deux heures', 'je n’ai pas de règles au salon pendant deux heures', 'les règles du salon en pause pendant deux heures', 'j’ai coupé les règles du salon pendant deux heures', 'coupé les règles du salon pendant deux heures',
+        'il coupe les règles du salon pendant deux heures', 'je reprends les règles du salon', 'on reprend les règles du salon', 'les règles du salon reprennent', 'n’arrête pas les règles du salon pendant deux heures', 'ne coupe pas les automatismes du salon pendant une heure', 'ne reprends pas les règles du salon', 'n’annule pas la pause du salon', 'ne mets pas les règles du salon en pause pendant une heure',
+        'des actives les règles du salon', 'active les règles du salon', 'remets les règles du salon', 'est-ce que les règles du salon sont en pause', 'annulé la pause du salon', 'j’ai annulé la pause',
+        // Pas de durée, ou pas sûre.
+        'pas d’automatismes au salon', 'coupe les règles du salon', 'mets les règles du salon en pause', 'pas d’automatismes au salon pendant', 'pas d’automatismes au salon pendant la soirée', 'pas d’automatismes au salon pendant une lame', 'pas d’automatismes au salon pendant deux', 'pas d’automatismes au salon pendant une heure ou deux', 'coupe les automatismes du salon pendant huit cent trente minutes', 'coupe les automatismes du salon pendant cent trente minutes', 'on pose les règles du salon pendant une heure',
+        'pas d’automatismes au salon jusqu’à vingt-deux heures', 'pas d’automatismes au salon dans deux heures', 'pas d’automatismes au salon à deux heures', 'pas d’automatismes au salon ce soir', 'pas d’automatismes au salon pendant deux heures demain', 'pas d’automatismes au salon pendant deux jours', 'pas d’automatismes au salon pendant une heure et dans la chambre pendant deux heures', 'pas d’automatismes au salon pendant plus de deux heures',
+        // Pas de pièce, ou inconnue.
+        'pas d’automatismes pendant deux heures', 'coupe les règles pendant deux heures', 'coupe toutes les règles pendant deux heures', 'pas d’automatismes à la cuisine pendant deux heures', 'pas d’automatismes au ballon pendant deux heures', 'pas d’automatismes au salon et à la cuisine pendant deux heures', 'pas d’automatismes au salon sauf la bande pendant deux heures', 'pas d’automatismes partout pendant deux heures',
+        'reprends les règles du jeu', 'reprends les règles de la cuisine', 'reprends les règles du salon dans dix minutes', 'reprends les règles du salon pendant dix minutes', 'reprends toutes les règles du salon', 'reprends les règles du salon et éteins tout', 'reprends', 'reprends le salon', 'annule la pause café',
+        // Autre chose.
+        'pas de bruit au salon pendant deux heures', 'pas de lumière au salon pendant deux heures', 'pas de réglisse au salon pendant deux heures', 'mets le salon en pause pendant deux heures', 'mets la musique du salon en pause pendant deux heures', 'mets le film en pause', 'coupe le son du salon pendant deux heures', 'éteins le salon pendant deux heures', 'une pause de deux heures', 'les règles du salon', 'pause',
+    ]) assert.equal(suspendre(phrase), null, phrase);
+    const raison = (phrase) => understand(phrase, CAPTEURS).reason;
+    assert.match(raison('coupe les règles du salon'), /^Pendant combien de temps/);
+    assert.match(raison('pas d’automatismes au salon pendant la soirée'), /^Pendant combien de temps/);
+    assert.match(raison('pas d’automatismes pendant deux heures'), /^Dans quelle pièce/);
+    assert.match(raison('coupe les règles de la cuisine pendant une heure'), /pas de pièce « de la cuisine »/);
+    // « Règles le chevet » reste un réglage mal écrit ; une ambiance garde son nom ; le robot, sa pause.
+    assert.equal(understand('règles le chevet', CAPTEURS).isPause, undefined);
+    assert.equal(comprendre('Pause des règles', { ...CAPTEURS, ambiances: [{ id: 'jeu', name: 'Pause des règles' }] }), 'jeu');
+    assert.equal(faire('mets le robot en pause'), 'stop');
+});
+
+test('des règles mal entendues ne deviennent rien d’autre à la seconde écoute, et une pause jamais une reprise', async () => {
+    await apprendre(lea, LEA);
+    await regler('salon', 'plafond');
+    const enPause = () => Pause.findAll().map(({ room, minutesLeft }) => [room, minutesLeft]);
+    await pauser('Pas d’automatismes au salon pendant une heure');
+    for (const [phrase, ensuite] of [
+        ['Coupe les règles du ballon', 'Éteins le salon'], ['Reprends les règles du ballon', 'Allume le salon'], ['Pas d’automatismes au salon pendant une lame', 'Reprends les règles du salon'], ['Pas d’automatismes au ballon', 'Reprends les règles du salon'],
+        ['Coupe les règles du salon pendant', 'Annule la pause'], ['Est-ce que les règles du salon', 'Reprends les règles du salon'], ['Éteins le salon dans une lame', 'Reprends les règles du salon'], ['Réveille-moi à guitare', 'Reprends les règles du salon'],
+    ]) {
+        reentendu = ensuite;
+        assert.equal((await dire(phrase)).status, 422, phrase);
+    }
+    assert.deepEqual([await allumees(), enPause()], [[], [['Salon', 60]]]);
+    reentendu = 'Pas d’automatismes au salon pendant deux heures';
+    assert.equal((await dire('Pas d’automatismes au salon pendant une lame')).done, 'Règles en pause pendant 2 h : Salon. À confirmer.');
+    ecoutes = 0;
+    assert.equal((await dire('N’arrête pas les règles du salon pendant une heure')).status, 422);
+    assert.equal(ecoutes, 1, 'un « pas » entendu ne se perd pas en réécoutant');
+});
+
+// Une règle de la démo : entrer là où est le capteur allume la lampe.
+const regler = (capteur, id) => Regle.create({ sensor: { card: 'demo', id: capteur }, lamp: { card: 'demo', id }, offAfterMinutes: 5 });
+
+// Une pause demandée, puis « Confirmer » dans la page.
+const confirmerPause = (proposal, entetes = jeton(lea)) =>
+    fetch(`${url}/api/v1/regles/pause/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
+async function pauser(phrase) {
+    const { done, proposal } = await dire(phrase);
+    assert.ok(proposal, `${phrase} : ${done}`);
+    const res = await confirmerPause(proposal);
+    assert.equal(res.status, 200, phrase);
+    return { done, fait: (await res.json()).done };
+}
+
+test('mettre en pause puis reprendre à la voix : comme dans la page Règles, et noté au journal', async () => {
+    await apprendre(lea, LEA);
+    const enPause = () => Pause.findAll().map(({ room, minutesLeft }) => [room, minutesLeft]);
+    const sans = await dire('Pas d’automatismes au salon pendant deux heures');
+    assert.deepEqual([sans.status, sans.message], [409, 'Aucune règle active : Salon.']);
+    assert.equal((await dire('Reprends les règles')).done, 'Aucune règle en pause.');
+    await regler('salon', 'plafond');
+    await regler('chambre', 'chevet');
+
+    assert.equal((await dire('Pas d’automatismes au salon pendant deux heures', INCONNU)).status, 403);
+    assert.deepEqual(enPause(), []);
+    assert.deepEqual(await dire('Pas d’automatismes au salon pendant deux heures.'),
+        { status: 202, text: 'Pas d’automatismes au salon pendant deux heures.', person: 'Léa', done: 'Règles en pause pendant 2 h : Salon. À confirmer.',
+            proposal: { action: 'pause', rooms: ['Salon'], minutes: 120 }, missed: [], isDoorLocked: null, needsPhone: false });
+    assert.deepEqual(enPause(), [], 'pas confirmée : les règles tiennent');
+    assert.equal((await pauser('Pas d’automatismes au salon pendant deux heures.')).fait, 'Règles en pause pendant 2 h : Salon.');
+    assert.deepEqual(enPause(), [['Salon', 120]]);
+    await Pause.load();
+    assert.deepEqual(enPause(), [['Salon', 120]], 'gardée après un redémarrage');
+    assert.equal((await pauser('Coupe les règles du salon pendant une heure et demie')).fait, 'Règles en pause pendant 1 h 30 : Salon.');
+    assert.deepEqual(enPause(), [['Salon', 90]], 'la dernière demandée remplace');
+    const long = await dire('Coupe les règles du salon pendant vingt-cinq heures');
+    assert.deepEqual([long.status, long.message], [422, "25 h : une pause va jusqu'à 24 h."]);
+    assert.equal((await dire('Reprends les règles de la chambre')).done, 'Règles pas en pause : Chambre. En pause : Salon.');
+    assert.equal((await pauser('Pas d’automatismes dans la chambre et la salle de bain pendant une heure')).done, 'Règles en pause pendant 1 h : Chambre. Aucune règle active : Salle de bain. À confirmer.');
+
+    const laquelle = await dire('Reprends les règles');
+    assert.equal(laquelle.status, 409);
+    assert.match(laquelle.message, /Plusieurs pièces en pause : Chambre, Salon/);
+    assert.equal((await dire('Reprends les règles du salon', INCONNU)).status, 403);
+    assert.equal((await dire('Reprends les règles du salon')).done, 'Les règles reprennent : Salon.');
+    assert.deepEqual(enPause(), [['Chambre', 60]]);
+    assert.equal((await dire('Annule la pause')).done, 'Les règles reprennent : Chambre.');
+    await pauser('Pas d’automatismes au salon et dans la chambre pendant une heure');
+    assert.equal((await dire('Reprends toutes les règles')).done, 'Les règles reprennent : Chambre, Salon.');
+    assert.deepEqual(enPause(), []);
+    const { events } = await Journal.read({ id: String(lea._id), isAdmin: true });
+    for (const texte of ['Règles en pause pendant 2 h : Salon', 'Pause des règles annulée : Salon']) {
+        assert.deepEqual(events.filter(({ text }) => text === texte).map(({ how, person }) => [how, person])[0], ['À la voix', 'Léa'], texte);
+    }
+
+    // Ce qui revient du navigateur est relu, et une pièce sans règle n'en met aucune en pause.
+    const bonne = { action: 'pause', rooms: ['Salon'], minutes: 60 };
+    for (const [corps, statut] of [
+        [{}, 400], [{ ...bonne, action: 'set' }, 400], [{ ...bonne, rooms: [] }, 400], [{ ...bonne, rooms: 'Salon' }, 400], [{ ...bonne, rooms: [3] }, 400], [{ ...bonne, minutes: null }, 400],
+        [{ ...bonne, minutes: 0 }, 400], [{ ...bonne, minutes: 1441 }, 400], [{ ...bonne, minutes: '60' }, 400], [{ ...bonne, rooms: ['Salon', 'Cave'] }, 409],
+    ]) assert.equal((await confirmerPause(corps)).status, statut, JSON.stringify(corps));
+    assert.equal((await confirmerPause(bonne, {})).status, 401);
+    assert.deepEqual(enPause(), []);
 });
 
 test('ce qui est allumé : la réponse suit la maison, sans rien y changer', async () => {

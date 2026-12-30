@@ -2,7 +2,7 @@
 const { understand } = require('./comprendre');
 
 /**
- * ear : { listen(samples, options) } ; house : { lamps, ambiances, sensors }, comme pour understand().
+ * ear : { listen(samples, options) } ; house : { lamps, ambiances, sensors, rooms }, comme pour understand().
  * Rend { text, print, order } : ce qui a été entendu, l'empreinte de la voix et l'ordre compris, ou son refus.
  */
 exports.hear = async function (ear, samples, house) {
@@ -17,6 +17,9 @@ exports.hear = async function (ear, samples, house) {
     const isAnswer = second.type === 'question' || second.type === 'temperature';
     // Ni un réveil : « réveille-moi à guitare » n'allume rien, et un « pas de réveil » ne peut pas en régler un.
     const isAlarm = second.type === 'alarm' && !(order.isNoAlarm && second.action === 'set');
-    const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && second.type !== 'timer') || (order.isAlarm && !isAlarm);
+    // Pareil pour les règles d'une pièce : un temps entendu les met en pause, il ne les reprend pas.
+    const isPause = second.type === 'pause' && !((order.isNoResume || order.isTimed) && second.action === 'resume');
+    const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && !isPause && second.type !== 'timer')
+        || (order.isAlarm && !isAlarm) || (order.isPause && !isPause);
     return second.type === 'refused' || isLost ? { text, print, order } : { text: again.text, print, order: second };
 };

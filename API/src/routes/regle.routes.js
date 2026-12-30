@@ -7,6 +7,7 @@ router.get('/', loggedIn, regleController.getAll);
 router.post('/', loggedIn, regleController.create);
 // Avant /:id.
 router.put('/pause', loggedIn, regleController.setPause);
+router.post('/pause/confirm', loggedIn, regleController.confirmPause);
 router.put('/:id', loggedIn, regleController.replace);
 router.delete('/:id', loggedIn, regleController.remove);
 
