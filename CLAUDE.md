@@ -49,7 +49,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   qu'il possède ailleurs, et le compte en dernier ; ce qu'un compte possède de plus un jour s'efface dans `remove` (`user.controller.js`).
   Un test sans base annonce ses comptes par `User.trust({ x: false, chef: true })` (identifiant : administrateur ou non).
 - Règles des comptes à ne pas casser, à cause de la connexion automatique (quiconque joint l'API est alors administrateur) : l'API ne crée que des
-  comptes simples ; changer son propre mot de passe demande l'actuel ; celui d'un autre administrateur ne se change pas (on entrerait dans
+  comptes simples ; changer son propre mot de passe demande l'actuel ; un compte simple ne change que le sien (`PUT /user/:id/password` n'a pas
+  `adminOnly`, c'est `setPassword` qui refuse) ; celui d'un autre administrateur ne se change pas (on entrerait dans
   son compte pour y enregistrer un téléphone et ouvrir la porte) ; on ne supprime pas son propre compte, il reste donc un administrateur.
 - Le modèle stocke un mot de passe déjà haché ; toute réponse passe par `userMapper`, qui le retire.
 - Lampes : `src/models/lumos.model.js`, en mémoire et pas en base, car la carte fait foi et redonne tout chaque seconde.
@@ -168,8 +169,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   pas dans ce mode. Tests : `src/app/auto-login.spec.ts`. Essayer : `MAISON_CONNEXION_AUTO=1 npm run demo`.
 - `Core/infoServer/` : le modèle d'une page qui se relit seule (toutes les 30 s) et garde ses derniers chiffres en panne. Son
   test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
-- `Core/comptes/` : pour un administrateur (`adminGuard`), ouverte depuis Infos : ni onglet, ni place dans l'en-tête. Changer son propre mot de
-  passe rend un jeton neuf, gardé là où était l'ancien (`replaceToken`). Reprend la feuille de style des ambiances, comme `Core/regles/`.
+- `Core/comptes/` : pour un administrateur (`adminGuard`), ouverte depuis Infos : ni onglet, ni place dans l'en-tête. Reprend la feuille de style des ambiances, comme `Core/regles/`.
+- `Core/mot-de-passe/` : chacun y change le sien, compte simple compris ; ouverte depuis Infos et Comptes. L'API rend un jeton neuf, gardé là où
+  était l'ancien (`replaceToken`). Reprend les feuilles de style des ambiances et des comptes.
 - `Core/lumos/` : les lampes, relues chaque seconde sauf page cachée. La page montre l'état demandé tout de suite, puis l'état
   réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
   reconnaît à `card` et `id` ensemble. Un curseur envoie à chaque mouvement : `order()` espace les ordres d'une lampe de

@@ -60,17 +60,46 @@ test('créer un compte, changer son mot de passe, le supprimer : son appareil es
     await context.close();
 });
 
-test('changer son propre mot de passe : l’actuel est demandé, cet appareil reste connecté', async ({ page }) => {
-    await login(page, 'admin@exemple.test');
-    await openAccounts(page);
-    await page.getByRole('button', { name: 'Changer le mot de passe : admin' }).click();
+// Depuis Infos, avec un premier essai où l'actuel est faux.
+async function changeMine(page) {
+    await expect(page.getByRole('heading', { level: 1, name: 'Changer mon mot de passe' })).toBeVisible();
     await page.getByLabel('Mot de passe actuel').fill('faux');
     await page.getByLabel('Nouveau mot de passe').fill('nouveau-mdp');
     await page.getByRole('button', { name: 'Changer', exact: true }).click();
     await expect(page.getByRole('alert')).toHaveText('Le mot de passe actuel n’est pas le bon.');
+    await expectToFit(page);
     await page.getByLabel('Mot de passe actuel').fill('demo');
     await page.getByRole('button', { name: 'Changer', exact: true }).click();
     await expect(page.getByRole('status')).toContainText('Votre mot de passe est changé.');
-    await expect(page.getByRole('listitem')).toHaveCount(2);
+}
+
+test('un compte simple change son mot de passe : cet appareil reste connecté, l’autre non', async ({ page, maison, browser }) => {
+    const context = await browser.newContext({ baseURL: maison.url });
+    const other = await context.newPage();
+    await login(other, 'membre@exemple.test');
+
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Infos');
+    await page.getByRole('link', { name: 'Changer mon mot de passe' }).click();
+    await expect(page.getByText('Compte de membre (membre@exemple.test)')).toBeVisible();
+    await changeMine(page);
     await open(page, 'Lumos');
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'Lumos' })).toBeVisible();
+
+    await expect(other.getByRole('button', { name: 'Connexion' })).toBeVisible();
+    await signIn(other, 'membre@exemple.test', 'demo');
+    await expect(other.getByText('Veuillez vérifier vos informations')).toBeVisible();
+    await signIn(other, 'membre@exemple.test', 'nouveau-mdp');
+    await expect(other.getByRole('heading', { level: 1, name: 'Lumos' })).toBeVisible();
+    await context.close();
+});
+
+test('un administrateur change le sien depuis la page Comptes', async ({ page }) => {
+    await login(page, 'admin@exemple.test');
+    await openAccounts(page);
+    await page.getByRole('link', { name: 'Changer le mot de passe : admin' }).click();
+    await changeMine(page);
+    await openAccounts(page);
+    await expect(page.getByRole('listitem')).toHaveCount(2);
 });

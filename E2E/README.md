@@ -1,6 +1,6 @@
 # Essais de bout en bout
 
-Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » comme une personne, en largeur téléphone (390 px) puis ordinateur (1280 px) : allumer une lampe, lancer une ambiance, la laisser partir seule à l'heure réglée, suivre le coucher du soleil, partir en mode absence, ouvrir la porte, la verrouiller par une ambiance, lire le journal, créer puis supprimer un compte. Il faut Node 26 ou plus.
+Un vrai navigateur (Chromium, piloté par Playwright) se sert de « Maison » comme une personne, en largeur téléphone (390 px) puis ordinateur (1280 px) : allumer une lampe, lancer une ambiance, la laisser partir seule à l'heure réglée, suivre le coucher du soleil, partir en mode absence, ouvrir la porte, la verrouiller par une ambiance, lire le journal, créer puis supprimer un compte, changer son mot de passe. Il faut Node 26 ou plus.
 
 ## Lancer
 
