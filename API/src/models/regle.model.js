@@ -13,6 +13,8 @@ const MAX_REGLES = 50;
 const MAX_OFF_MINUTES = 240;
 // Un capteur muet depuis plus longtemps ne dit plus si quelqu'un vient d'entrer ou était déjà là.
 const LOST_AFTER_MS = MINUTE_MS;
+// Une règle qui n'éteint jamais ne dit pas au bout de combien de minutes sa pièce compte comme vide.
+const EMPTY_AFTER_MINUTES = 5;
 
 const targetSchema = new mongoose.Schema({
     card: { type: String, required: true },
@@ -40,6 +42,10 @@ const rooms = new Map();
 const lit = new Set();
 // Parmi elles, celles dont l'extinction est au journal : l'ordre repart tant que la carte ne l'a pas suivi.
 const leaving = new Set();
+// « card/id » des lampes vues vraiment allumées au dernier échange, puis de celles éteintes par quelqu'un, pas par une règle :
+// interrupteur, page, voix ou ambiance. Elles attendent que la pièce soit restée vide pour se rallumer seules.
+const shining = new Set();
+const refused = new Set();
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const pick = ({ card, id }) => ({ card, id });
@@ -106,16 +112,16 @@ exports.remove = async function (id) {
     regles.delete(id);
 };
 
-// Note qui est où, d'après les capteurs rendus par Capteur.read(). Rend les pièces où quelqu'un vient d'entrer :
-// personne juste avant, à coup sûr. Au démarrage de l'API, un dormeur ne doit pas voir sa lampe s'allumer.
+// Note qui est où, d'après les capteurs rendus par Capteur.read(). Rend les pièces où quelqu'un vient d'entrer
+// (« card/id » du capteur → depuis combien de ms elle était vide) : personne juste avant, à coup sûr. Au démarrage de l'API, un dormeur ne doit pas voir sa lampe s'allumer.
 exports.notice = function (card, sensors) {
     const now = Date.now();
-    const arrivals = new Set();
+    const arrivals = new Map();
     for (const { id, measures: { presence } } of sensors) {
         if (typeof presence !== 'boolean') continue;
         const key = keyOf({ card, id });
         const before = rooms.get(key);
-        if (presence && before && !before.isPresent && now - before.seenAt < LOST_AFTER_MS) arrivals.add(key);
+        if (presence && before && !before.isPresent && now - before.seenAt < LOST_AFTER_MS) arrivals.set(key, now - before.presentAt);
         rooms.set(key, { isPresent: presence, seenAt: now, presentAt: presence ? now : before?.presentAt ?? now });
     }
     return arrivals;
@@ -132,6 +138,20 @@ function lampsOf(regle, lamps) {
     return [lamps.get(keyOf(regle.lamp)) ?? { ...regle.lamp, name: Lumos.nameOf(regle.lamp), isOnline: false }];
 }
 
+// À lire avant turnOff, qui oublie ce que les règles viennent d'éteindre.
+function noticeRefusals(lamps) {
+    for (const [key, lamp] of lamps) {
+        if (!lamp.isOnline) continue;
+        if (isOn(lamp)) {
+            refused.delete(key);
+            // Un ordre d'allumer jamais suivi ne doit pas passer pour une lampe éteinte à la main.
+            if (lamp.isActive) shining.add(key);
+        } else if (shining.delete(key) && !leaving.has(key)) {
+            refused.add(key);
+        }
+    }
+}
+
 function lightUp(arrivals, lamps) {
     if (arrivals.size === 0) return;
     // Lampes déjà réglées à ce tour, par cette règle ou une autre.
@@ -140,8 +160,10 @@ function lightUp(arrivals, lamps) {
         const { sensor, room, offAfterMinutes, isEnabled, from, to } = regle;
         if (!isEnabled || !arrivals.has(keyOf(sensor)) || (from !== null && !Soleil.isBetween(from, to))) continue;
         const targets = lampsOf(regle, lamps);
+        // Un capteur perd souvent quelqu'un d'immobile : le revoir n'est pas une arrivée pour une lampe qu'il vient d'éteindre.
+        const wasEmpty = arrivals.get(keyOf(sensor)) >= (offAfterMinutes ?? EMPTY_AFTER_MINUTES) * MINUTE_MS;
         // Déjà allumée : elle n'est pas à la règle, qui ne l'éteindra pas.
-        const dark = targets.filter((lamp) => !lighted.has(keyOf(lamp)) && !isOn(lamp));
+        const dark = targets.filter((lamp) => !lighted.has(keyOf(lamp)) && !isOn(lamp) && (wasEmpty || !refused.has(keyOf(lamp))));
         for (const lamp of dark) {
             lighted.add(keyOf(lamp));
             if (lamp.isOnline) Lumos.order(lamp.card, lamp.id, { isActive: true });
@@ -194,17 +216,19 @@ function turnOff(lamps) {
 // À chaque échange avec une carte, donc environ chaque seconde. arrivals : rendu par notice().
 exports.run = function (arrivals) {
     const lamps = new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
+    noticeRefusals(lamps);
     turnOff(lamps);
     lightUp(arrivals, lamps);
 };
 
-// Pendant une absence, plus aucune lampe n'appartient aux règles.
+// Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout.
 exports.pause = () => {
-    lit.clear();
-    leaving.clear();
+    for (const known of [lit, leaving, shining, refused]) known.clear();
 };
 
 exports.clear = async function () {
-    for (const known of [regles, rooms, lit, leaving]) known.clear();
+    exports.pause();
+    regles.clear();
+    rooms.clear();
     await Regle.deleteMany({});
 };

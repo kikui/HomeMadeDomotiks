@@ -200,7 +200,9 @@ curl -X POST http://127.0.0.1:7000/api/v1/regles \
 - `from`, `to` : heures où la règle allume, à l'heure de la maison (`TIME_ZONE`), minuit compris, ou [d'après le soleil](#suivre-le-soleil) ; `null` : toujours ;
 - `isEnabled` : `true` par défaut.
 
-Une lampe allumée à la main n'est jamais éteinte par une règle, même si le reste de sa pièce l'est. Les lampes d'une pièce sont celles
+Une lampe allumée à la main n'est jamais éteinte par une règle, même si le reste de sa pièce l'est. Une lampe que quelqu'un éteint (interrupteur, page, voix, ambiance,
+même lancée par un horaire) ne se rallume qu'à une arrivée dans une pièce restée vide pendant `offAfterMinutes` (5 minutes si `null`) : un capteur qui perd
+quelqu'un d'immobile puis le revoit ne la rallume pas. Un redémarrage de l'API ou une absence l'oublie. Les lampes d'une pièce sont celles
 que les cartes annoncent au moment où quelqu'un entre : une lampe ajoutée plus tard suit la règle sans y toucher. Une lampe servie par plusieurs pièces attend que toutes
 soient vides. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.

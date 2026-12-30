@@ -209,6 +209,102 @@ test('la main garde le dernier mot : lampe allumée à la main jamais éteinte, 
     assert.deepEqual(allumees(), ['plafond'], 'rallumée à la main : elle n’est plus à la règle');
 });
 
+// Le capteur perd quelqu'un d'immobile, puis le revoit.
+async function perdre(piece, duree) {
+    await occuper(piece, false);
+    await passer(duree);
+    await occuper(piece, true);
+}
+
+test('éteinte à l’interrupteur : elle ne se rallume pas tant que la pièce n’est pas restée vide', async () => {
+    await creer();
+    await occuper('salon', true);
+    carte.press('plafond');
+    await passer();
+    for (const duree of [0, 2 * MINUTE, 4 * MINUTE, 4 * MINUTE]) {
+        await perdre('salon', duree);
+        assert.deepEqual(allumees(), [], `${duree / MINUTE} min sans être vu`);
+    }
+    await perdre('salon', 5 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond'], 'pièce restée vide');
+    await occuper('salon', false);
+    await passer(5 * MINUTE);
+    assert.deepEqual(allumees(), [], 'elle est de nouveau à la règle');
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond'], 'éteinte par la règle : elle se rallume aussitôt');
+});
+
+test('éteinte depuis la page ou par une ambiance : pareil ; les autres lampes de la pièce suivent la règle', async () => {
+    await creer(PIECE);
+    await occuper('salon', true);
+    assert.equal((await appeler('PUT', '/lumos/demo/plafond', { isActive: false })).status, 202);
+    await passer();
+    await perdre('salon', MINUTE);
+    assert.deepEqual(allumees(), ['bande']);
+
+    // Rallumée puis reprise par la main : oubliée une fois rallumée, retenue une fois éteinte.
+    carte.press('plafond');
+    await passer();
+    const ambiance = await (await appeler('POST', '/ambiances', {
+        name: 'Film', lamps: [{ card: 'demo', id: 'plafond', isActive: false }, { card: 'demo', id: 'bande', isActive: true }],
+    })).json();
+    assert.equal((await appeler('POST', `/ambiances/${ambiance.id}/launch`)).status, 202);
+    await passer();
+    await perdre('salon', MINUTE);
+    assert.deepEqual(allumees(), ['bande']);
+    await perdre('salon', 5 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond', 'bande']);
+});
+
+test('éteinte à la main, règle qui n’éteint jamais : la pièce compte comme vide après 5 minutes', async () => {
+    await creer({ offAfterMinutes: null });
+    await occuper('salon', true);
+    carte.press('plafond');
+    await passer();
+    await perdre('salon', 4 * MINUTE);
+    assert.deepEqual(allumees(), []);
+    await perdre('salon', 5 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('éteinte à la main dans une pièce : entrer dans l’autre, vide jusque-là, l’allume', async () => {
+    await creer();
+    await creer(CHAMBRE);
+    await passer(5 * MINUTE);
+    await occuper('salon', true);
+    carte.press('plafond');
+    await passer();
+    await perdre('salon', MINUTE);
+    assert.deepEqual(allumees(), []);
+    await occuper('chambre', true);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('un ordre d’allumer que la carte n’a pas suivi ne passe pas pour une lampe éteinte à la main', async () => {
+    await creer();
+    presence.salon = true;
+    await carte.sync();
+    // L'ordre attendait : oublié après 5 secondes, avant que la carte ne revienne.
+    mock.timers.tick(10 * SECONDE);
+    await passer();
+    assert.deepEqual(allumees(), []);
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('une absence fait oublier les lampes éteintes à la main', async () => {
+    await creer();
+    await occuper('salon', true);
+    carte.press('plafond');
+    await passer();
+    await partir();
+    await passer();
+    await appeler('PUT', '/absence', { isActive: false });
+    await passer();
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
 test('deux pièces pour une lampe : elle attend que les deux soient vides', async () => {
     await creer();
     await creer({ ...CHAMBRE, offAfterMinutes: 1 });
@@ -261,7 +357,7 @@ test('capteur sur une carte, lampe sur une autre ; carte de la lampe hors ligne 
     garage.press('plafond');
     await garage.sync();
     await occuper('salon', false);
-    await passer(MINUTE);
+    await passer(5 * MINUTE);
     await occuper('salon', true);
     await garage.sync();
     await garage.sync();
