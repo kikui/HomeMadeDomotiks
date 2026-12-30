@@ -50,6 +50,8 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance ou le robot |
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
+| `GET /reveils`, `POST /reveils` | compte connecté | lister, créer les réveils en lumière |
+| `PUT /reveils/:id`, `DELETE /reveils/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `GET /journal` | compte connecté | ce qui s'est passé ces 8 derniers jours ; pour un compte simple, sans les ouvertures de la porte ni le nom des autres |
@@ -231,6 +233,30 @@ empêché (batterie, bloqué, muet) à l'heure dite : il se fait encore dans les
 Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
 ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints ou `POSITION` pas réglée.
 
+## Réveils en lumière
+
+Une lampe monte doucement de 1 % à l'intensité voulue, atteinte à l'heure réglée, les jours choisis :
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/reveils \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' \
+  -d '{"lamp":{"card":"demo","id":"bande"},"brightness":80,"minutes":30,"time":"07:00","days":[1,2,3,4,5]}'
+# {"id":"…","lamp":{"card":"demo","id":"bande"},"brightness":80,"minutes":30,"time":"07:00","days":[1,2,3,4,5],"isEnabled":true,"isRising":false,"last":null}
+```
+
+- `lamp` : une lampe à intensité réglable ; `brightness` : de 1 à 100 % ; `minutes` : la durée de la montée, de 1 à 120 (30 par défaut), avant `time` ;
+- `time` : `HH:MM`, à l'heure de la maison (`TIME_ZONE`) ; `days` : de 1 (lundi) à 7 (dimanche), le jour de cette heure : la montée d'un réveil à 0 h 10 commence la veille ;
+- `isRising` : la lampe monte en ce moment ;
+- `last` : le dernier réveil, `{"at":"…","note":null,"problem":null}` ; `note` dit pourquoi il n'est pas allé au bout (« Lampe déjà allumée »), `problem` ce qui est en panne.
+
+Dès que la lampe change autrement (interrupteur, page, voix, ambiance, minuterie : éteinte, plus forte, plus douce ou d'une autre couleur), la montée s'arrête
+pour ce jour-là et la lampe reste comme on l'a mise. Déjà allumée au début, elle ne change pas. Arrivée à l'heure, elle reste allumée jusqu'à ce qu'on l'éteigne ; elle
+retrouve alors l'intensité d'avant le réveil, sauf si quelqu'un en a choisi une autre. La couleur ne change jamais.
+
+Pendant le mode absence, le réveil passe son tour, sans rattrapage au retour ; partir pendant la montée l'arrête. Un redémarrage de l'API la reprend. Carte débranchée au début : il commence à
+son retour et monte plus vite, jusqu'à 10 minutes après l'heure ; au-delà, il est raté et le journal le dit. Réglé pendant le temps de la montée, il commence aussitôt ; modifié pendant qu'il monte,
+il s'arrête. Refus : `400` réveil mal formé ou lampe sans intensité réglable, `404` réveil inconnu, `409` 20 réveils atteints.
+
 ## Suivre le soleil
 
 Partout où un horaire ou une règle attend une heure (`time`, `from`, `to`), elle peut suivre le soleil : `sunset` (coucher),
@@ -250,7 +276,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/absence \
 # {"isActive":true,"simulates":true,"cleans":true,"since":"…","stillOn":[{"card":"demo","id":"plafond","name":"Plafonnier"}],"robotProblem":null,"doorProblem":null}
 ```
 
-Tout s'éteint, les règles et les horaires se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
+Tout s'éteint, les règles, les horaires et les réveils se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
 pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
 une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
 d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant.
@@ -448,7 +474,7 @@ Changer de secret déconnecte tous les utilisateurs.
 | `MAISON_CONNEXION_AUTO` | aucune : mot de passe obligatoire | `1` : connexion automatique, voir plus bas |
 | `CARD_KEY` | aucune : cartes refusées (`503`) | clé que les cartes présentent |
 | `MONGO_URL` | `mongodb://127.0.0.1:27017/api` | base de données |
-| `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles, les horaires et la présence simulée |
+| `TIME_ZONE` | `Europe/Paris` | fuseau de la maison, pour les règles, les horaires, les réveils et la présence simulée |
 | `POSITION` | aucune : rien ne suit le soleil | latitude et longitude de la maison, comme `48.85,2.35` ; latitude de -65 à 65 |
 | `ROBOT` | `simule` | robot aspirateur à piloter ; seul le robot simulé existe pour l'instant |
 | `VOIX_MODELES` | `API/modeles` | dossier des modèles de la commande vocale |

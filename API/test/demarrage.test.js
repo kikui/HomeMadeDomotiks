@@ -254,3 +254,23 @@ test('server.js arrêté net puis relancé : la règle éteint encore ce qu’el
         await client.close();
     }
 });
+
+test('server.js reprend les réveils et finit celui dont l’heure est passée pendant un arrêt', async () => {
+    const client = await new MongoClient(env.MONGO_URL).connect();
+    const reveils = client.db().collection('reveils');
+    const endsAt = new Date(Date.now() - 3_600_000);
+    await reveils.insertOne({
+        lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 30, time: '07:00', days: [1], isEnabled: true, handled: '2020-01-01 00:00',
+        climb: { moment: '2020-01-06 07:00', startedAt: new Date(endsAt - 1_800_000), endsAt, given: 12, color: null },
+    });
+    const { sortie, enfant } = await lancer('server.js', { jusqua: DEMARRE });
+    try {
+        assert.match(sortie, DEMARRE);
+        for (let i = 0; i < 100 && (await reveils.findOne()).climb; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+        const { climb, handled, last } = await reveils.findOne();
+        assert.deepEqual([climb, handled, last.problem], [null, '2020-01-06 07:00', 'Carte hors ligne ou serveur arrêté avant la fin']);
+    } finally {
+        enfant.kill();
+        await client.close();
+    }
+});

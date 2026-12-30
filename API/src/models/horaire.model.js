@@ -1,7 +1,7 @@
 // Les horaires : une ambiance ou le robot aspirateur, lancés seuls, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
 // Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
 const mongoose = require('mongoose');
-const { momentOf } = require('../helpers/clock');
+const { isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
@@ -14,7 +14,6 @@ const MAX_HORAIRES = 50;
 // API arrêtée, carte débranchée ou robot empêché à l'heure dite : le lancement part encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
-const DAY_MS = 24 * 60 * 60_000;
 
 const Horaire = mongoose.model('horaires', new mongoose.Schema({
     // Ce qui se lance : « ambiance » ou « robot ».
@@ -49,19 +48,13 @@ function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handl
 const toHoraire = ({ id, action, ambiance, time, days, isEnabled, last }) =>
     ({ id, action, ambiance, time, days, isEnabled, last: last && { at: last.at.toISOString(), problem: last.problem } });
 
-const weekday = (day) => new Date(day).getUTCDay() || 7;
-const shiftDay = (day, days) => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
-
 async function read(source) {
     const { action = 'ambiance', ambiance = null, time, days, isEnabled = true } = source ?? {};
     if (action !== 'ambiance' && action !== 'robot') fail(400, 'action : ambiance ou robot');
     if (action === 'ambiance' && typeof ambiance !== 'string') fail(400, "ambiance : l'identifiant d'une ambiance");
     if (action === 'robot' && ambiance !== null) fail(400, 'ambiance : null pour un horaire du robot');
     if (!Soleil.isMoment(time)) fail(400, 'Heure : HH:MM, ou sunrise ou sunset, à 180 minutes près (sunset+15)');
-    if (!Array.isArray(days) || days.length === 0 || new Set(days).size !== days.length
-        || !days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)) {
-        fail(400, 'Jours : au moins un, de 1 (lundi) à 7 (dimanche)');
-    }
+    if (!isDays(days)) fail(400, 'Jours : au moins un, de 1 (lundi) à 7 (dimanche)');
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
     // Éteint, il s'enregistre quand même : c'est ainsi qu'on l'arrête.
     if (isEnabled) Soleil.requirePosition(time);
