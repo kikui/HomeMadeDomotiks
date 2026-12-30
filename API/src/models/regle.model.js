@@ -1,4 +1,5 @@
-// Les règles automatiques : quelqu'un entre dans une pièce, une lampe s'allume ; la pièce reste vide, elle s'éteint.
+// Les règles automatiques : quelqu'un entre dans une pièce, une lampe (ou toutes celles d'une pièce) s'allume ; la pièce reste
+// vide, elle s'éteint.
 // En base, et toutes en mémoire (load) : elles servent à chaque échange avec une carte, base arrêtée comprise.
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
@@ -20,7 +21,9 @@ const targetSchema = new mongoose.Schema({
 
 const Regle = mongoose.model('regles', new mongoose.Schema({
     sensor: { type: targetSchema, required: true },
-    lamp: { type: targetSchema, required: true },
+    // Ce qu'elle allume : une lampe, ou toutes celles d'une pièce (nommée comme les cartes la nomment). L'autre est null.
+    lamp: { type: targetSchema, default: null },
+    room: { type: String, default: null },
     // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
     offAfterMinutes: { type: Number, default: null },
     // « HH:MM », heure de la maison, ou « sunset+15 » (helpers/soleil.js) ; null tous les deux : à toute heure.
@@ -40,8 +43,9 @@ const leaving = new Set();
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const pick = ({ card, id }) => ({ card, id });
-const toRegle = ({ _id, sensor, lamp, offAfterMinutes, from, to, isEnabled }) =>
-    ({ id: _id.toString(), sensor: pick(sensor), lamp: pick(lamp), offAfterMinutes, from, to, isEnabled });
+// Une règle enregistrée avant les pièces n'a pas de room.
+const toRegle = ({ _id, sensor, lamp, room = null, offAfterMinutes, from, to, isEnabled }) =>
+    ({ id: _id.toString(), sensor: pick(sensor), lamp: lamp && pick(lamp), room, offAfterMinutes, from, to, isEnabled });
 
 function readTarget(target, name) {
     if (!Lumos.isId(target?.card) || !Lumos.isId(target?.id)) {
@@ -52,9 +56,11 @@ function readTarget(target, name) {
 
 // Ce que le client envoie, vérifié. Un capteur ou une lampe absents en ce moment sont acceptés : carte débranchée.
 function read(source) {
-    const { offAfterMinutes = null, from = null, to = null, isEnabled = true } = source ?? {};
+    const { room = null, offAfterMinutes = null, from = null, to = null, isEnabled = true } = source ?? {};
     const sensor = readTarget(source?.sensor, 'sensor');
-    const lamp = readTarget(source.lamp, 'lamp');
+    if (room !== null && !Lumos.isRoom(room)) fail(400, 'room : 1 à 40 caractères, ou null');
+    if (room !== null && (source.lamp ?? null) !== null) fail(400, 'lamp ou room : une lampe ou une pièce, pas les deux');
+    const lamp = room === null ? readTarget(source.lamp, 'lamp') : null;
     if (offAfterMinutes !== null && !(Number.isInteger(offAfterMinutes) && offAfterMinutes >= 1 && offAfterMinutes <= MAX_OFF_MINUTES)) {
         fail(400, `offAfterMinutes : entier de 1 à ${MAX_OFF_MINUTES}, ou null`);
     }
@@ -65,7 +71,7 @@ function read(source) {
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
     // Éteinte, elle s'enregistre quand même : c'est ainsi qu'on l'arrête.
     if (isEnabled) Soleil.requirePosition(from, to);
-    return { sensor, lamp, offAfterMinutes, from, to, isEnabled };
+    return { sensor, lamp, room: room?.trim() ?? null, offAfterMinutes, from, to, isEnabled };
 }
 
 const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
@@ -117,33 +123,54 @@ exports.notice = function (card, sensors) {
 
 const isOn = (lamp) => lamp.wanted?.isActive ?? lamp.isActive;
 
+const serves = (regle, lamp) => (regle.room === null ? keyOf(regle.lamp) === keyOf(lamp) : Lumos.isInRoom(lamp, regle.room));
+const namesOf = (lamps) => lamps.map(({ name }) => name).join(', ');
+
+// Les lampes d'une règle. La sienne peut n'avoir jamais été annoncée : elle compte comme hors ligne.
+function lampsOf(regle, lamps) {
+    if (regle.room !== null) return [...lamps.values()].filter((lamp) => serves(regle, lamp));
+    return [lamps.get(keyOf(regle.lamp)) ?? { ...regle.lamp, name: Lumos.nameOf(regle.lamp), isOnline: false }];
+}
+
 function lightUp(arrivals, lamps) {
     if (arrivals.size === 0) return;
+    // Lampes déjà réglées à ce tour, par cette règle ou une autre.
     const lighted = new Set();
-    for (const { sensor, lamp: target, offAfterMinutes, isEnabled, from, to } of regles.values()) {
+    for (const regle of regles.values()) {
+        const { sensor, room, offAfterMinutes, isEnabled, from, to } = regle;
         if (!isEnabled || !arrivals.has(keyOf(sensor)) || (from !== null && !Soleil.isBetween(from, to))) continue;
-        const key = keyOf(target);
-        const lamp = lamps.get(key);
-        if (lamp && isOn(lamp) && !lighted.has(key)) continue;
-        if (!lighted.has(key)) {
-            if (lamp?.isOnline) Lumos.order(lamp.card, lamp.id, { isActive: true });
-            const how = `Règle : quelqu'un est entré (${Capteur.roomOf(sensor)})`;
-            Journal.note(lamp?.isOnline ? { text: `Allumé : ${lamp.name}`, how }
-                : { text: `Pas allumé : ${Lumos.nameOf(target)}`, how, problem: 'Sa carte est hors ligne' });
+        const targets = lampsOf(regle, lamps);
+        // Déjà allumée : elle n'est pas à la règle, qui ne l'éteindra pas.
+        const dark = targets.filter((lamp) => !lighted.has(keyOf(lamp)) && !isOn(lamp));
+        for (const lamp of dark) {
+            lighted.add(keyOf(lamp));
+            if (lamp.isOnline) Lumos.order(lamp.card, lamp.id, { isActive: true });
         }
-        lighted.add(key);
-        if (!lamp?.isOnline) continue;
-        leaving.delete(key);
-        if (offAfterMinutes !== null) lit.add(key);
+        for (const lamp of targets) {
+            const key = keyOf(lamp);
+            if (!lamp.isOnline || !lighted.has(key)) continue;
+            leaving.delete(key);
+            if (offAfterMinutes !== null) lit.add(key);
+        }
+
+        const how = `Règle : quelqu'un est entré (${Capteur.roomOf(sensor)})`;
+        const [on, lost] = [dark.filter((lamp) => lamp.isOnline), dark.filter((lamp) => !lamp.isOnline)];
+        if (on.length > 0) Journal.note({ text: `Allumé : ${namesOf(on)}`, how });
+        if (lost.length > 0) {
+            Journal.note({ text: `Pas allumé : ${namesOf(lost)}`, how, problem: `${lost.length > 1 ? 'Leur' : 'Sa'} carte est hors ligne` });
+        }
+        if (targets.length === 0) Journal.note({ text: `Pas allumé : ${room}`, how, problem: 'Aucune lampe connue dans cette pièce' });
     }
 }
 
 // Une lampe servie par plusieurs pièces attend que toutes soient vides.
 function turnOff(lamps) {
+    // Pièces vides → lampes éteintes : une seule ligne au journal pour toute une pièce.
+    const left = new Map();
     for (const key of lit) {
         const lamp = lamps.get(key);
         if (!lamp?.isOnline) continue;
-        const mine = [...regles.values()].filter((regle) => regle.isEnabled && keyOf(regle.lamp) === key);
+        const mine = [...regles.values()].filter((regle) => regle.isEnabled && serves(regle, lamp));
         // Éteinte à la main, ou plus aucune règle pour elle : ne plus s'en occuper.
         if ((!lamp.isActive && !lamp.wanted?.isActive) || !mine.some((regle) => regle.offAfterMinutes !== null)) {
             lit.delete(key);
@@ -159,8 +186,9 @@ function turnOff(lamps) {
         if (leaving.has(key)) continue;
         leaving.add(key);
         const empty = [...new Set(mine.map(({ sensor }) => Capteur.roomOf(sensor)))].join(', ');
-        Journal.note({ text: `Éteint : ${lamp.name}`, how: `Règle : plus personne (${empty})` });
+        left.set(empty, [...left.get(empty) ?? [], lamp]);
     }
+    for (const [empty, off] of left) Journal.note({ text: `Éteint : ${namesOf(off)}`, how: `Règle : plus personne (${empty})` });
 }
 
 // À chaque échange avec une carte, donc environ chaque seconde. arrivals : rendu par notice().

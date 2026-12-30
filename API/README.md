@@ -169,7 +169,7 @@ qui n'est jamais revenu. Rien n'est envoyé hors de l'application. Refus : `400`
 
 ## Règles automatiques
 
-Quelqu'un entre dans une pièce, une lampe s'allume ; la pièce reste vide, elle s'éteint :
+Quelqu'un entre dans une pièce, une lampe ou toute une pièce s'allume ; la pièce reste vide, ce que la règle a allumé s'éteint :
 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/regles \
@@ -177,11 +177,13 @@ curl -X POST http://127.0.0.1:7000/api/v1/regles \
   -d '{"sensor":{"card":"demo","id":"chambre"},"lamp":{"card":"demo","id":"chevet"},"offAfterMinutes":5,"from":"18:00","to":"08:00"}'
 ```
 
+- `lamp` : la lampe à allumer ; ou, à sa place, `room` : une pièce, comme les cartes la nomment (`"room":"Salon"`, majuscules ou non), pour en allumer toutes les lampes. L'autre est `null` ;
 - `offAfterMinutes` : minutes sans personne avant d'éteindre, de 1 à 240 ; `null` (par défaut) : ne jamais éteindre ;
 - `from`, `to` : heures où la règle allume, à l'heure de la maison (`TIME_ZONE`), minuit compris, ou [d'après le soleil](#suivre-le-soleil) ; `null` : toujours ;
 - `isEnabled` : `true` par défaut.
 
-Une lampe allumée à la main n'est jamais éteinte par une règle. Une lampe servie par plusieurs pièces attend que toutes
+Une lampe allumée à la main n'est jamais éteinte par une règle, même si le reste de sa pièce l'est. Les lampes d'une pièce sont celles
+que les cartes annoncent au moment où quelqu'un entre : une lampe ajoutée plus tard suit la règle sans y toucher. Une lampe servie par plusieurs pièces attend que toutes
 soient vides. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.
 

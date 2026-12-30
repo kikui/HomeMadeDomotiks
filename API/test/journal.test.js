@@ -226,6 +226,23 @@ test('une règle : allumé, puis éteint une seule fois, même si la carte tarde
     assert.deepEqual(await lignes(), attendu);
 });
 
+test('une règle pour toute une pièce : une seule ligne pour toutes ses lampes', async () => {
+    const salonEntre = { sensor: { card: 'demo', id: 'salon' }, offAfterMinutes: 5 };
+    await Regle.create({ ...salonEntre, room: 'Salon' });
+    await Regle.create({ ...salonEntre, room: 'Cave' });
+    await passer();
+    salon = true;
+    await passer();
+    salon = false;
+    await passer();
+    await passer(6 * MINUTE);
+    assert.deepEqual(await lignes(), [
+        ['Allumé : Plafonnier, Bande LED', "Règle : quelqu'un est entré (Salon)", null, null],
+        ['Pas allumé : Cave', "Règle : quelqu'un est entré (Salon)", null, 'Aucune lampe connue dans cette pièce'],
+        ['Éteint : Plafonnier, Bande LED', 'Règle : plus personne (Salon)', null, null],
+    ]);
+});
+
 test('une lampe qui n’obéit pas à l’extinction : une seule ligne', async () => {
     await Regle.create({ sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 1 });
     await passer();

@@ -75,9 +75,11 @@ const appeler = (method, chemin, corps, headers = connexion()) => fetch(`${url}/
 });
 const lire = async (chemin) => (await appeler('GET', chemin)).json();
 const REGLE = {
-    sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' },
+    sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, room: null,
     offAfterMinutes: 5, from: null, to: null, isEnabled: true,
 };
+// Tout le salon : le plafonnier et la bande LED.
+const PIECE = { ...REGLE, lamp: null, room: 'Salon' };
 const CHAMBRE = { ...REGLE, sensor: { card: 'demo', id: 'chambre' } };
 async function creer(modifs) {
     const res = await appeler('POST', '/regles', { ...REGLE, ...modifs });
@@ -124,6 +126,7 @@ test('règle mal formée 400, inconnue 404, trop nombreuses 409', async () => {
         ...[['18:00', null], [null, '08:00'], ['24:00', '08:00'], ['8:00', '09:00'], ['18:00', '18:00'], [18, 20], [{ $gt: '' }, '08:00'], ['sunset', null], ['sunset', 'sunset'], ['sunset+0', '08:00'], ['noon', '08:00']]
             .map(([from, to]) => ({ ...REGLE, from, to })),
         { ...REGLE, isEnabled: 'oui' },
+        { ...REGLE, room: 'Salon' }, { ...REGLE, lamp: null }, ...['', ' ', 'x'.repeat(41), 3, { $gt: '' }].map((room) => ({ ...PIECE, room })),
     ];
     for (const corps of mauvais) {
         assert.equal((await appeler('POST', '/regles', corps)).status, 400, JSON.stringify(corps));
@@ -271,6 +274,87 @@ test('supprimer une règle laisse sa lampe comme elle est', async () => {
     await appeler('DELETE', `/regles/${id}`);
     await occuper('salon', false);
     for (let i = 0; i < 10; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('toute une pièce : tout s’allume en entrant ; en partant, seulement ce que la règle a allumé s’éteint', async () => {
+    const { lamp, ...sansLampe } = PIECE;
+    const regle = await (await appeler('POST', '/regles', { ...sansLampe, room: ' salon ' })).json();
+    assert.deepEqual(regle, { id: regle.id, ...PIECE, room: 'salon' }, 'une pièce se reconnaît sans ses majuscules');
+    await Regle.load();
+    assert.deepEqual((await lire('/regles')).regles, [regle]);
+
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond', 'bande'], 'pas la lampe de la chambre');
+    await occuper('salon', false);
+    await passer(5 * MINUTE);
+    assert.deepEqual(allumees(), []);
+
+    carte.press('bande');
+    carte.press('chevet');
+    await passer();
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond', 'chevet', 'bande']);
+    await occuper('salon', false);
+    await passer(5 * MINUTE);
+    assert.deepEqual(allumees(), ['chevet', 'bande'], 'allumées à la main avant d’entrer');
+});
+
+test('toute une pièce : une lampe éteinte puis rallumée à la main n’est plus à la règle, les autres si', async () => {
+    await creer(PIECE);
+    await occuper('salon', true);
+    for (let i = 0; i < 2; i++) {
+        carte.press('bande');
+        await passer();
+    }
+    await occuper('salon', false);
+    await passer(5 * MINUTE);
+    assert.deepEqual(allumees(), ['bande']);
+});
+
+test('toute une pièce, sur deux cartes : celle hors ligne n’empêche pas l’autre, et ne s’allume pas à son retour', async () => {
+    const lampe = { id: 'applique', name: 'Applique', room: 'SALON', isActive: false };
+    const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [], lamps: [lampe] });
+    await garage.sync();
+    await creer(PIECE);
+    await occuper('salon', true);
+    for (let i = 0; i < 2; i++) await garage.sync();
+    assert.deepEqual([allumees(), allumees(garage)], [['plafond', 'bande'], ['applique']]);
+    await occuper('salon', false);
+    await garage.sync();
+    await passer(5 * MINUTE);
+    assert.deepEqual([allumees(), allumees(garage)], [[], ['applique']], 'carte muette au moment d’éteindre');
+    for (let i = 0; i < 2; i++) await garage.sync();
+    await passer();
+    for (let i = 0; i < 2; i++) await garage.sync();
+    assert.deepEqual(allumees(garage), [], 'éteinte à son retour');
+
+    await passer(MINUTE);
+    await occuper('salon', true);
+    for (let i = 0; i < 2; i++) await garage.sync();
+    assert.deepEqual([allumees(), allumees(garage)], [['plafond', 'bande'], []]);
+});
+
+test('une lampe servie par la règle d’une pièce et par la sienne attend que les deux pièces soient vides', async () => {
+    await creer(PIECE);
+    await creer({ ...CHAMBRE, offAfterMinutes: 1 });
+    await occuper('salon', true);
+    await occuper('chambre', true);
+    await occuper('salon', false);
+    for (let i = 0; i < 5; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await occuper('chambre', false);
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('une règle enregistrée avant les pièces marche encore', async () => {
+    const { room, ...ancienne } = REGLE;
+    await mongoose.connection.collection('regles').insertOne({ ...ancienne });
+    await Regle.load();
+    const [{ id, ...regle }] = (await lire('/regles')).regles;
+    assert.deepEqual(regle, REGLE);
+    await occuper('salon', true);
     assert.deepEqual(allumees(), ['plafond']);
 });
 

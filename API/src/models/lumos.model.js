@@ -24,6 +24,7 @@ const SETTING_NAMES = Object.keys(SETTINGS);
 const cards = new Map();
 
 const isId = (value) => typeof value === 'string' && ID.test(value);
+const isRoom = (value) => typeof value === 'string' && value.trim() !== '' && value.length <= 40;
 const isOnline = (card) => Date.now() - card.lastSeen < OFFLINE_AFTER_MS;
 
 // Les réglages demandés et pas encore confirmés, sinon null.
@@ -69,9 +70,7 @@ function checkSync({ protocol, card, lamps }) {
             fail(400, 'lamps.name : 1 à 40 caractères');
         }
         const { room = null } = lamp;
-        if (room !== null && (typeof room !== 'string' || room.trim() === '' || room.length > 40)) {
-            fail(400, 'lamps.room : 1 à 40 caractères, ou rien');
-        }
+        if (room !== null && !isRoom(room)) fail(400, 'lamps.room : 1 à 40 caractères, ou rien');
         if (readSettings(lamp, 'lamps.').isActive === undefined) fail(400, 'lamps.isActive : true ou false');
     }
 }
@@ -137,8 +136,13 @@ exports.nameOf = ({ card, id }) => cards.get(card)?.lamps.get(id)?.name ?? `${id
 // Les capteurs viennent des mêmes cartes.
 exports.isCardOnline = (cardId) => cards.has(cardId) && isOnline(cards.get(cardId));
 
-// Les ambiances décrivent leurs lampes avec les mêmes règles.
+// Deux cartes peuvent servir la même pièce, « Salon » ou « salon ».
+const roomKey = (room) => room?.trim().toLocaleLowerCase('fr');
+exports.isInRoom = (lamp, room) => roomKey(lamp.room) === roomKey(room);
+
+// Les ambiances et les règles décrivent leurs lampes avec les mêmes règles.
 exports.isId = isId;
+exports.isRoom = isRoom;
 exports.readSettings = readSettings;
 
 exports.clear = () => cards.clear();
