@@ -948,7 +948,20 @@ test('retour juste après un redémarrage de l’API, ou suivi d’un autre : la
         seTaire(HEURE);
         await reparler();
         assert.deepEqual(allumees(), [], quand);
+        assert.equal((await lignesDeRetour()).length, 1, quand);
+        await Journal.clear();
     }
+    // Un redémarrage plus court que l'absence de nouvelles de la carte : le journal le dit aussi.
+    await Absence.clear();
+    mock.timers.setTime(MIDI);
+    await passer();
+    await soireeSimulee();
+    mock.timers.tick(MINUTE);
+    await revenir();
+    await relancer();
+    await reparler();
+    assert.deepEqual(allumees(), []);
+    assert.equal((await lignesDeRetour()).length, 1);
 });
 
 test('retour, ordre d’allumer parti mais jamais confirmé : la lampe est éteinte aussi, redémarrage compris', async () => {

@@ -80,12 +80,15 @@ function simulated(lamps) {
     return draws.reduce((best, one) => (one.value > best.value ? one : best)).key;
 }
 
-// Repart de ce qui est en base.
+// isLate : elle ne s'éteindra pas à l'instant du retour, le journal le dira.
+const follow = (key, until, isLate) => leftOn.set(key, { until, refusals: Lumos.refusalsOf(targetOf(key)), isLate });
+
+// Repart de ce qui est en base : après un redémarrage, l'instant du retour est passé.
 function recall({ reached: known = [], leftOn: left = [] } = {}) {
     reached.clear();
     for (const [key, isActive] of known) reached.set(key, isActive);
     leftOn.clear();
-    for (const [key, until] of left) leftOn.set(key, { until, refusals: Lumos.refusalsOf(targetOf(key)), isLate: false });
+    for (const [key, until] of left) follow(key, until, true);
     savedText = remembered();
     launch = { isRunning: false, nextTryAt: 0, problem: null };
 }
@@ -198,7 +201,7 @@ exports.set = async function (source, by) {
         // Relu maintenant : une lampe a pu s'allumer pendant l'enregistrement.
         const left = isActive ? [] : findLeftOn();
         recall({ leftOn: changes.leftOn });
-        for (const [key, until] of left) if (!leftOn.has(key)) leftOn.set(key, { until, refusals: Lumos.refusalsOf(targetOf(key)), isLate: false });
+        for (const [key, until] of left) follow(key, until, false);
     }
     state = { ...state, ...kept };
     if (!isSame && !isActive) settle(true);
