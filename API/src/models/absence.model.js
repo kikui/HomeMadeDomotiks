@@ -8,6 +8,7 @@ const fail = require('../helpers/fail');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
+const Regle = require('./regle.model');
 const Robot = require('./robot.model');
 
 const ONLY_ID = 'maison';
@@ -31,6 +32,8 @@ const Absence = mongoose.model('absences', new mongoose.Schema({
     since: { type: Date, default: null },
     // Tiré au sort à chaque départ : sans lui, personne ne peut prévoir quelle lampe s'allumera.
     seed: { type: String, default: null },
+    // Voir reached, plus bas : sans lui, un redémarrage éteindrait la lampe de qui vient arroser les plantes.
+    reached: { type: [[mongoose.Schema.Types.Mixed]], default: [] },
 }, { versionKey: false }));
 
 const AT_HOME = { isActive: false, simulates: true, cleans: true, robotDue: false, since: null, seed: null };
@@ -40,6 +43,11 @@ let state = AT_HOME;
 const reached = new Map();
 // Le lancement du robot : un essai à la fois. problem : pourquoi le dernier a échoué, ou null.
 let launch = { isRunning: false, nextTryAt: 0, problem: null };
+
+// Ce qui est déjà en base de reached, en texte, et l'enregistrement en cours.
+let savedText = '[]';
+let saving = null;
+let hasFailed = false;
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 
@@ -59,17 +67,39 @@ function simulated(lamps) {
     return draws.reduce((best, one) => (one.value > best.value ? one : best)).key;
 }
 
-function forget() {
+function forget(known = []) {
     reached.clear();
+    for (const [key, isActive] of known) reached.set(key, isActive);
+    savedText = JSON.stringify([...reached]);
     launch = { isRunning: false, nextTryAt: 0, problem: null };
 }
 
 exports.load = async function () {
     const saved = await Absence.findById(ONLY_ID).lean();
     // AT_HOME d'abord : une absence enregistrée par une version plus ancienne n'a pas tous les champs.
-    state = saved ? { ...AT_HOME, ...saved, since: saved.since && saved.since.getTime() } : AT_HOME;
-    forget();
+    const { reached: known, ...rest } = saved ?? {};
+    state = { ...AT_HOME, ...rest, since: rest.since ? rest.since.getTime() : null };
+    forget(state.isActive ? known : []);
 };
+
+async function save() {
+    if (mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
+    const { since } = state;
+    try {
+        for (let text; state.since === since && (text = JSON.stringify([...reached])) !== savedText;) {
+            await Absence.updateOne({ _id: ONLY_ID, since }, { $set: { reached: JSON.parse(text) } });
+            if (state.since === since) savedText = text;
+        }
+        hasFailed = false;
+    } catch (err) {
+        // Une seule fois au journal du serveur, pas à chaque essai.
+        if (!hasFailed) console.error("Les lampes de l'absence ne sont pas encore en base :", err.message);
+        hasFailed = true;
+    }
+}
+
+// Enregistre ce qui a changé. Ne lève jamais d'erreur ; base arrêtée, l'échange suivant réessaie.
+exports.flush = () => saving ??= save().finally(() => { saving = null; });
 
 exports.isActive = () => state.isActive;
 
@@ -94,6 +124,17 @@ function unreachable() {
     return lamps.length > 0 ? `Encore allumé, carte hors ligne : ${lamps.map(({ name }) => name).join(', ')}` : null;
 }
 
+// Au retour, la lampe de la présence simulée ne doit pas rester allumée toute la nuit : personne ne l'a voulue. Celle d'une pièce
+// qui a sa règle attend que la pièce soit vide, au cas où quelqu'un est dessous ; les autres s'éteignent.
+function handBack() {
+    for (const lamp of Lumos.findAll()) {
+        // Ou sur le point de s'allumer : l'ordre est déjà parti.
+        const isSimulated = lamp.wanted?.isActive === true || (lamp.isActive && reached.get(keyOf(lamp)) === true);
+        if (!isSimulated || Regle.adopt(lamp)) continue;
+        if (lamp.isOnline) Lumos.order(lamp.card, lamp.id, { isActive: false });
+    }
+}
+
 // by : comment et par qui, pour le journal.
 exports.set = async function (source, by) {
     const { isActive, simulates = state.simulates, cleans = state.cleans } = source ?? {};
@@ -105,12 +146,14 @@ exports.set = async function (source, by) {
     // Seulement ce qui change : le robot peut partir pendant l'enregistrement.
     const changes = {
         isActive, simulates, cleans,
-        ...(!isSame && { since: isActive ? Date.now() : null, seed: isActive ? crypto.randomUUID() : null }),
+        ...(!isSame && { since: isActive ? Date.now() : null, seed: isActive ? crypto.randomUUID() : null, reached: [] }),
         ...((!isSame || !cleans) && { robotDue: isActive && cleans }),
     };
     await Absence.updateOne({ _id: ONLY_ID }, { $set: changes }, { upsert: true });
+    if (!isSame && !isActive) handBack();
     if (!isSame) forget();
-    state = { ...state, ...changes };
+    const { reached: _, ...kept } = changes;
+    state = { ...state, ...kept };
     if (!isSame) {
         Journal.note({ ...by, ...(isActive ? { text: 'Départ : mode absence activé', problem: unreachable() } : { text: 'Retour : mode absence terminé' }) });
     }
@@ -156,10 +199,12 @@ exports.run = function () {
         if (wanted === undefined && lamp.isActive === target) reached.set(key, target);
         else if (wanted !== target) Lumos.order(lamp.card, lamp.id, { isActive: target });
     }
+    exports.flush();
 };
 
 exports.clear = async function () {
     state = AT_HOME;
     forget();
+    await saving;
     await Absence.deleteMany({});
 };

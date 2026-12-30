@@ -840,6 +840,52 @@ test('partir en pleine soirée : tout reste éteint 15 minutes avant la simulati
     assert.deepEqual(allumees(), []);
 });
 
+test('absence : un redémarrage ne reprend pas non plus la lampe du visiteur', async () => {
+    await partir({ simulates: false });
+    await passer();
+    carte.press('chevet');
+    await passer(MINUTE);
+    await Absence.flush();
+    Lumos.clear();
+    await Absence.load();
+    for (let i = 0; i < 5; i++) await passer(HEURE);
+    assert.deepEqual(allumees(), ['chevet']);
+    // Revenir puis repartir : une autre absence, tout s'éteint.
+    await appeler('PUT', '/absence', { isActive: false });
+    await partir({ simulates: false });
+    await passer();
+    assert.deepEqual(allumees(), []);
+});
+
+// Part l'après-midi et rend la lampe que la présence simulée a allumée le soir.
+async function soireeSimulee() {
+    await partir();
+    mock.timers.setTime(Date.parse('2030-01-15T19:00:00Z'));
+    await passer();
+    const [lampe, ...autres] = allumees();
+    assert.deepEqual([typeof lampe, autres], ['string', []]);
+    return lampe;
+}
+
+test('retour en pleine soirée simulée : la lampe d’une pièce sans règle s’éteint', async () => {
+    await soireeSimulee();
+    await appeler('PUT', '/absence', { isActive: false });
+    await passer();
+    assert.deepEqual(allumees(), []);
+});
+
+test('retour en pleine soirée simulée : la lampe d’une règle attend que la pièce soit vide', async () => {
+    presence.salon = true;
+    for (const id of ['plafond', 'bande', 'chevet']) await creer({ lamp: { card: 'demo', id } });
+    const lampe = await soireeSimulee();
+    await appeler('PUT', '/absence', { isActive: false });
+    for (let i = 0; i < 10; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), [lampe], 'quelqu’un est dessous');
+    await occuper('salon', false);
+    for (let i = 0; i < 5; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
 test('un redémarrage de l’API pendant l’absence ne l’arrête pas et garde la même soirée', async () => {
     await partir();
     mock.timers.setTime(Date.parse('2030-01-15T20:00:00Z'));

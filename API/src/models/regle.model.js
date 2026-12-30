@@ -384,6 +384,14 @@ exports.leave = () => {
     exports.flush();
 };
 
+// Une lampe allumée par la présence simulée, au retour : la règle qui la sert l'éteindra comme si elle l'avait allumée, une fois la
+// pièce vide. Rend false si aucune ne le fera.
+exports.adopt = function (lamp) {
+    const isMine = [...regles.values()].some((regle) => regle.isEnabled && regle.offAfterMinutes !== null && serves(regle, lamp));
+    if (isMine) lit.add(keyOf(lamp));
+    return isMine;
+};
+
 exports.clear = async function () {
     regles.clear();
     recall(null);
