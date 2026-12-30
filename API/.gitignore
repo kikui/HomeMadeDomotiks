@@ -1,2 +1,4 @@
 node_modules/
 modeles/
+# laissé par un conteneur arrêté faute de mémoire
+oom
