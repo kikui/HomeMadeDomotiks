@@ -69,6 +69,38 @@ test('à la voix : éteindre une pièce au bout d’un temps choisi, et annuler'
     await expect.poll(() => maison.lamps(), { timeout: 10_000 }).toEqual({ plafond: true, chevet: false, bande: true });
 });
 
+test('à la voix : demander ce qui est allumé, l’état de la porte et le temps qui reste ne change rien', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Allume le chevet');
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: true, bande: false });
+    const before = await maison.read('porte');
+
+    await say('Qu’est-ce qui est allumé ?');
+    await expect(page.getByText('Allumé : Lampe de chevet (Chambre).')).toBeVisible();
+    await expectToFit(page);
+    await say('Est-ce que la bande est allumée ?');
+    await expect(page.getByText('Non, éteint : Bande LED.')).toBeVisible();
+    await say('Est-ce que la porte est verrouillée ?');
+    await expect(page.getByText(before.isLocked ? 'Oui, la porte est verrouillée.' : "Non, la porte n'est pas verrouillée.")).toBeVisible();
+
+    await say('Éteins le chevet dans deux heures');
+    await expect(page.getByText("S'éteint dans 2 h : Lampe de chevet.")).toBeVisible();
+    await say('Combien de temps reste-t-il à la minuterie ?');
+    // Une minute y passe en une seconde.
+    await expect(page.getByText(/Lampe de chevet : s'éteint dans (2 h|1 h \d\d)\./)).toBeVisible();
+
+    // Un constat n'est pas un ordre.
+    await say('Le chevet est éteint');
+    await expect(page.getByRole('alert')).toContainText('est-ce que');
+    expect(await maison.lamps()).toEqual({ plafond: false, chevet: true, bande: false });
+    expect((await maison.read('porte')).isLocked).toBe(before.isLocked);
+});
+
 test('« Parler » depuis n’importe quelle page : la page ouverte suit aussitôt, sans passer par Lumos', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await expect(page.getByRole('button', { name: 'Parler' })).toHaveCount(0);
