@@ -86,7 +86,7 @@ async function redemarrer() {
 
 test('une pièce ordinaire : aucune alerte, des seuils par défaut', async () => {
     await passer(60);
-    assert.deepEqual(await lire(), { alertes: [], seuils: [{ card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }] });
+    assert.deepEqual(await lire(), { alertes: [], seuils: [{ card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }], prises: { hours: 6 } });
     assert.deepEqual(await lignes(), []);
 });
 
@@ -350,7 +350,7 @@ test('oublier un capteur : refusé tant qu’il répond ; ensuite il disparaît,
     await passer(10, { echange: false });
     assert.equal((await appeler('DELETE', '/demo/cave')).status, 204);
     await passer(20, { echange: false });
-    assert.deepEqual(await lire(), { alertes: [], seuils: [] });
+    assert.deepEqual(await lire(), { alertes: [], seuils: [], prises: { hours: 6 } });
     assert.deepEqual(Capteur.findAll(), []);
     assert.equal(await mongoose.model('surveillances').countDocuments(), 0);
     await passer(1);

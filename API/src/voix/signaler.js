@@ -4,6 +4,7 @@ const { dayText, momentOf } = require('../helpers/clock');
 const Alerte = require('../models/alerte.model');
 const Appareil = require('../models/appareil.model');
 const Carte = require('../models/carte.model');
+const Oubli = require('../models/oubli.model');
 const { tellTime } = require('./reveiller');
 
 // Au-delà, les pages se lisent mieux.
@@ -24,11 +25,11 @@ function tellSince(since) {
 // Une phrase par alerte ; une carte débranchée fait taire tous ses capteurs à la fois : une seule phrase pour eux.
 function tellEach(alerts) {
     const told = new Map();
-    for (const { kind, card, room, name, label, detail, since, lamps } of alerts) {
-        const what = `${label} ${tellSince(since)}${detail ? ` (${detail})` : ''}`;
+    for (const { kind, card, room, name, label, detail, since, isAtLeast, lamps } of alerts) {
+        const what = `${label} ${tellSince(since)}${isAtLeast ? ' au moins' : ''}${detail ? ` (${detail})` : ''}`;
         const key = kind === 'card' ? card : `${kind} ${what}`;
         if (!told.has(key)) told.set(key, { names: new Set(), what: lamps ? `${what} (${lamps.map(({ name }) => name).join(', ')})` : what });
-        told.get(key).names.add(kind === 'card' ? `Carte « ${card} »` : name ?? room);
+        told.get(key).names.add(kind === 'card' ? `Carte « ${card} »` : kind === 'plug' && room ? `${name} (${room})` : name ?? room);
     }
     const sentences = [...told.values()].map(({ names, what }) => `${[...names].join(', ')} : ${what}.`);
     const left = sentences.length - MAX_TOLD;
@@ -58,7 +59,7 @@ async function tellQuiet(only) {
 exports.tellAlerts = async function ({ asked, only }) {
     // D'abord : les appareils y sont interrogés, et une alerte finie à l'instant n'est plus dite.
     const quiet = await tellQuiet(only);
-    const all = [...Appareil.findAll(), ...Carte.findAll(), ...Alerte.findAll()];
+    const all = [...Appareil.findAll(), ...Carte.findAll(), ...Oubli.findAll(), ...Alerte.findAll()];
     const watched = { card: Carte.look().count, sensors: Alerte.look().count };
     if ((only === null ? watched.card + watched.sensors : only === 'card' ? watched.card : watched.sensors) === 0) {
         const unknown = `Je ne sais pas : aucun${only === null ? 'e carte ni aucun capteur' : only === 'card' ? 'e carte de lampes' : ' capteur'} ne s'est encore annoncé${only === 'card' ? 'e' : ''}.`;
@@ -99,6 +100,6 @@ exports.tellDevice = async function ({ device, asked }) {
     } else if (asked === 'stuck') told = say(false, "n'est pas bloqué");
     else told = say(asked === 'answers' || asked === 'well', device === 'robot' && (asked === 'trouble' || asked === 'well') ? "répond et n'est pas bloqué" : 'répond');
 
-    const others = [...Appareil.findAll(), ...Carte.findAll(), ...Alerte.findAll()].filter(({ card, id }) => card !== null || id !== device);
+    const others = [...Appareil.findAll(), ...Carte.findAll(), ...Oubli.findAll(), ...Alerte.findAll()].filter(({ card, id }) => card !== null || id !== device);
     return [told, tellOthers(others, !isOnline || stuck !== null)].filter(Boolean).join(' ');
 };

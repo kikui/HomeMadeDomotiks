@@ -29,6 +29,7 @@ const Horaire = require('../src/models/horaire.model');
 const Lumos = require('../src/models/lumos.model');
 const Minuterie = require('../src/models/minuterie.model');
 const Journal = require('../src/models/journal.model');
+const Oubli = require('../src/models/oubli.model');
 const Pause = require('../src/models/pause.model');
 const Porte = require('../src/models/porte.model');
 const Prise = require('../src/models/prise.model');
@@ -82,7 +83,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Air, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Prise, Regle, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Air, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Oubli, Pause, Porte, Prise, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -2236,4 +2237,24 @@ test('des modèles qui plantent : une erreur, pas un arrêt de l’API', async (
     for (let i = 0; i < 2; i++) assert.equal((await appeler('POST', '/ordre', { corps: wav() })).status, 500);
     assert.equal((await appeler('GET', '')).status, 200);
     vraie.stop();
+});
+
+test('« est-ce que tout va bien ? » : une prise oubliée se dit, avec sa pièce et depuis quand', async (t) => {
+    alHeure(t, '2030-01-15T11:00:00Z');
+    await apprendre(lea, LEA);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    const tour = async () => {
+        for (let i = 0; i < 2; i++) await carte.sync();
+        await Air.run(false);
+        await Oubli.run();
+    };
+    await tour();
+    await Carte.run();
+    await Oubli.replace({ hours: 1 });
+    carte.press('ventilateur');
+    await tour();
+    mock.timers.tick(61 * 60_000);
+    await tour();
+    assert.match((await dire('Est-ce que tout va bien ?')).done, /^Non, 1 alerte\. Ventilateur \(Salon\) : toujours en marche depuis 12 h \(à la main\)\./);
+    assert.equal(carte.plugs.find(({ id }) => id === 'ventilateur').isActive, true, 'demander n’arrête rien');
 });

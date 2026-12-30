@@ -18,6 +18,7 @@ const Capteur = require('../src/models/capteur.model');
 const Carte = require('../src/models/carte.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
+const Oubli = require('../src/models/oubli.model');
 const Pause = require('../src/models/pause.model');
 const Prise = require('../src/models/prise.model');
 const Regle = require('../src/models/regle.model');
@@ -60,7 +61,7 @@ beforeEach(async () => {
     mock.timers.setTime(MIDI);
     Lumos.clear();
     Prise.clear();
-    await Promise.all([Capteur, Regle, Absence, Pause, Journal, Air, Carte].map((modele) => modele.clear()));
+    await Promise.all([Capteur, Regle, Absence, Pause, Journal, Air, Carte, Oubli].map((modele) => modele.clear()));
     Robot.use(new SimulatedRobot());
     air = { salon: { temperature: 22, humidity: 50 }, bain: { temperature: 22, humidity: 50 } };
     carte = brancher();
@@ -91,6 +92,8 @@ async function passer(minutes, estBranchee = true) {
         mock.timers.tick(10_000);
         if (estBranchee) await echanger();
         else await Air.run(Absence.isActive());
+        await Carte.run();
+        await Oubli.run();
     }
 }
 const allumees = () => carte.plugs.filter(({ isActive }) => isActive).map(({ id }) => id);
@@ -107,10 +110,10 @@ async function lignes() {
 }
 // L'API redémarre : la mémoire est perdue, la base reste.
 async function redemarrer() {
-    await Air.flush();
+    await Promise.all([Air, Carte, Oubli].map((modele) => modele.flush()));
     Lumos.clear();
     Prise.clear();
-    await Promise.all([Air.load(), Absence.load(), Pause.load()]);
+    await Promise.all([Air, Absence, Pause, Carte, Oubli].map((modele) => modele.load()));
 }
 const envoyer = (plugs) => fetch(`${url}/api/v1/card/sync`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Card-Key': KEY },
@@ -550,4 +553,153 @@ test('carte muette qui ne porte que des prises : elle prévient et les nomme', a
     assert.deepEqual([alerte.card, alerte.lamps.map(({ name }) => name)], ['prises', ['Ventilateur', 'Déshumidificateur']]);
     assert.equal((await appeler('DELETE', '/alertes/prises')).status, 204);
     assert.deepEqual((await lire('/lumos')).prises.filter(({ card }) => card === 'prises'), []);
+});
+
+const HEURE = 60;
+const alertes = async () => (await lire('/alertes')).alertes;
+const oubliees = async () => (await alertes()).filter(({ kind }) => kind === 'plug');
+const regler = (hours) => appeler('PUT', '/alertes/prises', { hours });
+const OUBLI = { card: 'demo', id: 'ventilateur', room: 'Salon', kind: 'plug', name: 'Ventilateur', label: 'toujours en marche', detail: 'à la main', isAtLeast: false, canForget: false };
+
+test('prise oubliée : prévient après six heures, une seule fois, sans l’arrêter ; finit une fois éteinte', async () => {
+    await basculer(true);
+    const since = new Date().toISOString();
+    await passer(6 * HEURE - 1);
+    assert.deepEqual(await alertes(), []);
+    await passer(1);
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    await passer(2 * HEURE);
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await basculer(false);
+    await passer(0.5);
+    assert.deepEqual(await alertes(), []);
+    assert.deepEqual(await lignes(), [['Ventilateur (Salon) : toujours en marche', 'À la main, depuis plus de 6 h'], ["Ventilateur (Salon) : à l'arrêt", null]]);
+    // Rallumée, le compte repart de zéro.
+    await basculer(true);
+    await passer(5 * HEURE);
+    assert.deepEqual(await alertes(), []);
+});
+
+test('prise oubliée : à la voix aussi, jamais quand une règle la fait tourner', async () => {
+    await creer(HUMIDE);
+    await regler(1);
+    air.bain.humidity = 80;
+    Prise.order('demo', 'ventilateur', { isActive: true }, 'voice');
+    await echanger();
+    await passer(3 * HEURE);
+    assert.deepEqual(allumees(), ['ventilateur', 'deshumidificateur']);
+    assert.deepEqual((await alertes()).map(({ id, detail }) => [id, detail]), [['ventilateur', 'à la voix']]);
+});
+
+test('prise oubliée : reprise à une règle qui l’éteignait, elle compte à partir de là', async () => {
+    await creer(CHAUD);
+    await regler(1);
+    air.salon.temperature = 29;
+    await passer(2 * HEURE);
+    air.salon.temperature = 22;
+    // La règle vient de demander l'arrêt, la carte ne l'a pas encore suivi : quelqu'un la rallume.
+    for (let i = 0; i < 12 && Prise.findAll()[0].wanted === null; i++) {
+        mock.timers.tick(10_000);
+        await carte.sync();
+        await Air.run(false);
+    }
+    assert.deepEqual(Prise.findAll()[0].wanted, { isActive: false });
+    await commander(true);
+    await Air.run(false);
+    await echanger();
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await passer(HEURE - 1);
+    assert.deepEqual(await alertes(), []);
+    await passer(1.5);
+    assert.deepEqual((await alertes()).map(({ id }) => id), ['ventilateur']);
+});
+
+test('prise oubliée : un redémarrage n’oublie ni le temps passé, ni l’alerte, et ne prévient pas deux fois', async () => {
+    await basculer(true);
+    const since = new Date().toISOString();
+    await passer(4 * HEURE);
+    await redemarrer();
+    await passer(2 * HEURE);
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    await redemarrer();
+    // Avant même le retour de la carte.
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    await passer(HEURE);
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    assert.equal((await lignes()).length, 1);
+});
+
+test('prise oubliée : carte muette, rien d’affirmé ; à son retour, le temps du silence compte', async () => {
+    await basculer(true);
+    const since = new Date().toISOString();
+    await passer(5 * HEURE);
+    await passer(2 * HEURE, false);
+    assert.deepEqual((await alertes()).map(({ kind }) => kind), ['card']);
+    await redemarrer();
+    await passer(0.5, false);
+    assert.deepEqual((await alertes()).map(({ kind }) => kind), ['card']);
+    await passer(0.5);
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    // Déjà dite, elle se cache avec la carte et revient avec elle, sans autre ligne au journal.
+    await passer(5, false);
+    assert.equal((await oubliees()).length, 1);
+    await passer(6, false);
+    assert.deepEqual((await alertes()).map(({ kind }) => kind), ['card']);
+    await passer(0.5);
+    assert.deepEqual(await alertes(), [{ ...OUBLI, since }]);
+    assert.equal((await lignes()).filter(([text]) => text.endsWith('toujours en marche')).length, 1);
+    // Revenue éteinte d'une coupure de courant.
+    await passer(1, false);
+    carte = brancher();
+    await passer(0.5);
+    assert.deepEqual([await alertes(), (await lignes()).at(-1)], [[], ["Ventilateur (Salon) : à l'arrêt", null]]);
+});
+
+test('prise oubliée : carte muette puis oubliée, ou qui ne porte plus la prise : l’alerte s’en va sans rien inventer', async () => {
+    await regler(1);
+    await basculer(true);
+    await passer(HEURE + 1);
+    assert.equal((await oubliees()).length, 1);
+    carte = brancher([PLUGS[1]]);
+    await passer(0.5);
+    assert.deepEqual(await alertes(), []);
+    carte = brancher();
+    await passer(0.5);
+    await basculer(true);
+    await passer(HEURE + 1);
+    await passer(11, false);
+    assert.equal((await appeler('DELETE', '/alertes/demo')).status, 204);
+    await passer(1, false);
+    assert.deepEqual(await alertes(), []);
+    assert.ok(!(await lignes()).some(([text]) => text.endsWith("à l'arrêt")));
+});
+
+test('prise oubliée : déjà en marche quand l’API la découvre, « au moins » depuis cet instant', async () => {
+    await passer(1, false);
+    carte.press('ventilateur');
+    await passer(6 * HEURE + 1);
+    const [alerte] = await alertes();
+    assert.deepEqual([alerte.id, alerte.isAtLeast], ['ventilateur', true]);
+});
+
+test('prise oubliée : la durée se règle, se coupe, tient à un redémarrage ; refus', async () => {
+    assert.deepEqual((await lire('/alertes')).prises, { hours: 6 });
+    await basculer(true);
+    await passer(2 * HEURE + 1);
+    const res = await regler(2);
+    assert.deepEqual([res.status, await res.json()], [200, { hours: 2 }]);
+    assert.equal((await alertes()).length, 1, 'aussitôt');
+    // Plus longue, ou coupée : l'alerte s'en va sans dire « à l'arrêt ».
+    await regler(3);
+    assert.deepEqual(await alertes(), []);
+    await regler(null);
+    await redemarrer();
+    assert.deepEqual((await lire('/alertes')).prises, { hours: null });
+    await passer(6 * HEURE);
+    assert.deepEqual(await alertes(), []);
+    assert.deepEqual(await lignes(), [['Ventilateur (Salon) : toujours en marche', 'À la main, depuis plus de 2 h']]);
+    for (const hours of [0, 73, 1.5, '6', undefined, { $gt: 0 }]) assert.equal((await regler(hours)).status, 400, String(hours));
+    assert.equal((await appeler('PUT', '/alertes/prises', { hours: 6 }, false)).status, 401);
+    assert.deepEqual((await lire('/alertes')).prises, { hours: null });
 });

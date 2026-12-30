@@ -20,13 +20,14 @@ const Capteur = require('../src/models/capteur.model');
 const Horaire = require('../src/models/horaire.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
+const Oubli = require('../src/models/oubli.model');
 const Porte = require('../src/models/porte.model');
 const Regle = require('../src/models/regle.model');
 const Reveil = require('../src/models/reveil.model');
 const User = require('../src/models/user.model');
 const { SimulatedCard, PLUGS } = require('../scripts/carte-simulee');
 
-const MODELES = [Absence, Air, Alerte, Ambiance, Capteur, Horaire, Journal, Porte, Regle, Reveil];
+const MODELES = [Absence, Air, Alerte, Ambiance, Capteur, Horaire, Journal, Oubli, Porte, Regle, Reveil];
 let mongo, server, url, chef, membre;
 
 before(async () => {
@@ -90,6 +91,7 @@ async function meubler() {
     await Alerte.replace('demo', 'salon', { minTemperature: 17.5, maxTemperature: null, maxHumidity: 60 });
     await Absence.set({ isActive: false, simulates: false, cleans: false });
     await Porte.setLockAfter({ lockAfterMinutes: 12 }, false);
+    await Oubli.replace({ hours: 9 });
     return { carte, nuit, film };
 }
 
@@ -125,6 +127,7 @@ test('le fichier contient tous les réglages, avec le nom des ambiances et aucun
         reveils: [{ lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 20, time: '07:00', days: [1, 2, 3, 4, 5], isEnabled: true }],
         absence: { simulates: false, cleans: false },
         porte: { lockAfterMinutes: 12 },
+        prises: { hours: 9 },
     });
     assert.deepEqual(seuils.find(({ id }) => id === 'salon'), { ...SALON, room: 'Salon', minTemperature: 17.5, maxTemperature: null, maxHumidity: 60 });
     assert.deepEqual(seuils.map(({ id }) => id).sort(), ['chambre', 'salle-de-bain', 'salon']);
@@ -166,7 +169,7 @@ test('remis sur une base neuve, avant toute carte : tout revient, et tient à un
     assert.deepEqual(sansDate(await enregistrer()), sansDate(fichier));
 
     await Alerte.flush();
-    for (const modele of [Absence, Air, Alerte, Horaire, Porte, Regle, Reveil]) await modele.load();
+    for (const modele of [Absence, Air, Alerte, Horaire, Oubli, Porte, Regle, Reveil]) await modele.load();
     assert.deepEqual(sansDate(await enregistrer()), sansDate(fichier));
     // L'horaire lance bien la nouvelle ambiance, pas l'identifiant de l'ancienne base.
     const [nuit] = await Ambiance.findAll();
@@ -250,6 +253,8 @@ test('un fichier abîmé est refusé en entier, en disant où : rien n’a boug�
         [{ ...bon, seuils: [{ ...bon.seuils[0], id: { $gt: '' } }] }, /Seuils n° 1 du fichier : card et id/],
         [{ ...bon, absence: { simulates: 'oui', cleans: true } }, /Mode absence, simulates/],
         [{ ...bon, porte: { lockAfterMinutes: 0 } }, /lockAfterMinutes/],
+        [{ ...bon, prises: { hours: 0 } }, /hours/],
+        [{ ...bon, prises: null }, /hours/],
     ];
     for (const [fichier, message] of cas) {
         // Une ambiance de moins : si quoi que ce soit était appliqué avant le refus, cela se verrait.
@@ -333,4 +338,13 @@ test('deux à la fois : le second est refusé', async () => {
     const fichier = { ...await enregistrer(), ambiances: [], horaires: [] };
     const statuts = (await Promise.all([appeler('PUT', '', fichier), appeler('PUT', '', fichier)])).map(({ status }) => status);
     assert.ok(statuts.includes(200) && statuts.every((status) => [200, 409].includes(status)), String(statuts));
+});
+
+test('un fichier d’avant, sans la durée des prises oubliées, est accepté et ne la change pas', async () => {
+    await meubler();
+    const { prises, ...ancien } = await enregistrer();
+    assert.deepEqual((await remettre(ancien)).changes.prises, { same: 1, changed: 0, added: 0, removed: 0 });
+    assert.deepEqual((await enregistrer()).prises, prises);
+    assert.deepEqual((await remettre({ ...ancien, prises: { hours: null } })).changes.prises, { same: 0, changed: 1, added: 0, removed: 0 });
+    assert.deepEqual((await enregistrer()).prises, { hours: null });
 });

@@ -10,6 +10,7 @@ const Ambiance = require('./ambiance.model');
 const Horaire = require('./horaire.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
+const Oubli = require('./oubli.model');
 const Porte = require('./porte.model');
 const Regle = require('./regle.model');
 const Reveil = require('./reveil.model');
@@ -82,6 +83,7 @@ function toFile(current) {
         seuils: Alerte.findSensors().map((sensor) => only(sensor, SENSOR_FIELDS)),
         absence: only(Absence.get(), ABSENCE_FIELDS),
         porte: Porte.getSettings(),
+        prises: Oubli.getSettings(),
     });
 }
 
@@ -143,6 +145,8 @@ async function read(file) {
     wanted.absence = only(file.absence, ABSENCE_FIELDS);
     for (const field of ABSENCE_FIELDS) if (typeof wanted.absence[field] !== 'boolean') fail(400, `Mode absence, ${field} : true ou false`);
     wanted.porte = await Porte.readSettings(file.porte);
+    // Absente des fichiers d'avant : la durée ne change pas.
+    wanted.prises = file.prises === undefined ? Oubli.getSettings() : Oubli.readSettings(file.prises);
     return wanted;
 }
 
@@ -187,6 +191,7 @@ async function plan(file) {
     const single = (now, item) => (isSame(now, item) ? { same: 1, changed: [], added: [], removed: [] } : { same: 0, changed: [item], added: [], removed: [] });
     todo.absence = single(only(Absence.get(), ABSENCE_FIELDS), wanted.absence);
     todo.porte = single(Porte.getSettings(), wanted.porte);
+    todo.prises = single(Oubli.getSettings(), wanted.prises);
     return { todo, before: toFile(current) };
 }
 
@@ -223,6 +228,7 @@ async function applyAll(todo) {
     for (const sensor of [...todo.seuils.changed, ...todo.seuils.added]) await Alerte.restore(sensor);
     for (const settings of todo.absence.changed) await Absence.set({ isActive: Absence.isActive(), ...settings });
     for (const settings of todo.porte.changed) await Porte.setLockAfter(settings, Absence.isActive());
+    for (const settings of todo.prises.changed) await Oubli.replace(settings);
 }
 
 // Remplace tous les réglages par ceux du fichier. Rend ce qui a changé, et before : les réglages d'avant, pour y revenir.

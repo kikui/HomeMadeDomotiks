@@ -47,8 +47,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
-| `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) et les seuils de chaque pièce (`seuils`) |
+| `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) les seuils de chaque pièce (`seuils`) et la durée des prises oubliées (`prises`) |
 | `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
+| `PUT /alertes/prises` | compte connecté | régler au bout de combien d'heures une prise est oubliée : `hours` |
 | `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
 | `DELETE /alertes/:card` | compte connecté | oublier une carte de lampes qui ne répond plus |
 | `GET /regles`, `POST /regles` | compte connecté | lister (celles des prises dans `air`), créer les règles automatiques |
@@ -182,14 +183,16 @@ une panne de la base, les points attendent en mémoire, un jour au plus. Refus :
 ## Alertes
 
 Une pièce trop froide, trop chaude ou trop humide depuis 30 minutes, un capteur muet, une carte de lampes, la serrure ou le robot aspirateur
-qui ne répond plus depuis 10, un robot bloqué depuis 2 :
+qui ne répond plus depuis 10, un robot bloqué depuis 2, une prise allumée par quelqu'un et qui tourne depuis 6 heures :
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/alertes -H 'Authorization: Bearer …'
 # {"alertes":[{"card":"demo","id":"salon","room":"Salon","kind":"humid","label":"trop humide","detail":"78 %, 70 % au plus","since":"…","canForget":false}],
-#  "seuils":[{"card":"demo","id":"salon","minTemperature":15,"maxTemperature":28,"maxHumidity":70}, …]}
+#  "seuils":[{"card":"demo","id":"salon","minTemperature":15,"maxTemperature":28,"maxHumidity":70}, …],
+#  "prises":{"hours":6}}
 curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"minTemperature":17,"maxTemperature":26,"maxHumidity":null}'
+curl -X PUT http://127.0.0.1:7000/api/v1/alertes/prises -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"hours":4}'
 ```
 
 - `minTemperature` (de -10 à 35 °C, 15 par défaut), `maxTemperature` (de 10 à 50 °C, 28 par défaut) et `maxHumidity` (de 20 à 100 %, 70 par défaut), les trois à chaque fois ; `null` : ne pas prévenir.
@@ -202,6 +205,9 @@ curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
   Les lampes sont celles de sa dernière annonce ; l'alerte cesse dès que la carte répond. Ses capteurs, s'il y en a, gardent chacun la leur. L'oublier retire aussi ses lampes de `GET /lumos` ; si elle revient, elles aussi.
 - robot ou serrure : `{"card":null,"id":"robot","room":null,"kind":"robot","name":"Robot aspirateur","label":"bloqué","detail":"brosse coincée","since":"…","canForget":false}`, ou `"id":"serrure","kind":"lock"` ;
   `label` vaut `ne répond plus` ou, pour le robot, `bloqué`. L'API les interroge toutes les 30 secondes. Un robot bloqué qui ne répond plus n'a qu'une alerte, `ne répond plus` : quelqu'un a pu le dégager. Au retour, `bloqué` reprend sans nouvelle ligne au journal, ou finit.
+- prise oubliée : `{"card":"demo","id":"ventilateur","room":"Salon","kind":"plug","name":"Ventilateur","label":"toujours en marche","detail":"à la main","since":"…","isAtLeast":false,"canForget":false}`.
+  Allumée à la main (`à la voix` sinon), jamais par une règle, elle tourne depuis `hours` heures (de 1 à 72, 6 par défaut ; `null` : ne pas prévenir). L'API prévient, elle n'arrête rien. `isAtLeast` : la prise tournait déjà quand l'API l'a
+  découverte, à `since`. Carte muette, la prise ne prévient pas ; au retour de la carte, le temps du silence compte. Une fois la carte elle-même en alerte, celle de la prise se cache, puis reprend ou finit à son retour.
 
 Le début et la fin de chaque alerte vont au journal. Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
 ou une carte qui n'est jamais revenu. Les 10 et 30 minutes déjà comptées non plus, à une minute près ; mais dix minutes sans mesure, serveur arrêté compris, font repartir
@@ -417,7 +423,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/reglages -H 'Authorization: Bearer …'
 # {"changes":{…},"before":{"type":"maison-reglages","version":1, …}}
 ```
 
-- **Dedans** : ambiances, règles de présence et de prises, horaires, réveils, seuils des capteurs, les deux choix du mode absence et le délai de verrouillage de la porte.
+- **Dedans** : ambiances, règles de présence et de prises, horaires, réveils, seuils des capteurs, les deux choix du mode absence, le délai de verrouillage de la porte et la durée des prises oubliées (absente d'un fichier d'avant : elle ne change pas).
 - **Jamais dedans** : comptes, mots de passe, téléphones, voix, ouvertures de la porte, journal, position de la maison. Ni ce qui ne vaut qu'un moment : pauses, minuteries, jours sautés, réveils d'une seule fois.
 - Remettre **remplace** : ce que le fichier n'a pas est supprimé, sauf les réveils d'une seule fois et les seuils d'un capteur arrivé depuis. Ce qui est déjà pareil n'est pas touché, et un réveil ou un horaire changé garde ses jours sautés.
 - Remis pendant que la maison vit, il ne laisse rien à moitié fait et ne relance rien :
@@ -435,7 +441,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 # {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire : 23:00","person":null,"problem":null}, …],"hasMore":true}
 ```
 
-Ambiances lancées, lampes et prises allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs, des cartes, du robot et de la serrure, et robot
+Ambiances lancées, lampes et prises allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs, des cartes, des prises oubliées, du robot et de la serrure, et robot
 lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;
@@ -756,5 +762,5 @@ fait vivre à la maison dix semaines entières en accéléré, une minute chacun
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
 raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid ou chaud,
 l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Trois prises et leurs règles y vivent aussi : jamais allumées
-sans raison, jamais laissées allumées, éteintes au départ, et laissées à qui y a touché. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
+sans raison, jamais laissées allumées, éteintes au départ, laissées à qui y a touché, et dites oubliées à l'heure, une seule fois. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.

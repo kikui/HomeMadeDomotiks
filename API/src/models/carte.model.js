@@ -3,6 +3,7 @@
 // quelles lampes manquent. Une carte sans lampe ni prise ne prévient pas ici : ses capteurs le font (alerte.model.js).
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
+const Air = require('./air.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Prise = require('./prise.model');
@@ -142,6 +143,7 @@ exports.forget = async function (card) {
     }
     Lumos.forgetCard(card);
     Prise.forgetCard(card);
+    Air.forgetCard(card);
 };
 
 exports.init = () => Watch.init();

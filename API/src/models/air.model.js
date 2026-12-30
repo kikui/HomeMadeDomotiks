@@ -61,8 +61,9 @@ const left = new Set();
 const rooms = new Map();
 // Vues vraiment allumées au dernier passage. Pas en base, exprès : après une coupure de courant, une prise revient éteinte sans que personne y ait touché.
 const shining = new Set();
-// « card/id » des prises qui tournent → { since, how } : depuis quand (null : elle tournait déjà quand l'API l'a découverte), et 'hand' ou 'voice'
-// pour celles qui ne sont pas à une règle. En base : la page le dit encore après un redémarrage.
+// « card/id » des prises qui tournent → { since, how, from } : depuis quand (null : elle tournait déjà quand l'API l'a découverte), et 'hand' ou 'voice'
+// pour celles qui ne sont pas à une règle. from : l'instant d'où compter pour dire qu'elle est oubliée (oubli.model.js), jamais null : celui de sa
+// découverte, ou celui où quelqu'un l'a reprise à une règle. En base : la page le dit encore après un redémarrage.
 const running = new Map();
 // Vues éteintes au dernier passage : celles dont on verra l'allumage.
 const resting = new Set();
@@ -133,6 +134,8 @@ function recall(memory) {
         for (const key of memory?.[name] ?? []) known.add(key);
     }
     savedText = JSON.stringify(remembered());
+    // En base depuis une version qui ne notait pas from.
+    for (const start of running.values()) start.from ??= start.since ?? now;
 }
 
 async function save() {
@@ -249,6 +252,7 @@ function noticeGestures(plug, key) {
         if (wanted === true || (!plug.isActive && wanted === undefined)) {
             leaving.delete(key);
             lit.delete(key);
+            if (running.has(key)) running.get(key).from = Date.now();
             if (isAway) left.add(key);
         }
     } else if (!isOn && (shining.has(key) || wanted === false)) {
@@ -268,7 +272,7 @@ function noticeRunning(plug, key) {
         resting.add(key);
         return;
     }
-    if (!running.has(key)) running.set(key, { since: resting.has(key) ? Date.now() : null, how: Prise.howOf(plug) ?? 'hand' });
+    if (!running.has(key)) running.set(key, { since: resting.has(key) ? Date.now() : null, how: Prise.howOf(plug) ?? 'hand', from: Date.now() });
     resting.delete(key);
 }
 
@@ -290,6 +294,17 @@ exports.explain = function (plug) {
             isPaused: !(regle && isCalling(regle)) && isPaused(plug, rulesOf(plug)), minutes,
         },
     };
+};
+
+// Celles que quelqu'un a allumées et qui tournent encore, carte muette et redémarrage compris : { card, id, how, since, isAtLeast }.
+exports.findByHand = () => [...running].filter(([key]) => !lit.has(key)).map(([key, { since, how, from }]) => {
+    const [card, id] = key.split('/');
+    return { card, id, how, since: from, isAtLeast: since === null };
+});
+
+// Une carte retirée de la maison : ses prises ne tournent plus pour personne.
+exports.forgetCard = function (card) {
+    for (const known of [running, resting]) for (const key of known.keys()) if (key.startsWith(`${card}/`)) known.delete(key);
 };
 
 function settle(plug) {
@@ -350,7 +365,11 @@ exports.run = function (away) {
     const sensors = new Set(exports.findAll().map(({ sensor }) => keyOf(sensor)));
     for (const key of rooms.keys()) if (!sensors.has(key)) rooms.delete(key);
     for (const { sensor } of regles.values()) if (Capteur.findRoom(sensor)) rooms.set(keyOf(sensor), Capteur.findRoom(sensor));
-    Prise.findAll().forEach(settle);
+    const plugs = Prise.findAll();
+    plugs.forEach(settle);
+    // Une carte en ligne qui n'annonce plus cette prise ne la porte plus.
+    const announced = new Set(plugs.map(keyOf));
+    for (const key of running.keys()) if (!announced.has(key) && Lumos.isCardOnline(key.split('/')[0])) running.delete(key);
     return exports.flush();
 };
 
