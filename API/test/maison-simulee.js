@@ -362,7 +362,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             if (e.reveil) {
                 const cle = `${e.reveil.lamp.card}/${e.reveil.lamp.id}`;
                 const sa = e.reveil.lamp.card;
-                if (absence.active || (t < e.debut + 5 * S && vraie(cle).isActive && e.lancements === 0)) e.gene ??= t;
+                // Déjà allumée quand il aurait commencé : il la laisse.
+                if (absence.active || (vraie(cle).isActive && e.lancements === 0)) e.gene ??= t;
                 if (t >= e.at + 17 * S && !e.juge) {
                     e.juge = true;
                     // Commencé après la panne, il finit à l'heure.
