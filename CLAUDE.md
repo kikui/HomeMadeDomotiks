@@ -79,7 +79,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `server.js`). Aucune horloge à elles : `automate` de `card.controller.js` les fait avancer à chaque échange, les ordres partent
   au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle allume une lampe (`lamp`) ou toute une pièce (`room`, comparée par `Lumos.isInRoom` ; l'une des deux est `null`),
   dont les lampes sont lues à chaque arrivée (`lampsOf`, `serves`). Elle n'éteint que ce qu'elle a allumé, lampe par lampe (`lit`), et ne rallume
-  une lampe éteinte autrement que par une règle (`refused`, déduit de `shining` à chaque échange, en mémoire) que si la pièce est restée vide le temps de la règle ; l'absence impose un état
+  une lampe éteinte autrement que par une règle (`refused`, déduit de `shining` à chaque échange, en mémoire) que si la pièce est restée vide le temps de la règle.
+  Elle donne aussi une intensité et une couleur (`brightness`, `color`, `null` : ne pas y toucher), retenues dans `borrowed` (en mémoire) et rendues par `giveBack` une fois la lampe vraiment éteinte :
+  jamais dans l'ordre d'éteindre, elle brillerait un instant. Plusieurs règles pour une lampe : `precision` choisit (des heures, puis la lampe plutôt que la pièce) ; l'absence impose un état
   une seule fois (`reached`), puis laisse la main. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
   il réessaie chaque minute (`launchRobot`, appelé par `run`, donc seulement si une carte échange).
   Toute heure affichée ou comparée passe par `helpers/clock.js` (`TIME_ZONE`), jamais par `getHours()`.

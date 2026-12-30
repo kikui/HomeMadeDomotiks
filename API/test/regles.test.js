@@ -76,7 +76,7 @@ const appeler = (method, chemin, corps, headers = connexion()) => fetch(`${url}/
 const lire = async (chemin) => (await appeler('GET', chemin)).json();
 const REGLE = {
     sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, room: null,
-    offAfterMinutes: 5, from: null, to: null, isEnabled: true,
+    brightness: null, color: null, offAfterMinutes: 5, from: null, to: null, isEnabled: true,
 };
 // Tout le salon : le plafonnier et la bande LED.
 const PIECE = { ...REGLE, lamp: null, room: 'Salon' };
@@ -126,6 +126,8 @@ test('règle mal formée 400, inconnue 404, trop nombreuses 409', async () => {
         ...[['18:00', null], [null, '08:00'], ['24:00', '08:00'], ['8:00', '09:00'], ['18:00', '18:00'], [18, 20], [{ $gt: '' }, '08:00'], ['sunset', null], ['sunset', 'sunset'], ['sunset+0', '08:00'], ['noon', '08:00']]
             .map(([from, to]) => ({ ...REGLE, from, to })),
         { ...REGLE, isEnabled: 'oui' },
+        ...[0, 101, 1.5, '20', { $gt: 0 }].map((brightness) => ({ ...REGLE, brightness })),
+        ...['', 'rouge', '#FF0000', '#f00', 3, { $gt: '' }].map((color) => ({ ...REGLE, color })),
         { ...REGLE, room: 'Salon' }, { ...REGLE, lamp: null }, ...['', ' ', 'x'.repeat(41), 3, { $gt: '' }].map((room) => ({ ...PIECE, room })),
     ];
     for (const corps of mauvais) {
@@ -444,8 +446,138 @@ test('une lampe servie par la règle d’une pièce et par la sienne attend que 
     assert.deepEqual(allumees(), []);
 });
 
+// L'intensité et la couleur de la bande : 60 % et #ffb066 au départ.
+const bande = () => {
+    const { isActive, brightness, color } = carte.lamps.find(({ id }) => id === 'bande');
+    return [isActive, brightness, color];
+};
+const NORMAL = [60, '#ffb066'];
+const BANDE = { ...REGLE, lamp: { card: 'demo', id: 'bande' } };
+const DOUCE = { brightness: 10, color: '#ff8a3d' };
+// Le salon se vide, la règle éteint, puis les réglages sont rendus.
+async function vider() {
+    await occuper('salon', false);
+    await passer(5 * MINUTE);
+    await passer();
+}
+
+test('lumière douce : la règle donne son intensité et sa couleur, puis la lampe éteinte retrouve les siennes', async () => {
+    const regle = await creer({ ...BANDE, ...DOUCE });
+    assert.deepEqual(regle, { id: regle.id, ...BANDE, ...DOUCE });
+    await Regle.load();
+    assert.deepEqual((await lire('/regles')).regles, [regle]);
+    for (let i = 0; i < 2; i++) {
+        await occuper('salon', true);
+        assert.deepEqual(bande(), [true, 10, '#ff8a3d']);
+        await vider();
+        assert.deepEqual(bande(), [false, ...NORMAL]);
+    }
+    // Éteinte à l'interrupteur : pareil.
+    await occuper('salon', true);
+    carte.press('bande');
+    await passer();
+    await passer();
+    assert.deepEqual(bande(), [false, ...NORMAL]);
+});
+
+test('lumière douce : les réglages ne sont rendus qu’une fois la lampe éteinte, pas avec l’ordre d’éteindre', async () => {
+    await creer({ ...BANDE, ...DOUCE });
+    await occuper('salon', true);
+    await occuper('salon', false);
+    mock.timers.tick(5 * MINUTE);
+    const vus = [];
+    for (let i = 0; i < 6; i++) {
+        await carte.sync();
+        vus.push(bande());
+    }
+    assert.ok(vus.some(([isActive, brightness]) => !isActive && brightness === 10));
+    assert.ok(vus.every(([isActive, brightness]) => !isActive || brightness === 10));
+    assert.deepEqual(vus.at(-1), [false, ...NORMAL]);
+});
+
+test('lumière douce : un seul des deux réglages laisse l’autre, et ce que quelqu’un change ensuite est gardé', async () => {
+    await creer({ ...BANDE, brightness: 10 });
+    await occuper('salon', true);
+    assert.deepEqual(bande(), [true, 10, '#ffb066']);
+    assert.equal((await appeler('PUT', '/lumos/demo/bande', { brightness: 35, color: '#0040ff' })).status, 202);
+    await passer();
+    await vider();
+    assert.deepEqual(bande(), [false, 35, '#0040ff']);
+});
+
+test('lumière douce : une lampe déjà allumée garde ses réglages', async () => {
+    await creer({ ...BANDE, ...DOUCE });
+    carte.press('bande');
+    await passer();
+    await occuper('salon', true);
+    assert.deepEqual(bande(), [true, ...NORMAL]);
+});
+
+test('lumière douce dans toute une pièce : chaque lampe prend les réglages qu’elle a', async () => {
+    await creer({ ...PIECE, ...DOUCE });
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond', 'bande']);
+    assert.deepEqual(bande(), [true, 10, '#ff8a3d']);
+    const plafond = carte.lamps.find(({ id }) => id === 'plafond');
+    assert.ok(!('brightness' in plafond) && !('color' in plafond));
+    await vider();
+    assert.deepEqual(allumees(), []);
+});
+
+test('deux règles pour la même lampe : celle qui a des heures d’abord, puis celle de la lampe, puis celle de la pièce', async () => {
+    await creer({ ...PIECE, brightness: 80 });
+    await creer({ ...BANDE, brightness: 50 });
+    await creer({ ...PIECE, brightness: 10, from: '22:00', to: '07:00' });
+    for (const [date, attendu] of [['2030-01-15T12:00:00Z', 50], ['2030-01-15T22:00:00Z', 10], ['2030-01-16T12:00:00Z', 50]]) {
+        mock.timers.setTime(Date.parse(date));
+        await passer();
+        await occuper('salon', true);
+        assert.deepEqual(bande(), [true, attendu, '#ffb066'], date);
+        await vider();
+        assert.deepEqual(bande(), [false, ...NORMAL], date);
+    }
+});
+
+test('lumière douce : réglages rendus au retour d’une carte muette, et après une absence', async () => {
+    await creer({ ...BANDE, ...DOUCE });
+    await occuper('salon', true);
+    // L'ordre de rendre est donné mais oublié : la carte ne vient plus.
+    carte.press('bande');
+    await carte.sync();
+    mock.timers.tick(MINUTE);
+    await passer();
+    assert.deepEqual(bande(), [false, ...NORMAL]);
+
+    await occuper('salon', false);
+    await passer(5 * MINUTE);
+    await occuper('salon', true);
+    assert.deepEqual(bande(), [true, 10, '#ff8a3d']);
+    await partir({ simulates: false });
+    await passer();
+    assert.equal(bande()[0], false);
+    await appeler('PUT', '/absence', { isActive: false });
+    await passer();
+    assert.deepEqual(bande(), [false, ...NORMAL]);
+});
+
+test('revenue avant que ses réglages soient rendus : « avant » reste celui de départ', async () => {
+    await creer({ ...BANDE, ...DOUCE });
+    await occuper('salon', true);
+    await occuper('salon', false);
+    mock.timers.tick(5 * MINUTE);
+    // Éteinte, mais encore à 10 % au moment où quelqu'un revient.
+    await carte.sync();
+    await carte.sync();
+    assert.deepEqual(bande(), [false, 10, '#ff8a3d']);
+    presence.salon = true;
+    await passer();
+    assert.deepEqual(bande(), [true, 10, '#ff8a3d']);
+    await vider();
+    assert.deepEqual(bande(), [false, ...NORMAL]);
+});
+
 test('une règle enregistrée avant les pièces marche encore', async () => {
-    const { room, ...ancienne } = REGLE;
+    const { room, brightness, color, ...ancienne } = REGLE;
     await mongoose.connection.collection('regles').insertOne({ ...ancienne });
     await Regle.load();
     const [{ id, ...regle }] = (await lire('/regles')).regles;

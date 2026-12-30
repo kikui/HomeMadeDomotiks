@@ -26,6 +26,9 @@ const Regle = mongoose.model('regles', new mongoose.Schema({
     // Ce qu'elle allume : une lampe, ou toutes celles d'une pièce (nommée comme les cartes la nomment). L'autre est null.
     lamp: { type: targetSchema, default: null },
     room: { type: String, default: null },
+    // Réglages donnés en allumant (Lumos.readSettings), à celles qui les ont ; null : la lampe garde le sien.
+    brightness: { type: Number, default: null },
+    color: { type: String, default: null },
     // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
     offAfterMinutes: { type: Number, default: null },
     // « HH:MM », heure de la maison, ou « sunset+15 » (helpers/soleil.js) ; null tous les deux : à toute heure.
@@ -46,12 +49,15 @@ const leaving = new Set();
 // interrupteur, page, voix ou ambiance. Elles attendent que la pièce soit restée vide pour se rallumer seules.
 const shining = new Set();
 const refused = new Set();
+// « card/id » → réglage → { given, before } : ce qu'une règle a changé en allumant. Rendu une fois la lampe éteinte, sinon la
+// lumière douce de la nuit resterait celle du jour.
+const borrowed = new Map();
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const pick = ({ card, id }) => ({ card, id });
-// Une règle enregistrée avant les pièces n'a pas de room.
-const toRegle = ({ _id, sensor, lamp, room = null, offAfterMinutes, from, to, isEnabled }) =>
-    ({ id: _id.toString(), sensor: pick(sensor), lamp: lamp && pick(lamp), room, offAfterMinutes, from, to, isEnabled });
+// Une règle enregistrée avant les pièces n'a pas de room ; avant les réglages, ni brightness ni color.
+const toRegle = ({ _id, sensor, lamp, room = null, brightness = null, color = null, offAfterMinutes, from, to, isEnabled }) =>
+    ({ id: _id.toString(), sensor: pick(sensor), lamp: lamp && pick(lamp), room, brightness, color, offAfterMinutes, from, to, isEnabled });
 
 function readTarget(target, name) {
     if (!Lumos.isId(target?.card) || !Lumos.isId(target?.id)) {
@@ -67,6 +73,8 @@ function read(source) {
     if (room !== null && !Lumos.isRoom(room)) fail(400, 'room : 1 à 40 caractères, ou null');
     if (room !== null && (source.lamp ?? null) !== null) fail(400, 'lamp ou room : une lampe ou une pièce, pas les deux');
     const lamp = room === null ? readTarget(source.lamp, 'lamp') : null;
+    // Pas de refus pour une lampe sans ce réglage : elle peut être débranchée, ou n'être qu'une de la pièce.
+    const { brightness = null, color = null } = Lumos.readSettings({ brightness: source.brightness ?? undefined, color: source.color ?? undefined });
     if (offAfterMinutes !== null && !(Number.isInteger(offAfterMinutes) && offAfterMinutes >= 1 && offAfterMinutes <= MAX_OFF_MINUTES)) {
         fail(400, `offAfterMinutes : entier de 1 à ${MAX_OFF_MINUTES}, ou null`);
     }
@@ -77,7 +85,7 @@ function read(source) {
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
     // Éteinte, elle s'enregistre quand même : c'est ainsi qu'on l'arrête.
     if (isEnabled) Soleil.requirePosition(from, to);
-    return { sensor, lamp, room: room?.trim() ?? null, offAfterMinutes, from, to, isEnabled };
+    return { sensor, lamp, room: room?.trim() ?? null, brightness, color, offAfterMinutes, from, to, isEnabled };
 }
 
 const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
@@ -152,11 +160,49 @@ function noticeRefusals(lamps) {
     }
 }
 
+// Ce que la règle règle sur cette lampe.
+const settingsOf = ({ brightness, color }, lamp) => Object.fromEntries(
+    Object.entries({ brightness, color }).filter(([name, value]) => value !== null && (lamp[name] ?? null) !== null));
+
+const nameWithLevel = (regle, lamp) => {
+    const { brightness } = settingsOf(regle, lamp);
+    return lamp.name + (brightness === undefined ? '' : ` (${brightness} %)`);
+};
+
+function light(lamp, settings) {
+    const now = { ...lamp, ...lamp.wanted };
+    const kept = borrowed.get(keyOf(lamp)) ?? {};
+    for (const [name, given] of Object.entries(settings)) {
+        // Pas encore rendu depuis la dernière fois : « avant » reste celui d'alors.
+        const before = kept[name]?.before ?? now[name];
+        kept[name] = { given, before };
+    }
+    if (Object.keys(kept).length > 0) borrowed.set(keyOf(lamp), kept);
+    Lumos.order(lamp.card, lamp.id, { isActive: true, ...settings });
+}
+
+// Une fois la lampe vraiment éteinte, par n'importe qui : plus tôt, elle brillerait un instant avant de s'éteindre. Redemandé tant
+// que la carte n'a pas suivi ; un réglage changé entre-temps par quelqu'un n'est pas touché.
+function giveBack(lamps) {
+    for (const [key, settings] of borrowed) {
+        const lamp = lamps.get(key);
+        if (!lamp?.isOnline || lamp.isActive || lamp.wanted?.isActive) continue;
+        const left = Object.entries(settings).filter(([name, { given, before }]) => given !== before && lamp[name] === given);
+        if (left.length === 0) borrowed.delete(key);
+        else Lumos.order(lamp.card, lamp.id, Object.fromEntries(left.map(([name, { before }]) => [name, before])));
+    }
+}
+
+// Deux règles pour la même arrivée et la même lampe : la plus précise la règle. Des heures d'abord (« la nuit, doucement »), puis une
+// lampe plutôt que sa pièce ; à égalité, la plus ancienne.
+const precision = ({ from, room }) => (from === null ? 0 : 2) + (room === null ? 1 : 0);
+const byPrecision = () => [...regles.values()].sort((a, b) => precision(b) - precision(a));
+
 function lightUp(arrivals, lamps) {
     if (arrivals.size === 0) return;
     // Lampes déjà réglées à ce tour, par cette règle ou une autre.
     const lighted = new Set();
-    for (const regle of regles.values()) {
+    for (const regle of byPrecision()) {
         const { sensor, room, offAfterMinutes, isEnabled, from, to } = regle;
         if (!isEnabled || !arrivals.has(keyOf(sensor)) || (from !== null && !Soleil.isBetween(from, to))) continue;
         const targets = lampsOf(regle, lamps);
@@ -166,7 +212,7 @@ function lightUp(arrivals, lamps) {
         const dark = targets.filter((lamp) => !lighted.has(keyOf(lamp)) && !isOn(lamp) && (wasEmpty || !refused.has(keyOf(lamp))));
         for (const lamp of dark) {
             lighted.add(keyOf(lamp));
-            if (lamp.isOnline) Lumos.order(lamp.card, lamp.id, { isActive: true });
+            if (lamp.isOnline) light(lamp, settingsOf(regle, lamp));
         }
         for (const lamp of targets) {
             const key = keyOf(lamp);
@@ -177,7 +223,7 @@ function lightUp(arrivals, lamps) {
 
         const how = `Règle : quelqu'un est entré (${Capteur.roomOf(sensor)})`;
         const [on, lost] = [dark.filter((lamp) => lamp.isOnline), dark.filter((lamp) => !lamp.isOnline)];
-        if (on.length > 0) Journal.note({ text: `Allumé : ${namesOf(on)}`, how });
+        if (on.length > 0) Journal.note({ text: `Allumé : ${on.map((lamp) => nameWithLevel(regle, lamp)).join(', ')}`, how });
         if (lost.length > 0) {
             Journal.note({ text: `Pas allumé : ${namesOf(lost)}`, how, problem: `${lost.length > 1 ? 'Leur' : 'Sa'} carte est hors ligne` });
         }
@@ -218,16 +264,19 @@ exports.run = function (arrivals) {
     const lamps = new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
     noticeRefusals(lamps);
     turnOff(lamps);
+    giveBack(lamps);
     lightUp(arrivals, lamps);
 };
 
-// Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout.
+// Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout. Les réglages (borrowed)
+// seront rendus au retour.
 exports.pause = () => {
     for (const known of [lit, leaving, shining, refused]) known.clear();
 };
 
 exports.clear = async function () {
     exports.pause();
+    borrowed.clear();
     regles.clear();
     rooms.clear();
     await Regle.deleteMany({});
