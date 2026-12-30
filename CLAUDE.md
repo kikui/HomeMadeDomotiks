@@ -33,7 +33,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   redémarrage y recharge tous les modules de `src/` : ce qui n'est pas en base est vraiment perdu. Une chose de plus que la maison fait seule : lui donner une raison dans
   `raisonsAllumer` ou `raisonEteindre`, et de quoi se produire dans la semaine. Un signalement peut venir de l'arbitre : lire la trace avant de corriger la maison.
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
-  Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`.
+  Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
@@ -89,6 +89,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Cartes de lampes muettes : `src/models/carte.model.js` (`cartes`, en base et recopiées en mémoire par `load`), `Carte.run()` chaque seconde comme `Alerte.run()`. `GET /alertes` joint les deux listes
   (`kind: 'card'`, `id` et `room` à `null`, `lamps`). Le nom des lampes est en base, car `lumos.model.js` oublie tout au redémarrage : une carte jamais revenue dit quand même ce qui manque. Une carte sans lampe
   ne prévient pas là, ses capteurs le font. `Lumos.findCards()` donne aussi les cartes sans lampe, `Lumos.findAll()` non : elles y sembleraient muettes.
+- Robot et serrure en alerte : `src/models/appareil.model.js` (`appareils`, en base et recopiés en mémoire par `load`). Ici c'est l'API qui interroge (`Robot.get`, `Porte.look`), toutes les 30 s seulement (`READ_MINUTES`) :
+  un vrai appareil peut passer par Internet. `GET /alertes` les joint aux autres (`card: null`, `kind: 'robot'` ou `'lock'`, `name`). `FAULTS` : `silent` (10 min) et `stuck` (2 min), comptés à part ; muet, un robot n'est plus dit bloqué, mais
+  l'alerte reste ouverte et reprend ou finit au retour. `look()` interroge à l'instant, pour la voix. Un appareil de plus (arrosage…) : une ligne dans `DEVICES`, sa page et son compte dans le menu.
 - Règles et absence : `src/models/regle.model.js`, `src/models/absence.model.js`, en base et recopiées en mémoire (`load`, appelé par
   `server.js`). Aucune horloge à elles : `automate` de `card.controller.js` les fait avancer à chaque échange, les ordres partent
   au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle allume une lampe (`lamp`) ou toute une pièce (`room`, comparée par `Lumos.isInRoom` ; l'une des deux est `null`),
@@ -167,9 +170,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     (la réponse dit si la maison est vide ou ouverte). Une lampe dont la carte est muette : dire qu'on ne sait pas, jamais « tout est éteint ».
   - Prochain réveil, prochain horaire (« à quelle heure est mon réveil ? ») : les formes sont dans `questions.js` (`findPlanned`), la réponse dans `src/voix/prevoir.js`, d'après `Reveil.findNext` et `Horaire.findNext`, qui
     ne changent rien. Les confusions (« mon rêve », « et je réveille demain ») n'y sont admises que parce qu'une question ne fait rien : ne pas les reprendre dans `reveils.js`. Une question refusée est toujours réécoutée, même `isFinal`.
-  - Alertes (« est-ce que tout va bien ? », « y a-t-il un capteur muet ? ») : les formes sont dans `questions.js` (`ALERTS`, `PARTS` pour un seul genre d'alerte), la réponse dans `src/voix/signaler.js`, d'après `Carte.findAll` et `Alerte.findAll`, comme les pages.
-    « Oui » seulement si tout répond à l'instant : `look()` des deux modèles donne ce qui se tait depuis trop peu pour une alerte. Demander un genre dit aussi les autres alertes. Toute la maison seulement ; une pièce dite est refusée, pas ignorée.
+  - Alertes (« est-ce que tout va bien ? », « y a-t-il un capteur muet ? ») : les formes sont dans `questions.js` (`ALERTS`, `PARTS` pour un seul genre d'alerte), la réponse dans `src/voix/signaler.js`, d'après `Appareil.findAll`, `Carte.findAll` et `Alerte.findAll`, comme les pages.
+    « Oui » seulement si tout répond à l'instant : `look()` des trois modèles donne ce qui se tait depuis trop peu pour une alerte. Demander un genre dit aussi les autres alertes. Toute la maison seulement ; une pièce dite est refusée, pas ignorée.
     « Tout va bien » est un constat, refusé en disant comment le demander. Un genre d'alerte de plus : une ligne dans `PARTS` et dans `NONE`.
+    Le robot et la serrure n'ont pas encore de question à eux (« est-ce que le robot est bloqué ? ») : ils se disent avec toutes les alertes.
   - Réveils (« réveille-moi à 7 heures ») : `src/voix/reveils.js` lit la phrase, l'heure et le jour, sans connaître l'heure qu'il est ; `src/voix/reveiller.js` choisit le jour et la lampe. Une heure mal entendue l'est
     aussi à la seconde écoute (mesuré, quatre écoutes) : régler ou couper n'est donc jamais fait par la voix, seulement proposé (`proposal`), et fait par `confirm` quand la page le rend. Ne pas sauter cette étape.
     Seul « arrête le réveil » agit tout de suite. `isAlarm`, `isNoAlarm` : la seconde écoute ne peut alors donner qu'un réveil, ou que l'annuler.
@@ -204,6 +208,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un.
 - `test/alertes.test.js` : alertes, avec une base ; l'heure est simulée, `passer(minutes)` fait échanger la carte et appelle `Alerte.run()` chaque minute.
 - `test/cartes.test.js` : cartes de lampes muettes, sur le même modèle ; `passer(minutes, ...cartes)` ne fait échanger que les cartes données.
+- `test/appareils.test.js` : robot bloqué ou muet, serrure muette, avec une base ; `passer(minutes)` avance de 30 s en 30 s, `muets` dit qui se tait.
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte ; `redemarrer()` fait oublier à l'API tout ce qui n'est pas en base. Les pauses y sont aussi.
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`. `manquer()` : « Bonne nuit » partie carte débranchée.
@@ -266,8 +271,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
 - Alertes : `Services/alerte.service.ts`, relu toutes les 10 s par le menu (`watch`) pour toutes les pages ; les autres lisent son signal `state` et
-  appellent `reload()` après un geste. `cards` (cartes de lampes) se montre dans Lumos, `sensors` dans Capteurs, chacun avec son nombre sur l'onglet (`alertCounts` du menu).
-  `Core/capteurs/alertes.component` (la liste, `about` : laquelle des deux ; oublier un capteur ou une carte) et `seuils.component` (« Prévenir », pour la pièce choisie).
+  appellent `reload()` après un geste. `cards` (cartes de lampes) se montre dans Lumos, `sensors` dans Capteurs, `robot` dans Robot, `door` dans Porte, chacun avec son nombre dans le menu (`alertCounts`).
+  `Core/capteurs/alertes.component` (la liste, `about` : laquelle des quatre ; oublier un capteur ou une carte) et `seuils.component` (« Prévenir », pour la pièce choisie).
   Dans les tests, `src/testing/providers.ts` (`providersFile` d'`angular.json`) le remplace par un service muet, sinon chaque test d'une page aurait à
   répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
@@ -296,7 +301,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
-  `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort) et `plugs(oui ou non)` (carte débranchée, rebranchée) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
+  `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort), `plugs(oui ou non)` (carte débranchée, rebranchée), `blocks('brosse coincée' ou null)` (robot bloqué, dégagé) et `mutes(oui ou non)` (serrure muette) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
   communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak`.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les

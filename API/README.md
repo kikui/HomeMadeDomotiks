@@ -175,7 +175,8 @@ une panne de la base, les points attendent en mémoire, un jour au plus. Refus :
 
 ## Alertes
 
-Une pièce trop froide ou trop humide depuis 30 minutes, un capteur muet ou une carte de lampes qui ne répond plus depuis 10 :
+Une pièce trop froide ou trop humide depuis 30 minutes, un capteur muet, une carte de lampes, la serrure ou le robot aspirateur
+qui ne répond plus depuis 10, un robot bloqué depuis 2 :
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/alertes -H 'Authorization: Bearer …'
@@ -192,10 +193,12 @@ curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
 - `canForget` : le capteur ne répond plus du tout, on peut l'oublier. Il perd ses seuils ; s'il revient, il est neuf ;
 - carte de lampes muette, même sans capteur : `{"card":"demo","id":null,"room":null,"kind":"card","label":"ne répond plus","detail":null,"since":"…","canForget":true,"lamps":[{"id":"plafond","name":"Plafonnier","room":"Salon"}, …]}`.
   Les lampes sont celles de sa dernière annonce ; l'alerte cesse dès que la carte répond. Ses capteurs, s'il y en a, gardent chacun la leur. L'oublier retire aussi ses lampes de `GET /lumos` ; si elle revient, elles aussi.
+- robot ou serrure : `{"card":null,"id":"robot","room":null,"kind":"robot","name":"Robot aspirateur","label":"bloqué","detail":"brosse coincée","since":"…","canForget":false}`, ou `"id":"serrure","kind":"lock"` ;
+  `label` vaut `ne répond plus` ou, pour le robot, `bloqué`. L'API les interroge toutes les 30 secondes. Un robot bloqué qui ne répond plus n'a qu'une alerte, `ne répond plus` : quelqu'un a pu le dégager. Au retour, `bloqué` reprend sans nouvelle ligne au journal, ou finit.
 
 Le début et la fin de chaque alerte vont au journal. Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
 ou une carte qui n'est jamais revenu. Les 10 et 30 minutes déjà comptées non plus, à une minute près ; mais dix minutes sans mesure, serveur arrêté compris, font repartir
-celles du froid et de l'humidité. Une carte coupée en même temps que le serveur a une minute pour revenir avant d'être dite muette. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur ou carte inconnus, `409` oublier un capteur ou une carte qui répond.
+celles du froid et de l'humidité. Une carte, un robot ou une serrure coupés en même temps que le serveur ont une minute pour revenir avant d'être dits muets. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur ou carte inconnus, `409` oublier un capteur ou une carte qui répond.
 
 ## Règles automatiques
 
@@ -371,7 +374,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 # {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire : 23:00","person":null,"problem":null}, …],"hasMore":true}
 ```
 
-Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs et des cartes, et robot
+Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs, des cartes, du robot et de la serrure, et robot
 lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;
@@ -494,7 +497,7 @@ Un réveil coupé ce jour-là est cité comme coupé, avec le suivant ; le mode 
 demain » ou « mon réveil est à sept heures » ne demandent rien. Les horaires sont ceux de la maison, pas ceux d'un agenda.
 
 « Est-ce que tout va bien ? » et « y a-t-il une alerte ? » lisent les alertes de `GET /alertes` : « Non, 2 alertes. Carte « haut » : ne répond plus depuis 12 h 01 (Applique). Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). » Une carte ou
-un capteur qui se tait depuis moins de dix minutes n'est pas encore une alerte : la réponse le nomme, au lieu de « oui ». Au-delà de cinq, elle dit combien il en reste. « Tout va bien », sans « est-ce que », ne demande rien, et une pièce dite (« est-ce que tout va bien dans le salon ? ») est refusée : la réponse vaut pour toute la maison.
+un capteur qui se tait depuis moins de dix minutes n'est pas encore une alerte : la réponse le nomme, au lieu de « oui ». Le robot et la serrure sont interrogés à l'instant : « Non, 2 alertes. Serrure : ne répond plus depuis 12 h 01. Robot aspirateur : bloqué depuis 12 h 01 (brosse coincée). » Au-delà de cinq, elle dit combien il en reste. « Tout va bien », sans « est-ce que », ne demande rien, et une pièce dite (« est-ce que tout va bien dans le salon ? ») est refusée : la réponse vaut pour toute la maison.
 
 Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
 l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
@@ -632,6 +635,6 @@ npm run semaine
 
 fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
-raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid et
-l'humidité y monte : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
+raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid,
+l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.
