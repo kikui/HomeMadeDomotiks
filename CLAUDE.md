@@ -333,6 +333,12 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 ## Essais de bout en bout (`E2E/`)
 - Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`).
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
+- Firefox et WebKit (le moteur de Safari) : `NAVIGATEUR=firefox,webkit npm test`, l'un après l'autre ; `NAVIGATEUR=webkit npm run essais -- porte` pour un seul. À lancer après une montée de version
+  d'Angular ou de Material, et après tout changement du micro, du téléphone qui confirme, d'un formulaire ou de la charte. `navigateurs.js` : lequel, et son environnement ; à charger avant Playwright.
+  - Sans droits d'administrateur (l'atelier) : `npm ci`, puis `sh installer-navigateurs.sh` (gardés dans `$HOME`). Sans les bacs à sable coupés par `navigateurs.js`, Firefox y plante, ou ne décode plus aucun son.
+  - WebKit sous Linux n'a ni micro ni `MediaRecorder` : `lendMicrophone` (`essai.js`) les prête, sur `MediaDevices.prototype` (WebKit oublie ce qu'on pose sur `navigator.mediaDevices`). Pas vus : un vrai iPhone
+    (micro, clavier, menus) ni un vrai Safari.
+  - Le téléphone : CDP dans Chromium, `context.credentials` de Playwright ailleurs (`addPhone`, `porte.spec.js`) ; un essai qui en a besoin passe `browserName`.
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
   `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort), `feels(capteur, mesures)` (il y fait chaud, ou humide), `plugs(oui ou non)` (carte débranchée, rebranchée), `blocks('brosse coincée' ou null)` (robot bloqué, dégagé) et `mutes(oui ou non)` (serrure muette) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes

@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { ENGINE, ENVIRONMENT } = require('./navigateurs');
 const { defineConfig } = require('@playwright/test');
 
 const RESULTS = path.join(__dirname, 'resultats');
@@ -29,6 +30,15 @@ function writeSound() {
 // Une seule fois : chaque processus d'essai relit ce fichier, et Playwright vide outputDir au départ (un sous-dossier, donc).
 if (!process.env.TEST_WORKER_INDEX) writeSound();
 
+// WebKit sous Linux n'a ni micro simulé ni MediaRecorder : essai.js les lui prête.
+const LAUNCH = {
+    // fake-ui accorde le micro sans rien demander ; sans lui, Chromium sans fenêtre n'en a aucun.
+    chromium: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${SOUND}`] },
+    // Son propre faux micro : une note tenue, lui aussi.
+    firefox: { env: ENVIRONMENT, firefoxUserPrefs: { 'media.navigator.permission.disabled': true, 'media.navigator.streams.fake': true } },
+    webkit: { env: ENVIRONMENT },
+};
+
 module.exports = defineConfig({
     testDir: 'essais',
     outputDir: path.join(RESULTS, 'echecs'),
@@ -40,17 +50,15 @@ module.exports = defineConfig({
     // La carte simulée obéit en une seconde environ.
     expect: { timeout: 10_000 },
     use: {
-        browserName: 'chromium',
+        browserName: ENGINE,
         locale: 'fr-FR',
         screenshot: 'only-on-failure',
         trace: 'retain-on-failure',
-        launchOptions: {
-            // fake-ui accorde le micro sans rien demander ; sans lui, Chromium sans fenêtre n'en a aucun.
-            args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${SOUND}`],
-        },
+        launchOptions: LAUNCH[ENGINE],
     },
     projects: [
-        { name: 'téléphone', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+        // Playwright ne sait pas imiter un téléphone dans Firefox : la largeur et le doigt seulement.
+        { name: 'téléphone', use: { viewport: { width: 390, height: 844 }, hasTouch: true, ...(ENGINE !== 'firefox' && { isMobile: true }) } },
         { name: 'ordinateur', use: { viewport: { width: 1280, height: 800 } } },
     ],
 });

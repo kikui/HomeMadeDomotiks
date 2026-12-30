@@ -101,7 +101,52 @@ async function expectToFit(page) {
         .toBeLessThanOrEqual(width);
 }
 
+// WebKit sous Linux n'a pas de MediaRecorder (Safari, si) et refuse le micro : celui-ci donne une note tenue, du temps de l'enregistrement.
+// Tout le reste est vrai : la page décode ce son, le ramène à 16 kHz et l'envoie.
+function lendMicrophone() {
+    const RATE = 48_000;
+    const note = (seconds) => {
+        const samples = Int16Array.from({ length: Math.round(seconds * RATE) }, (_, i) => 9000 * Math.sin(2 * Math.PI * 440 * i / RATE));
+        const head = new DataView(new ArrayBuffer(44));
+        [...'RIFF'].forEach((c, i) => head.setUint8(i, c.charCodeAt(0)));
+        head.setUint32(4, 36 + samples.byteLength, true);
+        [...'WAVEfmt '].forEach((c, i) => head.setUint8(8 + i, c.charCodeAt(0)));
+        head.setUint32(16, 16, true);
+        head.setUint16(20, 1, true);
+        head.setUint16(22, 1, true);
+        head.setUint32(24, RATE, true);
+        head.setUint32(28, 2 * RATE, true);
+        head.setUint16(32, 2, true);
+        head.setUint16(34, 16, true);
+        [...'data'].forEach((c, i) => head.setUint8(36 + i, c.charCodeAt(0)));
+        head.setUint32(40, samples.byteLength, true);
+        return new Blob([head.buffer, samples.buffer], { type: 'audio/wav' });
+    };
+    // Sur le prototype : WebKit peut oublier ce qu'on ajoute à navigator.mediaDevices.
+    MediaDevices.prototype.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
+    window.MediaRecorder = class extends EventTarget {
+        state = 'inactive';
+        #startedAt = 0;
+        start() {
+            this.state = 'recording';
+            this.#startedAt = performance.now();
+        }
+        stop() {
+            this.state = 'inactive';
+            const data = note((performance.now() - this.#startedAt) / 1000);
+            setTimeout(() => {
+                this.dispatchEvent(Object.assign(new Event('dataavailable'), { data }));
+                this.dispatchEvent(new Event('stop'));
+            });
+        }
+    };
+}
+
 const test = base.extend({
+    context: async ({ context, browserName }, use) => {
+        if (browserName === 'webkit') await context.addInitScript(lendMicrophone);
+        await use(context);
+    },
     maison: async ({}, use) => {
         const maison = new Maison();
         try {

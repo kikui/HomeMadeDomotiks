@@ -1,7 +1,8 @@
 const { test, expect, expectToFit, learnVoice, login, open, speak } = require('../essai');
 
 // Un téléphone virtuel : sa clé, et si son propriétaire est reconnu (empreinte, visage ou code).
-async function addPhone(page) {
+async function addPhone(page, browserName) {
+    if (browserName !== 'chromium') return lendPhone(page.context());
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('WebAuthn.enable');
     const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -10,8 +11,24 @@ async function addPhone(page) {
     return { recognize: (isUserVerified) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified }) };
 }
 
-test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, maison }) => {
-    const phone = await addPhone(page);
+// Firefox et WebKit n'ont pas de téléphone virtuel : Playwright en prête un, qui signe pour de vrai. Il ne sait pas ne pas reconnaître
+// son propriétaire : sa clé lui est retirée, puis rendue. La page n'y voit pas de différence, un refus est un refus.
+async function lendPhone(context) {
+    await context.credentials.install();
+    let taken = [];
+    return {
+        recognize: async (isUserVerified) => {
+            if (isUserVerified) for (const { rpId, ...key } of taken.splice(0)) await context.credentials.create(rpId, key);
+            else {
+                taken = await context.credentials.get();
+                for (const { id } of taken) await context.credentials.delete(id);
+            }
+        },
+    };
+}
+
+test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, maison, browserName }) => {
+    const phone = await addPhone(page, browserName);
     const isLocked = async () => (await maison.read('porte')).isLocked;
     await login(page, 'admin@exemple.test');
 
@@ -54,8 +71,8 @@ test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, m
     expect(await isLocked()).toBe(true);
 });
 
-test('une ambiance verrouille la porte, au doigt puis à la voix', async ({ page, maison }) => {
-    await addPhone(page);
+test('une ambiance verrouille la porte, au doigt puis à la voix', async ({ page, maison, browserName }) => {
+    await addPhone(page, browserName);
     const isLocked = async () => (await maison.read('porte')).isLocked;
     const unlock = async () => {
         await open(page, 'Porte');
