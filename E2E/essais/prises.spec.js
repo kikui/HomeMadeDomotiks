@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, open, lamp } = require('../essai');
+const { test, expect, expectToFit, login, learnVoice, open, lamp, speak } = require('../essai');
 
 const isOn = async (maison, id = 'ventilateur') => (await maison.read('lumos')).prises.find((prise) => prise.id === id).isActive;
 
@@ -68,4 +68,31 @@ test('Lumos dit pourquoi une prise tourne : trop humide, dans quelle pièce et d
     await maison.feels('salle-de-bain', { humidity: 45 });
     await expect(deshumidificateur).toContainText("À l'arrêt");
     await expect(deshumidificateur).not.toContainText('depuis');
+});
+
+test('à la voix : pourquoi une prise tourne, comme dans Lumos, sans rien allumer ni éteindre', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Est-ce que le déshumidificateur est allumé ?');
+    await expect(page.getByText("Non, à l'arrêt : Déshumidificateur.")).toBeVisible();
+    expect(await isOn(maison, 'deshumidificateur')).toBe(false);
+
+    await maison.feels('salle-de-bain', { humidity: 85 });
+    await expect(lamp(page, 'Déshumidificateur')).toContainText(/Trop humide, salle de bain, depuis \d+\smin/, { timeout: 15_000 });
+    await say('Pourquoi le déshumidificateur tourne ?');
+    await expect(page.getByText(/^Déshumidificateur : trop humide, salle de bain, depuis \d+ (min|h)/)).toBeVisible();
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('voix.png') });
+    await say('Est-ce que le déshumidificateur est éteint ?');
+    await expect(page.getByText(/^Non, en marche\. Déshumidificateur : trop humide, salle de bain, depuis/)).toBeVisible();
+    expect(await isOn(maison, 'deshumidificateur')).toBe(true);
+    // Un constat n'est pas une question.
+    await say('Le ventilateur tourne');
+    await expect(page.getByRole('alert')).toContainText('est-ce que le ventilateur est allumé');
+    expect(await isOn(maison)).toBe(false);
 });
