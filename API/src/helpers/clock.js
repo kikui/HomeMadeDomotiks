@@ -42,6 +42,16 @@ exports.dateOf = function (moment) {
     return asUtc - offsetAt(asUtc - offsetAt(asUtc));
 };
 
+// L'instant, en ms, où la maison atteint ce moment pour la première fois : ce qui se lance « dès que l'heure est là ». À l'heure d'hiver, 02:30
+// passe deux fois : la première ; à l'heure d'été, 02:30 n'existe pas : 03:00.
+const HOUR_MS = 60 * 60_000;
+exports.firstDateOf = function (moment) {
+    let date = exports.dateOf(moment);
+    if (exports.momentOf(date - HOUR_MS) === moment) return date - HOUR_MS;
+    if (exports.momentOf(date) !== moment) while (exports.momentOf(date - 60_000) > moment) date -= 60_000;
+    return date;
+};
+
 const DAY_MS = 24 * 60 * 60_000;
 // Le jour de la semaine de « AAAA-MM-JJ », 1 : lundi … 7 : dimanche.
 exports.weekday = (day) => new Date(day).getUTCDay() || 7;

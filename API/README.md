@@ -56,6 +56,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /regles/pause/confirm` | compte connecté | confirmer la pause proposée par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /reveils/confirm` | compte connecté | confirmer le réveil proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
+| `GET /prevu` | compte connecté | ce que la maison va faire seule d'ici demain soir, dans l'ordre |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
 | `GET /journal` | compte connecté | ce qui s'est passé ces 8 derniers jours ; pour un compte simple, sans les ouvertures de la porte ni le nom des autres |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
@@ -296,6 +297,27 @@ décimales suffisent, c'est environ un kilomètre). La position ne sort jamais d
 - Le jour d'un horaire est celui du lever ou du coucher : « 3 h après le coucher », le vendredi, part dans la nuit de vendredi à samedi.
 - Une règle « du coucher à 22:00 » ne s'applique pas les soirs où le soleil se couche après 22 h.
 - Sans `POSITION`, l'API refuse ces heures ; celles déjà enregistrées sont suspendues, et la page Règles le dit.
+
+## Ce qui est prévu
+
+`GET /prevu` : ce que la maison fera seule d'ici demain, 23 h 59, dans l'ordre. Horaires, réveils, minuteries et fins de pause :
+
+```sh
+curl http://127.0.0.1:7000/api/v1/prevu -H 'Authorization: Bearer …'
+# {"today":"2030-01-15","isAway":false,"events":[
+#   {"kind":"minuterie","day":"2030-01-15","time":"13:30","state":"planned","lamp":{"card":"demo","id":"plafond"},"room":null},
+#   {"kind":"pause","day":"2030-01-15","time":"15:00","state":"planned","room":"Salon"},
+#   {"kind":"horaire","day":"2030-01-15","time":"17:36","state":"planned","action":"ambiance","ambiance":"…","moment":"sunset+15"},
+#   {"kind":"reveil","day":"2030-01-16","time":"06:30","state":"planned","lamp":{"card":"demo","id":"bande"},"brightness":80,"until":"07:00"}]}
+```
+
+- `day` et `time` : à l'heure de la maison (`TIME_ZONE`), soleil du jour et changement d'heure compris ; `moment` : l'heure telle qu'elle est réglée ;
+- un réveil est annoncé à sa première lueur ; `until` est son heure ;
+- `state` : `planned` ; `late`, l'heure est passée et la maison réessaie (carte muette, robot empêché) ; pour un réveil, `rising` (il monte, `time` est alors son heure) ou `skipped` (jour sauté) ;
+- `isAway` : mode absence ; les horaires et les réveils passent leur tour et ne sont pas dans la liste.
+
+N'y sont pas : les règles, qui attendent une arrivée, la présence simulée du mode absence, le verrouillage automatique de la porte (page Porte), et les lampes d'une
+ambiance déjà partie qui attendent leur carte (`problem` de l'horaire).
 
 ## Mode absence
 

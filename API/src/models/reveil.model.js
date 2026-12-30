@@ -290,6 +290,29 @@ exports.findNext = function (day = null) {
         return next ? [...rising, { moment: `${next} ${time}`, lamp, isRising: false }] : rising;
     }).sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
 };
+// Tout ce qui montera d'ici cet instant, dans aucun ordre : [{ at, endsAt, lamp, brightness, time, state }]. at : la première lueur, ou, s'il
+// monte déjà (« rising »), son heure. « late » : elle aurait dû commencer, sa carte ne répond pas ; « skipped » : jour sauté. Ne change rien.
+exports.findUntil = function (end) {
+    const now = Date.now();
+    const days = [];
+    // La montée du dernier jour peut être celle d'un réveil du lendemain.
+    for (let day = shiftDay(today(), -1); day <= shiftDay(momentOf(end).slice(0, 10), 1); day = shiftDay(day, 1)) days.push(day);
+    return [...reveils.values()].flatMap((reveil) => {
+        const { lamp, brightness, minutes, time, skipped, handled, climb } = reveil;
+        const tell = (at, endsAt, state) => ({ at, endsAt, lamp, brightness, time, state });
+        const rising = climb ? [tell(climb.endsAt.getTime(), climb.endsAt.getTime(), 'rising')] : [];
+        return [...rising, ...days.filter((day) => isPlanned(reveil, day)).map((day) => `${day} ${time}`)
+            .filter((moment) => moment > handled && moment !== climb?.moment)
+            .flatMap((moment) => {
+                const endsAt = dateOf(moment);
+                const at = endsAt - minutes * MINUTE_MS;
+                if (at > end) return [];
+                if (skipped.includes(moment.slice(0, 10))) return endsAt > now ? [tell(at, endsAt, 'skipped')] : [];
+                if (now >= endsAt + LATE_MS) return [];
+                return [tell(at, endsAt, at < now && !Lumos.isCardOnline(lamp.card) ? 'late' : 'planned')];
+            })];
+    });
+};
 // Les heures encore à venir ce jour-là, mais sautées.
 exports.findSkipped = (day) => [...new Set([...reveils.values()].filter((reveil) => reveil.skipped.includes(day) && !reveil.climb && isAhead(reveil, day))
     .map(({ time }) => time))].sort();

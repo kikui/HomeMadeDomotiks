@@ -97,6 +97,13 @@ exports.load = async function () {
 
 exports.findAll = () => [...minuteries.values()].map(toMinuterie);
 
+// Ce qu'elles éteindront d'ici cet instant, dans aucun ordre : [{ at, lamp, room, isLate }]. isLate : l'heure est passée, une carte ne répond pas.
+exports.findUntil = (end) => [...minuteries.values()].filter(({ at }) => at.getTime() <= end).map((minuterie) => {
+    const lamps = lampsOf(minuterie);
+    const { at, lamp, room } = minuterie;
+    return { at: at.getTime(), lamp, room, isLate: at < Date.now() && (lamps.length === 0 || lamps.some(({ isOnline }) => !isOnline)) };
+});
+
 // En base d'abord : une minuterie acceptée tient à un redémarrage.
 exports.create = async (source) => keep(await Minuterie.create(read(source)));
 

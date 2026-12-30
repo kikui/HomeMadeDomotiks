@@ -1,7 +1,7 @@
 // Les horaires : une ambiance ou le robot aspirateur, lancés seuls, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
 // Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
 const mongoose = require('mongoose');
-const { isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
+const { firstDateOf, isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
@@ -129,6 +129,24 @@ exports.findNext = function (day = null) {
             .filter((moment) => moment && moment > now && moment > handled && (!day || moment.startsWith(day)));
         return moments.slice(0, 1).map((moment) => ({ moment, time, action, ambiance }));
     }).sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
+};
+
+// Tout ce qui se lancera d'ici la fin de ce jour (« AAAA-MM-JJ »), dans aucun ordre : [{ at, action, ambiance, time, isLate }]. isLate :
+// l'heure est passée, le lancement a échoué et se réessaie. Ne change rien.
+exports.findUntil = function (lastDay) {
+    const [now, from] = [momentOf(Date.now()), momentOf(Date.now() - LATE_MS)];
+    const today = now.slice(0, 10);
+    // La veille et le lendemain aussi : le soleil peut faire tomber un moment le jour d'à côté.
+    const around = [];
+    for (let day = shiftDay(today, -1); day <= shiftDay(lastDay, 1); day = shiftDay(day, 1)) around.push(day);
+    return [...horaires.values()].filter(({ isEnabled }) => isEnabled).flatMap((horaire) => {
+        const { time, days, action, ambiance, handled, failed } = horaire;
+        const tell = (moment, isLate) => ({ at: firstDateOf(moment), action, ambiance, time, isLate });
+        const late = dueMoment(horaire, from, now);
+        const ahead = around.filter((day) => days.includes(weekday(day))).map((day) => Soleil.momentOn(day, time))
+            .filter((moment) => moment && moment > now && moment > handled && moment.slice(0, 10) <= lastDay);
+        return [...(late && late === failed ? [tell(late, true)] : []), ...ahead.map((moment) => tell(moment, false))];
+    });
 };
 
 async function note(horaire, changes) {

@@ -36,6 +36,9 @@ exports.isPaused = (room) => isRunning(pauses.get(Lumos.roomKey(room)));
 exports.findAll = () => [...pauses.values()].filter(isRunning)
     .map(({ room, at }) => ({ room, minutesLeft: Math.ceil((at - Date.now()) / minuteMs) }));
 
+// Celles qui finissent d'ici cet instant : [{ at, room }].
+exports.findUntil = (end) => [...pauses.values()].filter((pause) => isRunning(pause) && pause.at <= end).map(({ at, room }) => ({ at: at.getTime(), room }));
+
 // En base d'abord : une pause acceptée tient à un redémarrage. by : comment et par qui, pour le journal.
 exports.start = async function (room, minutes, by) {
     const pause = { room, minutes, at: new Date(Date.now() + minutes * minuteMs) };
