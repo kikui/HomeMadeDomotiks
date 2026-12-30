@@ -514,6 +514,7 @@ function read(text, { lamps, ambiances, sensors = [] }) {
     if (verb === 'off' && (color || level !== null)) return refuse('Éteindre, ou régler : un seul ordre à la fois.');
     if (lamps.length === 0) return refuse("Aucune lampe ne s'est annoncée.");
     if (isStatement(words, raw, names)) return refuse('Pour le demander, dites « est-ce que », puis la lampe : « est-ce que le chevet est allumé ? ».');
+    if (isDescription(words, names, color)) return refuse('Pour régler une lampe, dites d’abord « mets » : « mets le chevet en bleu ».');
 
     if (rooms.length > 0) {
         const doubt = doubtRooms(words, { rooms, named: named.length > 0, isName: (i) => names.has(i), verbs, color, level, percent });
@@ -537,18 +538,23 @@ function read(text, { lamps, ambiances, sensors = [] }) {
 
 // « Le chevet est allumé », « le chevet allumé », « j'ai éteint le chevet » (qui s'entend « j'éteins le chevet ») : un constat, ou une question
 // dont le début s'est perdu. « Était » vaut « éteins » avant la lampe ; après (« la bande était »), c'est « la bande est éteinte ».
-// « Le chevet est bleu », « la bande est à cinquante pour cent » : de même, sans verbe devant.
 const NOT_ASKED = list('j je a ai');
 function isStatement(words, raw, names) {
     const lastObject = words.findLastIndex((word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word));
-    const isVerb = (word) => CHANGE.has(word) || VERBS.some(([, pattern]) => pattern.test(word));
-    const first = words.findIndex((word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word));
-    if (first !== -1 && ['est', 'sont'].includes(words[lastObject + 1]) && !words.slice(0, first).some(isVerb)) return true;
     return words.some((word, i) => {
         if (names.has(i) || !VERBS.slice(0, 2).some(([, pattern]) => pattern.test(word))) return false;
         const isDone = /é(e?s?)$/.test(raw[i].normalize('NFC')) || /^(eteint(e?s?)|etai(t|ent))$/.test(word);
         return NOT_ASKED.has(words[i - 1]) || (i > 1 && ['est', 'sont'].includes(words[i - 1])) || (isDone && lastObject !== -1 && i > lastObject);
     });
+}
+
+// « Le chevet est bleu », « la bande est à vingt pour cent » : un constat. « Le chevet bleu » aussi, dont le « est » s'est perdu ; « le chevet
+// en bleu » est un ordre. Avec un verbe devant la lampe, plus de doute.
+function isDescription(words, names, color) {
+    const isObject = (word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word);
+    const first = words.findIndex(isObject);
+    if (first === -1 || words.some((word, i) => !names.has(i) && (CHANGE.has(word) || VERBS.some(([, pattern]) => pattern.test(word))))) return false;
+    return ['est', 'sont'].includes(words[words.findLastIndex(isObject) + 1]) || (color !== null && color.at > first && !['en', 'au', 'couleur'].includes(words[color.at - 1]));
 }
 
 // « Le plafonnier du salon » : chaque lampe nommée doit être dans la pièce dite. Rend la raison du refus, ou null.

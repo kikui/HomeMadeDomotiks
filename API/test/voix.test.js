@@ -1194,7 +1194,7 @@ test('une ambiance ne se lance que sur un ordre : ni sur une question coupée, n
 
 test('une lampe : ni un constat sur sa couleur ou son intensité, ni une phrase coupée ne la règlent', () => {
     for (const phrase of [
-        'le chevet est bleu', 'la bande est en rouge', 'la bande est à vingt pour cent', 'la lumière est au maximum', 'les lampes sont en vert', 'tout est en bleu', 'la bande et le chevet sont en bleu',
+        'le chevet est bleu', 'le chevet bleu', 'le chevet les bleus', 'la bande est en rouge', 'la bande est à vingt pour cent', 'la lumière est au maximum', 'les lampes sont en vert', 'tout est en bleu', 'la bande et le chevet sont en bleu',
         'allume le chevet est', 'allume le chevet est-ce que', 'éteins tout est-ce', 'éteins la bande il',
     ]) assert.equal(comprendre(phrase), null, phrase);
     for (const phrase of ['la bande en bleu', 'mets la bande est bleue', 'la bande couleur bleue']) assert.deepEqual(comprendre(phrase), { bande: { ...ON, color: '#0000ff' } }, phrase);
