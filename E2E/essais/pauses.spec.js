@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, open } = require('../essai');
+const { test, expect, expectToFit, learnVoice, login, open, speak } = require('../essai');
 
 test('mettre le salon en pause : entrer n’allume plus rien ; reprendre, et la règle allume de nouveau', async ({ page, maison }) => {
     const salon = async () => (await maison.read('regles')).rooms.find(({ room }) => room === 'Salon');
@@ -32,4 +32,34 @@ test('mettre le salon en pause : entrer n’allume plus rien ; reprendre, et la 
     await page.getByRole('link', { name: 'Journal de la maison' }).click();
     await expect(page.getByText('Pause des règles annulée : Salon')).toBeVisible();
     await expect(page.getByText('Règles en pause pendant 6 h : Salon')).toBeVisible();
+});
+
+test('« pas d’automatismes au salon pendant six heures », puis « reprends les règles » : la page Règles suit', async ({ page, maison }) => {
+    const left = async () => (await maison.read('regles')).rooms.find(({ room }) => room === 'Salon').minutesLeft;
+    const pause = page.getByRole('combobox', { name: 'Pause : Salon' });
+    await login(page, 'membre@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Règles');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Pas d’automatismes au salon');
+    await expect(page.getByRole('alert')).toContainText('Pendant combien de temps ?');
+    expect(await left()).toBeNull();
+
+    await say('Pas d’automatismes au salon pendant six heures');
+    await expect(page.getByText(/Règles en pause pendant 6 h : Salon\. À confirmer\.$/)).toBeVisible();
+    expect(await left()).toBeNull();
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Confirmer', exact: true }).click();
+    await expect(page.getByText(/^Règles en pause pendant 6 h : Salon\.$/)).toBeVisible();
+    await expect(pause).toContainText(/En pause encore 5 h \d\d/);
+    expect(await left()).toBeGreaterThan(240);
+    await expectToFit(page);
+
+    await say('Reprends les règles du salon');
+    await expect(page.getByText(/Les règles reprennent : Salon\.$/)).toBeVisible();
+    await expect(pause).toContainText('Mettre en pause…');
+    expect(await left()).toBeNull();
 });

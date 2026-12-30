@@ -28,6 +28,13 @@ export interface ReglesRoom {
     regles: string[];
 }
 
+// Une pause demandée à la voix, à rendre telle quelle pour la confirmer.
+export interface PauseProposal {
+    action: 'pause';
+    rooms: string[];
+    minutes: number;
+}
+
 export interface Absence {
     isActive: boolean;
     // Le soir, une lampe à la fois s'allume comme si quelqu'un était là.

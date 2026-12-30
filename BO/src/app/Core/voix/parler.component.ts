@@ -4,7 +4,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, EMPTY, filter, map, retry, startWith, switchMap, timeout } from 'rxjs';
 import { NOT_LOCKED } from '../../Models/porte.model';
-import { ReveilProposal } from '../../Models/reveil.model';
+import { VoixOrder } from '../../Models/voix.model';
+import { RegleService } from '../../Services/regle.service';
 import { ReveilService } from '../../Services/reveil.service';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
@@ -46,6 +47,7 @@ export class ParlerComponent {
 
     private voixService = inject(VoixService);
     private reveilService = inject(ReveilService);
+    private regleService = inject(RegleService);
     readonly action = new Action(inject(DestroyRef), () => { });
 
     private readonly url = signal('');
@@ -95,8 +97,9 @@ export class ParlerComponent {
         this.voixService.reply.set(null);
     }
 
-    confirm(proposal: ReveilProposal) {
-        this.action.run(this.reveilService.confirm(proposal), ({ done }) => {
+    confirm(proposal: NonNullable<VoixOrder['proposal']>) {
+        const confirmed = proposal.action === 'pause' ? this.regleService.confirmPause(proposal) : this.reveilService.confirm(proposal);
+        this.action.run(confirmed, ({ done }) => {
             // Fermée ou déjà suivie d'un autre ordre entre-temps : ne pas répondre à sa place.
             if (this.voixService.reply()?.proposal === proposal) this.confirmed.set(done);
             this.voixService.ordered.next();

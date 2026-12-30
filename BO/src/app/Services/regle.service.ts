@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Absence, Regle, ReglesRoom } from '../Models/regle.model';
+import { Absence, PauseProposal, Regle, ReglesRoom } from '../Models/regle.model';
 
 const URL = API_URL + '/regles';
 const ABSENCE_URL = API_URL + '/absence';
@@ -22,6 +22,11 @@ export class RegleService {
     // minutes : null pour reprendre tout de suite.
     setPause(room: string, minutes: number | null): Observable<ReglesRoom[]> {
         return this.httpClient.put<{ rooms: ReglesRoom[] }>(`${URL}/pause`, { room, minutes }).pipe(map(({ rooms }) => rooms));
+    }
+
+    // Rend la phrase qui dit ce qui est fait.
+    confirmPause(proposal: PauseProposal): Observable<{ done: string }> {
+        return this.httpClient.post<{ done: string }>(`${URL}/pause/confirm`, proposal);
     }
 
     // Sans id : une nouvelle règle. Avec : elle est remplacée en entier.
