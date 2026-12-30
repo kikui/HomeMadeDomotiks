@@ -203,11 +203,13 @@ curl -X POST http://127.0.0.1:7000/api/v1/regles \
 
 Une lampe allumée à la main n'est jamais éteinte par une règle, même si le reste de sa pièce l'est. Une lampe que quelqu'un éteint (interrupteur, page, voix, ambiance,
 même lancée par un horaire) ne se rallume qu'à une arrivée dans une pièce restée vide pendant `offAfterMinutes` (5 minutes si `null`) : un capteur qui perd
-quelqu'un d'immobile puis le revoit ne la rallume pas. Un redémarrage de l'API ou une absence l'oublie. Les lampes d'une pièce sont celles
+quelqu'un d'immobile puis le revoit ne la rallume pas. Une absence l'oublie. Les lampes d'une pièce sont celles
 que les cartes annoncent au moment où quelqu'un entre : une lampe ajoutée plus tard suit la règle sans y toucher. Une lampe servie par plusieurs pièces attend que toutes
 soient vides. Une fois éteinte, par la règle ou par quelqu'un, une lampe retrouve l'intensité et la couleur qu'elle avait avant la règle, sauf si quelqu'un les a changées
-entre-temps ou si l'API a redémarré ; déjà allumée quand on entre, elle garde les siennes. Quand plusieurs règles allument la même lampe, une seule la règle : d'abord celle qui a des heures, puis celle de la
+entre-temps ; déjà allumée quand on entre, elle garde les siennes. Quand plusieurs règles allument la même lampe, une seule la règle : d'abord celle qui a des heures, puis celle de la
 lampe plutôt que celle de sa pièce, puis la plus ancienne. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
+Tout cela est en base : après un redémarrage de l'API, une règle éteint encore ce qu'elle avait allumé, au bout du même temps sans personne, rend l'intensité et la
+couleur d'avant, et ne rallume pas ce que quelqu'un avait éteint. Une lampe éteinte pendant l'arrêt lui-même ne compte pas comme éteinte par quelqu'un.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.
 
 ## Horaires

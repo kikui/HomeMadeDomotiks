@@ -79,11 +79,14 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `server.js`). Aucune horloge à elles : `automate` de `card.controller.js` les fait avancer à chaque échange, les ordres partent
   au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle allume une lampe (`lamp`) ou toute une pièce (`room`, comparée par `Lumos.isInRoom` ; l'une des deux est `null`),
   dont les lampes sont lues à chaque arrivée (`lampsOf`, `serves`). Elle n'éteint que ce qu'elle a allumé, lampe par lampe (`lit`), et ne rallume
-  une lampe éteinte autrement que par une règle (`refused`, déduit de `shining` à chaque échange, en mémoire) que si la pièce est restée vide le temps de la règle.
-  Elle donne aussi une intensité et une couleur (`brightness`, `color`, `null` : ne pas y toucher), retenues dans `borrowed` (en mémoire : après un redémarrage, la lampe garde la lumière de la règle, à retenir avec `lit` et `refused`) et rendues par `giveBack` une fois la lampe vraiment éteinte :
+  une lampe éteinte autrement que par une règle (`refused`, déduit de `shining` à chaque échange) que si la pièce est restée vide le temps de la règle.
+  Elle donne aussi une intensité et une couleur (`brightness`, `color`, `null` : ne pas y toucher), retenues dans `borrowed` et rendues par `giveBack` une fois la lampe vraiment éteinte :
   jamais dans l'ordre d'éteindre, elle brillerait un instant. Plusieurs règles pour une lampe : `precision` choisit (des heures, puis la lampe plutôt que la pièce) ; l'absence impose un état
   une seule fois (`reached`), puis laisse la main. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
   il réessaie chaque minute (`launchRobot`, appelé par `run`, donc seulement si une carte échange).
+  Ce qu'une règle retient tient à un redémarrage : `remembered` le rassemble en un document (`memoires`), que `flush` écrit après chaque échange s'il a changé
+  (rien qui change chaque seconde ne doit donc y entrer) et que `load` relit. Une chose de plus à retenir : `remembered` et `recall`. `shining` n'y est pas, exprès : une carte
+  redémarrée avec l'API revient éteinte sans que personne y ait touché. Un capteur relu (`seenAt: 0`) ne vaut ni arrivée ni pièce vide avant d'avoir été entendu.
   Toute heure affichée ou comparée passe par `helpers/clock.js` (`TIME_ZONE`), jamais par `getHours()`.
 - Soleil : `src/helpers/soleil.js`, calculé d'après `POSITION` (`config.js` ; `null` : pas réglée, mal écrite : l'API ne démarre pas). Un moment
   est un texte, partout le même : « HH:MM » ou `sunset+15` ; le vérifier par `isMoment`, jamais par `isTime`. `momentOn(jour, moment)` pour les
@@ -151,7 +154,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un.
 - `test/alertes.test.js` : alertes, avec une base ; l'heure est simulée, `passer(minutes)` fait échanger la carte et appelle `Alerte.run()` chaque minute.
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
-- `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
+- `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte ; `redemarrer()` fait oublier à l'API tout ce qui n'est pas en base.
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`.
 - `test/soleil.test.js` : le calcul (heures publiées de quatre villes et de Paris), les plages et la route, sans base. Un autre fuseau y demande un autre processus.
 - `test/journal.test.js` : journal, avec une base, une carte, une serrure, une oreille et un téléphone simulés ; `lignes()` rend tout ce qui est noté.

@@ -380,6 +380,7 @@ test('toute une pièce : tout s’allume en entrant ; en partant, seulement ce q
     const regle = await (await appeler('POST', '/regles', { ...sansLampe, room: ' salon ' })).json();
     assert.deepEqual(regle, { id: regle.id, ...PIECE, room: 'salon' }, 'une pièce se reconnaît sans ses majuscules');
     await Regle.load();
+    await passer();
     assert.deepEqual((await lire('/regles')).regles, [regle]);
 
     await occuper('salon', true);
@@ -465,6 +466,7 @@ test('lumière douce : la règle donne son intensité et sa couleur, puis la lam
     const regle = await creer({ ...BANDE, ...DOUCE });
     assert.deepEqual(regle, { id: regle.id, ...BANDE, ...DOUCE });
     await Regle.load();
+    await passer();
     assert.deepEqual((await lire('/regles')).regles, [regle]);
     for (let i = 0; i < 2; i++) {
         await occuper('salon', true);
@@ -524,6 +526,168 @@ test('lumière douce dans toute une pièce : chaque lampe prend les réglages qu
     assert.deepEqual(allumees(), []);
 });
 
+// L'API s'arrête puis revient : il ne lui reste que la base. `duree` : le temps d'arrêt.
+async function redemarrer(duree = SECONDE) {
+    await Regle.flush();
+    Lumos.clear();
+    mock.timers.tick(duree);
+    await Regle.load();
+}
+
+test('redémarrage : la lampe allumée par une règle s’éteint quand la pièce se vide, celle allumée à la main reste', async () => {
+    await creer(PIECE);
+    carte.press('bande');
+    await passer();
+    await occuper('salon', true);
+    await redemarrer();
+    await passer();
+    assert.deepEqual(allumees(), ['plafond', 'bande'], 'quelqu’un est encore là');
+    await occuper('salon', false);
+    await passer(4 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond', 'bande']);
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), ['bande']);
+    // C'est la règle qui l'a éteinte : revenir la rallume.
+    await redemarrer();
+    await passer();
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond', 'bande']);
+});
+
+test('redémarrage : une pièce déjà vide garde son compte de minutes', async () => {
+    await creer();
+    await occuper('salon', true);
+    await occuper('salon', false);
+    await passer(3 * MINUTE);
+    await redemarrer();
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('redémarrage : la lampe éteinte à la main ne se rallume qu’une fois la pièce restée vide', async () => {
+    await creer();
+    await occuper('salon', true);
+    carte.press('plafond');
+    await passer();
+    await redemarrer();
+    await passer();
+    await perdre('salon', MINUTE);
+    assert.deepEqual(allumees(), []);
+    // Vide 3 minutes avant le redémarrage et 2 après.
+    await occuper('salon', false);
+    await passer(3 * MINUTE);
+    await redemarrer();
+    await passer(2 * MINUTE);
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('redémarrage : la lampe éteinte retrouve l’intensité et la couleur d’avant la règle', async () => {
+    await creer({ ...BANDE, ...DOUCE });
+    await occuper('salon', true);
+    await redemarrer();
+    await passer();
+    assert.deepEqual(bande(), [true, 10, '#ff8a3d']);
+    await vider();
+    assert.deepEqual(bande(), [false, ...NORMAL]);
+});
+
+test('redémarrage : revoir quelqu’un n’est pas une arrivée, et une carte revenue éteinte n’est pas un geste', async () => {
+    await creer();
+    await redemarrer();
+    presence.salon = true;
+    await passer();
+    assert.deepEqual(allumees(), [], 'entré pendant l’arrêt, ou déjà là : dans le doute, ne pas allumer');
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond']);
+
+    await Regle.flush();
+    carte = nouvelleCarte('demo');
+    await redemarrer();
+    await passer();
+    assert.deepEqual(allumees(), []);
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('redémarrage : la carte de la lampe revient avant celle du capteur, rien ne s’éteint sous les yeux de quelqu’un', async () => {
+    const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [] });
+    const echanger = async (duree) => {
+        await passer(duree);
+        for (let i = 0; i < 3; i++) await garage.sync();
+    };
+    await garage.sync();
+    await creer({ lamp: { card: 'garage', id: 'plafond' } });
+    await occuper('salon', true);
+    await echanger();
+    assert.deepEqual(allumees(garage), ['plafond']);
+    presence.salon = false;
+    await echanger(4 * MINUTE);
+    // Pendant l'arrêt, les 5 minutes passent et quelqu'un entre.
+    presence.salon = true;
+    await redemarrer(2 * MINUTE);
+    for (let i = 0; i < 3; i++) await garage.sync();
+    assert.deepEqual(allumees(garage), ['plafond']);
+    await echanger(10 * MINUTE);
+    assert.deepEqual(allumees(garage), ['plafond']);
+
+    // Un capteur qui ne revient jamais ne la laisse pas allumée pour toujours.
+    await redemarrer();
+    for (let i = 0; i < 3; i++) await garage.sync();
+    assert.deepEqual(allumees(garage), ['plafond']);
+    mock.timers.tick(5 * MINUTE);
+    for (let i = 0; i < 3; i++) await garage.sync();
+    assert.deepEqual(allumees(garage), []);
+});
+
+test('redémarrage après une absence : les règles ne reprennent pas les lampes d’avant le départ', async () => {
+    await creer();
+    await occuper('salon', true);
+    await partir({ simulates: false, cleans: false });
+    await passer();
+    assert.deepEqual(allumees(), []);
+    await redemarrer();
+    assert.equal((await appeler('PUT', '/absence', { isActive: false })).status, 200);
+    presence.salon = false;
+    carte.press('plafond');
+    await passer();
+    await passer(10 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('ce que les règles retiennent n’est écrit que s’il change, et attend une base qui refuse', async (t) => {
+    await creer();
+    await occuper('salon', true);
+    await Regle.flush();
+    const memoires = mongoose.model('memoires');
+    const ecrire = memoires.replaceOne;
+    let essais = 0, enPanne = false;
+    t.mock.method(memoires, 'replaceOne', (...args) => {
+        essais++;
+        if (enPanne) throw new Error('panne');
+        return ecrire.apply(memoires, args);
+    });
+    const erreurs = t.mock.method(console, 'error', () => {});
+    for (let i = 0; i < 10; i++) await passer(SECONDE);
+    await Regle.flush();
+    assert.equal(essais, 0);
+
+    enPanne = true;
+    carte.press('plafond');
+    await passer();
+    await passer(SECONDE);
+    await Regle.flush();
+    assert.ok(essais > 1);
+    assert.equal(erreurs.mock.callCount(), 1);
+    enPanne = false;
+    await redemarrer();
+    await passer();
+    await perdre('salon', MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
 test('deux règles pour la même lampe : celle qui a des heures d’abord, puis celle de la lampe, puis celle de la pièce', async () => {
     await creer({ ...PIECE, brightness: 80 });
     await creer({ ...BANDE, brightness: 50 });
@@ -580,6 +744,7 @@ test('une règle enregistrée avant les pièces marche encore', async () => {
     const { room, brightness, color, ...ancienne } = REGLE;
     await mongoose.connection.collection('regles').insertOne({ ...ancienne });
     await Regle.load();
+    await passer();
     const [{ id, ...regle }] = (await lire('/regles')).regles;
     assert.deepEqual(regle, REGLE);
     await occuper('salon', true);

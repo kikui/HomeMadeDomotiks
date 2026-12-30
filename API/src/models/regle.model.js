@@ -37,9 +37,16 @@ const Regle = mongoose.model('regles', new mongoose.Schema({
     isEnabled: { type: Boolean, required: true },
 }));
 
+// Ce que les règles retiennent des lampes et des pièces (remembered), en un seul document, pour qu'un redémarrage n'y change rien.
+const MEMORY_ID = 'maison';
+const Memoire = mongoose.model('memoires', new mongoose.Schema({
+    _id: String,
+    memory: { type: mongoose.Schema.Types.Mixed, required: true },
+}, { versionKey: false }));
+
 // id → règle
 const regles = new Map();
-// « card/id » d'un capteur → { isPresent, seenAt, presentAt }
+// « card/id » d'un capteur → { isPresent, seenAt, presentAt } ; seenAt à 0 : relu en base, pas encore entendu depuis le démarrage.
 const rooms = new Map();
 // « card/id » des lampes allumées par une règle, à éteindre ensuite. Une lampe allumée à la main n'y est pas.
 const lit = new Set();
@@ -52,6 +59,13 @@ const refused = new Set();
 // « card/id » → réglage → { given, before } : ce qu'une règle a changé en allumant. Rendu une fois la lampe éteinte, sinon la
 // lumière douce de la nuit resterait celle du jour.
 const borrowed = new Map();
+
+// Le démarrage de l'API : un capteur pas encore entendu compte comme quitté à cet instant, jamais avant.
+let startedAt = 0;
+// Ce qui est déjà en base, en texte, et l'enregistrement en cours.
+let savedText = null;
+let saving = null;
+let hasFailed = false;
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const pick = ({ card, id }) => ({ card, id });
@@ -96,10 +110,52 @@ function keep(saved) {
     return regle;
 }
 
+// Une pièce occupée n'y est pas : l'heure de la dernière présence change chaque seconde. Ni shining : une carte redémarrée en même
+// temps que l'API (coupure de courant) revient éteinte, sans que personne y ait touché.
+const remembered = () => ({
+    lit: [...lit],
+    leaving: [...leaving],
+    refused: [...refused],
+    borrowed: [...borrowed],
+    empty: [...rooms].filter(([, { isPresent }]) => !isPresent).map(([key, { presentAt }]) => [key, presentAt]),
+});
+
+function recall(memory) {
+    shining.clear();
+    for (const [name, known] of Object.entries({ lit, leaving, refused })) {
+        known.clear();
+        for (const key of memory?.[name] ?? []) known.add(key);
+    }
+    borrowed.clear();
+    for (const [key, settings] of memory?.borrowed ?? []) borrowed.set(key, settings);
+    rooms.clear();
+    for (const [key, presentAt] of memory?.empty ?? []) rooms.set(key, { isPresent: false, seenAt: 0, presentAt });
+    savedText = JSON.stringify(remembered());
+}
+
+async function save() {
+    if (mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
+    try {
+        for (let text; (text = JSON.stringify(remembered())) !== savedText; savedText = text) {
+            await Memoire.replaceOne({ _id: MEMORY_ID }, { memory: JSON.parse(text) }, { upsert: true });
+        }
+        hasFailed = false;
+    } catch (err) {
+        // Une seule fois au journal du serveur, pas à chaque essai.
+        if (!hasFailed) console.error('Ce que les règles retiennent n\'est pas encore en base :', err.message);
+        hasFailed = true;
+    }
+}
+
+// Enregistre ce qui a changé. Ne lève jamais d'erreur et ne retarde pas les lampes ; base arrêtée, l'échange suivant réessaie.
+exports.flush = () => saving ??= save().finally(() => { saving = null; });
+
 exports.load = async function () {
-    const saved = await Regle.find().sort({ _id: 1 }).lean();
+    const [saved, known] = await Promise.all([Regle.find().sort({ _id: 1 }).lean(), Memoire.findById(MEMORY_ID).lean()]);
     regles.clear();
     saved.forEach(keep);
+    recall(known?.memory);
+    startedAt = Date.now();
 };
 
 exports.findAll = () => [...regles.values()];
@@ -247,7 +303,9 @@ function turnOff(lamps) {
         }
         const isOver = mine.every(({ sensor, offAfterMinutes }) => {
             const room = rooms.get(keyOf(sensor));
-            return !room || (!room.isPresent && Date.now() >= room.presentAt + (offAfterMinutes ?? 0) * MINUTE_MS);
+            // Pas encore entendu : sa carte revient peut-être après celle de la lampe, et quelqu'un peut être entré entre-temps.
+            const leftAt = room?.seenAt ? room.presentAt : startedAt;
+            return !room?.isPresent && Date.now() >= leftAt + (offAfterMinutes ?? 0) * MINUTE_MS;
         });
         if (!isOver || !isOn(lamp)) continue;
         Lumos.order(lamp.card, lamp.id, { isActive: false });
@@ -266,18 +324,20 @@ exports.run = function (arrivals) {
     turnOff(lamps);
     giveBack(lamps);
     lightUp(arrivals, lamps);
+    exports.flush();
 };
 
 // Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout. Les réglages (borrowed)
 // seront rendus au retour.
 exports.pause = () => {
     for (const known of [lit, leaving, shining, refused]) known.clear();
+    exports.flush();
 };
 
 exports.clear = async function () {
-    exports.pause();
-    borrowed.clear();
     regles.clear();
-    rooms.clear();
-    await Regle.deleteMany({});
+    recall(null);
+    startedAt = 0;
+    await saving;
+    await Promise.all([Regle.deleteMany({}), Memoire.deleteMany({})]);
 };

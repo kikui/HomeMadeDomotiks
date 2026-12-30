@@ -210,3 +210,47 @@ test('server.js reprend les minuteries et finit celle dont l’heure est passée
         await client.close();
     }
 });
+
+test('server.js arrêté net puis relancé : la règle éteint encore ce qu’elle avait allumé, et pas ce qu’elle n’a pas allumé', async () => {
+    const CARD_KEY = crypto.randomBytes(32).toString('hex');
+    const { SimulatedCard } = require('../scripts/carte-simulee');
+    const presence = { salon: false };
+    const carte = new SimulatedCard({ url: '', key: CARD_KEY, id: 'relance', sensors: [{ id: 'salon', room: 'Salon', read: () => ({ presence: presence.salon }) }] });
+    const allumees = () => carte.lamps.filter((l) => l.isActive).map((l) => l.id);
+    const echanger = async () => { for (let i = 0; i < 3; i++) await carte.sync(); };
+    const client = await new MongoClient(env.MONGO_URL).connect();
+    const base = client.db();
+    await base.collection('regles').insertOne({
+        sensor: { card: 'relance', id: 'salon' }, lamp: { card: 'relance', id: 'plafond' }, offAfterMinutes: 1, from: null, to: null, isEnabled: true });
+    const demarrer = async () => {
+        const { sortie, enfant } = await lancer('server.js', { variables: { CARD_KEY }, jusqua: DEMARRE });
+        assert.match(sortie, DEMARRE);
+        carte.url = `http://127.0.0.1:${sortie.match(DEMARRE)[1]}`;
+        return enfant;
+    };
+    const arreter = (enfant) => new Promise((resolve) => { enfant.once('close', resolve); enfant.kill('SIGKILL'); });
+    let enfant = await demarrer();
+    try {
+        await echanger();
+        carte.press('bande');
+        presence.salon = true;
+        await echanger();
+        assert.deepEqual(allumees(), ['plafond', 'bande']);
+        presence.salon = false;
+        await echanger();
+        const memoires = base.collection('memoires');
+        const lire = async () => (await memoires.findOne())?.memory;
+        for (let i = 0; i < 100 && !(await lire())?.empty.length; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+        const memoire = await lire();
+        assert.deepEqual(memoire.lit, ['relance/plafond']);
+        await arreter(enfant);
+        // Plutôt que d'attendre une minute : la pièce s'est vidée il y a une minute.
+        await memoires.updateOne({}, { $set: { 'memory.empty.0.1': memoire.empty[0][1] - 60_000 } });
+        enfant = await demarrer();
+        await echanger();
+        assert.deepEqual(allumees(), ['bande']);
+    } finally {
+        await arreter(enfant);
+        await client.close();
+    }
+});
