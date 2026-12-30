@@ -67,11 +67,11 @@ const AT = '(?:(?:a |pour )?quele? heures?|quand)';
 const WHEN = `${AT}(?: est ce que?)?`;
 const onDay = (name = 'day') => `(?: (?:(?:de|du|d|pour) )?(?<${name}>${DAY}|aujourd hui|ce soir|ce matin))?`;
 const ON_DAY = onDay();
-const PLANNED = '(?:(?:bien |deja )?(?:regle|programe|active|enregistre|prevu|mis)[ersz]*)';
+const PLANNED = '(?:(?:bien |deja )?(?:regle|programe|active|enregistre|defini|prevu|mis)[ersz]*)';
 // « Mon réveil » s'entend aussi « mon éveil », « mon rêve » ; « sonne », « somme ». Se tromper ne change rien, et la réponse dit de quoi elle parle.
 const BELL = `(?:${NOUN}|p?r?eveil|reve)`;
 const ALARM = `(?:(?:le|mon|notre|ce) (?:prochain )?${BELL}|(?:l|mon|ma|la) (?:prochaine )?alarme)`;
-const RINGS = `(?:(?:est|et|sera)(?: ${PLANNED})?|so[nm]e(?:ra|s)?|va soner)`;
+const RINGS = `(?:(?:est|et|sera)(?:(?: (?:il|ele))? ${PLANNED})?|so[nm]e(?:ra|s)?|va soner)`;
 const WAKES_ME = `(?:(?:je (?:dois |vais )?me|(?:tu|vous) (?:me|nous)|on se) ${WAKE}|(?:me|nous) ${WAKE} tu)`;
 const ALARM_WHEN = [
     whole(START, `${WHEN}(?: ${RINGS})? ${ALARM}`, ON_DAY, NOW),
@@ -79,7 +79,8 @@ const ALARM_WHEN = [
     whole(START, ALARM, ON_DAY, ` ${RINGS} ${AT}`, onDay('later'), NOW),
     whole(START, `(?:c est|ce sera) ${AT} ${ALARM}`, ON_DAY, NOW),
     whole(`(?:${START}(?:quele? est|c est quoi) |${BEFORE}${TELL})l heure (?:de ${ALARM}|du (?:prochain )?${NOUN})`, ON_DAY, NOW),
-    whole(START, `(?:(?:quele?s? (?:est|sont)|tel est|c est quoi) (?:(?:mon|le|mes|les) (?:prochains? )?${BELL}|(?:ma|la|mes|les) (?:prochaines? )?alarmes?)|quels ${NOUN} sont ${PLANNED})`, ON_DAY, NOW),
+    whole(START, `(?:(?:quele?s? (?:est|sont)|tel est|c est quoi) (?:(?:mon|le|mes|les) (?:prochains? )?${BELL}|(?:ma|la|mes|les) (?:prochaines? )?alarmes?)|quele?s? (?:${NOUN}|alarmes?) (?:sont (?:${PLANNED}|a venir)|(?:ai je|j ai) ${PLANNED}))`, ON_DAY, NOW),
+    whole(BEFORE, TELL, `(?:mes|les) (?:prochaine?s? )?(?:${NOUN}|alarmes?)`, ON_DAY, NOW),
     whole(START, `${WHEN} ${WAKES_ME}`, ON_DAY, NOW),
 ];
 const HAVE = `(?:${WHETHER}(?:j ai|tu as|on a|il y a)|${START}(?:ai je|as tu|a t on|y a t il))(?: (?:bien|encore|deja))?`;
