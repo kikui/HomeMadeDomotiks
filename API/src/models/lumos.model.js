@@ -137,7 +137,7 @@ exports.nameOf = ({ card, id }) => cards.get(card)?.lamps.get(id)?.name ?? `${id
 exports.isCardOnline = (cardId) => cards.has(cardId) && isOnline(cards.get(cardId));
 
 // Deux cartes peuvent servir la même pièce, « Salon » ou « salon ».
-const roomKey = (room) => room?.trim().toLocaleLowerCase('fr');
+const roomKey = exports.roomKey = (room) => room?.trim().toLocaleLowerCase('fr');
 exports.isInRoom = (lamp, room) => roomKey(lamp.room) === roomKey(room);
 
 // Les ambiances et les règles décrivent leurs lampes avec les mêmes règles.

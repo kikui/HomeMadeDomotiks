@@ -7,6 +7,7 @@ const Soleil = require('../helpers/soleil');
 const Capteur = require('./capteur.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
+const Pause = require('./pause.model');
 
 const MINUTE_MS = 60_000;
 const MAX_REGLES = 50;
@@ -59,6 +60,9 @@ const refused = new Set();
 // « card/id » → réglage → { given, before } : ce qu'une règle a changé en allumant. Rendu une fois la lampe éteinte, sinon la
 // lumière douce de la nuit resterait celle du jour.
 const borrowed = new Map();
+// « card/id » d'une lampe de lit → 0 tant qu'une pause la retient, puis l'heure de la fin : la pièce compte comme vide à partir de
+// là. Sinon, tout s'éteindrait d'un coup sur des gens immobiles devant un film.
+const held = new Map();
 
 // Le démarrage de l'API : un capteur pas encore entendu compte comme quitté à cet instant, jamais avant.
 let startedAt = 0;
@@ -117,6 +121,7 @@ const remembered = () => ({
     leaving: [...leaving],
     refused: [...refused],
     borrowed: [...borrowed],
+    held: [...held],
     empty: [...rooms].filter(([, { isPresent }]) => !isPresent).map(([key, { presentAt }]) => [key, presentAt]),
 });
 
@@ -128,6 +133,8 @@ function recall(memory) {
     }
     borrowed.clear();
     for (const [key, settings] of memory?.borrowed ?? []) borrowed.set(key, settings);
+    held.clear();
+    for (const [key, endedAt] of memory?.held ?? []) held.set(key, endedAt);
     rooms.clear();
     for (const [key, presentAt] of memory?.empty ?? []) rooms.set(key, { isPresent: false, seenAt: 0, presentAt });
     savedText = JSON.stringify(remembered());
@@ -202,6 +209,42 @@ function lampsOf(regle, lamps) {
     return [lamps.get(keyOf(regle.lamp)) ?? { ...regle.lamp, name: Lumos.nameOf(regle.lamp), isOnline: false }];
 }
 
+// Les pièces d'une règle : celle où l'on entre, et celle de ce qu'elle allume. En pause l'une ou l'autre, la règle se tait.
+const roomsOf = (regle, lamps) => [Capteur.findRoom(regle.sensor), regle.room ?? lamps.get(keyOf(regle.lamp))?.room].filter(Boolean);
+const isPaused = (regle, lamps) => roomsOf(regle, lamps).some(Pause.isPaused);
+// Après un redémarrage, un capteur pas encore revenu ne dit pas sa pièce : c'est peut-être celle en pause, ne rien éteindre.
+const mayBePaused = (regle, lamps) =>
+    isPaused(regle, lamps) || (Capteur.findRoom(regle.sensor) === undefined && Pause.findAll().length > 0);
+
+const knownLamps = () => new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
+
+// Les pièces à mettre en pause, avec leurs règles actives, et celles qui le sont déjà (minutesLeft, sinon null).
+exports.findRooms = function () {
+    const lamps = knownLamps();
+    const found = new Map(Pause.findAll().map((pause) => [Lumos.roomKey(pause.room), { ...pause, regles: [] }]));
+    for (const regle of regles.values()) {
+        if (!regle.isEnabled) continue;
+        for (const room of roomsOf(regle, lamps)) {
+            const key = Lumos.roomKey(room);
+            if (!found.has(key)) found.set(key, { room, minutesLeft: null, regles: [] });
+            const { regles: ids } = found.get(key);
+            if (!ids.includes(regle.id)) ids.push(regle.id);
+        }
+    }
+    return [...found.values()].sort((a, b) => a.room.localeCompare(b.room, 'fr'));
+};
+
+// minutes : null pour reprendre tout de suite. by : comment et par qui, pour le journal.
+exports.setPause = async function (source, by) {
+    const { room, minutes } = source ?? {};
+    if (!Lumos.isRoom(room)) fail(400, 'room : 1 à 40 caractères');
+    if (minutes === null) return Pause.stop(room, by);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > Pause.MAX_MINUTES) fail(400, `minutes : entier de 1 à ${Pause.MAX_MINUTES}, ou null`);
+    const known = exports.findRooms().find((one) => Lumos.roomKey(one.room) === Lumos.roomKey(room));
+    if (!known) fail(404, 'Aucune règle active dans cette pièce');
+    await Pause.start(known.room, minutes, by);
+};
+
 // À lire avant turnOff, qui oublie ce que les règles viennent d'éteindre.
 function noticeRefusals(lamps) {
     for (const [key, lamp] of lamps) {
@@ -260,7 +303,7 @@ function lightUp(arrivals, lamps) {
     const lighted = new Set();
     for (const regle of byPrecision()) {
         const { sensor, room, offAfterMinutes, isEnabled, from, to } = regle;
-        if (!isEnabled || !arrivals.has(keyOf(sensor)) || (from !== null && !Soleil.isBetween(from, to))) continue;
+        if (!isEnabled || !arrivals.has(keyOf(sensor)) || isPaused(regle, lamps) || (from !== null && !Soleil.isBetween(from, to))) continue;
         const targets = lampsOf(regle, lamps);
         // Un capteur perd souvent quelqu'un d'immobile : le revoir n'est pas une arrivée pour une lampe qu'il vient d'éteindre.
         const wasEmpty = arrivals.get(keyOf(sensor)) >= (offAfterMinutes ?? EMPTY_AFTER_MINUTES) * MINUTE_MS;
@@ -299,12 +342,19 @@ function turnOff(lamps) {
         if ((!lamp.isActive && !lamp.wanted?.isActive) || !mine.some((regle) => regle.offAfterMinutes !== null)) {
             lit.delete(key);
             leaving.delete(key);
+            held.delete(key);
             continue;
         }
+        // Une autre règle, hors de la pause, peut encore l'éteindre.
+        if (!mine.some((regle) => regle.offAfterMinutes !== null && !mayBePaused(regle, lamps))) {
+            held.set(key, 0);
+            continue;
+        }
+        if (held.get(key) === 0) held.set(key, Date.now());
         const isOver = mine.every(({ sensor, offAfterMinutes }) => {
             const room = rooms.get(keyOf(sensor));
             // Pas encore entendu : sa carte revient peut-être après celle de la lampe, et quelqu'un peut être entré entre-temps.
-            const leftAt = room?.seenAt ? room.presentAt : startedAt;
+            const leftAt = Math.max(room?.seenAt ? room.presentAt : startedAt, held.get(key) ?? 0);
             return !room?.isPresent && Date.now() >= leftAt + (offAfterMinutes ?? 0) * MINUTE_MS;
         });
         if (!isOver || !isOn(lamp)) continue;
@@ -319,7 +369,7 @@ function turnOff(lamps) {
 
 // À chaque échange avec une carte, donc environ chaque seconde. arrivals : rendu par notice().
 exports.run = function (arrivals) {
-    const lamps = new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
+    const lamps = knownLamps();
     noticeRefusals(lamps);
     turnOff(lamps);
     giveBack(lamps);
@@ -329,8 +379,8 @@ exports.run = function (arrivals) {
 
 // Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout. Les réglages (borrowed)
 // seront rendus au retour.
-exports.pause = () => {
-    for (const known of [lit, leaving, shining, refused]) known.clear();
+exports.leave = () => {
+    for (const known of [lit, leaving, shining, refused, held]) known.clear();
     exports.flush();
 };
 

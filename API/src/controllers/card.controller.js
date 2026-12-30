@@ -19,7 +19,7 @@ exports.sync = function (req, res) {
 function automate(card, sensors) {
     const arrivals = Regle.notice(card, sensors);
     if (Absence.isActive()) {
-        Regle.pause();
+        Regle.leave();
         Absence.run();
     } else {
         Regle.run(arrivals);

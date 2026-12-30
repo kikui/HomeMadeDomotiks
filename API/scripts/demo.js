@@ -47,6 +47,7 @@ async function main() {
     const Capteur = require('../src/models/capteur.model');
     const Horaire = require('../src/models/horaire.model');
     const Minuterie = require('../src/models/minuterie.model');
+    const Pause = require('../src/models/pause.model');
     const Regle = require('../src/models/regle.model');
     const Robot = require('../src/models/robot.model');
     const User = require('../src/models/user.model');
@@ -55,8 +56,9 @@ async function main() {
     Robot.use(new SimulatedRobot({ minuteMs: 1000 }));
     // De même pour les alertes : une pièce trop humide depuis 30 secondes prévient déjà.
     Alerte.use({ minuteMs: 1000 });
-    // Et pour les minuteries : « dans 30 min » se voit en 30 secondes.
+    // Et pour les minuteries et les pauses : « dans 30 min » se voit en 30 secondes.
     Minuterie.use({ minuteMs: 1000 });
+    Pause.use({ minuteMs: 1000 });
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
         await User.createUser(email, pseudo, await bcrypt.hash(MOT_DE_PASSE, 10), isAdmin);

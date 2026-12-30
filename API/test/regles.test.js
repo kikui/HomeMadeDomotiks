@@ -16,6 +16,8 @@ const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
+const Journal = require('../src/models/journal.model');
+const Pause = require('../src/models/pause.model');
 const Regle = require('../src/models/regle.model');
 const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
@@ -53,7 +55,7 @@ after(async () => {
 beforeEach(async () => {
     mock.timers.setTime(MIDI);
     Lumos.clear();
-    await Promise.all([Capteur.clear(), Regle.clear(), Absence.clear()]);
+    await Promise.all([Capteur.clear(), Regle.clear(), Absence.clear(), Pause.clear(), Journal.clear()]);
     robot = new SimulatedRobot();
     Robot.use(robot);
     presence = { salon: false, chambre: false };
@@ -531,7 +533,7 @@ async function redemarrer(duree = SECONDE) {
     await Regle.flush();
     Lumos.clear();
     mock.timers.tick(duree);
-    await Regle.load();
+    await Promise.all([Regle.load(), Pause.load()]);
 }
 
 test('redémarrage : la lampe allumée par une règle s’éteint quand la pièce se vide, celle allumée à la main reste', async () => {
@@ -930,14 +932,14 @@ test('sans connexion valable : ni règles ni absence ne se lisent ou ne changent
     for (const entetes of [{}, connexion({ expiresAt: Date.now() - 1 }), connexion({}, 'autre'), { 'X-Card-Key': KEY }]) {
         for (const [method, chemin, corps] of [
             ['GET', '/regles'], ['POST', '/regles', REGLE], ['PUT', `/regles/${id}`, CHAMBRE], ['DELETE', `/regles/${id}`],
-            ['GET', '/absence'], ['PUT', '/absence', { isActive: true }],
+            ['PUT', '/regles/pause', { room: 'Salon', minutes: 60 }], ['GET', '/absence'], ['PUT', '/absence', { isActive: true }],
         ]) {
             const res = await appeler(method, chemin, corps, entetes);
             assert.equal(res.status, 401, `${method} ${chemin}`);
             assert.doesNotMatch(await res.text(), /salon|since/);
         }
     }
-    assert.deepEqual([Absence.isActive(), Regle.findAll().length], [false, 1]);
+    assert.deepEqual([Absence.isActive(), Regle.findAll().length, Pause.findAll()], [false, 1, []]);
 });
 
 // À Paris le 15 janvier 2030, le soleil se couche à 17:21 et se lève à 8:38.
@@ -966,4 +968,153 @@ test('du coucher au lever du soleil : la règle attend la nuit, et se tait sans 
     const corps = { ...REGLE, from: 'sunset', to: '23:00' };
     assert.equal((await appeler('POST', '/regles', corps)).status, 409);
     assert.equal((await appeler('PUT', `/regles/${regle.id}`, { ...corps, isEnabled: false })).status, 200);
+});
+
+const pauser = async (minutes, room = 'Salon') => {
+    const res = await appeler('PUT', '/regles/pause', { room, minutes });
+    assert.equal(res.status, 200);
+    return (await res.json()).rooms;
+};
+
+test('pause : personne n’allume ni n’éteint le salon pendant ce temps, puis les règles reprennent', async () => {
+    const { id } = await creer();
+    const { id: autre } = await creer({ ...CHAMBRE, lamp: { card: 'demo', id: 'chevet' } });
+    await creer({ ...CHAMBRE, isEnabled: false });
+    assert.deepEqual(await lire('/regles').then(({ rooms }) => rooms), [
+        { room: 'chambre', minutesLeft: null, regles: [autre] }, { room: 'salon', minutesLeft: null, regles: [id] },
+    ]);
+    assert.deepEqual((await pauser(60, ' SALON '))[1], { room: 'salon', minutesLeft: 60, regles: [id] });
+    await occuper('salon', true);
+    await occuper('chambre', true);
+    assert.deepEqual(allumees(), ['chevet'], 'les autres pièces suivent leurs règles');
+    await passer(59 * MINUTE);
+    assert.equal((await lire('/regles')).rooms[1].minutesLeft, 1);
+    await passer(MINUTE);
+    assert.equal((await lire('/regles')).rooms[1].minutesLeft, null);
+    assert.deepEqual(allumees(), ['chevet'], 'déjà là à la fin : ce n’est pas une arrivée');
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond', 'chevet']);
+});
+
+test('pause : ce qu’une règle avait allumé reste allumé, et ne s’éteint qu’une fois la pièce vide après la fin', async () => {
+    await creer();
+    await occuper('salon', true);
+    await pauser(60);
+    await occuper('salon', false);
+    for (let i = 0; i < 59; i++) await passer(MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await passer(MINUTE);
+    await passer(4 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond'], 'cinq minutes comptées depuis la fin de la pause');
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('pause annulée, remplacée ou déjà finie ; tout est au journal', async () => {
+    await creer();
+    await pauser(30);
+    assert.equal((await pauser(180, 'SALON'))[0].minutesLeft, 180);
+    assert.equal((await pauser(null))[0].minutesLeft, null);
+    await pauser(null);
+    await occuper('salon', true);
+    assert.deepEqual(allumees(), ['plafond']);
+    await pauser(90);
+    await passer(90 * MINUTE);
+    Pause.run();
+    Pause.run();
+    await Journal.flush();
+    const { events } = await lire('/journal');
+    assert.deepEqual(events.filter(({ text }) => /ause/.test(text)).map(({ text, how }) => `${how} | ${text}`).sort(), [
+        'Au bout de 1 h 30 | Pause des règles finie : salon', 'Au doigt | Pause des règles annulée : salon',
+        'Au doigt | Règles en pause pendant 1 h 30 : salon', 'Au doigt | Règles en pause pendant 3 h : salon',
+        'Au doigt | Règles en pause pendant 30 min : salon',
+    ]);
+});
+
+test('pause : la pièce où l’on entre ou celle de la lampe, l’une ou l’autre suffit', async () => {
+    await creer({ ...CHAMBRE, lamp: { card: 'demo', id: 'plafond' } });
+    for (const room of ['Chambre', 'Salon']) {
+        await pauser(60, room);
+        await perdre('chambre', 0);
+        assert.deepEqual(allumees(), [], room);
+        await pauser(null, room);
+    }
+    await perdre('chambre', 0);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('pause d’une pièce : la règle d’une autre éteint encore la lampe qu’elles partagent, une fois les deux vides', async () => {
+    await creer();
+    await creer({ ...CHAMBRE, lamp: { card: 'demo', id: 'plafond' } });
+    await occuper('salon', true);
+    await occuper('chambre', true);
+    await pauser(60, 'Chambre');
+    await occuper('salon', false);
+    await passer(6 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond'], 'quelqu’un est encore dans la chambre');
+    await occuper('chambre', false);
+    await passer(5 * MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('pause : elle tient à un redémarrage, et finit à l’heure même si l’API était arrêtée', async () => {
+    await creer();
+    await occuper('salon', true);
+    await pauser(60);
+    await occuper('salon', false);
+    await redemarrer(10 * MINUTE);
+    await passer();
+    assert.equal((await lire('/regles')).rooms[0].minutesLeft, 50);
+    await passer(20 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await redemarrer(40 * MINUTE);
+    await passer();
+    assert.equal((await lire('/regles')).rooms[0].minutesLeft, null);
+    await passer(4 * MINUTE);
+    assert.deepEqual(allumees(), ['plafond']);
+    await passer(MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
+test('pause après un redémarrage : la carte de la lampe revient avant celle du capteur, rien ne s’éteint', async () => {
+    const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [], lamps: [{ id: 'mur', name: 'Mur', room: 'Entrée', isActive: false }] });
+    const echanger = async () => { for (let i = 0; i < 3; i++) await garage.sync(); };
+    await garage.sync();
+    await creer({ lamp: { card: 'garage', id: 'mur' } });
+    await occuper('salon', true);
+    await echanger();
+    assert.deepEqual(allumees(garage), ['mur']);
+    await occuper('salon', false);
+    await pauser(60);
+    Capteur.clear();
+    await redemarrer();
+    await echanger();
+    mock.timers.tick(10 * MINUTE);
+    await echanger();
+    assert.deepEqual(allumees(garage), ['mur']);
+});
+
+test('pause pendant une absence : l’heure tourne, le départ éteint quand même', async () => {
+    await creer();
+    await occuper('salon', true);
+    await pauser(60);
+    await partir({ simulates: false, cleans: false });
+    await passer();
+    assert.deepEqual(allumees(), []);
+    await appeler('PUT', '/absence', { isActive: false });
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), [], 'rentré avant la fin de la pause');
+    await passer(60 * MINUTE);
+    await perdre('salon', 0);
+    assert.deepEqual(allumees(), ['plafond']);
+});
+
+test('pause mal demandée : 400 ; pièce sans règle active : 404', async () => {
+    await creer();
+    for (const corps of [
+        undefined, {}, { room: 'Salon' }, { minutes: 30 }, ...['', ' ', 'x'.repeat(41), 3, { $gt: '' }].map((room) => ({ room, minutes: 30 })),
+        ...[0, -1, 1.5, 1441, '30', { $gt: 0 }].map((minutes) => ({ room: 'Salon', minutes })),
+    ]) assert.equal((await appeler('PUT', '/regles/pause', corps)).status, 400, JSON.stringify(corps));
+    assert.equal((await appeler('PUT', '/regles/pause', { room: 'Chambre', minutes: 30 })).status, 404);
+    assert.deepEqual(Pause.findAll(), []);
 });

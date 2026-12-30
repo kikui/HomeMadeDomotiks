@@ -5,6 +5,7 @@ const Absence = require('./src/models/absence.model');
 const Alerte = require('./src/models/alerte.model');
 const Horaire = require('./src/models/horaire.model');
 const Minuterie = require('./src/models/minuterie.model');
+const Pause = require('./src/models/pause.model');
 const Porte = require('./src/models/porte.model');
 const Regle = require('./src/models/regle.model');
 const Reveil = require('./src/models/reveil.model');
@@ -19,11 +20,12 @@ async function start() {
     }
     console.log('Database Connected');
     // Avant la première carte : après un redémarrage, une absence en cours continue.
-    await Promise.all([Absence.load(), Regle.load(), Porte.load(), Horaire.load(), Reveil.load(), Minuterie.load(), Alerte.load(), User.load()]);
+    await Promise.all([Absence.load(), Regle.load(), Porte.load(), Horaire.load(), Reveil.load(), Minuterie.load(), Pause.load(), Alerte.load(), User.load()]);
     setInterval(Porte.run, 1000).unref();
     setInterval(Horaire.run, 1000).unref();
     setInterval(Reveil.run, 1000).unref();
     setInterval(Minuterie.run, 1000).unref();
+    setInterval(Pause.run, 1000).unref();
     setInterval(Alerte.run, 1000).unref();
 
     return new Promise((resolve) => {

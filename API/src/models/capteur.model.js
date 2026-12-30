@@ -133,7 +133,9 @@ exports.findAll = () => [...cards].flatMap(([card, sensors]) => [...sensors].map
 // Un capteur retiré : sa carte ne l'annonce plus. Son historique s'efface seul, comme les autres.
 exports.forget = (card, id) => cards.get(card)?.delete(id);
 
-exports.roomOf = ({ card, id }) => cards.get(card)?.get(id)?.room ?? `${id} (carte ${card})`;
+// undefined : pas encore annoncé depuis le démarrage.
+exports.findRoom = ({ card, id }) => cards.get(card)?.get(id)?.room;
+exports.roomOf = (sensor) => exports.findRoom(sensor) ?? `${sensor.id} (carte ${sensor.card})`;
 
 exports.history = async function (card, id, period = 'day') {
     if (!Object.hasOwn(PERIODS, period)) fail(400, `period : ${Object.keys(PERIODS).join(' ou ')}`);
