@@ -37,6 +37,38 @@ test('à la voix : la température d’une pièce, l’aspirateur, puis partir e
     expect((await maison.read('absence')).isActive).toBe(false);
 });
 
+// Dans la démo, une minute de minuterie passe en une seconde.
+test('à la voix : éteindre une pièce au bout d’un temps choisi, et annuler', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Allume tout');
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: true, chevet: true, bande: true });
+
+    await say('Éteins le salon dans deux heures');
+    await expect(page.getByText("S'éteint dans 2 h : Salon.")).toBeVisible();
+    const cancel = page.getByRole('button', { name: 'Annuler la minuterie : toute la pièce Salon' });
+    await expect(cancel).toBeVisible();
+    await expectToFit(page);
+    expect(await maison.lamps()).toEqual({ plafond: true, chevet: true, bande: true });
+    await say('Annule la minuterie');
+    await expect(page.getByText('Minuterie annulée : Salon.')).toBeVisible();
+    await expect(cancel).toHaveCount(0);
+
+    // Un temps mal entendu n'éteint rien.
+    await say('Éteins le chevet dans une lame');
+    await expect(page.getByRole('alert')).toContainText('lame');
+    expect((await maison.read('lumos')).minuteries).toEqual([]);
+
+    await say('Éteins le chevet dans cinq minutes');
+    await expect(page.getByText("S'éteint dans 5 min : Lampe de chevet.")).toBeVisible();
+    await expect.poll(() => maison.lamps(), { timeout: 10_000 }).toEqual({ plafond: true, chevet: false, bande: true });
+});
+
 test('« Parler » depuis n’importe quelle page : la page ouverte suit aussitôt, sans passer par Lumos', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await expect(page.getByRole('button', { name: 'Parler' })).toHaveCount(0);
