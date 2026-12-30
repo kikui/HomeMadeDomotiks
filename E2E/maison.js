@@ -1,6 +1,6 @@
 // Une maison jetable pour un essai : l'API de démo et le back-office construit, à la même adresse, comme en vrai. Lancée par essai.js
 // (fork), qui reçoit { url } et envoie { heard: { text, voice } }, ce que l'oreille simulée entendra et de quelle voix, ou { walk: 'salon' } :
-// quelqu'un y entre, ou en sort.
+// quelqu'un y entre, ou en sort ; { plugged: false } : la carte est débranchée, puis rebranchée (true).
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -28,6 +28,8 @@ let card;
 process.on('message', (message) => {
     if (message.heard) heard = message.heard;
     if (message.walk) card.walk(message.walk);
+    if (message.plugged === false) card.stop();
+    if (message.plugged === true) card.start();
     process.send({ isReady: true });
 });
 // L'essai a été coupé net : SIGTERM arrête aussi la base (demo.js).

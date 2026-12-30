@@ -38,6 +38,11 @@ class Maison {
         return this.#tell({ walk: sensor });
     }
 
+    // La carte de la démo perd son alimentation (false), ou la retrouve (true).
+    plugs(isPlugged) {
+        return this.#tell({ plugged: isPlugged });
+    }
+
     // L'état tel que l'API le donne, sans passer par la page.
     async read(route) {
         const res = await fetch(`${this.url}/api/v1/${route}`, { headers: { Authorization: `Bearer ${this.token}` } });
