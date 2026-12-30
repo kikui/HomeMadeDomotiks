@@ -261,7 +261,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         } else if (text.startsWith('Réveil en lumière arrêté')) {
             const e = echeances.find((x) => x.reveil && t >= x.debut && t <= x.at + RETARD && text.endsWith(vraie(`${x.reveil.lamp.card}/${x.reveil.lamp.id}`).name));
             compter('réveil arrêté');
-            if (e && !e.gene) contredit('un réveil ne s’arrête que si on touche à la lampe', text);
+            // Un instant après : le journal parle avant que la lampe ait changé (une minuterie, par exemple).
+            if (e) verifs.push({ at: t + SUITE, faire: () => { if (!e.gene) contredit('un réveil ne s’arrête que si on touche à la lampe', text); } });
             if (e) e.finiA = t;
         } else if (text === 'Robot aspirateur lancé' && how === 'Au départ') {
             if (++absence.robots > 1) contredit('le robot part une fois par absence', heure(absence.depuis));
