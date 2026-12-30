@@ -7,6 +7,7 @@ import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWi
 import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
 import { Lumos } from '../../Models/lumos.model';
+import { Prevu } from '../../Models/prevu.model';
 import { Absence, Regle, ReglesRoom, Target } from '../../Models/regle.model';
 import { Reveil } from '../../Models/reveil.model';
 import { Soleil } from '../../Models/soleil.model';
@@ -14,6 +15,7 @@ import { AmbianceService } from '../../Services/ambiance.service';
 import { CapteurService } from '../../Services/capteur.service';
 import { HoraireService } from '../../Services/horaire.service';
 import { LumosService } from '../../Services/lumos.service';
+import { PrevuService } from '../../Services/prevu.service';
 import { RegleService } from '../../Services/regle.service';
 import { ReveilService } from '../../Services/reveil.service';
 import { SoleilService } from '../../Services/soleil.service';
@@ -24,6 +26,8 @@ import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
 import { parseSun, rangeText, todayTime } from './moments';
+import { groupPrevu } from './prevu';
+import { PrevuComponent } from './prevu.component';
 import { ReveilComponent } from './reveil.component';
 import { dayList, dayText, startOf } from './reveils';
 
@@ -83,7 +87,7 @@ const toChoices = (all: (Target & { name: string; room?: string | null })[]): Ch
 
 @Component({
     selector: 'app-regles',
-    imports: [HoraireComponent, MatButtonModule, MomentComponent, ReveilComponent, RouterLink],
+    imports: [HoraireComponent, MatButtonModule, MomentComponent, PrevuComponent, ReveilComponent, RouterLink],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']
@@ -96,6 +100,7 @@ export class ReglesComponent {
     private ambianceService = inject(AmbianceService);
     private lumosService = inject(LumosService);
     private reveilService = inject(ReveilService);
+    private prevuService = inject(PrevuService);
     private soleilService = inject(SoleilService);
     private document = inject(DOCUMENT);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -120,6 +125,7 @@ export class ReglesComponent {
     // De même pour un réveil.
     readonly reveilForm = signal<{ reveil: Reveil | null } | null>(null);
     readonly soleil = signal<Soleil | null>(null);
+    readonly prevu = signal<Prevu | null>(null);
     readonly evening = EVENING;
     readonly soft = SOFT;
     readonly absence = signal<Absence | null>(null);
@@ -132,6 +138,14 @@ export class ReglesComponent {
     readonly failed = signal(false);
     readonly draft = signal<Draft | null>(null);
     readonly confirmingRemoval = signal(false);
+
+    readonly prevuDays = computed(() => {
+        const [prevu, lamps, ambiances] = [this.prevu(), this.lamps(), this.ambiances()];
+        return prevu ? groupPrevu(prevu, {
+            lamp: lamp => this.nameOf(lamps, keyOf(lamp)),
+            ambiance: id => ambiances.find(ambiance => ambiance.id === id)?.name ?? 'Ambiance supprimée'
+        }) : [];
+    });
 
     // Les choix du formulaire, avec ce que la règle prévoit déjà : une carte débranchée ne la change pas.
     readonly roomChoices = computed(() => this.withCurrent(this.rooms(), this.draft()?.sensor));
@@ -183,7 +197,8 @@ export class ReglesComponent {
                 absence: this.regleService.getAbsence(),
                 capteurs: this.capteurService.getAll(),
                 lamps: this.lumosService.getAll(),
-                soleil: this.soleilService.get()
+                soleil: this.soleilService.get(),
+                prevu: this.prevuService.get()
             }).pipe(
                 timeout(TIMEOUT_MS),
                 catchError(() => {
@@ -192,7 +207,7 @@ export class ReglesComponent {
                 })
             )))),
             takeUntilDestroyed()
-        ).subscribe(({ rules, horaires, reveils, ambiances, absence, capteurs, lamps, soleil }) => {
+        ).subscribe(({ rules, horaires, reveils, ambiances, absence, capteurs, lamps, soleil, prevu }) => {
             this.regles.set(rules.regles);
             this.reglesRooms.set(rules.rooms);
             this.horaires.set(horaires);
@@ -200,6 +215,7 @@ export class ReglesComponent {
             this.ambiances.set(ambiances);
             this.absence.set(absence);
             this.soleil.set(soleil);
+            this.prevu.set(prevu);
             this.rooms.set(toChoices(capteurs.filter(({ measures }) => measures.presence !== undefined)
                 .map(({ card, id, room }) => ({ card, id, name: room }))));
             this.allLamps.set(lamps);

@@ -7,6 +7,7 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Horaire } from '../../Models/horaire.model';
+import { Prevu, PrevuEvent } from '../../Models/prevu.model';
 import { Absence, Regle, ReglesRoom } from '../../Models/regle.model';
 import { Reveil } from '../../Models/reveil.model';
 import { Soleil } from '../../Models/soleil.model';
@@ -19,6 +20,8 @@ const ABSENCE = 'api/v1/absence';
 const CAPTEURS = 'api/v1/capteurs';
 const LUMOS = 'api/v1/lumos';
 const SOLEIL = 'api/v1/soleil';
+const PREVU = 'api/v1/prevu';
+const RIEN: Prevu = { today: '2030-01-15', isAway: false, events: [] };
 const HIVER: Soleil = { sunrise: '08:38', sunset: '17:21' };
 const SALON: Regle = {
     id: 'r1', sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, room: null, brightness: null, color: null,
@@ -71,7 +74,7 @@ describe('Page Règles', () => {
     }
 
     async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')],
-        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = [], rooms: ReglesRoom[] = []) {
+        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = [], rooms: ReglesRoom[] = [], prevu = RIEN) {
         api.expectOne(URL).flush({ regles, rooms });
         api.expectOne(HORAIRES).flush({ horaires });
         api.expectOne(REVEILS).flush({ reveils });
@@ -82,6 +85,7 @@ describe('Page Règles', () => {
         ] });
         api.expectOne(LUMOS).flush({ lumos });
         api.expectOne(SOLEIL).flush(soleil);
+        api.expectOne(PREVU).flush(prevu);
         await wait();
     }
 
@@ -727,11 +731,69 @@ describe('Page Règles', () => {
         expect(page.textContent).not.toContain('Pas de réveil');
     });
 
+    const answerPrevu = (events: PrevuEvent[], isAway = false) =>
+        answer([], MAISON, undefined, [], undefined, undefined, [], [], { ...RIEN, isAway, events });
+    const prevuDays = () => [...page.querySelectorAll('app-prevu h3')].map(h => h.textContent);
+    const prevuLines = () => [...page.querySelectorAll('app-prevu li')]
+        .map(li => [li.querySelector('time'), ...li.querySelectorAll('p')].map(part => part!.textContent!.trim()));
+
+    it('montre ce que la maison fera seule d’ici demain soir, dans l’ordre, avec les noms', async () => {
+        const [plafond, bande] = ['plafond', 'bande'].map(id => ({ card: 'demo', id }));
+        const [today, tomorrow] = [{ day: '2030-01-15', state: 'planned' as const }, { day: '2030-01-16', state: 'planned' as const }];
+        await answerPrevu([
+            { ...today, kind: 'minuterie', time: '13:30', lamp: plafond, room: null },
+            { ...today, kind: 'minuterie', time: '13:45', lamp: null, room: 'Salon' },
+            { ...today, kind: 'pause', time: '15:00', room: 'Salon' },
+            { ...today, kind: 'horaire', time: '17:36', action: 'ambiance', ambiance: 'a2', moment: 'sunset+15' },
+            { ...today, kind: 'horaire', time: '23:00', action: 'ambiance', ambiance: 'a1', moment: '23:00' },
+            { ...tomorrow, kind: 'reveil', time: '06:30', lamp: bande, brightness: 80, until: '07:00' },
+            { ...tomorrow, kind: 'horaire', time: '10:00', action: 'robot', ambiance: null, moment: '10:00' }
+        ]);
+        expect(prevuDays()).toEqual(["Aujourd'hui", 'Demain, mercredi 16 janvier']);
+        expect(prevuLines()).toEqual([
+            ['13:30', 'Éteindre : Plafonnier', 'Minuterie'],
+            ['13:45', 'Éteindre toute la pièce : Salon', 'Minuterie'],
+            ['15:00', 'Fin de la pause des règles : Salon'],
+            ['17:36', 'Ambiance « Soirée film »', '15 min après le coucher du soleil'],
+            ['23:00', 'Ambiance « Bonne nuit »'],
+            ['06:30', 'Réveil en lumière : Bande LED', "La lumière commence à monter, jusqu'à 80 % à 07:00."],
+            ['10:00', 'Robot aspirateur']
+        ]);
+    });
+
+    it('dit ce qui est en retard, en cours ou sauté', async () => {
+        const reveil = { kind: 'reveil' as const, lamp: { card: 'grenier', id: 'spot' }, brightness: 80, until: '00:10' };
+        await answerPrevu([
+            { kind: 'horaire', day: '2030-01-14', time: '23:55', state: 'late', action: 'robot', ambiance: null, moment: '23:55' },
+            { kind: 'minuterie', day: '2030-01-14', time: '23:58', state: 'late', lamp: { card: 'demo', id: 'plafond' }, room: null },
+            { ...reveil, day: '2030-01-15', time: '00:10', state: 'rising' },
+            { ...reveil, day: '2030-01-15', time: '23:40', state: 'skipped' }
+        ]);
+        expect(prevuDays()).toEqual(['Hier', "Aujourd'hui"]);
+        expect(prevuLines()).toEqual([
+            ['23:55', 'Robot aspirateur', 'En retard : nouvel essai toutes les 30 secondes, pendant 10 minutes.'],
+            ['23:58', 'Éteindre : Plafonnier', "En retard : une carte ne répond pas. S'éteindra à son retour, dans les 10 minutes."],
+            ['00:10', 'Réveil en lumière : spot (carte grenier)', "La lumière monte en ce moment, jusqu'à 80 % à 00:10."],
+            ['23:40', 'Réveil en lumière : spot (carte grenier)', 'Sauté : pas de réveil à 00:10 ce jour-là.']
+        ]);
+        expect(page.querySelectorAll('app-prevu .late').length).toBe(2);
+        expect(page.querySelectorAll('app-prevu li.skipped').length).toBe(1);
+    });
+
+    it('rien de prévu, ou mode absence : le dit', async () => {
+        await answerPrevu([]);
+        expect(text('app-prevu')).toContain('Rien de prévu.');
+        expect(text('app-prevu')).not.toContain('Mode absence');
+        await wait(5000);
+        await answerPrevu([], true);
+        expect(text('app-prevu')).toContain('Mode absence : aucun horaire ni réveil avant le retour.');
+    });
+
     it('API en panne : le dit, garde ce qui était affiché, et se remet seule', async () => {
         await answer([SALON]);
         await wait(5000);
         api.expectOne(URL).error(new ProgressEvent('error'));
-        [HORAIRES, REVEILS, AMBIANCES, ABSENCE, CAPTEURS, LUMOS, SOLEIL].forEach(url => api.expectOne(url));
+        [HORAIRES, REVEILS, AMBIANCES, ABSENCE, CAPTEURS, LUMOS, SOLEIL, PREVU].forEach(url => api.expectOne(url));
         await wait();
         expect(text('[role=alert]')).toContain('ne répond pas');
         expect(text('li h2')).toBe('Salon → Plafonnier');

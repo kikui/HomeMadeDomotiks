@@ -146,6 +146,9 @@
                 </button>
             </section>
         }
+        @if (prevu(); as prevu) {
+            <app-prevu [days]="prevuDays()" [isAway]="prevu.isAway" />
+        }
         @if (regles(); as regles) {
             @if (reglesRooms().length > 0) {
                 <section aria-labelledby="pause">

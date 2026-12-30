@@ -1,0 +1,67 @@
+section {
+    margin: 1rem 0;
+    padding: 1.25rem;
+    border: 1px solid var(--trait);
+    border-radius: 16px;
+    background: var(--carte);
+}
+
+h2 {
+    margin: 0 0 0.25rem;
+    font-size: 18px;
+    font-weight: 500;
+}
+
+h3 {
+    margin: 1rem 0 0;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+li {
+    display: flex;
+    gap: 0.875rem;
+    padding: 0.5rem 0;
+
+    & + li {
+        border-top: 1px solid var(--trait);
+    }
+
+    > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+p {
+    margin: 0;
+}
+
+time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.how {
+    color: var(--doux);
+    font-size: 14px;
+}
+
+// Le trait porte la couleur, le texte reste lisible.
+.late {
+    margin-top: 0.25rem;
+    padding-left: 0.5rem;
+    border-left: 3px solid var(--orange);
+}
+
+.skipped time,
+.skipped .what {
+    color: var(--doux);
+    text-decoration: line-through;
+}
