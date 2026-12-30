@@ -192,3 +192,21 @@ test('server.js verrouille seul la porte dont l’heure est passée pendant un a
         await client.close();
     }
 });
+
+test('server.js reprend les minuteries et finit celle dont l’heure est passée pendant un arrêt', async () => {
+    const client = await new MongoClient(env.MONGO_URL).connect();
+    const minuteries = client.db().collection('minuteries');
+    // Passée depuis trop longtemps, et aucune carte : elle est abandonnée, l'autre reste.
+    const [passee, future] = [-3_600_000, 3_600_000].map((delai, i) => (
+        { lamp: null, room: `Pièce ${i}`, minutes: 30, at: new Date(Date.now() + delai) }));
+    await minuteries.insertMany([passee, future]);
+    const { sortie, enfant } = await lancer('server.js', { jusqua: DEMARRE });
+    try {
+        assert.match(sortie, DEMARRE);
+        for (let i = 0; i < 100 && await minuteries.countDocuments() > 1; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.deepEqual((await minuteries.find().toArray()).map(({ room }) => room), ['Pièce 1']);
+    } finally {
+        enfant.kill();
+        await client.close();
+    }
+});

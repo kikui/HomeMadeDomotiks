@@ -34,8 +34,10 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /user/:id/password` | compte connecté | changer son mot de passe ; pour un administrateur, aussi celui d'un compte simple |
 | `DELETE /user/:id` | administrateur | supprimer un compte |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
-| `GET /lumos` | compte connecté | lister les lampes |
+| `GET /lumos` | compte connecté | lister les lampes (`lumos`) et les minuteries en cours (`minuteries`) |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
+| `POST /minuteries` | compte connecté | éteindre une lampe ou une pièce au bout d'un temps choisi |
+| `DELETE /minuteries/:id` | compte connecté | annuler |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
@@ -92,7 +94,7 @@ administrateur, ou celui d'un autre compte demandé par un compte simple, `404` 
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/lumos -H 'Authorization: Bearer …'
-# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","room":"Salon","isActive":false,"color":null,"brightness":null,"wanted":null,"isOnline":true}, …]}
+# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","room":"Salon","isActive":false,"color":null,"brightness":null,"wanted":null,"isOnline":true}, …],"minuteries":[]}
 curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/plafond \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true}'
 curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/bande \
@@ -109,6 +111,22 @@ L'ordre est noté (`202`) et la carte le prend à son prochain passage, moins d'
 - `isOnline` : `false` si la carte se tait depuis 5 s. Le reste est alors le dernier état connu.
 
 Refus d'un ordre : `400` valeur invalide ou réglage que la lampe n'a pas, `404` lampe inconnue, `409` carte hors ligne.
+
+### Minuteries
+
+```sh
+curl -X POST http://127.0.0.1:7000/api/v1/minuteries \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"room":"Salon","minutes":30}'
+# {"id":"…","lamp":null,"room":"Salon","minutesLeft":30}
+```
+
+- `lamp` (`{"card":"demo","id":"plafond"}`) ou `room` : une lampe, ou toutes celles que les cartes annoncent dans cette pièce à l'heure dite ;
+- `minutes` : de 1 à 720. `minutesLeft`, relu dans `GET /lumos` : ce qui reste, arrondi au-dessus ; 0 : l'heure est passée, une carte ne répond pas encore.
+
+Une seule par lampe et par pièce : la dernière remplace la précédente. Tout est déjà éteint avant l'heure : elle s'en va, une lampe rallumée ensuite reste
+donc allumée. Elles sont en base : un redémarrage n'en perd aucune. Carte hors ligne ou API arrêtée à l'heure dite : la lampe s'éteint encore dans les
+10 minutes ; après, elle reste allumée et le journal le dit. Dans la démo, une minute passe en une seconde. Refus : `400` demande mal formée,
+`404` lampe, pièce ou minuterie inconnue, `409` déjà éteint, ou carte hors ligne.
 
 ## Ambiances
 
