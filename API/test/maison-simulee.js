@@ -22,6 +22,7 @@ const MARGE = 12 * S;
 // Les seuils par défaut, et la mesure à partir de laquelle l'alerte cesse.
 const EXCES = {
     froid: { mesure: 'temperature', kind: 'cold', debut: 'trop froid', fin: 'température revenue à la normale', depasse: (v) => v < 15, estFini: (v) => v >= 15.5 },
+    chaud: { mesure: 'temperature', kind: 'hot', debut: 'trop chaud', fin: 'température redescendue à la normale', depasse: (v) => v > 28, estFini: (v) => v <= 27.5 },
     humide: { mesure: 'humidity', kind: 'humid', debut: 'trop humide', fin: 'humidité revenue à la normale', depasse: (v) => v > 70, estFini: (v) => v <= 67 },
 };
 
@@ -359,7 +360,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     // Une carte ou un capteur muet. dit : annoncé au journal, et pas encore fini ; vu : entendu en entier pour la dernière fois ;
     // ecoute : depuis, combien de temps l'API écoutait ; relances : ses démarrages depuis ; retour : répond sans trou depuis.
     const muets = Object.fromEntries([...Object.keys(LAMPES), ...Object.keys(CARTE_DE)].map((qui) => [qui, { dit: false, vu: null, ecoute: 0, relances: 0, retour: null }]));
-    // Une pièce trop froide ou trop humide. tot, tard : depuis quand elle l'est, au plus tôt et au plus tard, selon ce qu'un trou a laissé savoir.
+    // Une pièce trop froide, trop chaude ou trop humide. tot, tard : depuis quand elle l'est, au plus tôt et au plus tard, selon ce qu'un trou a laissé savoir.
     const exces = Object.keys(CARTE_DE).flatMap((id) => Object.entries(EXCES).map(([nom, regle]) => (
         { id, nom, ...regle, dit: false, tot: null, tard: null, connu: 0, suite: null, retour: null })));
     // La serrure muette, le robot bloqué. vu : la dernière fois que tout allait, l'API écoutant ; ecoute, relances : comme plus haut ; retour : tout va depuis.
@@ -1064,7 +1065,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const [debut, d] = [minuit + nuits.entre(1.9, 3.2) * H, nuits.parmi([nuits.entre(5, 60) * S, nuits.entre(1, 9) * MIN, nuits.entre(11, 75) * MIN])];
         if (a(n + 1, 0) - minuit !== 24 * H && nuits.chance(0.8)) prevoir(debut, () => redemarrer(d));
     }
-    // Du froid, de l'humidité, des sondes et des cartes en panne, l'API qui redémarre au milieu, parfois plusieurs fois. Un tirage à part.
+    // Du froid, du chaud, de l'humidité, des sondes et des cartes en panne, l'API qui redémarre au milieu, parfois plusieurs fois. Un tirage à part.
     const temps = hasard(graine + 32452843);
     const relancer = (debut, longueur) => {
         for (let i = 0, at = debut; i < 4; i++) {
@@ -1076,6 +1077,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     for (let n = 0; n < jours; n++) {
         for (const [nom, normale, exagere, presque] of [
             ['temperature', 20, () => temps.entre(8, 14.9), () => temps.entre(15, 15.4)], ['humidity', 50, () => temps.entre(71, 95), () => temps.entre(68, 70)],
+            ['temperature', 20, () => temps.entre(28.1, 38), () => temps.entre(27.6, 28)],
         ]) {
             const [piece, debut] = [temps.parmi(Object.keys(CARTE_DE)), a(n, temps.entre(0, 23))];
             const tirees = [temps.entre(5, 29), temps.entre(31, 60), temps.entre(60, 240)];
