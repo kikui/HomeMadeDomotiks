@@ -195,11 +195,20 @@ exports.leave = async function (how = 'Au départ') {
     }
 };
 
-exports.setLockAfter = async function (source, isAway) {
+function readLockAfter(source) {
     const minutes = source?.lockAfterMinutes;
     if (minutes !== null && !(Number.isInteger(minutes) && minutes >= 1 && minutes <= MAX_LOCK_MINUTES)) {
         fail(400, `lockAfterMinutes : un nombre entier de 1 à ${MAX_LOCK_MINUTES}, ou null pour jamais`);
     }
+    return { lockAfterMinutes: minutes };
+}
+
+// Le seul réglage de la porte, pour l'enregistrer dans un fichier (reglages.model.js) : jamais rien d'autre d'ici, ni téléphone ni ouverture.
+exports.getSettings = () => ({ lockAfterMinutes });
+exports.readSettings = readLockAfter;
+
+exports.setLockAfter = async function (source, isAway) {
+    const { lockAfterMinutes: minutes } = readLockAfter(source);
     await saveSettings({ lockAfterMinutes: minutes });
     lockAfterMinutes = minutes;
     // Porte ouverte : le nouveau délai part de maintenant. Une échéance déjà passée (départ, serrure muette) tient toujours.

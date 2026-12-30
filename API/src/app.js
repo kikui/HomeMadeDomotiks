@@ -12,6 +12,7 @@ const minuterieRoute = require('./routes/minuterie.routes');
 const porteRoute = require('./routes/porte.routes');
 const prevuRoute = require('./routes/prevu.routes');
 const priseRoute = require('./routes/prise.routes');
+const reglagesRoute = require('./routes/reglages.routes');
 const regleRoute = require('./routes/regle.routes');
 const reveilRoute = require('./routes/reveil.routes');
 const robotRoute = require('./routes/robot.routes');
@@ -21,8 +22,6 @@ const userRoute = require('./routes/user.routes');
 const voixRoute = require('./routes/voix.routes');
 
 const app = express();
-
-app.use(express.json());
 
 // Le back-office de développement tourne sur un autre port : le navigateur demande d'abord la permission (OPTIONS).
 function cors(req, res, next) {
@@ -34,6 +33,9 @@ function cors(req, res, next) {
 }
 
 app.use('/api/v1', cors);
+// Avant la lecture commune (100 Ko au plus) : un fichier de réglages peut être plus gros, et n'est lu qu'une fois l'administrateur reconnu.
+app.use('/api/v1/reglages', reglagesRoute);
+app.use(express.json());
 app.use('/api/v1/user', userRoute);
 app.use('/api/v1/server', serverRoute);
 app.use('/api/v1/lumos', lumosRoute);

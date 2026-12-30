@@ -26,6 +26,9 @@ const ambianceSchema = new mongoose.Schema({
 });
 // strength 2 : « Bonne nuit » et « bonne nuit » sont le même nom.
 const BY_NAME = { locale: 'fr', strength: 2 };
+// La même comparaison, sans la base.
+const NAMES = new Intl.Collator('fr', { sensitivity: 'accent' });
+exports.isSameName = (a, b) => NAMES.compare(a, b) === 0;
 ambianceSchema.index({ name: 1 }, { unique: true, collation: BY_NAME });
 
 const Ambiance = mongoose.model('ambiances', ambianceSchema);
@@ -73,6 +76,9 @@ async function save(name, write) {
 // Un identifiant mal formé ne désigne aucune ambiance.
 const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
 const found = (ambiance) => ambiance ?? fail(404, "Cette ambiance n'existe plus");
+
+// Pour remettre des réglages enregistrés (reglages.model.js) : tout y est vérifié avant de rien changer.
+Object.assign(exports, { read, MAX: MAX_AMBIANCES });
 
 exports.init = () => Ambiance.init();
 exports.clear = () => Ambiance.deleteMany({});

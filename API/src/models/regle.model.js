@@ -166,6 +166,9 @@ exports.load = async function () {
     startedAt = Date.now();
 };
 
+// Pour remettre des réglages enregistrés (reglages.model.js) : tout y est vérifié avant de rien changer.
+Object.assign(exports, { read, MAX: MAX_REGLES });
+
 exports.findAll = () => [...regles.values()];
 
 exports.create = async function (source) {

@@ -111,6 +111,9 @@ exports.load = async function () {
     }
 };
 
+// Pour remettre des réglages enregistrés (reglages.model.js) : tout y est vérifié avant de rien changer.
+Object.assign(exports, { read, MAX: MAX_REVEILS });
+
 exports.findAll = () => [...reveils.values()].map(toReveil);
 
 const create = async function (reveil) {

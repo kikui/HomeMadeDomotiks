@@ -141,6 +141,9 @@ exports.load = async function () {
 // Pour la démo : la durée d'une minute.
 exports.use = (options) => ({ minuteMs } = options);
 
+// Pour remettre des réglages enregistrés (reglages.model.js) : tout y est vérifié avant de rien changer.
+Object.assign(exports, { read, MAX: MAX_REGLES });
+
 exports.findAll = () => [...regles.values()];
 
 exports.create = async function (source) {

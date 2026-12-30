@@ -279,6 +279,22 @@ exports.replace = async function (card, id, source) {
     return toThresholds(watch);
 };
 
+Object.assign(exports, { read, MAX: MAX_WATCHED });
+// Chaque capteur connu avec sa pièce et ses seuils, pour les enregistrer dans un fichier (reglages.model.js).
+exports.findSensors = () => [...watched.values()].map((watch) => ({ room: watch.room, ...toThresholds(watch) }));
+// Remet les seuils d'un capteur, même jamais entendu ici : sur une base neuve, les cartes ne se sont pas encore toutes annoncées.
+// Il est alors surveillé comme après un redémarrage : muet trop longtemps, il prévient, et peut être oublié.
+exports.restore = async function ({ card, id, room, ...source }) {
+    const key = keyOf({ card, id });
+    const added = watched.has(key) ? null : keep({ card, id, room });
+    try {
+        await exports.replace(card, id, source);
+    } catch (err) {
+        if (added && !added.isHeard) watched.delete(key);
+        throw err;
+    }
+};
+
 // Un capteur retiré de la maison : plus d'alerte, et ses seuils sont perdus. S'il revient, il est neuf.
 exports.forget = async function (card, id) {
     const watch = found(card, id);

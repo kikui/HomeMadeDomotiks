@@ -70,7 +70,8 @@ const toHoraire = (horaire) => {
     };
 };
 
-async function read(source) {
+// hasAmbiance : dit si cette ambiance existe ; en remettant des réglages, elle n'est encore que dans le fichier.
+async function read(source, hasAmbiance = Ambiance.exists) {
     const { action = 'ambiance', ambiance = null, time, days, isEnabled = true } = source ?? {};
     if (action !== 'ambiance' && action !== 'robot') fail(400, 'action : ambiance ou robot');
     if (action === 'ambiance' && typeof ambiance !== 'string') fail(400, "ambiance : l'identifiant d'une ambiance");
@@ -80,7 +81,7 @@ async function read(source) {
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
     // Éteint, il s'enregistre quand même : c'est ainsi qu'on l'arrête.
     if (isEnabled) Soleil.requirePosition(time);
-    if (action === 'ambiance' && !await Ambiance.exists(ambiance)) fail(400, "Cette ambiance n'existe plus");
+    if (action === 'ambiance' && !await hasAmbiance(ambiance)) fail(400, "Cette ambiance n'existe plus");
     // L'heure déjà passée aujourd'hui attend le prochain jour : enregistrer ne lance jamais rien, et arrête ce qui restait à rattraper.
     return { action, ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()), late: null };
 }
@@ -94,6 +95,9 @@ exports.load = async function () {
     saved.forEach(keep);
     startsAt = Date.now() + Lumos.WAIT_CARDS_MS;
 };
+
+// Pour remettre des réglages enregistrés (reglages.model.js) : tout y est vérifié avant de rien changer.
+Object.assign(exports, { read, MAX: MAX_HORAIRES });
 
 exports.findAll = () => [...horaires.values()].map(toHoraire);
 

@@ -33,6 +33,9 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /user/me` | compte connecté | son propre compte |
 | `PUT /user/:id/password` | compte connecté | changer son mot de passe ; pour un administrateur, aussi celui d'un compte simple |
 | `DELETE /user/:id` | administrateur | supprimer un compte |
+| `GET /reglages` | administrateur | tous les réglages, à garder dans un fichier |
+| `POST /reglages/apercu` | administrateur | ce qu'un fichier changerait, sans rien changer |
+| `PUT /reglages` | administrateur | remettre les réglages d'un fichier |
 | `GET /server/infos` | compte connecté | temps de marche de l'API en secondes (`uptime`), état de la base (`database` : `up` ou `down`) |
 | `GET /lumos` | compte connecté | lister les lampes (`lumos`), les minuteries en cours (`minuteries`) et les prises (`prises`) |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
@@ -392,6 +395,23 @@ Avec `cleans` (`true` par défaut, gardé d'une fois sur l'autre), le robot aspi
 S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.
 
 La porte se verrouille au départ. Si la serrure ne répond pas, `doorProblem` le dit et l'API réessaie toutes les 10 secondes.
+
+## Garder et remettre les réglages
+
+```sh
+curl http://127.0.0.1:7000/api/v1/reglages -H 'Authorization: Bearer …' -o reglages.json
+curl -X POST http://127.0.0.1:7000/api/v1/reglages/apercu -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d @reglages.json
+# {"changes":{"ambiances":{"same":1,"changed":0,"added":1,"removed":0}, …}}
+curl -X PUT http://127.0.0.1:7000/api/v1/reglages -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d @reglages.json
+# {"changes":{…},"before":{"type":"maison-reglages","version":1, …}}
+```
+
+- **Dedans** : ambiances, règles de présence et de prises, horaires, réveils, seuils des capteurs, les deux choix du mode absence et le délai de verrouillage de la porte.
+- **Jamais dedans** : comptes, mots de passe, téléphones, voix, ouvertures de la porte, journal, position de la maison. Ni ce qui ne vaut qu'un moment : pauses, minuteries, jours sautés, réveils d'une seule fois.
+- Remettre **remplace** : ce que le fichier n'a pas est supprimé, sauf les réveils d'une seule fois et les seuils d'un capteur arrivé depuis. Ce qui est déjà pareil n'est pas touché, et un réveil ou un horaire changé garde ses jours sautés.
+- Tout le fichier est vérifié avant le premier changement ; un refus dit quel élément est en cause (« Règle n° 2 du fichier : … ») et rien n'a bougé. Base en panne au milieu : le même fichier, remis, finit le travail.
+- `before` : les réglages d'avant, à renvoyer tels quels pour y revenir. 1 Mo au plus.
+- Un horaire ou une règle au soleil, actif, demande que `POSITION` soit réglée sur le serveur, comme dans la page Règles.
 
 ## Journal
 
