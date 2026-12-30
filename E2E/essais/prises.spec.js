@@ -25,7 +25,7 @@ test('une règle lance le ventilateur au salon trop chaud, l’arrête ensuite, 
     await open(page, 'Règles');
     await expect(page.getByRole('heading', { name: 'Salle de bain : trop humide → Déshumidificateur' })).toBeVisible();
     await page.getByRole('button', { name: 'Nouvelle règle de prise' }).click();
-    await page.getByLabel('Pièce', { exact: true }).selectOption('Salon');
+    await page.getByRole('combobox', { name: 'Pièce', exact: true }).selectOption('Salon');
     await page.getByLabel(/^Au-dessus de/).fill('27');
     await expect(page.getByText("S'allume au-dessus de 27 °C, s'éteint à 26 °C.")).toBeVisible();
     await expectToFit(page);
