@@ -34,16 +34,17 @@ const MIN_PHRASES = 25;
 const ORDERS_PER_SPEAKER = 12;
 const OFF_TOPIC = 200;
 
-const lamp = (id, name, isActive = true) => ({ card: 'maison', id, name, isActive, color: '#ffffff', brightness: 50, wanted: null, isOnline: true });
+const lamp = (id, name, room = null) => ({ card: 'maison', id, name, room, isActive: true, color: '#ffffff', brightness: 50, wanted: null, isOnline: true });
 // Les pièces dont parle Speech-MASSIVE.
 const BIG_HOUSE = {
-    lamps: ['Lumière du salon', 'Lumière de la cuisine', 'Lumière de la chambre', 'Lumière de la salle de bain', 'Lampe de bureau',
-        'Lampe de chevet', 'Lumière du couloir', 'Lumière du garage'].map((name, i) => lamp(`l${i}`, name)),
+    lamps: [['Lumière du salon', 'Salon'], ['Lumière de la cuisine', 'Cuisine'], ['Lumière de la chambre', 'Chambre'],
+        ['Lumière de la salle de bain', 'Salle de bain'], ['Lampe de bureau', 'Bureau'], ['Lampe de chevet', 'Chambre'],
+        ['Lumière du couloir', 'Couloir'], ['Lumière du garage', 'Garage']].map(([name, room], i) => lamp(`l${i}`, name, room)),
     ambiances: [{ id: 'nuit', name: 'Bonne nuit' }, { id: 'film', name: 'Soirée film' }],
 };
 // La maison de la démo, et chaque ordre : écrit, prononcé (sherpa-onnx 2 ne sait plus passer du texte aux sons), et ce qu'il doit y faire.
 const DEMO = {
-    lamps: [{ ...lamp('plafond', 'Plafonnier'), color: null, brightness: null }, lamp('chevet', 'Lampe de chevet'), lamp('bande', 'Bande LED')],
+    lamps: [{ ...lamp('plafond', 'Plafonnier', 'Salon'), color: null, brightness: null }, lamp('chevet', 'Lampe de chevet', 'Chambre'), lamp('bande', 'Bande LED', 'Salon')],
     ambiances: BIG_HOUSE.ambiances,
 };
 const on = { isActive: true };
@@ -99,16 +100,33 @@ const OTHER_ORDERS = [
     ['Verrouille la porte d’entrée.', 'vɛʁˈuj la pˈɔʁt dɑ̃tʁˈe.', 'porte:lock'],
     ['Peux-tu ouvrir la porte ?', 'pˈø ty uvʁˈiʁ la pˈɔʁt?', 'porte:open'],
 ];
+// Une pièce entière, ou une lampe dans sa pièce.
+const ROOM_ORDERS = [
+    ['Éteins le salon.', 'etˈɛ̃ lə salˈɔ̃.', { plafond: off, bande: off }],
+    ['Allume le salon.', 'alˈym lə salˈɔ̃.', { plafond: on, bande: on }],
+    ['Éteins la chambre.', 'etˈɛ̃ la ʃˈɑ̃bʁ.', { chevet: off }],
+    ['Allume la chambre.', 'alˈym la ʃˈɑ̃bʁ.', { chevet: on }],
+    ['Éteins les lumières du salon.', 'etˈɛ̃ le lymjˈɛʁ dy salˈɔ̃.', { plafond: off, bande: off }],
+    ['Allume la lumière de la chambre.', 'alˈym la lymjˈɛʁ də la ʃˈɑ̃bʁ.', { chevet: on }],
+    ['Baisse la lumière du salon.', 'bˈɛs la lymjˈɛʁ dy salˈɔ̃.', { bande: { ...on, brightness: 25 } }],
+    ['Mets le salon en bleu.', 'mˈɛ lə salˈɔ̃ ɑ̃ blˈø.', { bande: { ...on, color: '#0000ff' } }],
+    ['Éteins le salon et la chambre.', 'etˈɛ̃ lə salˈɔ̃ e la ʃˈɑ̃bʁ.', { plafond: off, bande: off, chevet: off }],
+    ['Allume le plafonnier du salon.', 'alˈym lə plafɔnjˈe dy salˈɔ̃.', { plafond: on }],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
-    ['Éteins le salon.', 'etˈɛ̃ lə salˈɔ̃.'], ['Allume la lampe du salon.', 'alˈym la lˈɑ̃p dy salˈɔ̃.'], ['Allume le four.', 'alˈym lə fˈuʁ.'],
+    ['Éteins la cuisine.', 'etˈɛ̃ la kɥizˈin.'], ['Allume la lampe de la cuisine.', 'alˈym la lˈɑ̃p də la kɥizˈin.'], ['Allume le four.', 'alˈym lə fˈuʁ.'],
     ['Éteins le chauffage.', 'etˈɛ̃ lə ʃofˈaʒ.'], ['Ouvre la fenêtre.', 'ˈuvʁ la fənˈɛtʁ.'], ['Ouvre le garage.', 'ˈuvʁ lə ɡaʁˈaʒ.'],
     ['Ferme les volets.', 'fˈɛʁm le volˈɛ.'], ['Ferme la bouche.', 'fˈɛʁm la bˈuʃ.'], ['N’éteins pas le chevet.', 'netˈɛ̃ pa lə ʃəvˈɛ.'],
     ['N’ouvre pas la porte.', 'nˈuvʁ pa la pˈɔʁt.'], ['Éteins tout sauf la bande.', 'etˈɛ̃ tˈu sˈof la bˈɑ̃d.'],
     ['La banque est fermée.', 'la bˈɑ̃k ɛ fɛʁmˈe.'], ['Le cheval est blanc.', 'lə ʃəvˈal ɛ blˈɑ̃.'], ['Bonne journée.', 'bˈɔn ʒuʁnˈe.'],
     ['Bonne année.', 'bˈɔn anˈe.'], ['Soirée foot.', 'swaʁˈe fˈut.'], ['Cette nuit.', 'sˈɛt nyˈi.'], ['Il fait nuit.', 'il fˈɛ nyˈi.'],
     ['La porte est ouverte.', 'la pˈɔʁt ɛt uvˈɛʁt.'], ['Apporte la lampe.', 'apˈɔʁt la lˈɑ̃p.'], ['Baisse le volume.', 'bˈɛs lə volˈym.'],
+    ['Éteins le ballon.', 'etˈɛ̃ lə balˈɔ̃.'], ['Il était dans le salon.', 'il etˈɛ dɑ̃ lə salˈɔ̃.'], ['Le salon est allumé.', 'lə salˈɔ̃ ɛt alymˈe.'],
+    ['J’ai éteint le salon.', 'ʒe etˈɛ̃ lə salˈɔ̃.'], ['Monte dans la chambre.', 'mˈɔ̃t dɑ̃ la ʃˈɑ̃bʁ.'], ['Range la chambre.', 'ʁˈɑ̃ʒ la ʃˈɑ̃bʁ.'],
+    ['Ferme la chambre.', 'fˈɛʁm la ʃˈɑ̃bʁ.'], ['Éteins la télé du salon.', 'etˈɛ̃ la telˈe dy salˈɔ̃.'],
+    ['Monte la lampe dans la chambre.', 'mˈɔ̃t la lˈɑ̃p dɑ̃ la ʃˈɑ̃bʁ.'], ['Baisse le son dans le salon.', 'bˈɛs lə sˈɔ̃ dɑ̃ lə salˈɔ̃.'],
     ['Monte le son.', 'mˈɔ̃t lə sˈɔ̃.'], ['Je regarde un film ce soir.', 'ʒə ʁəɡˈaʁd œ̃ fˈilm sə swˈaʁ.'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -294,16 +312,22 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...others, ...spoken, ...reworded, ...traps];
+    const [spoken, reworded, inRooms, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...others, ...spoken, ...reworded, ...inRooms, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
     print(`\nPhrases de lampes de Speech-MASSIVE, écrites : ${percent(clear.length, lights.length)} donnent un ordre ; les autres sont refusées.`);
+    // Sans écouter : toutes les phrases du jeu qui ne parlent pas d'objets de la maison.
+    const unrelated = massive.filter(({ intent }) => !/^iot/.test(intent));
+    const obeyed = unrelated.filter(({ text }) => understand(text, BIG_HOUSE).type !== 'refused');
+    print(`Phrases sans rapport, écrites : ${percent(obeyed.length, unrelated.length)} déclenchent un ordre`);
+    for (const { text } of obeyed) print(`    « ${text} »`);
     report('Les mêmes, dites par de vraies personnes', clear);
     report(`Ordres de la démo, dits ${TAKES} fois par quatre voix de synthèse`, spoken);
     report('  dont la porte', spoken.filter(({ wanted }) => wanted.startsWith('porte')));
     report('Les mêmes ordres, dits autrement', reworded);
+    report('Les pièces', inRooms);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -337,4 +361,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, readSynthetic, readMassive, effect, toEffect };

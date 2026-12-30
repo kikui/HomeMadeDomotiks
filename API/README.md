@@ -89,7 +89,7 @@ administrateur, ou celui d'un autre compte demandé par un compte simple, `404` 
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/lumos -H 'Authorization: Bearer …'
-# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","isActive":false,"color":null,"brightness":null,"wanted":null,"isOnline":true}, …]}
+# {"lumos":[{"card":"demo","id":"plafond","name":"Plafonnier","room":"Salon","isActive":false,"color":null,"brightness":null,"wanted":null,"isOnline":true}, …]}
 curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/plafond \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isActive":true}'
 curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/bande \
@@ -98,6 +98,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/lumos/demo/bande \
 
 L'ordre est noté (`202`) et la carte le prend à son prochain passage, moins d'une seconde après d'habitude :
 
+- `room` : la pièce, donnée par la carte, ou `null`. La page Lumos range les lampes ainsi ; éteindre une pièce, c'est un ordre à chacune de ses lampes ;
 - `isActive` : l'état réel, donné par la carte ;
 - `color` (`#rrggbb`, en minuscules) et `brightness` (1 à 100 %) : pareil, ou `null` si la lampe n'a pas ce réglage. Les
   changer n'allume pas une lampe éteinte ;
@@ -303,22 +304,30 @@ Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
 apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compris. Une phrase pas comprise est réécoutée une fois, autrement, avant ce refus.
 
+Une pièce se dit comme la carte l'écrit, au pluriel près : « éteins le salon », « baisse la lumière du salon », « éteins le salon et la chambre »,
+« allume le plafonnier de la chambre ». Dès qu'une pièce est dite, la phrase doit avoir la forme d'un ordre : « il était dans le salon », « le salon est
+allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. « La lampe du salon », s'il y en a plusieurs : la réponse demande laquelle.
+
 ### Erreurs mesurées
 
 `npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper) :
 
 | | Bon ordre | Rien fait, à redire | Mauvais ordre |
 |---|---|---|---|
-| vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
-| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 95 % (261) | 5 % (15) | 0 |
-| dont la porte, 48 ordres | 92 % (44) | 8 % (4) | 0 |
-| voix de synthèse, 252 ordres dits autrement | 92 % (232) | 8 % (20) | 0 |
+| vraies personnes, 33 phrases de lampes | 94 % (31) | 6 % (2) | 0 |
+| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 90 % (249) | 10 % (27) | 0 |
+| dont la porte, 48 ordres | 94 % (45) | 6 % (3) | 0 |
+| voix de synthèse, 252 ordres dits autrement | 86 % (217) | 14 % (35) | 0 |
+| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 97 % (116) | 3 % (4) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 104 phrases pièges (« éteins la radio », « la banque est fermée ») | | 104 | 0 |
+| voix de synthèse, 144 phrases pièges (« éteins la radio », « il était dans le salon », « éteins le ballon ») | | 144 | 0 |
 
-Sans la seconde écoute ni les corrections de mots mal entendus, les mêmes 276 enregistrements donnaient 37 ordres à redire (13 %) et un mauvais :
+Les 1 915 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
+
+Sans la seconde écoute ni les corrections de mots mal entendus, 276 autres enregistrements des mêmes ordres donnaient 37 ordres à redire (13 %) et un mauvais :
 « déverrouille la porte », entendu « je verrouille la porte », la verrouillait. La synthèse tire sa prononciation au sort : une seule prise des 92 ordres
-donne de 11 à 18 ordres à redire avec le même code, d'où les trois prises. Refaire la mesure sur des sons neufs : effacer `API/modeles/mesure/piper`.
+donne de 11 à 18 ordres à redire avec le même code, d'où les trois prises. Trois prises neuves
+en ont donné 27 au lieu de 15, et le code d'avant refuse les mêmes textes. Refaire la mesure sur des sons neufs : effacer `API/modeles/mesure/piper`.
 
 | Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |
 |---|---|---|

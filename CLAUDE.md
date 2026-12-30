@@ -98,6 +98,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     « verrouille la porte ». Pour ouvrir la porte, une voix ne suffit pas : elle s'enregistre et s'imite, et une voix étrangère passe 4 fois sur 1 000.
   - `comprendre.js` : chaque mot doit avoir une place, sinon refus (« Je ne connais pas… »). Garder cette règle : c'est elle qui donne
     0 mauvais ordre. Un mot de plus : dans les listes du haut, écrit normalement (`list` retire accents et lettres doublées).
+  - Pièces (`lamp.room`, dite par la carte) : `findRooms` les reconnaît à leurs mots exacts (jamais à peu près : « ballon » vaut presque « salon »), et
+    `doubtRooms` exige alors la forme d'un ordre, car une pièce se dit dans bien des phrases qui n'en sont pas. Toute façon de parler ajoutée là
+    s'ajoute aussi aux phrases refusées de `test/voix.test.js`. Le nom entier d'une lampe (« lumière du salon ») passe avant la pièce.
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`).
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
@@ -172,7 +175,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/comptes/` : pour un administrateur (`adminGuard`), ouverte depuis Infos : ni onglet, ni place dans l'en-tête. Reprend la feuille de style des ambiances, comme `Core/regles/`.
 - `Core/mot-de-passe/` : chacun y change le sien, compte simple compris ; ouverte depuis Infos et Comptes. L'API rend un jeton neuf, gardé là où
   était l'ancien (`replaceToken`). Reprend les feuilles de style des ambiances et des comptes.
-- `Core/lumos/` : les lampes, relues chaque seconde sauf page cachée. La page montre l'état demandé tout de suite, puis l'état
+- `Core/lumos/` : les lampes, par pièce (majuscules ou non ; celles sans pièce à la fin), relues chaque seconde sauf page cachée.
+  « Tout éteindre » envoie un ordre par lampe (`switchAll`), aucune route à part. La page montre l'état demandé tout de suite, puis l'état
   réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
   reconnaît à `card` et `id` ensemble. Un curseur envoie à chaque mouvement : `order()` espace les ordres d'une lampe de
   200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
