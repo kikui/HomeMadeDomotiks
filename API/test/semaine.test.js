@@ -28,7 +28,7 @@ test('deux jours de vie en accéléré, réglages remis au milieu : règles, pri
     // Sans quoi il ne prouverait rien.
     for (const quoi of ['redémarrage', 'carte débranchée', 'coupure de courant', 'horaire lancé', 'réveil jugé', 'réveil dicté', 'départ', 'retour', 'minuterie', 'pause',
         'allumée : règle', 'éteinte : règle', 'éteinte : minuterie', 'éteinte : absence', 'allumée : absence', 'lampe simulée au retour, carte muette', 'éteinte : retour, carte revenue',
-        'prise allumée : règle', 'prise allumée : main', 'prise éteinte : règle', 'prise éteinte : départ', 'prise éteinte à la main, encore demandée', 'prise à l’appli', 'bouton de prise', 'règle de prise changée',
+        'prise allumée : règle', 'prise allumée : main', 'prise éteinte : règle', 'prise éteinte : départ', 'minuterie de prise', 'prise éteinte : minuterie', 'prise éteinte à la main, encore demandée', 'prise à l’appli', 'bouton de prise', 'règle de prise changée',
         'prise oubliée', 'prise oubliée, arrêtée', 'prise oubliée malgré un redémarrage', 'prise oubliée malgré une carte muette',
         'réglages remis', 'la maison vit au milieu d’une remise', 'règle retirée, lampe allumée', 'éteinte : réveil retiré',
         'annoncé, arrivé : horaire', 'annoncé, arrivé : reveil', 'annoncé, arrivé : minuterie', 'annoncé, arrivé : pause',
