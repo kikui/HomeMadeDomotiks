@@ -28,7 +28,7 @@ test('deux jours de vie en accéléré : règles, prises, horaires, réveils, mi
     // Sans quoi il ne prouverait rien.
     for (const quoi of ['redémarrage', 'carte débranchée', 'coupure de courant', 'horaire lancé', 'réveil jugé', 'réveil dicté', 'départ', 'retour', 'minuterie', 'pause',
         'allumée : règle', 'éteinte : règle', 'éteinte : minuterie', 'éteinte : absence', 'allumée : absence',
-        'prise allumée : règle', 'prise allumée : main', 'prise éteinte : règle', 'prise éteinte : départ', 'prise à l’appli', 'bouton de prise', 'règle de prise changée',
+        'prise allumée : règle', 'prise allumée : main', 'prise éteinte : règle', 'prise éteinte : départ', 'prise éteinte à la main, encore demandée', 'prise à l’appli', 'bouton de prise', 'règle de prise changée',
         'annoncé, arrivé : horaire', 'annoncé, arrivé : reveil', 'annoncé, arrivé : minuterie', 'annoncé, arrivé : pause',
         'alerte : ne répond plus', 'alerte : capteur muet', 'alerte : trop froid', 'alerte : trop chaud', 'alerte : trop humide',
         'alerte : Serrure : ne répond plus', 'alerte : Robot aspirateur : bloqué', 'fin d’alerte : Serrure : répond à nouveau', 'fin d’alerte : Robot aspirateur : débloqué',

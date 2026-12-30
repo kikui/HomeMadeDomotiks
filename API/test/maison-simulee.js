@@ -517,7 +517,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const airs = AIRS_DE_BASE.map((regle) => ({ ...regle, isEnabled: true, valeur: null, connu: 0, reprise: 0, ...structuredClone(personne) }));
     // par : qui l'a allumée (« main », « règle », les deux si on ne peut pas savoir) ; dite : la maison a dit qu'elle l'éteignait ;
     // refus : éteinte par quelqu'un, l'API l'a vu ; peutEtreRefus : elle a pu le voir ; demandeeA : la dernière fois qu'une règle a pu la demander.
-    const suiviPrises = Object.fromEntries(clesPrises.map((cle) => [cle, { par: new Set(), change: 0, dite: 0, ordre: { at: 0 }, geste: 0, coupure: 0, refus: false, peutEtreRefus: false, demandeeA: 0 }]));
+    const suiviPrises = Object.fromEntries(clesPrises.map((cle) => [cle, { par: new Set(), change: 0, dite: 0, ordre: { at: 0 }, geste: 0, coupure: 0, refus: false, refusA: 0, peutEtreRefus: false, demandeeA: 0 }]));
     const airsDe = (cle) => airs.filter(({ plug, isEnabled }) => isEnabled && nomDe(plug) === cle);
     const piecesDe = (cle) => new Set([vraiePrise(cle).room.toLowerCase(), ...airsDe(cle).map(({ sensor }) => sensor.id)]);
     const priseEnPause = (cle, at = t) => [...piecesDe(cle)].some((id) => at >= pauses[id].debut && at < pauses[id].jusqua);
@@ -573,7 +573,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             const raisons = [...(estMain ? ['main'] : []), ...(parRegle ? ['règle'] : [])];
             dire(`${cle} allumée par la maison (${raisons.join(', ') || 'personne'})`);
             if (raisons.length === 0) contredit('une prise ne s’allume pas sans raison', cle);
-            if (!estMain && vu.refus) contredit('une prise éteinte à la main ne repart qu’à la fois suivante', cle);
+            if (!estMain && vu.refus && (t - vu.refusA > SUITE || calme(vu.refusA, 'api', lampe(cle).card))) contredit('une prise éteinte à la main ne repart qu’à la fois suivante', cle);
             for (const raison of raisons) compter(`prise allumée : ${raison}`);
             Object.assign(vu, { par: new Set(raisons), change: t, refus: false });
             return;
@@ -586,16 +586,15 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         compter(`prise éteinte : ${estMain ? 'main' : vu.pourquoi}`);
         Object.assign(vu, { par: new Set(), change: t });
     }
+    // Éteinte par quelqu'un. Vue allumée, puis éteinte, sans panne autour : l'API le sait, tant qu'une règle demande la prise.
     function refuser(cle) {
         const vu = suiviPrises[cle];
+        const [at, sa] = [t, lampe(cle).card];
         vu.peutEtreRefus = true;
-        const at = t;
-        // Vue allumée, puis éteinte, sans panne autour : l'API le sait, tant qu'une règle demande la prise.
-        if (vu.par.has('règle') && calme(at - 17 * S, 'api', lampe(cle).card)) {
-            verifs.push({ at: at + SUITE, faire: () => {
-                if (calme(at, 'api', lampe(cle).card) && !vraiePrise(cle).isActive && vu.change <= at + S && !absence.active && airsDe(cle).some(({ sur, surDepuis }) => sur && surDepuis < at)) vu.refus = true;
-            } });
-        }
+        if (vu.par.size === 0 || t - vu.change <= SUITE || absence.active || !calme(t - 17 * S, 'api', sa) || !airsDe(cle).some(({ sur, surDepuis }) => sur && surDepuis < t)) return;
+        Object.assign(vu, { refus: true, refusA: at });
+        compter('prise éteinte à la main, encore demandée');
+        verifs.push({ at: at + SUITE, faire: () => { if (vu.refusA === at && !calme(at, 'api', sa)) vu.refus = false; } });
     }
     function lignePrise(text, how) {
         const [verbe, nom] = text.split(' : ');
@@ -1005,6 +1004,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         dire(`appli : ${cle} ${isActive}`);
         Object.assign(vu, { ordre: { at: t, isActive }, geste: t });
         if (!isActive) vu.peutEtreRefus = true;
+        // Redemandée, même si l'ordre se perd : la règle peut la relancer.
+        else vu.refus = false;
     });
     // Une règle arrêtée, reprise, ou son seuil changé.
     const changerAir = (i, changes) => demander(async () => {
@@ -1333,6 +1334,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     // Chaud ou humide juste assez pour lancer une prise, sans alerte ; des gestes, des pannes, une pause, un départ ou un redémarrage au milieu. Un tirage à part.
     const airDuJour = hasard(graine + 67867967);
+    const lasse = hasard(graine + 86028121);
     for (let n = 0; n < jours; n++) {
         for (const [i, regle] of AIRS_DE_BASE.entries()) {
             const { sensor, plug, measure, above } = regle;
@@ -1353,6 +1355,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 // L'ordre de l'appli se perd : la carte vient de se taire.
                 else if (geste < 0.75) chezLui(at, () => { debrancher(plug.card, 30 * S, false); return commanderPrise(cle, isActive); });
             }
+            // Le bruit le lasse : il éteint ce qui tourne, alors que la pièce le demande encore.
+            const [quandLasse, auBouton] = [debut + lasse.entre(0.3, 0.9) * d, lasse.chance(0.5)];
+            if (n === 0 || lasse.chance(0.5)) chezLui(quandLasse, () => { if (vraiePrise(cle).isActive) return auBouton ? appuyerPrise(cle) : commanderPrise(cle, false); });
             const [malheur, at, longueur] = [airDuJour.nombre(), aUnMoment(), airDuJour.parmi([airDuJour.entre(3, 60) * S, airDuJour.entre(1, 9) * MIN, airDuJour.entre(9, 40) * MIN])];
             if (malheur < 0.2) prevoir(at, () => debrancher(plug.card, longueur, airDuJour.chance(0.5)));
             else if (malheur < 0.4) prevoir(at, () => redemarrer(longueur));
