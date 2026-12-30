@@ -24,7 +24,8 @@ const isSame = (a, b) => isDeepStrictEqual(plain(a), plain(b));
 const only = (source, fields) => Object.fromEntries(fields.map((field) => [field, source?.[field]]));
 
 // Les listes. isAbout : deux éléments différents qui parlent de la même chose ; l'un remplace alors l'autre au lieu d'être supprimé puis recréé,
-// et ce que la maison en retient (réveil déjà passé, prise allumée, jours sautés) reste.
+// et ce que la maison en retient (réveil déjà passé, prise allumée, jours sautés) reste. isNear : s'il y en a plusieurs, ceux à associer d'abord ;
+// sinon un réveil qui monte pourrait prendre les réglages d'un autre de la même lampe, et repartir de zéro.
 const LISTS = {
     ambiances: {
         model: Ambiance, label: 'Ambiance', fields: ['name', 'lamps', 'locksDoor'],
@@ -33,6 +34,7 @@ const LISTS = {
     regles: {
         model: Regle, label: 'Règle', fields: ['sensor', 'lamp', 'room', 'brightness', 'color', 'offAfterMinutes', 'from', 'to', 'isEnabled'],
         isAbout: (a, b) => isSame([a.sensor, a.lamp, a.room], [b.sensor, b.lamp, b.room]),
+        isNear: (a, b) => a.from === b.from && a.to === b.to,
     },
     air: {
         model: Air, label: 'Règle de prise', fields: ['sensor', 'plug', 'measure', 'above', 'isEnabled'],
@@ -42,12 +44,14 @@ const LISTS = {
     horaires: {
         model: Horaire, label: 'Horaire', fields: ['action', 'ambiance', 'time', 'days', 'isEnabled'],
         isAbout: (a, b) => a.action === b.action && a.ambiance === b.ambiance,
+        isNear: (a, b) => a.time === b.time,
         // Une ambiance renommée « bonne nuit » est la même : l'horaire n'a pas changé.
         align: (item, { ambiances }) => ({ ...item, ambiance: ambiances.find(({ name }) => item.ambiance && Ambiance.isSameName(name, item.ambiance))?.name ?? item.ambiance }),
     },
     reveils: {
         model: Reveil, label: 'Réveil', fields: ['lamp', 'brightness', 'minutes', 'time', 'days', 'isEnabled'],
         isAbout: (a, b) => isSame(a.lamp, b.lamp),
+        isNear: (a, b) => a.time === b.time,
     },
 };
 const SENSOR_FIELDS = ['card', 'id', 'room', 'minTemperature', 'maxTemperature', 'maxHumidity'];
@@ -143,7 +147,7 @@ async function read(file) {
 }
 
 // Ce qu'il faut faire pour passer d'une liste à l'autre. same : combien ne bougent pas.
-function compare(current, wanted, isAbout) {
+function compare(current, wanted, isAbout, isNear = () => false) {
     const left = [...current];
     const take = (matches) => {
         const index = left.findIndex(({ item }) => matches(item));
@@ -152,8 +156,9 @@ function compare(current, wanted, isAbout) {
     const others = wanted.filter((item) => !take((one) => isSame(one, item)));
     const changed = [];
     const added = [];
+    const near = new Map(others.map((item) => [item, take((one) => isAbout(one, item) && isNear(one, item))]));
     for (const item of others) {
-        const known = take((one) => isAbout(one, item));
+        const known = near.get(item) ?? take((one) => isAbout(one, item));
         if (known) changed.push({ id: known.id, item });
         else added.push(item);
     }
@@ -165,8 +170,8 @@ async function plan(file) {
     const current = await findCurrent();
     const once = Reveil.findAll().length - current.reveils.length;
     if (wanted.reveils.length + once > Reveil.MAX) fail(409, `${Reveil.MAX} réveils au plus, avec ceux d'une seule fois : en supprimer d'abord`);
-    const todo = Object.fromEntries(Object.entries(LISTS).map(([part, { isAbout, align = (item) => item }]) =>
-        [part, compare(current[part].map(({ id, item }) => ({ id, item: align(item, wanted) })), wanted[part], isAbout)]));
+    const todo = Object.fromEntries(Object.entries(LISTS).map(([part, { isAbout, isNear, align = (item) => item }]) =>
+        [part, compare(current[part].map(({ id, item }) => ({ id, item: align(item, wanted) })), wanted[part], isAbout, isNear)]));
 
     // Un capteur que le fichier ne connaît pas garde ses seuils : il est arrivé depuis.
     const sensors = new Map(Alerte.findSensors().map((sensor) => [keyOf(sensor), sensor]));
@@ -195,7 +200,7 @@ exports.look = async (file) => count((await plan(file)).todo);
 async function removeAll(model, ids) {
     for (const id of ids) {
         try {
-            await model.remove(id);
+            await model.remove(id, { isRestored: true });
         } catch (err) {
             if (err.status !== 404) throw err;
         }
@@ -204,7 +209,7 @@ async function removeAll(model, ids) {
 
 // Supprimer d'abord : la place est faite pour ce qui arrive.
 async function apply({ model }, { changed, added }, toSource = (item) => item) {
-    for (const { id, item } of changed) await model.replace(id, toSource(item));
+    for (const { id, item } of changed) await model.replace(id, toSource(item), { isRestored: true });
     for (const item of added) await model.create(toSource(item));
 }
 

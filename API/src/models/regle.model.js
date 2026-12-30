@@ -64,6 +64,9 @@ const borrowed = new Map();
 // « card/id » d'une lampe de lit → 0 tant qu'une pause la retient, puis l'heure de la fin : la pièce compte comme vide à partir de
 // là. Sinon, tout s'éteindrait d'un coup sur des gens immobiles devant un film.
 const held = new Map();
+// « card/id » d'une lampe de lit → les règles changées ou retirées depuis par des réglages remis : s'il n'en reste aucune pour elle, elles
+// l'éteignent encore, une dernière fois. Sinon elle brillerait pour toujours.
+const owed = new Map();
 
 // Le démarrage de l'API : un capteur pas encore entendu compte comme quitté à cet instant, jamais avant.
 let startedAt = 0;
@@ -123,6 +126,7 @@ const remembered = () => ({
     refused: [...refused],
     borrowed: [...borrowed],
     held: [...held],
+    owed: [...owed],
     empty: [...rooms].filter(([, { isPresent }]) => !isPresent).map(([key, { presentAt }]) => [key, presentAt]),
 });
 
@@ -136,6 +140,8 @@ function recall(memory) {
     for (const [key, settings] of memory?.borrowed ?? []) borrowed.set(key, settings);
     held.clear();
     for (const [key, endedAt] of memory?.held ?? []) held.set(key, endedAt);
+    owed.clear();
+    for (const [key, mine] of memory?.owed ?? []) owed.set(key, mine);
     rooms.clear();
     for (const [key, presentAt] of memory?.empty ?? []) rooms.set(key, { isPresent: false, seenAt: 0, presentAt });
     savedText = JSON.stringify(remembered());
@@ -177,13 +183,29 @@ exports.create = async function (source) {
     return keep(await Regle.create(regle));
 };
 
-exports.replace = async function (id, source) {
+// Une règle que des réglages remis changent ou retirent. Elle a pu allumer ces lampes, et personne ne l'a regardée partir : si plus aucune autre
+// ne les sert, elle les éteint encore. Carte pas revenue depuis le démarrage : sa pièce se saura plus tard (turnOff).
+function owe(regle) {
+    if (!regle?.isEnabled) return;
+    const lamps = knownLamps();
+    for (const key of lit) {
+        const lamp = lamps.get(key);
+        if (lamp ? !serves(regle, lamp) : regle.lamp && keyOf(regle.lamp) !== key) continue;
+        owed.set(key, [...(owed.get(key) ?? []).filter(({ id }) => id !== regle.id), regle]);
+    }
+    exports.flush();
+}
+
+exports.replace = async function (id, source, { isRestored = false } = {}) {
     const regle = read(source);
-    return keep(found(await Regle.findOneAndReplace(byId(id), regle, { returnDocument: 'after' }).lean()));
+    const saved = found(await Regle.findOneAndReplace(byId(id), regle, { returnDocument: 'after' }).lean());
+    if (isRestored) owe(regles.get(id));
+    return keep(saved);
 };
 
-exports.remove = async function (id) {
+exports.remove = async function (id, { isRestored = false } = {}) {
     found(await Regle.findOneAndDelete(byId(id)).lean());
+    if (isRestored) owe(regles.get(id));
     regles.delete(id);
 };
 
@@ -341,12 +363,14 @@ function turnOff(lamps) {
     for (const key of lit) {
         const lamp = lamps.get(key);
         if (!lamp?.isOnline) continue;
-        const mine = [...regles.values()].filter((regle) => regle.isEnabled && serves(regle, lamp));
+        const current = [...regles.values()].filter((regle) => regle.isEnabled && serves(regle, lamp));
+        const mine = current.length > 0 ? current : (owed.get(key) ?? []).filter((regle) => serves(regle, lamp));
         // Éteinte à la main, ou plus aucune règle pour elle : ne plus s'en occuper.
         if ((!lamp.isActive && !lamp.wanted?.isActive) || !mine.some((regle) => regle.offAfterMinutes !== null)) {
             lit.delete(key);
             leaving.delete(key);
             held.delete(key);
+            owed.delete(key);
             continue;
         }
         // Une autre règle, hors de la pause, peut encore l'éteindre.
@@ -384,7 +408,7 @@ exports.run = function (arrivals) {
 // Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout. Les réglages (borrowed)
 // seront rendus au retour.
 exports.leave = () => {
-    for (const known of [lit, leaving, shining, refused, held]) known.clear();
+    for (const known of [lit, leaving, shining, refused, held, owed]) known.clear();
     exports.flush();
 };
 

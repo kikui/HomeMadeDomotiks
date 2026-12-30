@@ -34,7 +34,7 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
     handled: { type: String, required: true },
     // Le dernier lancement, ou null. problem : ce qui n'a pas suivi, ou null.
     last: { type: new mongoose.Schema({ at: Date, problem: String }, { _id: false }), default: null },
-    // Les lampes que le dernier lancement n'a pas encore réglées, ou null : { name, moment, isDoorLocked, missed, lamps }. name : l'ambiance ;
+    // Les lampes que le dernier lancement n'a pas encore réglées, ou null : { name, moment, time, isDoorLocked, missed, lamps }. name : l'ambiance ;
     // missed : celles que problem nomme ; lamps : celles à suivre (rattrapage.js).
     late: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { versionKey: false }));
@@ -107,9 +107,26 @@ exports.create = async function (source) {
     return keep(await Horaire.create(horaire));
 };
 
-exports.replace = async function (id, source) {
-    const horaire = await read(source);
-    return keep(found(await Horaire.findOneAndUpdate(byId(id), { $set: horaire }, { returnDocument: 'after' }).lean()));
+// isRestored : par des réglages remis. Personne ne regardait cet horaire : ce qu'il a commencé ce soir, ou devait lancer à l'instant à cette même heure,
+// se finit quand même.
+exports.replace = async function (id, source, { isRestored = false } = {}) {
+    const wanted = await read(source);
+    const saved = found(await Horaire.findOneAndUpdate(byId(id), { $set: wanted }, { returnDocument: 'after' }).lean());
+    // Lu après l'enregistrement : run() a pu le lancer entre-temps, et à l'heure d'hiver l'horloge a pu reculer. Jamais deux fois.
+    const before = horaires.get(id);
+    if (!before) return keep(saved);
+    const { handled, launching, last, late, failed, nextTryAt } = before;
+    const due = isRestored && !launching ? dueMoment(before) : null;
+    const isStillDue = due !== null && dueMoment({ ...before, ...wanted, handled }) === due;
+    const kept = keep({
+        ...saved, last,
+        handled: isStillDue ? handled : [saved.handled, handled, launching ?? ''].sort().at(-1),
+    });
+    const horaire = horaires.get(id);
+    if (isStillDue) Object.assign(horaire, { failed, nextTryAt });
+    if (isRestored && wanted.isEnabled) horaire.late = late;
+    await note(horaire, {});
+    return kept;
 };
 
 exports.remove = async function (id) {
@@ -229,7 +246,7 @@ const LAUNCHES = {
         const result = await Ambiance.launch(horaire.ambiance, {
             how, isRetry,
             follow({ name, lamps, missed }) {
-                late = { name, moment, missed: missed.map(({ card, id }) => ({ card, id })), lamps: Rattrapage.follow(lamps, missed) };
+                late = { name, moment, time: horaire.time, missed: missed.map(({ card, id }) => ({ card, id })), lamps: Rattrapage.follow(lamps, missed) };
                 leaveTo(horaire, lamps);
             },
         });
@@ -270,7 +287,7 @@ function catchUp(horaire) {
     }
     const { left, ordered, settled } = Rattrapage.run(late.lamps);
     if (ordered.length > 0) {
-        Journal.note({ text: `Ambiance « ${late.name} » rattrapée au retour de la carte : ${ordered.map(Lumos.nameOf).join(', ')}`, how: howOf(horaire) });
+        Journal.note({ text: `Ambiance « ${late.name} » rattrapée au retour de la carte : ${ordered.map(Lumos.nameOf).join(', ')}`, how: howOf({ time: late.time ?? horaire.time }) });
     }
     const missed = Rattrapage.without(late.missed, settled);
     if (missed.length < late.missed.length) {

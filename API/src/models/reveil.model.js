@@ -13,6 +13,8 @@ const MAX_MINUTES = 120;
 const MAX_SKIPPED = 31;
 // Carte débranchée ou API arrêtée à l'heure dite : la lampe s'allume encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * MINUTE_MS;
+// Une lampe allumée par un réveil arrêté pendant que sa carte se taisait s'éteint à son retour. Au bout de ce délai, elle est à qui vit là.
+const LEFT_ON_MS = 12 * 60 * MINUTE_MS;
 // « Annule le réveil » dit juste après : on parle sans doute de celui qui vient de finir, pas du suivant.
 const JUST_ENDED_MS = 60 * MINUTE_MS;
 
@@ -39,9 +41,16 @@ const Reveil = mongoose.model('reveils', new mongoose.Schema({
     climb: part({ moment: String, startedAt: Date, endsAt: Date, given: Number, color: String }),
     // L'intensité à rendre une fois la lampe éteinte, sinon elle se rallumerait le soir comme le réveil l'a laissée. Ou null.
     // last : celle qu'avait la lampe au dernier ordre ; si cet ordre s'est perdu, elle l'a encore.
-    borrowed: part({ card: String, id: String, given: Number, last: Number, before: Number }),
+    // offUntil : arrêté carte muette, la lampe est à éteindre à son retour, jusqu'à cet instant ; absent sinon.
+    borrowed: part({ card: String, id: String, given: Number, last: Number, before: Number, offUntil: Number }),
     // Le dernier réveil, ou null. note : pourquoi il n'est pas allé au bout, sans que ce soit une panne ; problem : une panne.
     last: part({ at: Date, note: String, problem: String }),
+}, { versionKey: false }));
+
+// Ce qui reste à rendre à une lampe dont le réveil a été supprimé, et qui n'en a pas d'autre : { _id: « card/id », borrowed }.
+const Reste = mongoose.model('reveilsrestes', new mongoose.Schema({
+    _id: String,
+    borrowed: { type: mongoose.Schema.Types.Mixed, required: true },
 }, { versionKey: false }));
 
 // id → réveil. climb y a en plus isLit et seen (l'intensité vue), que la base n'a pas.
@@ -51,8 +60,12 @@ const borrowed = new Map();
 // Réveils et lampes dont l'état est à écrire en base.
 const dirty = new Set();
 const returned = new Set();
+// Lampes dont ce qu'il faut rendre n'a plus de réveil où s'écrire.
+const orphans = new Set();
 // Réveils d'une seule fois, finis ou remplacés, à effacer de la base.
 const gone = new Set();
+// « card/id » → les ordres refusés au moment d'arrêter le réveil : un de plus, et quelqu'un a voulu autre chose de cette lampe.
+const wishes = new Map();
 let writing = null;
 let hasFailed = false;
 
@@ -102,8 +115,9 @@ const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
 const found = (reveil) => reveil ?? fail(404, "Ce réveil n'existe plus");
 
 exports.load = async function () {
-    const saved = await Reveil.find().sort({ _id: 1 }).lean();
-    for (const known of [reveils, borrowed, dirty, returned, gone]) known.clear();
+    const [saved, left] = await Promise.all([Reveil.find().sort({ _id: 1 }).lean(), Reste.find().lean()]);
+    for (const known of [reveils, borrowed, dirty, returned, gone, orphans, wishes]) known.clear();
+    for (const one of left) borrowed.set(one._id, one.borrowed);
     for (const reveil of saved) {
         // Il avait commencé : une lampe éteinte entre-temps l'a été par quelqu'un.
         keep(reveil, { ...reveil, climb: reveil.climb && { ...reveil.climb, isLit: true, seen: null } });
@@ -124,21 +138,53 @@ const create = async function (reveil) {
 };
 exports.create = (source) => create(read(source));
 
-exports.replace = async function (id, source) {
+// isRestored : par des réglages remis. Personne ne regardait cette lampe : celui qui monte finit, s'il est encore réglé à cette heure-là ; sinon sa
+// lampe s'éteint, et il vaut pour sa nouvelle heure.
+exports.replace = async function (id, source, { isRestored = false } = {}) {
     const reveil = read(source);
     const saved = found(await Reveil.findOneAndUpdate(byId(id), { $set: reveil }, { returnDocument: 'after' }).lean());
     // Celui d'aujourd'hui, en cours ou arrêté, ne recommence pas. Lu après l'enregistrement : run() a pu le faire avancer.
-    const { handled = null, climb = null, last = null } = reveils.get(saved._id.toString()) ?? {};
-    const kept = keep(saved, { handled: latest(momentOf(Date.now()), handled, climb?.moment), last });
+    const before = reveils.get(saved._id.toString());
+    // Un jour sauté à l'instant n'est peut-être pas encore en base.
+    if (before && !reveil.skipped) saved.skipped = before.skipped;
+    const isKept = (moment) => isRestored && moment.slice(11) === saved.time && isPlanned(saved, moment.slice(0, 10));
+    if (isRestored && before?.climb && !isKept(before.climb.moment)) {
+        const known = before.handled;
+        putOut(before);
+        // Seul celui-là est arrêté : sa nouvelle heure peut tomber plus tôt.
+        before.handled = known;
+    }
+    const { handled = null, climb = null, last = null } = before ?? {};
+    const due = before && !climb ? dueOf(before, Date.now()) : undefined;
+    let kept;
+    if (climb && isKept(climb.moment)) kept = keep(saved, { handled, climb, last });
+    // Sa carte se tait depuis l'heure dite : il peut encore commencer.
+    else if (due && isKept(due.moment)) kept = keep(saved, { handled, last });
+    else kept = keep(saved, { handled: latest(momentOf(Date.now()), handled, climb?.moment), last });
     dirty.add(kept.id);
     exports.flush();
     return kept;
 };
 
-exports.remove = async function (id) {
+exports.remove = async function (id, { isRestored = false } = {}) {
     found(await Reveil.findOneAndDelete(byId(id)).lean());
+    const reveil = reveils.get(id);
+    if (!reveil) return;
+    if (isRestored && reveil.climb) putOut(reveil);
     reveils.delete(id);
+    const key = keyOf(reveil.lamp);
+    if (!borrowed.has(key)) return;
+    // Son intensité d'avant était écrite avec lui.
+    saveBorrowed(key);
+    await exports.flush();
 };
+
+// À écrire avec un réveil de cette lampe, ou à part s'il n'y en a plus.
+function saveBorrowed(key) {
+    const mine = [...reveils.values()].filter(({ lamp }) => keyOf(lamp) === key);
+    for (const { id } of mine) dirty.add(id);
+    if (mine.length === 0) orphans.add(key);
+}
 
 async function write() {
     try {
@@ -154,9 +200,16 @@ async function write() {
                 throw err;
             }
         }
+        for (const lamp of [...orphans]) {
+            if (borrowed.has(lamp)) await Reste.replaceOne({ _id: lamp }, { borrowed: borrowed.get(lamp) }, { upsert: true });
+            orphans.delete(lamp);
+        }
         for (const lamp of [...returned]) {
             const [card, id] = lamp.split('/');
-            if (!borrowed.has(lamp)) await Reveil.updateMany({ 'borrowed.card': card, 'borrowed.id': id }, { $set: { borrowed: null } });
+            if (!borrowed.has(lamp)) {
+                await Reveil.updateMany({ 'borrowed.card': card, 'borrowed.id': id }, { $set: { borrowed: null } });
+                await Reste.deleteOne({ _id: lamp });
+            }
             returned.delete(lamp);
         }
         for (const id of [...gone]) {
@@ -222,6 +275,11 @@ function nextDay() {
 function putOut(reveil) {
     finish(reveil, reveil.climb.moment, { note: 'Arrêté à la demande' });
     if (Lumos.isCardOnline(reveil.lamp.card)) Lumos.orderAll([{ ...reveil.lamp, isActive: false }]);
+    // Sa carte se tait, ou l'ordre peut se perdre : giveBack s'en occupe à son retour.
+    const key = keyOf(reveil.lamp);
+    if (!borrowed.has(key)) return;
+    borrowed.set(key, { ...borrowed.get(key), offUntil: Date.now() + LEFT_ON_MS });
+    wishes.set(key, Lumos.refusalsOf(reveil.lamp));
 }
 
 function skip(reveil, day) {
@@ -395,7 +453,8 @@ function start(reveil, { moment, endsAt }, lamp, now) {
     if (lamp.brightness === null) return giveUp(reveil, moment, "Cette lampe n'a pas d'intensité réglable");
     const settings = { ...lamp, ...lamp.wanted };
     // Quelqu'un est déjà levé, ou l'a laissée allumée : ne pas la baisser.
-    if (settings.isActive) return finish(reveil, moment, { note: 'Lampe déjà allumée' });
+    // Encore allumée par celui qu'on vient d'arrêter : elle allait s'éteindre.
+    if (settings.isActive && !borrowed.get(keyOf(lamp))?.offUntil) return finish(reveil, moment, { note: 'Lampe déjà allumée' });
     reveil.climb = { moment, startedAt: new Date(now), endsAt: new Date(endsAt), color: settings.color, isLit: false, seen: lamp.brightness };
     const level = levelAt(reveil, reveil.climb, now);
     give(reveil, lamp, level, settings);
@@ -442,12 +501,33 @@ function rise(reveil, lamp, now) {
     }
 }
 
+// Encore allumée après l'arrêt de son réveil : l'éteindre, sauf si quelqu'un s'en est servi depuis.
+function putOutLate(key, lamp) {
+    const { offUntil, ...kept } = borrowed.get(key);
+    if (lamp.wanted?.isActive === false) return;
+    const isWanted = Lumos.refusalsOf(lamp) !== (wishes.get(key) ?? 0) && Lumos.isWished(lamp);
+    if (Date.now() < offUntil && !lamp.wanted && !isWanted && [kept.given, kept.last].includes(lamp.brightness)) {
+        Lumos.order(lamp.card, lamp.id, { isActive: false });
+        return;
+    }
+    noteOff(key, kept);
+}
+// Vue éteinte, ou à quelqu'un : il ne reste que son intensité à rendre.
+function noteOff(key, kept) {
+    borrowed.set(key, kept);
+    wishes.delete(key);
+    saveBorrowed(key);
+}
+
 // Une fois la lampe vraiment éteinte, par n'importe qui : plus tôt, elle changerait sous les yeux de quelqu'un. Redemandé tant que la
 // carte n'a pas suivi ; une intensité choisie entre-temps par quelqu'un n'est pas touchée.
 function giveBack(lamps) {
-    for (const [key, { given, last, before }] of borrowed) {
+    for (const [key, { given, last, before, offUntil }] of borrowed) {
         const lamp = lamps.get(key);
-        if (!lamp?.isOnline || lamp.isActive || lamp.wanted?.isActive) continue;
+        if (!lamp?.isOnline) continue;
+        if (offUntil && lamp.isActive) putOutLate(key, lamp);
+        if (lamp.isActive || lamp.wanted?.isActive) continue;
+        if (offUntil) noteOff(key, { card: lamp.card, id: lamp.id, given, last, before });
         const wanted = lamp.wanted?.brightness;
         if (wanted === before && before !== given) continue;
         const now = wanted ?? lamp.brightness;
@@ -486,11 +566,11 @@ exports.run = function () {
         if (due && isAway) change(reveil, { handled: due.moment });
         else if (due) start(reveil, due, lamp, now);
     }
-    if (dirty.size + returned.size + gone.size > 0) exports.flush();
+    if (dirty.size + returned.size + gone.size + orphans.size > 0) exports.flush();
 };
 
 exports.clear = async function () {
     await writing;
-    for (const known of [reveils, borrowed, dirty, returned, gone]) known.clear();
-    await Reveil.deleteMany({});
+    for (const known of [reveils, borrowed, dirty, returned, gone, orphans, wishes]) known.clear();
+    await Promise.all([Reveil.deleteMany({}), Reste.deleteMany({})]);
 };
