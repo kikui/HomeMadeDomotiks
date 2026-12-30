@@ -76,7 +76,6 @@ describe('Connexion automatique', () => {
             expect(page.querySelector('app-infos')).not.toBeNull();
             expect(page.querySelector('header button')).toBeNull();
             await open('/voix');
-            api.expectOne('api/v1/voix');
         }
         expect(loginSeen).toBe(false);
     });
@@ -106,15 +105,15 @@ describe('Connexion automatique', () => {
 
     it('plusieurs appels refusés ensemble : une seule demande, chacun repart ; un seul nouvel essai par appel', async () => {
         sessionStorage.setItem('token', token('vieux'));
-        await open('/lumos');
+        await open('/ambiances');
         refuse('api/v1/lumos');
-        refuse('api/v1/voix');
+        refuse('api/v1/ambiances');
         give(token('neuf'));
-        api.expectOne('api/v1/voix').flush({ isInstalled: false, phrases: [], learned: 0, voices: 0 });
+        api.expectOne('api/v1/ambiances').flush({ ambiances: [] });
         refuse('api/v1/lumos');
         api.expectNone(AUTO);
         await wait();
-        expect(router.url).toBe('/lumos');
+        expect(router.url).toBe('/ambiances');
         expect(loginSeen).toBe(false);
     });
 

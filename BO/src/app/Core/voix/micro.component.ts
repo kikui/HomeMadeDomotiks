@@ -15,9 +15,6 @@ const MAX_MS = 8000;
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
             {{ text() }}
         </button>
-        @if (error(); as message) {
-            <p class="error" role="alert">{{ message }}</p>
-        }
     `,
     styleUrl: './micro.component.scss'
 })
@@ -30,9 +27,10 @@ export class MicroComponent {
     readonly busy = input(false);
     readonly begin = output<void>();
     readonly said = output<Blob>();
+    // Micro refusé, absent, ou rien entendu : le message, à montrer par la page.
+    readonly failed = output<string>();
 
     readonly state = signal<'idle' | 'starting' | 'recording' | 'stopping'>('idle');
-    readonly error = signal('');
     readonly isWaiting = computed(() => this.busy() || this.state() === 'starting' || this.state() === 'stopping');
     readonly text = computed(() => {
         if (this.state() === 'recording') return "J'ai fini";
@@ -44,7 +42,7 @@ export class MicroComponent {
     private isGone = false;
 
     constructor() {
-        // Page quittée : le micro ne reste jamais ouvert.
+        // Bouton retiré : le micro ne reste jamais ouvert.
         inject(DestroyRef).onDestroy(() => {
             this.isGone = true;
             clearTimeout(this.limit);
@@ -57,13 +55,13 @@ export class MicroComponent {
         try {
             await (this.state() === 'recording' ? this.stop() : this.start());
         } catch (err) {
+            if (this.isGone) return;
             this.state.set('idle');
-            this.error.set((err as Error).message);
+            this.failed.emit((err as Error).message);
         }
     }
 
     private async start() {
-        this.error.set('');
         this.begin.emit();
         this.state.set('starting');
         const recording = await this.micro.start();

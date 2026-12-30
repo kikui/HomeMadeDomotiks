@@ -3,19 +3,24 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AlerteService } from '../../Services/alerte.service';
 import { AuthService } from '../../Services/auth.service';
+import { VoixService } from '../../Services/voix.service';
+import { ParlerComponent } from '../voix/parler.component';
 
-// Le cadre des pages réservées aux comptes connectés : le menu, puis la page.
+// Le cadre des pages réservées aux comptes connectés : le menu, « Parler », puis la page.
 @Component({
     selector: 'app-menu',
-    imports: [RouterLink, RouterLinkActive, RouterOutlet],
+    imports: [ParlerComponent, RouterLink, RouterLinkActive, RouterOutlet],
     templateUrl: './menu.component.html',
-    styleUrl: './menu.component.scss'
+    styleUrl: './menu.component.scss',
+    host: { '[class.talks]': 'canSpeak()' }
 })
 export class MenuComponent {
 
     private authService = inject(AuthService);
     private router = inject(Router);
     private alerteService = inject(AlerteService);
+
+    readonly canSpeak = inject(VoixService).canSpeak;
 
     // Sur l'onglet Capteurs, quelle que soit la page ouverte.
     readonly alertCount = computed(() => this.alerteService.state()?.alertes.length ?? 0);

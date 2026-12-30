@@ -1,4 +1,4 @@
-const { test, expect, login, lamp, learnVoice, open, speak } = require('../essai');
+const { test, expect, expectToFit, login, lamp, learnVoice, open, speak } = require('../essai');
 
 test('à la voix : la température d’une pièce, l’aspirateur, puis partir et revenir', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
@@ -35,4 +35,51 @@ test('à la voix : la température d’une pièce, l’aspirateur, puis partir e
     await say('Je suis rentré');
     await expect(page.getByText(/mode absence terminé/)).toBeVisible();
     expect((await maison.read('absence')).isActive).toBe(false);
+});
+
+test('« Parler » depuis n’importe quelle page : la page ouverte suit aussitôt, sans passer par Lumos', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await expect(page.getByRole('button', { name: 'Parler' })).toHaveCount(0);
+    await learnVoice(page);
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    // Dès la voix apprise, sur cette page même.
+    await say('Allume le salon');
+    await expect(page.getByText('Allumé : Plafonnier, Bande LED.')).toBeVisible();
+    await expect.poll(async () => (await maison.lamps()).plafond).toBe(true);
+
+    await open(page, 'Robot');
+    // La réponse parlait de la page d'avant.
+    await expect(page.getByText('Allumé : Plafonnier, Bande LED.')).toHaveCount(0);
+    await say('Lance l’aspirateur');
+    await expect(page.getByText('Robot aspirateur lancé.')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Nettoie')).toBeVisible();
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Fermer la réponse' }).click();
+    await expect(page.getByText('Robot aspirateur lancé.')).toHaveCount(0);
+
+    // Changer de page en parlant ne coupe pas la phrase.
+    await maison.hears('Je m’en vais');
+    await page.getByRole('button', { name: 'Parler' }).click();
+    await expect(page.getByRole('button', { name: "J'ai fini" })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await open(page, 'Règles');
+    await page.getByRole('button', { name: "J'ai fini" }).click();
+    await expect(page.getByText(/Mode absence activé/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Je suis de retour' })).toBeVisible();
+    expect((await maison.read('absence')).isActive).toBe(true);
+
+    // Tout en bas, rien de la page ne reste sous le bouton.
+    await open(page, 'Capteurs');
+    await say('Je suis rentré');
+    await expect(page.getByText(/mode absence terminé/)).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const button = await page.getByRole('button', { name: 'Parler' }).boundingBox();
+    const last = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        return main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom);
+    });
+    expect(last).toBeLessThanOrEqual(button.y);
 });

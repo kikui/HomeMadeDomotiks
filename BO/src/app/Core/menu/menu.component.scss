@@ -9,6 +9,13 @@
 
 :host {
     display: block;
+    --sous-parler: 0px;
+    padding-bottom: var(--sous-parler);
+}
+
+// Le bas de chaque page peut remonter au-dessus du bouton « Parler ».
+:host(.talks) {
+    --sous-parler: 2.5rem;
 }
 
 header {
@@ -155,7 +162,7 @@ svg {
 // Téléphone : les onglets passent en barre fixe en bas, le pictogramme au-dessus du nom.
 @media (max-width: 720px) {
     :host {
-        padding-bottom: calc(60px + env(safe-area-inset-bottom));
+        padding-bottom: calc(60px + var(--sous-parler) + env(safe-area-inset-bottom));
     }
 
     nav {

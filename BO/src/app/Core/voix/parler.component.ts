@@ -1,34 +1,37 @@
-import { Component, DestroyRef, inject, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY, timeout } from 'rxjs';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { distinctUntilChanged, EMPTY, filter, map, retry, startWith, switchMap, timeout } from 'rxjs';
 import { NOT_LOCKED } from '../../Models/porte.model';
-import { Voix } from '../../Models/voix.model';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { MicroComponent } from './micro.component';
 
-// Commander à la voix, dans une autre page. Ne montre rien tant que le serveur n'a pas la commande vocale.
+const RETRY_MS = 10_000;
+
+// Commander à la voix depuis toutes les pages : un bouton posé par-dessus, dans le menu, et la réponse au-dessus de lui.
+// Ne montre rien tant que le serveur n'a pas la commande vocale ou qu'aucune voix n'est apprise.
 @Component({
     selector: 'app-parler',
     imports: [MicroComponent, RouterLink],
     template: `
-        @if (voix(); as voix) {
-            @if (voix.isInstalled) {
-                <div class="line">
-                    @if (voix.voices > 0) {
-                        <app-micro label="Parler" [busy]="busy()" (begin)="clear()" (said)="order($event)" />
-                    }
-                    <a routerLink="/voix">{{ voix.learned < voix.phrases.length ? 'Apprendre ma voix' : 'Ma voix' }}</a>
-                </div>
-                <p class="done" role="status">{{ done() }}</p>
-                @if (needsPhone() && done() && !isDoorPage) {
-                    <a routerLink="/porte">Confirmer l'ouverture</a>
-                }
-                @if (error(); as message) {
-                    <p class="error" role="alert">{{ message }}</p>
-                }
+        <div class="answer" [class.quiet]="!done() && !error()">
+            <!-- Toujours dans la page, même vide : un lecteur d'écran n'annonce que ce qui change dedans. -->
+            <p class="heard" aria-live="polite">{{ done() }}</p>
+            @if (error(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
             }
+            @if (needsPhone()) {
+                <a routerLink="/porte">Confirmer l'ouverture</a>
+            }
+            @if (done() || error()) {
+                <button type="button" aria-label="Fermer la réponse" (click)="clear()">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+                </button>
+            }
+        </div>
+        @if (isShown()) {
+            <app-micro label="Parler" [busy]="busy()" (begin)="clear()" (failed)="action.error.set($event)" (said)="order($event)" />
         }
     `,
     styleUrl: './parler.component.scss'
@@ -36,35 +39,52 @@ import { MicroComponent } from './micro.component';
 export class ParlerComponent {
 
     private voixService = inject(VoixService);
-    private action = new Action(inject(DestroyRef), () => { });
+    readonly action = new Action(inject(DestroyRef), () => { });
 
-    // Un ordre vient d'être suivi.
-    readonly ordered = output<void>();
-
-    readonly needsPhone = signal(false);
-    readonly isDoorPage = inject(Router).url.startsWith('/porte');
-    readonly voix = signal<Voix | null>(null);
-    readonly done = this.action.done;
-    readonly error = this.action.error;
+    private readonly url = signal('');
     readonly busy = this.action.busy;
+    // La page « Ma voix » a son propre micro tant que la voix n'est pas apprise.
+    readonly isShown = computed(() => this.voixService.canSpeak()
+        && !(this.url().startsWith('/voix') && !this.voixService.isLearned()));
+    readonly done = computed(() => {
+        const reply = this.voixService.reply();
+        return reply ? `${reply.person ? reply.person + ' : ' : ''}« ${reply.text} ». ${reply.done}` : '';
+    });
+    readonly error = computed(() => {
+        const reply = this.voixService.reply();
+        const silent = reply?.missed.map(({ card, id }) => `${id} (carte ${card})`).join(', ');
+        return [this.action.error(), silent && `Sans réponse : ${silent}.`, reply?.isDoorLocked === false && NOT_LOCKED].filter(Boolean).join(' ');
+    });
+    // Sur la page Porte, la demande s'affiche déjà.
+    readonly needsPhone = computed(() => !!this.voixService.reply()?.needsPhone && !this.url().startsWith('/porte'));
 
     constructor() {
-        // En panne : la page qui l'accueille le dit déjà.
-        this.voixService.get().pipe(timeout(TIMEOUT_MS), catchError(() => EMPTY), takeUntilDestroyed())
-            .subscribe(voix => this.voix.set(voix));
+        // La première page est déjà ouverte quand ce bouton naît, dans le menu : partir de l'adresse courante.
+        const router = inject(Router);
+        router.events.pipe(
+            filter(event => event instanceof NavigationEnd),
+            startWith(null),
+            map(() => router.url),
+            distinctUntilChanged(),
+            switchMap(url => {
+                this.url.set(url);
+                // La réponse parlait de la page d'avant ; un enregistrement ou un ordre en cours, lui, continue.
+                this.clear();
+                // Une voix a pu être apprise ou effacée ailleurs. La page « Ma voix » lit déjà cet état elle-même.
+                return url.startsWith('/voix') ? EMPTY : this.voixService.get().pipe(timeout(TIMEOUT_MS), retry({ delay: RETRY_MS }));
+            }),
+            takeUntilDestroyed()
+        ).subscribe();
+        // Déconnecté : rien ne reste pour le compte suivant.
+        inject(DestroyRef).onDestroy(() => this.voixService.reset());
     }
 
     clear() {
         this.action.clear();
+        this.voixService.reply.set(null);
     }
 
     order(wav: Blob) {
-        this.action.run(this.voixService.order(wav), ({ text, person, done, missed, isDoorLocked, needsPhone }) => {
-            this.done.set(`${person ? person + ' : ' : ''}« ${text} ». ${done}`);
-            this.needsPhone.set(needsPhone);
-            const silent = missed.map(({ card, id }) => `${id} (carte ${card})`).join(', ');
-            this.error.set([silent && `Sans réponse : ${silent}.`, isDoorLocked === false && NOT_LOCKED].filter(Boolean).join(' '));
-            this.ordered.emit();
-        }, VOIX_TIMEOUT_MS);
+        this.action.run(this.voixService.order(wav), () => { }, VOIX_TIMEOUT_MS);
     }
 }

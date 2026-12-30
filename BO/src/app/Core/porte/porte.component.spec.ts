@@ -9,6 +9,7 @@ import { authInterceptor } from '../../auth.interceptor';
 import { Porte } from '../../Models/porte.model';
 import { MicroService } from '../../Services/micro.service';
 import { fromBase64Url, TelephoneService, toBase64Url } from '../../Services/telephone.service';
+import { VoixService } from '../../Services/voix.service';
 import { Refusal } from '../action';
 
 const URL = 'api/v1/porte';
@@ -33,7 +34,7 @@ describe('Page Porte', () => {
     const micro = { start: vi.fn() };
 
     const text = (selector: string) => page.querySelector(selector)?.textContent?.trim() ?? null;
-    const button = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('main button')].find(b => b.textContent!.trim() === label);
+    const button = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === label);
     const isActive = (label: string) => button(label)!.getAttribute('aria-disabled') !== 'true';
 
     async function wait(ms = 0) {
@@ -78,7 +79,8 @@ describe('Page Porte', () => {
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter(routes),
-                { provide: TelephoneService, useValue: telephone }, { provide: MicroService, useValue: micro }
+                { provide: TelephoneService, useValue: telephone }, { provide: MicroService, useValue: micro },
+                { provide: VoixService, useClass: VoixService }
             ]
         });
         api = TestBed.inject(HttpTestingController);
@@ -95,7 +97,7 @@ describe('Page Porte', () => {
 
     it('ouvre : la voix, la demande, le téléphone, puis la page montre la porte ouverte et l’ouverture', async () => {
         await open();
-        expect([text('.status'), text('.request'), text('ul')]).toEqual(['Verrouillée', null, null]);
+        expect([text('.status'), text('.request'), text('main ul')]).toEqual(['Verrouillée', null, null]);
         await speak(ORDRE);
         // Sans attendre la prochaine lecture.
         await reply(URL, { ...FERMEE, request: DEMANDE });
@@ -107,8 +109,8 @@ describe('Page Porte', () => {
         expect(telephone.sign).toHaveBeenCalledExactlyOnceWith('defi', 'cle');
         const sent = await reply(URL + '/confirm', { ...FERMEE, isLocked: false, openings: [OUVERTURE, { ...OUVERTURE, at: PHONE.addedAt, isConfirmed: false }] });
         expect(sent.body).toEqual({ signature: 's' });
-        expect([text('.status'), text('.request'), text('app-parler [role=status]')]).toEqual(['Ouverte', null, '']);
-        const lines = [...page.querySelectorAll('li')].map(li => li.textContent);
+        expect([text('.status'), text('.request'), text('app-parler .heard')]).toEqual(['Ouverte', null, '']);
+        const lines = [...page.querySelectorAll('main li')].map(li => li.textContent);
         expect(lines[0]).toMatch(/15 janvier à \d\d:05Léa$/);
         expect(lines[1]).toContain('la serrure n’a pas répondu');
     });
@@ -237,7 +239,7 @@ describe('Page Porte', () => {
         await speak(ORDRE);
         expect(page.querySelector('app-parler a[href="/porte"]')!.textContent).toBe("Confirmer l'ouverture");
         await speak({ text: 'Ferme la porte', person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false });
-        expect(text('app-parler [role=status]')).toBe('« Ferme la porte ». Porte verrouillée.');
+        expect(text('app-parler .heard')).toBe('« Ferme la porte ». Porte verrouillée.');
         expect(page.querySelector('app-parler a[href="/porte"]')).toBeNull();
         api.match(LUMOS);
     });

@@ -7,7 +7,8 @@ import {
 } from 'rxjs';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
 import { LumosService } from '../../Services/lumos.service';
-import { ParlerComponent } from '../voix/parler.component';
+import { VoixService } from '../../Services/voix.service';
+import { LienVoixComponent } from '../voix/lien-voix.component';
 
 // Le rythme des cartes : un ordre se voit confirmé en une à deux secondes.
 const REFRESH_MS = 1000;
@@ -22,7 +23,7 @@ const keyOf = ({ card, id }: Lumos) => `${card}/${id}`;
 
 @Component({
     selector: 'app-lumos',
-    imports: [ParlerComponent],
+    imports: [LienVoixComponent],
     templateUrl: './lumos.component.html',
     styleUrl: './lumos.component.scss'
 })
@@ -55,7 +56,7 @@ export class LumosComponent {
     constructor() {
         // Relit les lampes chaque seconde, sauf quand la page est cachée (téléphone verrouillé, autre onglet).
         // switchMap : après un ordre, une lecture partie avant lui est abandonnée, elle montrerait l'ancien état.
-        merge(fromEvent(this.document, 'visibilitychange'), this.restart).pipe(
+        merge(fromEvent(this.document, 'visibilitychange'), this.restart, inject(VoixService).ordered).pipe(
             startWith(null),
             switchMap(() => this.document.hidden ? EMPTY : timer(0, REFRESH_MS).pipe(
                 exhaustMap(() => this.lumosService.getAll().pipe(

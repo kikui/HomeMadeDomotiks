@@ -15,13 +15,13 @@
             <section aria-live="polite">
                 @if (isLearned()) {
                     <h2>Votre voix est apprise</h2>
-                    <p>Touchez « Parler » dans <a routerLink="/lumos">Lumos</a>, puis dites par exemple « Éteins toutes les lumières »,
+                    <p>Touchez « Parler », en bas de chaque page, puis dites par exemple « Éteins toutes les lumières »,
                         le nom d'une ambiance, « Lance l'aspirateur » ou « Quelle est la température du salon ? ».</p>
                     <p>« Je m'en vais » active le mode absence, « Je suis rentré » y met fin.</p>
                 } @else {
                     <h2>Phrase {{ voix.learned + 1 }} sur {{ voix.phrases.length }}</h2>
                     <p class="phrase">« {{ voix.phrases[voix.learned] }} »</p>
-                    <app-micro label="Lire la phrase" [busy]="busy()" (begin)="clear()" (said)="learn($event)" />
+                    <app-micro label="Lire la phrase" [busy]="busy()" (begin)="clear()" (failed)="error.set($event)" (said)="learn($event)" />
                 }
             </section>
             <p class="hint">Vos phrases ne sont pas gardées : seule une empreinte de votre voix l'est, sur ce serveur. Seule une voix

@@ -14,6 +14,7 @@ import { HoraireService } from '../../Services/horaire.service';
 import { LumosService } from '../../Services/lumos.service';
 import { RegleService } from '../../Services/regle.service';
 import { SoleilService } from '../../Services/soleil.service';
+import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
@@ -136,7 +137,7 @@ export class ReglesComponent {
     constructor() {
         // Relue sans arrêt, sauf page cachée : le départ éteint les lampes l'une après l'autre. Après un geste, la lecture
         // en cours est abandonnée : elle montrerait l'ancien état.
-        merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh).pipe(
+        merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh, inject(VoixService).ordered.pipe(map(() => SETTLE_MS))).pipe(
             startWith(0),
             switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(exhaustMap(() => forkJoin({
                 regles: this.regleService.getAll(),

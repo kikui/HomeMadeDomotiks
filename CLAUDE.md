@@ -100,7 +100,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Commande vocale : `src/models/voix.model.js` (une voix par compte, empreintes en base, jamais de son ni de texte), en quatre morceaux :
   `src/voix/comprendre.js` (texte → ordre, sans modèle, avec `phrases.js` et `mots.js` ; `entendre.js` y joint la seconde écoute), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
   l'arrête après 10 min sans servir ; 400 Mo de mémoire, 5 à 10 s au premier ordre) et `src/voix/modeles.js` (adresses et empreintes des
-  fichiers, dans `API/modeles`, hors dépôt). Modèles absents : l'API marche, la page Lumos ne montre rien de la voix.
+  fichiers, dans `API/modeles`, hors dépôt). Modèles absents : l'API marche, les pages ne montrent rien de la voix.
   - Un ordre n'est fait que d'une voix apprise (`recognize`, cosinus ≥ `SAME_VOICE`), quel que soit le compte connecté ; seule exception,
     « verrouille la porte ». Pour ouvrir la porte, une voix ne suffit pas : elle s'enregistre et s'imite, et une voix étrangère passe 4 fois sur 1 000.
   - `comprendre.js` : chaque mot doit avoir une place, sinon refus (« Je ne connais pas… »). Garder cette règle : c'est elle qui donne
@@ -203,12 +203,17 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
 - `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
-- `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (dans Lumos, à
-  poser ailleurs tel quel ; tous les ordres s'y disent, robot et départ compris) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
+- `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (le bouton « Parler »
+  et la réponse, posés par le menu par-dessus toutes les pages ; tous les ordres s'y disent) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos et Porte (`lien-voix.component`) : ni onglet, ni place dans l'en-tête.
+  - `Services/voix.service.ts` tient l'état pour toutes les pages : `state` (relu à chaque changement de page), `reply` (la réponse montrée), `ordered` (un ordre vient d'être
+    suivi). Une page qui montre ce qu'un ordre peut changer joint `ordered` à ses relectures, comme `Core/robot/`.
+  - Changer de page efface la réponse, mais ne coupe ni une phrase en cours ni un ordre parti. Sur `/voix`, « Parler » attend que la voix soit apprise : jamais deux micros.
+  - Le bas des pages se dégage du bouton par `--sous-parler` (`menu.component.scss`). La réponse est en `aria-live`, sans `role=status` : les pages ont déjà le leur.
+  - Dans les tests, `src/testing/providers.ts` le rend muet, comme les alertes ; un test de la voix ou de la porte reprend le vrai.
   `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
   `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
-- `Core/porte/` : l'état de la porte, son verrouillage automatique, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. Le bouton
-  « Parler » y est ; depuis Lumos, un lien y mène. `Services/telephone.service.ts` parle à WebAuthn (HTTPS ou `localhost`, pas `127.0.0.1`) ;
+- `Core/porte/` : l'état de la porte, son verrouillage automatique, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. « Ouvre
+  la porte » se dit depuis toutes les pages ; un lien mène alors ici. `Services/telephone.service.ts` parle à WebAuthn (HTTPS ou `localhost`, pas `127.0.0.1`) ;
   les tests le remplacent. Essai réel : Chromium, `WebAuthn.addVirtualAuthenticator` (CDP), et le faux micro ci-dessus.
 - `Core/journal/` : les lignes rangées par jour (`jours.ts`), relues toutes les 5 s ; « Voir plus » en demande cent de plus. Ouverte depuis Règles et Infos : ni onglet, ni place dans l'en-tête.
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.

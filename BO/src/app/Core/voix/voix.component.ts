@@ -1,9 +1,7 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
 import { catchError, EMPTY, startWith, Subject, switchMap, timeout } from 'rxjs';
-import { Voix } from '../../Models/voix.model';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { MicroComponent } from './micro.component';
@@ -11,7 +9,7 @@ import { MicroComponent } from './micro.component';
 // Apprendre sa voix à la maison, ou l'effacer.
 @Component({
     selector: 'app-voix',
-    imports: [MatButtonModule, MicroComponent, RouterLink],
+    imports: [MatButtonModule, MicroComponent],
     templateUrl: './voix.component.html',
     styleUrl: './voix.component.scss'
 })
@@ -21,15 +19,12 @@ export class VoixComponent {
     private readonly refresh = new Subject<void>();
     private action = new Action(inject(DestroyRef), () => { });
 
-    readonly voix = signal<Voix | null>(null);
+    readonly voix = this.voixService.state;
     readonly failed = signal(false);
     readonly error = this.action.error;
     readonly busy = this.action.busy;
     readonly confirmingRemoval = signal(false);
-    readonly isLearned = computed(() => {
-        const voix = this.voix();
-        return !!voix && voix.learned >= voix.phrases.length;
-    });
+    readonly isLearned = this.voixService.isLearned;
 
     constructor() {
         this.refresh.pipe(
@@ -42,10 +37,7 @@ export class VoixComponent {
                 })
             )),
             takeUntilDestroyed()
-        ).subscribe(voix => {
-            this.voix.set(voix);
-            this.failed.set(false);
-        });
+        ).subscribe(() => this.failed.set(false));
     }
 
     retry() {
@@ -58,7 +50,7 @@ export class VoixComponent {
     }
 
     learn(wav: Blob) {
-        this.action.run(this.voixService.learn(wav), voix => this.voix.set(voix), VOIX_TIMEOUT_MS);
+        this.action.run(this.voixService.learn(wav), () => { }, VOIX_TIMEOUT_MS);
     }
 
     forget() {

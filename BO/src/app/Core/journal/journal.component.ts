@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { catchError, EMPTY, exhaustMap, fromEvent, merge, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
 import { Journal } from '../../Models/journal.model';
 import { JournalService } from '../../Services/journal.service';
+import { VoixService } from '../../Services/voix.service';
 import { TIMEOUT_MS } from '../action';
 import { groupByDay } from './jours';
 
@@ -33,7 +34,7 @@ export class JournalComponent {
 
     constructor() {
         // Relu sans arrêt, sauf page cachée. Un autre choix abandonne la lecture en cours : elle répondrait à l'ancien.
-        merge(fromEvent(this.document, 'visibilitychange'), this.refresh).pipe(
+        merge(fromEvent(this.document, 'visibilitychange'), this.refresh, inject(VoixService).ordered).pipe(
             startWith(null),
             switchMap(() => this.document.hidden ? EMPTY : timer(0, REFRESH_MS).pipe(
                 exhaustMap(() => this.journalService.get(this.limit, this.onlyFailed()).pipe(

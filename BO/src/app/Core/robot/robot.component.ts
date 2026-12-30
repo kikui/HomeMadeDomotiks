@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { catchError, EMPTY, exhaustMap, fromEvent, map, merge, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
 import { Robot, RobotOrder, RobotStatus } from '../../Models/robot.model';
 import { RobotService } from '../../Services/robot.service';
+import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 
 const REFRESH_MS = 5000;
@@ -64,7 +65,7 @@ export class RobotComponent {
 
     constructor() {
         // Relu sans arrêt, sauf page cachée. Après un ordre, la lecture en cours est abandonnée : elle montrerait l'ancien état.
-        merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh).pipe(
+        merge(fromEvent(this.document, 'visibilitychange').pipe(map(() => 0)), this.refresh, inject(VoixService).ordered.pipe(map(() => 0))).pipe(
             startWith(0),
             switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(
                 exhaustMap(() => this.robotService.get().pipe(
