@@ -207,7 +207,7 @@ describe('Page Lumos', () => {
     });
 
     it("minuterie d'une lampe : choisir, voir le temps qui reste, en changer, annuler", async () => {
-        const [demandee, bientot] = [30, 1].map(minutesLeft => ({ id: 'm1', lamp: { card: 'demo', id: 'chevet' }, room: null, minutesLeft }));
+        const [demandee, bientot] = [30, 1].map(minutesLeft => ({ id: 'm1', lamp: { card: 'demo', id: 'chevet' }, room: null, plug: null, minutesLeft }));
         await answer(PLAFOND, CHEVET);
         // Rien à éteindre : pas de minuterie.
         expect(list('Plafonnier')).toBeNull();
@@ -215,7 +215,7 @@ describe('Page Lumos', () => {
 
         await choose('Lampe de chevet', 'dans 30 min');
         const start = api.expectOne(TIMERS);
-        expect([start.request.method, start.request.body]).toEqual(['POST', { lamp: { card: 'demo', id: 'chevet' }, room: null, minutes: 30 }]);
+        expect([start.request.method, start.request.body]).toEqual(['POST', { lamp: { card: 'demo', id: 'chevet' }, room: null, plug: null, minutes: 30 }]);
         start.flush(demandee);
         await wait(1);
         await answerWith([demandee], PLAFOND, CHEVET);
@@ -242,7 +242,7 @@ describe('Page Lumos', () => {
     });
 
     it("minuterie d'une pièce : celle de ses lampes n'est pas la sienne, et l'attente d'une carte se voit", async () => {
-        const salon: Minuterie = { id: 'm1', lamp: null, room: 'salon', minutesLeft: 0 };
+        const salon: Minuterie = { id: 'm1', lamp: null, room: 'salon', plug: null, minutesLeft: 0 };
         await answer(PLAFOND, { ...BANDE, isActive: false }, CHEVET);
         expect(list('toute la pièce Salon')).toBeNull();
         await wait(1000);
@@ -251,7 +251,7 @@ describe('Page Lumos', () => {
         expect(list('toute la pièce Chambre')).toBeNull();
         await choose('toute la pièce Salon', 'dans 1 h');
         const start = api.expectOne(TIMERS);
-        expect(start.request.body).toEqual({ lamp: null, room: 'Salon', minutes: 60 });
+        expect(start.request.body).toEqual({ lamp: null, room: 'Salon', plug: null, minutes: 60 });
         start.flush(salon);
         await wait(1);
         await answerWith([salon], PLAFOND, BANDE, CHEVET);
@@ -504,5 +504,44 @@ describe('Page Lumos', () => {
         expect(alert()).toBe("Ventilateur : la carte est hors ligne, l'ordre n'est pas passé.");
         expect(shown('Ventilateur')[0]).toBe('false');
         await answerPrises(VENTILATEUR);
+    });
+
+    it("minuterie d'une prise : choisir, voir le temps qui reste, annuler ; à part de sa pièce et d'une lampe du même identifiant", async () => {
+        const answerAll = async (prise: Prise, minuteries: Minuterie[]) => {
+            api.expectOne(URL).flush({ lumos: [{ ...PLAFOND, isActive: true }, { ...BANDE, id: 'ventilateur' }], prises: [prise], minuteries });
+            await wait(0);
+        };
+        const enMarche: Prise = { ...VENTILATEUR, isActive: true };
+        const plug = { card: 'demo', id: 'ventilateur' };
+        const minuterie: Minuterie = { id: 'm1', lamp: null, room: null, plug, minutesLeft: 30 };
+        // À l'arrêt : rien à éteindre.
+        await answerAll(VENTILATEUR, []);
+        expect(list('Ventilateur')).toBeNull();
+        await wait(1000);
+        await answerAll(enMarche, []);
+        expect(timer('Ventilateur')).toBe('Éteindre dans…');
+
+        await choose('Ventilateur', 'dans 30 min');
+        const demande = api.expectOne(TIMERS);
+        expect([demande.request.method, demande.request.body]).toEqual(['POST', { lamp: null, room: null, plug, minutes: 30 }]);
+        demande.flush(minuterie);
+        await wait(1);
+        await answerAll(enMarche, [minuterie]);
+        expect(timer('Ventilateur')).toBe("S'éteint dans 30 min");
+        expect(['Bande LED', 'Plafonnier', 'toute la pièce Salon'].map(timer)).toEqual(Array(3).fill('Éteindre dans…'));
+
+        cancel('Ventilateur')!.click();
+        await wait(0);
+        const annulation = api.expectOne(`${TIMERS}/m1`);
+        expect(annulation.request.method).toBe('DELETE');
+        annulation.flush(null);
+        await wait(1);
+        await answerAll(enMarche, []);
+        expect(cancel('Ventilateur')).toBeNull();
+
+        // La carte se tait à l'heure dite : la page le dit, sans rien laisser commander.
+        await wait(1000);
+        await answerAll({ ...enMarche, isOnline: false }, [{ ...minuterie, minutesLeft: 0 }]);
+        expect([timer('Ventilateur'), list('Ventilateur')!.disabled]).toEqual(['Attend la carte', true]);
     });
 });

@@ -40,7 +40,7 @@ export class LumosComponent {
     private destroyRef = inject(DestroyRef);
 
     private readonly lamps = signal<Lumos[] | null>(null);
-    private readonly timers = signal<Minuterie[]>([]);
+    readonly timers = signal<Minuterie[]>([]);
     // Lampes dont un ordre vient de partir : lampe → réglages demandés, ceux qui attendent leur tour compris.
     private readonly sending = signal<ReadonlyMap<string, Partial<LumosSettings>>>(new Map());
     // Réglages changés trop tôt après un ordre, à envoyer ensuite.
@@ -59,7 +59,7 @@ export class LumosComponent {
             const lamps = all.filter(lamp => roomOf(lamp) === key);
             return {
                 key, name: lamps[0].room ?? NO_ROOM, lamps, isOnline: lamps.some(lamp => lamp.isOnline),
-                timer: this.timers().find(timer => timer.lamp === null && roomOf(timer) === key)
+                timer: this.timers().find(timer => timer.room !== null && roomOf(timer) === key)
             };
         }).sort((a, b) => Number(a.key === null) - Number(b.key === null) || a.name.localeCompare(b.name, 'fr'));
     });

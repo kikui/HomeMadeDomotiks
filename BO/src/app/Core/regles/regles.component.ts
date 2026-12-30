@@ -135,6 +135,7 @@ export class ReglesComponent {
     readonly airForm = signal<{ regle: RegleAir | null } | null>(null);
     readonly capteurs = signal<Capteur[]>([]);
     readonly prises = signal<Prise[]>([]);
+    private readonly plugs = computed(() => this.prises().map(prise => ({ key: keyOf(prise), name: prise.name })));
     readonly soleil = signal<Soleil | null>(null);
     readonly prevu = signal<Prevu | null>(null);
     readonly evening = EVENING;
@@ -151,9 +152,10 @@ export class ReglesComponent {
     readonly confirmingRemoval = signal(false);
 
     readonly prevuDays = computed(() => {
-        const [prevu, lamps, ambiances] = [this.prevu(), this.lamps(), this.ambiances()];
+        const [prevu, lamps, plugs, ambiances] = [this.prevu(), this.lamps(), this.plugs(), this.ambiances()];
         return prevu ? groupPrevu(prevu, {
             lamp: lamp => this.nameOf(lamps, keyOf(lamp)),
+            plug: plug => this.nameOf(plugs, keyOf(plug)),
             ambiance: id => ambiances.find(ambiance => ambiance.id === id)?.name ?? 'Ambiance supprimée'
         }) : [];
     });
@@ -307,8 +309,7 @@ export class ReglesComponent {
 
     airTitle({ sensor, plug, measure }: RegleAir): string {
         const rooms = this.capteurs().map(({ card, id, room }) => ({ key: keyOf({ card, id }), name: room }));
-        const plugs = this.prises().map(prise => ({ key: keyOf(prise), name: prise.name }));
-        return `${this.nameOf(rooms, keyOf(sensor))} : ${MEASURES[measure].label} → ${this.nameOf(plugs, keyOf(plug))}`;
+        return `${this.nameOf(rooms, keyOf(sensor))} : ${MEASURES[measure].label} → ${this.nameOf(this.plugs(), keyOf(plug))}`;
     }
 
     readonly airSummary = airSummary;

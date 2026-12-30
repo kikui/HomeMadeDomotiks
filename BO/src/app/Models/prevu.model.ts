@@ -14,8 +14,8 @@ type Skippable<State> = Omit<Planned, 'state'> & { id: string; on: string; state
 export type PrevuEvent =
     // moment : l'heure telle qu'elle est réglée, « 23:00 » ou « sunset+15 ».
     | Skippable<never> & { kind: 'horaire'; action: 'ambiance' | 'robot'; ambiance: string | null; moment: string }
-    // L'une des deux est null.
-    | Planned & { kind: 'minuterie'; lamp: Target | null; room: string | null }
+    // Une seule n'est pas null.
+    | Planned & { kind: 'minuterie'; lamp: Target | null; room: string | null; plug: Target | null }
     | Planned & { kind: 'pause'; room: string }
     // time : la première lueur, ou until s'il monte déjà (rising). until : l'heure du réveil.
     | Skippable<'rising'> & { kind: 'reveil'; lamp: Target; brightness: number; until: string };

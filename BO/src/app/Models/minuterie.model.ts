@@ -1,7 +1,8 @@
-// Ce qu'une minuterie éteint : une lampe, ou toute une pièce ; l'autre est null.
+// Ce qu'une minuterie éteint : une lampe, toutes celles d'une pièce, ou une prise ; les autres sont null.
 export interface MinuterieTarget {
     lamp: { card: string, id: string } | null;
     room: string | null;
+    plug: { card: string, id: string } | null;
 }
 
 export interface Minuterie extends MinuterieTarget {

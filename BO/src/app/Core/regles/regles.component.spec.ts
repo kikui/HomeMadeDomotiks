@@ -75,7 +75,7 @@ describe('Page Règles', () => {
     }
 
     async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')],
-        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = [], rooms: ReglesRoom[] = [], prevu = RIEN) {
+        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = [], rooms: ReglesRoom[] = [], prevu = RIEN, prises: Partial<Prise>[] = []) {
         api.expectOne(URL).flush({ regles, rooms });
         api.expectOne(HORAIRES).flush({ horaires });
         api.expectOne(REVEILS).flush({ reveils });
@@ -84,7 +84,7 @@ describe('Page Règles', () => {
         api.expectOne(CAPTEURS).flush({ capteurs: [
             capteur('salon', 'Salon', { presence: false }), capteur('cave', 'Cave', { temperature: 12 }), capteur('chambre', 'Chambre', { presence: null })
         ] });
-        api.expectOne(LUMOS).flush({ lumos });
+        api.expectOne(LUMOS).flush({ lumos, prises });
         api.expectOne(SOLEIL).flush(soleil);
         api.expectOne(PREVU).flush(prevu);
         await wait();
@@ -733,17 +733,18 @@ describe('Page Règles', () => {
     });
 
     const answerPrevu = (events: PrevuEvent[], isAway = false) =>
-        answer([], MAISON, undefined, [], undefined, undefined, [], [], { ...RIEN, isAway, events });
+        answer([], MAISON, undefined, [], undefined, undefined, [], [], { ...RIEN, isAway, events }, [{ card: 'demo', id: 'ventilateur', name: 'Ventilateur' }]);
     const prevuDays = () => [...page.querySelectorAll('app-prevu h3')].map(h => h.textContent);
     const prevuLines = () => [...page.querySelectorAll('app-prevu li')]
         .map(li => [li.querySelector('time'), ...li.querySelectorAll('p')].map(part => part!.textContent!.trim()));
 
     it('montre ce que la maison fera seule d’ici demain soir, dans l’ordre, avec les noms', async () => {
-        const [plafond, bande] = ['plafond', 'bande'].map(id => ({ card: 'demo', id }));
+        const [plafond, bande, ventilateur] = ['plafond', 'bande', 'ventilateur'].map(id => ({ card: 'demo', id }));
         const [today, tomorrow] = [{ day: '2030-01-15', state: 'planned' as const }, { day: '2030-01-16', state: 'planned' as const }];
         await answerPrevu([
-            { ...today, kind: 'minuterie', time: '13:30', lamp: plafond, room: null },
-            { ...today, kind: 'minuterie', time: '13:45', lamp: null, room: 'Salon' },
+            { ...today, kind: 'minuterie', time: '13:30', lamp: plafond, room: null, plug: null },
+            { ...today, kind: 'minuterie', time: '13:45', lamp: null, room: 'Salon', plug: null },
+            { ...today, kind: 'minuterie', time: '14:00', lamp: null, room: null, plug: ventilateur },
             { ...today, kind: 'pause', time: '15:00', room: 'Salon' },
             { ...today, kind: 'horaire', id: 'h1', on: '2030-01-15', time: '17:36', action: 'ambiance', ambiance: 'a2', moment: 'sunset+15' },
             { ...today, kind: 'horaire', id: 'h1', on: '2030-01-15', time: '23:00', action: 'ambiance', ambiance: 'a1', moment: '23:00' },
@@ -754,6 +755,7 @@ describe('Page Règles', () => {
         expect(prevuLines()).toEqual([
             ['13:30', 'Éteindre : Plafonnier', 'Minuterie'],
             ['13:45', 'Éteindre toute la pièce : Salon', 'Minuterie'],
+            ['14:00', 'Éteindre : Ventilateur', 'Minuterie'],
             ['15:00', 'Fin de la pause des règles : Salon'],
             ['17:36', 'Ambiance «\u00a0Soirée film\u00a0»', '15 min après le coucher du soleil'],
             ['23:00', 'Ambiance «\u00a0Bonne nuit\u00a0»'],
@@ -766,7 +768,7 @@ describe('Page Règles', () => {
         const reveil = { kind: 'reveil' as const, id: 'v1', on: '2030-01-16', lamp: { card: 'grenier', id: 'spot' }, brightness: 80, until: '00:10' };
         await answerPrevu([
             { kind: 'horaire', id: 'h1', on: '2030-01-14', day: '2030-01-14', time: '23:55', state: 'late', action: 'robot', ambiance: null, moment: '23:55' },
-            { kind: 'minuterie', day: '2030-01-14', time: '23:58', state: 'late', lamp: { card: 'demo', id: 'plafond' }, room: null },
+            { kind: 'minuterie', day: '2030-01-14', time: '23:58', state: 'late', lamp: { card: 'demo', id: 'plafond' }, room: null, plug: null },
             { ...reveil, day: '2030-01-15', time: '00:05', until: '00:05', state: 'late' },
             { ...reveil, day: '2030-01-15', time: '00:10', state: 'rising' },
             { ...reveil, day: '2030-01-15', time: '23:40', state: 'skipped' }
@@ -824,7 +826,7 @@ describe('Page Règles', () => {
     it('ni une minuterie, ni une pause, ni un réveil qui monte ne se sautent', async () => {
         const today = { day: '2030-01-15', state: 'planned' as const };
         await answerPrevu([
-            { ...today, kind: 'minuterie', time: '13:30', lamp: null, room: 'Salon' }, { ...today, kind: 'pause', time: '15:00', room: 'Salon' },
+            { ...today, kind: 'minuterie', time: '13:30', lamp: null, room: 'Salon', plug: null }, { ...today, kind: 'pause', time: '15:00', room: 'Salon' },
             { ...today, state: 'rising', kind: 'reveil', id: 'v1', on: '2030-01-15', time: '16:00', lamp: { card: 'demo', id: 'bande' }, brightness: 80, until: '16:00' }
         ]);
         expect(prevuLines().length).toBe(3);

@@ -31,6 +31,7 @@ export interface PrevuDay {
 
 export interface Names {
     lamp: (lamp: Target) => string;
+    plug: (plug: Target) => string;
     ambiance: (id: string | null) => string;
 }
 
@@ -56,7 +57,7 @@ function describe(event: PrevuEvent, names: Names): { text: string; how: string 
         }
         case 'minuterie':
             return {
-                text: event.lamp ? `Éteindre : ${names.lamp(event.lamp)}` : `Éteindre toute la pièce : ${event.room}`,
+                text: event.lamp ? `Éteindre : ${names.lamp(event.lamp)}` : event.plug ? `Éteindre : ${names.plug(event.plug)}` : `Éteindre toute la pièce : ${event.room}`,
                 how: isLate ? "En retard : une carte ne répond pas. S'éteindra à son retour, dans les 10 minutes." : 'Minuterie'
             };
         case 'pause':

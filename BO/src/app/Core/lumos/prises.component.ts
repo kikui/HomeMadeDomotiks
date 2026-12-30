@@ -2,16 +2,19 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timeout } from 'rxjs';
+import { Minuterie, MinuterieTarget } from '../../Models/minuterie.model';
 import { Prise } from '../../Models/prise.model';
 import { PriseService } from '../../Services/prise.service';
 import { TIMEOUT_MS } from '../action';
+import { MinuterieComponent } from './minuterie.component';
 import { whyText } from './pourquoi';
 
-const keyOf = ({ card, id }: Prise) => `${card}/${id}`;
+const keyOf = ({ card, id }: { card: string, id: string }) => `${card}/${id}`;
 
 // Les prises commandées, sous les lampes de la page Lumos : « Tout allumer » ne les touche pas.
 @Component({
     selector: 'app-prises',
+    imports: [MinuterieComponent],
     templateUrl: './prises.component.html',
     styleUrls: ['./lumos.component.scss', './prises.component.scss']
 })
@@ -21,10 +24,15 @@ export class PrisesComponent {
     private destroyRef = inject(DestroyRef);
 
     readonly prises = input.required<Prise[]>();
+    // Toutes celles de la maison, lampes et pièces comprises.
+    readonly timers = input.required<Minuterie[]>();
     // L'API ne répond pas : dernier état connu.
     readonly failed = input.required<boolean>();
     // L'ordre est parti, ou a été refusé : la page est à relire. updated : la prise rendue par l'API.
     readonly ordered = output<Prise | null>();
+    // Une minuterie à demander, ou à annuler (son id) : la page s'en charge, comme pour les lampes.
+    readonly timed = output<{ target: MinuterieTarget, minutes: number }>();
+    readonly cancelled = output<string>();
 
     readonly error = signal('');
     // Un ordre vient de partir : prise → état demandé.
@@ -47,6 +55,14 @@ export class PrisesComponent {
 
     canOrder(prise: Prise): boolean {
         return prise.isOnline && !this.failed();
+    }
+
+    timerOf(prise: Prise): Minuterie | undefined {
+        return this.timers().find(({ plug }) => !!plug && keyOf(plug) === keyOf(prise));
+    }
+
+    startTimer({ card, id }: Prise, minutes: number) {
+        this.timed.emit({ target: { lamp: null, room: null, plug: { card, id } }, minutes });
     }
 
     toggle(prise: Prise) {
