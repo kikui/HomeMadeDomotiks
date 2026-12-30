@@ -597,7 +597,7 @@ test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien'
     for (const phrase of [
         // Des constats : ni une question, ni surtout un ordre.
         'la porte est fermée', 'la porte est verrouillée', 'la porte est déverrouillée', 'la porte fermée', 'porte fermée', 'j’ai fermé la porte', 'j’ai verrouillé la porte', 'et fermez la porte', 'que la porte est verrouillée', 'est-ce que la porte verrouillée',
-        'le chevet est allumé', 'le chevet allumé', 'que le chevet est allumé', 'la lampe de chevet est éteinte', 'la bande éteinte', 'les lumières sont allumées', 'les lumières sont éteintes', 'tout est éteint', 'tout est allumé', 'j’ai éteint le chevet', 'j’éteins le chevet', 'il a éteint le chevet', 'j’ai tout éteint',
+        'le chevet est allumé', 'le chevet allumé', 'que le chevet est allumé', 'la lampe de chevet est éteinte', 'la bande éteinte', 'la bande était', 'le chevet et la bande étaient', 'la lampe de chevet était', 'les lumières étaient', 'tout était', 'les lumières sont allumées', 'les lumières sont éteintes', 'tout est éteint', 'tout est allumé', 'j’ai éteint le chevet', 'j’éteins le chevet', 'il a éteint le chevet', 'j’ai tout éteint',
         'ce qui est allumé', 'si la porte est fermée', 'si le chevet est allumé', 'il reste dix minutes', 'la minuterie du salon', 'il y a de la lumière',
         // Autre chose que cette maison.
         'est-ce que la télé est allumée', 'est-ce que le four est éteint', 'est-ce que la cuisine est allumée', 'est-ce que le ballon est allumé', 'qu’est-ce qui est allumé dans la cuisine', 'est-ce que le chevet est cassé', 'est-ce que le chevet est rouge',

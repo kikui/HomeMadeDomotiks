@@ -514,13 +514,13 @@ function read(text, { lamps, ambiances, sensors = [] }) {
 }
 
 // « Le chevet est allumé », « le chevet allumé », « j'ai éteint le chevet » (qui s'entend « j'éteins le chevet ») : un constat, ou une question
-// dont le début s'est perdu.
+// dont le début s'est perdu. « Était » vaut « éteins » avant la lampe ; après (« la bande était »), c'est « la bande est éteinte ».
 const NOT_ASKED = list('j je a ai');
 function isStatement(words, raw, names) {
     const lastObject = words.findLastIndex((word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word));
     return words.some((word, i) => {
         if (names.has(i) || !VERBS.slice(0, 2).some(([, pattern]) => pattern.test(word))) return false;
-        const isDone = /é(e?s?)$/.test(raw[i].normalize('NFC')) || /^eteint(e?s?)$/.test(word);
+        const isDone = /é(e?s?)$/.test(raw[i].normalize('NFC')) || /^(eteint(e?s?)|etai(t|ent))$/.test(word);
         return NOT_ASKED.has(words[i - 1]) || (i > 1 && ['est', 'sont'].includes(words[i - 1])) || (isDone && lastObject !== -1 && i > lastObject);
     });
 }
