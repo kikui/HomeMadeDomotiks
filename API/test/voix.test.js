@@ -470,13 +470,16 @@ test('demander si une prise tourne, pourquoi et depuis quand', () => {
         ['Le ventilateur tourne-t-il ?', ['on', 'ventilateur']], ['Est-ce que le ventilateur est allumé dans le salon ?', ['on', 'ventilateur']],
         ['Est-ce que le dés humidificateur est éteint ?', ['off', 'sec']], ['Le ventilateur est-il à l’arrêt ?', ['off', 'ventilateur']],
         ['Dis-moi si le ventilateur est allumé', ['on', 'ventilateur']],
+        // Tels qu'ils s'entendent.
+        ['Pourquoi le ventilateur tombe', ['why', 'ventilateur']], ['Pourquoi le ventilateur tourront', ['why', 'ventilateur']], ['Depuis tant le ventilateur tourne', ['since', 'ventilateur']],
+        ['Pourquoi le déshumidificateur est en arche', ['why', 'sec']], ['Le déshumidificateur est-il été', ['off', 'sec']],
         ['Est-ce que le ventilateur et le déshumidificateur sont allumés ?', ['on', 'ventilateur', 'sec']],
     ]) assert.deepEqual(surPrise(phrase), attendu, phrase);
     for (const phrase of [
         'le ventilateur tourne', 'le ventilateur est allumé', 'le ventilateur du salon est éteint', 'pourquoi le radiateur tourne', 'est-ce que l’humidificateur est allumé',
         'est-ce que le ventilateur est cassé', 'pourquoi le ventilateur', 'pourquoi', 'pourquoi la terre tourne', 'est-ce que le ventilateur de la chambre est allumé',
         'est-ce que le ventilateur et le plafonnier sont allumés', 'pourquoi allume le ventilateur', 'pourquoi tu allumes le ventilateur', 'si le ventilateur tourne',
-        'quand le ventilateur tourne', 'mais le ventilateur tourne',
+        'quand le ventilateur tourne', 'mais le ventilateur tourne', 'le ventilateur tombe', 'le ventilateur a été réparé',
     ]) assert.equal(surPrise(phrase), null, phrase);
     assert.match(understand('le ventilateur tourne', PRISES).reason, /demandez « est-ce que »/);
     assert.equal(understand('est-ce que le ventilateur de la chambre est allumé', PRISES).reason, 'Pas de prise de ce nom à cet endroit. Il y a : Ventilateur (Salon).');

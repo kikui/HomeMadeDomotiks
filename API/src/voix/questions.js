@@ -224,14 +224,15 @@ function findDevice(sentence) {
 
 // Une prise, par son nom : « pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? ». Contrairement au robot, « marche » y est
 // admis : la réponse dit si elle tourne, et pourquoi.
-const PLUG_LIT = `(?:${ON}|en (?:marche|route)|(?:lance|demare|active)[rsz]?)`;
-const PLUG_DARK = `(?:${OFF}|arete[rsz]?|a l aret)`;
-const RUNS = '(?:tourne|marche|fonctione)(?:s|nt)?';
+// Admis ici seulement, car une question ne change rien : « tombe » ou « tourront » (« tourne »), « en arche » (« en marche »), « été » (« éteint »), « depuis tant » (« depuis quand »).
+const PLUG_LIT = `(?:${ON}|en (?:m?arche|route)|(?:lance|demare|active)[rsz]?)`;
+const PLUG_DARK = `(?:${OFF}|ete|arete[rsz]?|a l aret)`;
+const RUNS = '(?:(?:tourne|marche|fonctione)(?:s|nt)?|tombe|touront)';
 const PLUG_ON = `(?:${IS} ${STILL}${PLUG_LIT}|${RUNS}(?: (?:bien|encore|toujours|deja))?|[sc] est (?:${PLUG_LIT}|mise? en (?:marche|route)))`;
 const PLUG_OFF = `${IS} ${STILL}${PLUG_DARK}`;
 const THEY = '(?:t )?(?:il|ele)s?';
 const PLUG_ASKED = [
-    ...[['why', 'pour ?quoi'], ['since', 'depuis (?:quand|combien de (?:temps|minutes)|quele heure)']].flatMap(([asked, word]) => [
+    ...[['why', 'pour ?quoi'], ['since', 'depuis (?:quand|tant|combien de (?:temps|minutes)|quele heure)']].flatMap(([asked, word]) => [
         [asked, whole(START, word, `(?: est ce que?)? (?<subject>.+?) ${PLUG_ON}`, PLACE, NOW)],
         [asked, whole(START, word, ` (?<subject>.+?) (?:(?:est|sont) ${THEY} ${STILL}${PLUG_LIT}|${RUNS} ${THEY})`, PLACE, NOW)],
         [asked, whole(START, word, `(?: est ce que?)? ${RUNS} (?<subject>.+?)`, NOW)],
