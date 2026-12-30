@@ -365,6 +365,117 @@ test('pause de la pièce : la règle n’allume ni n’éteint, puis reprend', a
     assert.deepEqual(allumees(), []);
 });
 
+test('éteindre demandé à l’appli, ordre perdu : la prise reste à la règle, qui l’éteint une fois la pièce redescendue', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    // La carte ne vient pas chercher l'ordre.
+    assert.equal((await commander(false)).status, 202);
+    await Air.run(false);
+    await passer(0.5, false);
+    await passer(1);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    air.salon.temperature = 22;
+    await passer(1.5);
+    assert.deepEqual(allumees(), []);
+});
+
+test('éteindre demandé juste avant de partir, ordre perdu : la prise s’éteint au retour de la carte', async () => {
+    await basculer(true);
+    await commander(false);
+    await appeler('PUT', '/absence', { isActive: true });
+    await Air.run(true);
+    await passer(1, false);
+    await passer(0.5);
+    assert.deepEqual(allumees(), []);
+});
+
+test('capteur muet et API redémarrée : le silence d’avant compte, avec une minute pour laisser revenir la carte', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    air.salon.temperature = null;
+    await passer(8);
+    await redemarrer();
+    await passer(1);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await passer(1.5);
+    assert.deepEqual(allumees(), []);
+    // Arrêtée une heure : pas éteinte avant d'avoir réécouté.
+    air.salon.temperature = 28;
+    await passer(1.5);
+    air.salon.temperature = null;
+    await passer(3);
+    mock.timers.tick(60 * MINUTE);
+    await redemarrer();
+    air.salon.temperature = 28;
+    await passer(3);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    assert.equal((await lignes()).filter(([text]) => text.startsWith('Éteint')).length, 1);
+});
+
+test('coupure de courant, et la pièce est redescendue pendant ce temps : rien ne se rallume, rien au journal', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    for (const temperature of [22, null]) {
+        await passer(1, false);
+        carte = brancher();
+        air.salon.temperature = temperature;
+        await passer(0.5);
+        assert.deepEqual(allumees(), []);
+        await passer(12);
+        assert.deepEqual(allumees(), []);
+        assert.equal((await lignes()).length, 1);
+    }
+});
+
+test('coupure de courant pendant une pause : rallumée à la main, la prise le reste', async () => {
+    await creer(CHAUD);
+    air.salon.temperature = 28;
+    await passer(1.5);
+    await appeler('PUT', '/regles/pause', { room: 'Salon', minutes: 10 });
+    await passer(1, false);
+    carte = brancher();
+    await passer(1);
+    assert.deepEqual(allumees(), []);
+    carte.press('ventilateur');
+    air.salon.temperature = 22;
+    await passer(15);
+    assert.deepEqual(allumees(), ['ventilateur']);
+});
+
+test('API redémarrée pendant une pause : tant que la pièce du capteur n’est pas connue, la prise ne bouge pas', async () => {
+    const [ventilateur, deshumidificateur] = PLUGS;
+    // La prise est dans une autre pièce que le capteur, sur une autre carte.
+    const loin = new SimulatedCard({ url, key: KEY, id: 'loin', lamps: [], sensors: [], plugs: [{ ...ventilateur, room: 'Couloir' }] });
+    carte = brancher([deshumidificateur]);
+    await loin.sync();
+    await creer({ ...CHAUD, plug: { card: 'loin', id: 'ventilateur' } });
+    const vivre = async (minutes, avecCapteur = true) => {
+        for (let i = 0; i < minutes * 20; i++) {
+            mock.timers.tick(3000);
+            await loin.sync();
+            if (avecCapteur) await carte.sync();
+            await Air.run(false);
+            await loin.sync();
+        }
+    };
+    air.salon.temperature = 28;
+    await vivre(1.5);
+    assert.equal(loin.plugs[0].isActive, true);
+    const pause = (minutes) => appeler('PUT', '/regles/pause', { room: 'Salon', minutes });
+    await pause(30);
+    await redemarrer();
+    Capteur.forget('demo', 'salon');
+    // Au-delà des dix minutes de silence.
+    await vivre(12, false);
+    assert.equal(loin.plugs[0].isActive, true);
+    await pause(null);
+    await vivre(0.2, false);
+    assert.equal(loin.plugs[0].isActive, false);
+});
+
 test('carte muette qui ne porte que des prises : elle prévient et les nomme', async () => {
     Lumos.clear();
     await Carte.clear();

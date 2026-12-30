@@ -14,6 +14,8 @@ const MAX_REGLES = 50;
 const HOLD_MINUTES = 1;
 // Un capteur muet depuis plus longtemps : éteindre, plutôt que laisser tourner un appareil sans savoir.
 const LOST_MINUTES = 10;
+// Un silence plus long que cela est en base : un redémarrage ne fait pas repartir les dix minutes. Après lui, autant pour laisser revenir la carte.
+const QUIET_MINUTES = 1;
 
 const DEGREES = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 // back : de combien la mesure doit repasser sous le seuil. Sans lui, l'appareil s'allumerait et s'éteindrait sans arrêt.
@@ -44,7 +46,8 @@ const Memoire = mongoose.model('memoiresairs', new mongoose.Schema({
 
 // id → règle
 const regles = new Map();
-// id de règle → { isCalling, since, knownAt } : la pièce passe la limite, depuis quand la mesure dit le contraire, dernière mesure lue.
+// id de règle → { isCalling, since, knownAt, silentSince } : la pièce passe la limite, depuis quand la mesure dit le contraire, dernière mesure lue,
+// et la même une fois le capteur muet depuis plus d'une minute (null sinon).
 const calls = new Map();
 // « card/id » des prises allumées par une règle, à éteindre ensuite → l'id de cette règle. Une prise allumée à la main n'y est pas.
 const lit = new Map();
@@ -99,12 +102,18 @@ function keep(saved) {
 
 const remembered = () => ({
     calling: [...calls].filter(([, { isCalling }]) => isCalling).map(([id]) => id),
+    silent: [...calls].filter(([, { isCalling, silentSince }]) => isCalling && silentSince).map(([id, { silentSince }]) => [id, silentSince]),
     lit: [...lit], leaving: [...leaving], refused: [...refused], left: [...left],
 });
 function recall(memory) {
     shining.clear();
     calls.clear();
-    for (const id of memory?.calling ?? []) calls.set(id, { isCalling: true, since: null, knownAt: Date.now() });
+    const now = Date.now();
+    const silent = new Map(memory?.silent);
+    for (const id of memory?.calling ?? []) {
+        const silentSince = silent.get(id) ?? null;
+        calls.set(id, { isCalling: true, since: null, knownAt: Math.max(silentSince ?? now, now - (LOST_MINUTES - QUIET_MINUTES) * minuteMs), silentSince });
+    }
     lit.clear();
     for (const [key, id] of memory?.lit ?? []) lit.set(key, id);
     for (const [name, known] of Object.entries({ leaving, refused, left })) {
@@ -180,15 +189,16 @@ function valueOf({ sensor, measure }) {
 // La pièce passe-t-elle la limite ? Tenu à jour même en pause ou en absence, pour reprendre juste après.
 function listen(regle) {
     const now = Date.now();
-    const call = calls.get(regle.id) ?? { isCalling: false, since: null, knownAt: now };
+    const call = calls.get(regle.id) ?? { isCalling: false, since: null, knownAt: now, silentSince: null };
     calls.set(regle.id, call);
     const value = valueOf(regle);
     if (value === undefined) {
         call.since = null;
+        if (now - call.knownAt >= QUIET_MINUTES * minuteMs) call.silentSince ??= call.knownAt;
         if (now - call.knownAt >= LOST_MINUTES * minuteMs) call.isCalling = false;
         return;
     }
-    call.knownAt = now;
+    Object.assign(call, { knownAt: now, silentSince: null });
     const { above, measure } = regle;
     const hasChanged = call.isCalling ? value <= above - MEASURES[measure].back : value > above;
     if (!hasChanged) {
@@ -198,6 +208,17 @@ function listen(regle) {
     call.since ??= now;
     if (now - call.since < HOLD_MINUTES * minuteMs) return;
     Object.assign(call, { isCalling: !call.isCalling, since: null });
+}
+
+// La règle demande sa prise.
+const isCalling = ({ id }) => calls.get(id)?.isCalling === true;
+// Et la dernière mesure le dit encore : pour allumer, ni un souvenir d'avant une panne, ni une pièce déjà redescendue ne suffisent.
+const isHeard = (regle) => isCalling(regle) && calls.get(regle.id).since === null && valueOf(regle) !== undefined;
+
+// Une de ces pièces est en pause, ou l'est peut-être : la pièce d'un capteur pas entendu depuis le démarrage n'est pas connue.
+function isPaused(plug, mine) {
+    const rooms = mine.map(({ sensor }) => Capteur.findRoom(sensor));
+    return [plug.room, ...rooms].some((room) => room && Pause.isPaused(room)) || (rooms.includes(undefined) && Pause.findAll().length > 0);
 }
 
 function whyOff(regle, key) {
@@ -223,12 +244,13 @@ function noticeGestures(plug, key) {
             if (isAway) left.add(key);
         }
     } else if (!isOn && (shining.has(key) || wanted === false)) {
-        lit.delete(key);
         refused.add(key);
     } else if (isOn) {
         refused.delete(key);
     }
-    if (plug.isActive && isOn) shining.add(key);
+    // Seulement une fois vraiment éteinte : l'ordre peut se perdre, et la règle doit rester là pour l'éteindre.
+    if (refused.has(key) && !plug.isActive) lit.delete(key);
+    if (plug.isActive) shining.add(key);
     else shining.delete(key);
 }
 
@@ -245,6 +267,8 @@ function settle(plug) {
         return;
     }
     const isOn = plug.wanted?.isActive ?? plug.isActive;
+    // Quelqu'un vient de demander de l'éteindre : voir d'abord si la carte suit. L'ordre expire en quelques secondes.
+    if (plug.isActive && !isOn) return;
     if (isAway) {
         refused.delete(key);
         if (left.has(key)) return;
@@ -255,25 +279,27 @@ function settle(plug) {
     }
     left.delete(key);
     const mine = [...regles.values()].filter((regle) => regle.isEnabled && keyOf(regle.plug) === key && suits(regle, plug));
-    const caller = mine.find(({ id }) => calls.get(id)?.isCalling);
+    const caller = mine.find(isHeard) ?? mine.find(isCalling);
     if (!caller) refused.delete(key);
-    if ([plug.room, ...mine.map(({ sensor }) => Capteur.findRoom(sensor))].some((room) => room && Pause.isPaused(room))) return;
+    const isHeld = isPaused(plug, mine);
+    // Éteinte par une coupure de courant, elle n'est plus à la règle : rallumée à la main avant que la règle reprenne, elle le resterait.
+    if (!isOn && (isHeld || !caller)) lit.delete(key);
+    if (isHeld) return;
     if (!caller) {
         if (lit.has(key)) turnOff(plug, whyOff(regles.get(lit.get(key)), key));
         return;
     }
     if (lit.has(key)) lit.set(key, caller.id);
     // Déjà allumée : elle n'est pas à la règle, qui ne l'éteindra pas.
-    if (isOn || refused.has(key)) return;
+    if (isOn || refused.has(key) || !isHeard(caller)) return;
     Prise.order(plug.card, plug.id, { isActive: true });
     // Un ordre perdu repart, sans autre ligne au journal.
     if (lit.has(key)) return;
     lit.set(key, caller.id);
     const { label, format } = MEASURES[caller.measure];
-    const value = valueOf(caller);
     Journal.note({
         text: `Allumé : ${plug.name}`,
-        how: `Règle : ${label} (${Capteur.roomOf(caller.sensor)}${value === undefined ? '' : `, ${format(value)}`})`,
+        how: `Règle : ${label} (${Capteur.roomOf(caller.sensor)}, ${format(valueOf(caller))})`,
     });
 }
 
