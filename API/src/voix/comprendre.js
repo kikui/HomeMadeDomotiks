@@ -5,7 +5,7 @@ const { findDelays, soundsTimed, spaced } = require('./durees');
 const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE, findPhrase } = require('./phrases');
 const { findPause, soundsNoResume, soundsPause } = require('./pauses');
-const { findPlugOrder } = require('./prises');
+const { findPlugOrder, readPlugs } = require('./prises');
 const { findQuestion, soundsAsked } = require('./questions');
 const { findAlarm, soundsAlarm, soundsNoAlarm } = require('./reveils');
 const { findSkip } = require('./sauts');
@@ -401,7 +401,7 @@ exports.understand = function (said, house) {
     // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
     const readPlace = (target) => readAsked(target, house.lamps);
     const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE, { isOrder: false });
-    const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance);
+    const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance, (target) => readPlugs(target, house));
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
     const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));

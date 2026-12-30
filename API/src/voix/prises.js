@@ -1,4 +1,4 @@
-// Allumer ou éteindre une prise (ventilateur, déshumidificateur) à la voix. À part des lampes, exprès : « allume tout » ne lance jamais un
+// Allumer ou éteindre une prise (ventilateur, déshumidificateur) à la voix, et reconnaître celle dont parle une question. À part des lampes, exprès : « allume tout » ne lance jamais un
 // appareil, il faut le nommer. Des phrases entières, comme dans phrases.js, et des noms exacts : « l'humidificateur » n'est pas « le
 // déshumidificateur », « le radiateur » n'est pas « le ventilateur ». Écrites comme les rend wordsOf : sans accents ni lettres doublées.
 const { rawWordsOf, roomKey, wordsOf } = require('./mots');
@@ -27,8 +27,9 @@ const refuse = (reason) => ({ type: 'refused', reason });
 const keyOf = (text) => roomKey(wordsOf(text));
 const tell = ({ name, room }) => (room ? `${name} (${room})` : name);
 
-// La prise de ce nom : une liste d'une prise, un refus, ou null si rien ici ne s'appelle ainsi.
-function findNamed(target, plugs, lamps) {
+// La prise de ce nom : une liste d'une prise, un refus, ou null si rien ici ne s'appelle ainsi. isOrder: false, dans une question : toutes
+// celles de ce nom, la réponse dit laquelle est où.
+function findNamed(target, { plugs, lamps }, { isOrder = true } = {}) {
     const name = target.replace(ARTICLE, '');
     const called = (said, among = plugs) => {
         const exact = among.filter((plug) => keyOf(plug.name) === keyOf(said));
@@ -42,10 +43,24 @@ function findNamed(target, plugs, lamps) {
         found = called(said, plugs.filter(({ room }) => room && keyOf(room) === keyOf(place)));
         if (found.length === 0) return refuse(`Pas de prise de ce nom à cet endroit. Il y a : ${alike.map(tell).join(', ')}.`);
     }
-    if (found.length > 1) return refuse(`Quelle prise : ${found.map(tell).join(', ')} ? Dites son nom et sa pièce.`);
+    if (found.length > 1 && isOrder) return refuse(`Quelle prise : ${found.map(tell).join(', ')} ? Dites son nom et sa pièce.`);
     if (lamps.some((lamp) => keyOf(lamp.name) === keyOf(name))) return refuse(`Une lampe et une prise s'appellent « ${found[0].name} » : changez l'un des deux noms, ou touchez la bonne dans Lumos.`);
     return found;
 }
+
+// « Le ventilateur et le déshumidificateur » : toutes des prises, sinon null ; ou un refus.
+function readAll(target, house, options) {
+    const whole = findNamed(target, house, options);
+    const found = whole ? [whole] : target.split(' et ').map((part) => findNamed(part, house, options));
+    if (found.includes(null)) return null;
+    return found.find(({ type }) => type === 'refused') ?? [...new Set(found.flat())];
+}
+
+// Les prises dont parle une question : [{ card, id }], un refus, ou null.
+exports.readPlugs = function (target, { plugs = [], lamps }) {
+    const found = readAll(target, { plugs, lamps }, { isOrder: false });
+    return Array.isArray(found) ? found.map(({ card, id }) => ({ card, id })) : found;
+};
 
 /**
  * plugs : comme Prise.findAll() ; lamps : comme Lumos.findAll().
@@ -58,13 +73,9 @@ exports.findPlugOrder = function (text, { plugs = [], lamps }) {
     for (const [isActive, pattern] of FORMS) {
         const target = pattern.exec(sentence)?.groups.target;
         if (!target) continue;
-        const whole = findNamed(target, plugs, lamps);
-        // « Le ventilateur et le déshumidificateur » : toutes des prises, ou rien.
-        const found = whole ? [whole] : target.split(' et ').map((part) => findNamed(part, plugs, lamps));
-        if (found.includes(null)) continue;
-        const refused = found.find(({ type }) => type === 'refused');
-        if (refused) return refused;
-        const chosen = [...new Set(found.flat())];
+        const chosen = readAll(target, { plugs, lamps });
+        if (chosen === null) continue;
+        if (chosen.type === 'refused') return chosen;
         return {
             type: 'plugs', orders: chosen.map(({ card, id }) => ({ card, id, isActive })),
             done: `${isActive ? 'Allumé' : 'Éteint'} : ${chosen.map(({ name }) => name).join(', ')}.`,

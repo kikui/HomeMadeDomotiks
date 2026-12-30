@@ -1,4 +1,4 @@
-// Les questions sur la maison : ce qui est allumé, l'état de la porte, le temps qui reste à une minuterie, le prochain réveil, le prochain horaire, les alertes, le robot et la serrure. Elles ne changent rien. Des
+// Les questions sur la maison : ce qui est allumé, l'état de la porte, le temps qui reste à une minuterie, le prochain réveil, le prochain horaire, les alertes, le robot et la serrure, les prises. Elles ne changent rien. Des
 // phrases entières, comme dans phrases.js, et qui demandent vraiment (« est-ce que… », « … est-elle… ») : le ton ne s'écrit pas, « la
 // porte est fermée » peut être un constat. Écrites comme les rend wordsOf : sans accents ni lettres doublées (« fermée » : « ferme »).
 const { wordsOf } = require('./mots');
@@ -222,6 +222,40 @@ function findDevice(sentence) {
     return null;
 }
 
+// Une prise, par son nom : « pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? ». Contrairement au robot, « marche » y est
+// admis : la réponse dit si elle tourne, et pourquoi.
+const PLUG_LIT = `(?:${ON}|en (?:marche|route)|(?:lance|demare|active)[rsz]?)`;
+const PLUG_DARK = `(?:${OFF}|arete[rsz]?|a l aret)`;
+const RUNS = '(?:tourne|marche|fonctione)(?:s|nt)?';
+const PLUG_ON = `(?:${IS} ${STILL}${PLUG_LIT}|${RUNS}(?: (?:bien|encore|toujours|deja))?|[sc] est (?:${PLUG_LIT}|mise? en (?:marche|route)))`;
+const PLUG_OFF = `${IS} ${STILL}${PLUG_DARK}`;
+const THEY = '(?:t )?(?:il|ele)s?';
+const PLUG_ASKED = [
+    ...[['why', 'pour ?quoi'], ['since', 'depuis (?:quand|combien de (?:temps|minutes)|quele heure)']].flatMap(([asked, word]) => [
+        [asked, whole(START, word, `(?: est ce que?)? (?<subject>.+?) ${PLUG_ON}`, PLACE, NOW)],
+        [asked, whole(START, word, ` (?<subject>.+?) (?:(?:est|sont) ${THEY} ${STILL}${PLUG_LIT}|${RUNS} ${THEY})`, PLACE, NOW)],
+        [asked, whole(START, word, `(?: est ce que?)? ${RUNS} (?<subject>.+?)`, NOW)],
+    ]),
+    ['on', whole(WHETHER, `(?<subject>.+?) ${PLUG_ON}`, PLACE, NOW)],
+    ['off', whole(WHETHER, `(?<subject>.+?) ${PLUG_OFF}`, PLACE, NOW)],
+    ['on', whole(START, `(?<subject>.+?) (?:(?:est|sont) ${THEY} ${STILL}${PLUG_LIT}|${RUNS} ${THEY})`, PLACE, NOW)],
+    ['off', whole(START, `(?<subject>.+?) (?:est|sont) ${THEY} ${STILL}${PLUG_DARK}`, PLACE, NOW)],
+];
+// « Le ventilateur tourne » : un constat.
+const PLUG_SAID = whole(`(?<subject>.+?) (?:${PLUG_ON}|${PLUG_OFF})`, PLACE, NOW);
+
+function findPlugs(sentence, readPlugs) {
+    const read = (pattern) => {
+        const said = pattern.exec(sentence)?.groups;
+        return said ? readPlugs([said.subject, said.place].filter(Boolean).join(' ')) : null;
+    };
+    for (const [asked, pattern] of PLUG_ASKED) {
+        const found = read(pattern);
+        if (found) return found.type === 'refused' ? found : { type: 'question', about: 'plugs', asked, plugs: found };
+    }
+    return read(PLUG_SAID) ? { type: 'refused', reason: 'Pour le savoir, demandez « est-ce que », puis son nom : « est-ce que le ventilateur est allumé ? ».', isAsked: true } : null;
+}
+
 // Le nom d'une lampe, tel qu'il s'entend. Se tromper de lampe ne change rien dans la maison, et la réponse la nomme.
 const MISHEARD = [[/\bcheval\b/, 'chevet'], [/\bbanque\b/, 'bande']];
 
@@ -230,16 +264,21 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
 /**
  * readTargets(words) : { targets, isWhole } pour les lampes et les pièces dites (targets null, isWhole : toute la maison), ou un refus.
  * readAmbiance(words) : l'ambiance que nomment ces mots ({ id, name }), un refus, ou null.
+ * readPlugs(target) : les prises que nomme ce texte ([{ card, id }]), un refus, ou null.
  * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, targets }, { type: 'question', about: 'door', asked: 'open',
  * 'locked' ou null }, { type: 'question', about: 'timers', targets }, { type: 'question', about: 'alarms' ou 'schedules', asked: 'any' (y en a-t-il ?) ou null (à
  * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, { type: 'question', about: 'alerts',
  * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'hot', 'humid' ou null (toutes) },
- * { type: 'question', about: 'device', device: 'robot' ou 'serrure', asked: 'stuck' (bloqué ?), 'answers' (répond ?), 'silent' (muet ?), 'trouble' (un problème ?) ou 'well' (tout va bien ?) }, un refus, ou null si la phrase ne demande rien de tout cela.
+ * { type: 'question', about: 'device', device: 'robot' ou 'serrure', asked: 'stuck' (bloqué ?), 'answers' (répond ?), 'silent' (muet ?), 'trouble' (un problème ?) ou 'well' (tout va bien ?) },
+ * { type: 'question', about: 'plugs', asked: 'why' (pourquoi ?), 'since' (depuis quand ?), 'on' ou 'off', plugs }, un refus, ou null si la phrase ne demande rien de tout cela.
  */
-exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
+exports.findQuestion = function (text, readTargets, readAmbiance = () => null, readPlugs = () => null) {
     const sentence = wordsOf(text).join(' ');
     const door = matchOne(DOOR_ASKED, sentence);
     if (door) return { type: 'question', about: 'door', asked: / etat de /.test(` ${sentence}`) ? null : door.groups?.open ? 'open' : 'locked' };
+
+    const plugs = findPlugs(sentence, readPlugs);
+    if (plugs) return plugs;
 
     const planned = findPlanned(sentence, readAmbiance);
     if (planned) return planned;
@@ -275,5 +314,5 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
 const POLITE = new RegExp(`^${START}`);
 // « Est-il tout », au début, est « éteins tout » mal entendu, pas une question.
-const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou en |(?:a|pour) quel|(?:ai|et) je |as tu |a t on |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont|repond) (?:t )?(?:il|ele)s?\b/;
+const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou en |pour ?quoi|depuis (?:quand|combien|quel)|(?:a|pour) quel|(?:ai|et) je |as tu |a t on |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont|repond|tourne|marche|fonctione) (?:t )?(?:il|ele)s?\b/;
 exports.soundsAsked = (words) => ASKS.test(words.join(' ').replace(POLITE, ''));

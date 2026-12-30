@@ -3,6 +3,7 @@ const Lumos = require('../models/lumos.model');
 const Minuterie = require('../models/minuterie.model');
 const Porte = require('../models/porte.model');
 const { tellMinutes } = require('./durees');
+const { tellPlugs } = require('./expliquer');
 const { tellAlarms, tellSchedules } = require('./prevoir');
 const { tellAlerts, tellDevice } = require('./signaler');
 
@@ -62,5 +63,5 @@ function tellTimers({ targets }) {
     return `${tell(chosen)}.`;
 }
 
-const TELL = { lamps: tellLamps, door: tellDoor, timers: tellTimers, alarms: tellAlarms, schedules: tellSchedules, alerts: tellAlerts, device: tellDevice };
+const TELL = { lamps: tellLamps, door: tellDoor, timers: tellTimers, alarms: tellAlarms, schedules: tellSchedules, alerts: tellAlerts, device: tellDevice, plugs: tellPlugs };
 exports.answer = async (question) => ({ done: await TELL[question.about](question) });

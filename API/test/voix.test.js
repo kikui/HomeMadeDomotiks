@@ -19,6 +19,7 @@ process.env.VOIX_MODELES = fs.mkdtempSync(path.join(os.tmpdir(), 'voix-'));
 const config = require('../config');
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
+const Air = require('../src/models/air.model');
 const Alerte = require('../src/models/alerte.model');
 const Ambiance = require('../src/models/ambiance.model');
 const Appareil = require('../src/models/appareil.model');
@@ -81,7 +82,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Prise, Regle, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Air, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Prise, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -424,7 +425,7 @@ test('aucune autre phrase ne touche une prise : ni « allume tout », ni une pi�
         'allume le ventilateur s’il fait chaud', 'allume le ventilateur si la pièce est chaude', 'éteins le ventilateur dans dix minutes', 'allume le ventilateur pendant une heure',
         'allume le ventilateur à dix heures', 'éteins tout sauf le ventilateur', 'le ventilateur est allumé', 'le ventilateur est éteint', 'le ventilateur est en marche', 'le ventilateur allumé',
         'j’ai allumé le ventilateur', 'j’allume le ventilateur', 'j’ai éteint le ventilateur', 'j’éteins le ventilateur', 'et allumez le ventilateur', 'allumé le ventilateur', 'on allume le ventilateur',
-        'est-ce que le ventilateur est allumé', 'est-ce que le ventilateur est', 'est-ce que le ventilateur', 'qui a allumé le ventilateur', 'c’était le ventilateur', 'mais le ventilateur est en marche', 'mais le ventilateur',
+        'est-ce que le ventilateur est', 'est-ce que le ventilateur', 'qui a allumé le ventilateur', 'c’était le ventilateur', 'mais le ventilateur est en marche', 'mais le ventilateur',
         'était-ce le ventilateur', 'il était sous le ventilateur', 'était un ventilateur', 'était au ventilateur', 'le ventilateur était',
         'le ventilateur', 'mets le ventilateur', 'allume', 'allume le', 'allume un ventilateur', 'désactive le ventilateur', 'active le ventilateur', 'répare le ventilateur', 'où est le ventilateur',
         'allume le ventilateur de la chambre', 'allume le ventilateur du', 'allume le ventilateur de la cuisine', 'allume le ventilateur et', 'allume le ventilateur et la lumière',
@@ -447,6 +448,61 @@ test('aucune autre phrase ne touche une prise : ni « allume tout », ni une pi�
     assert.equal(understand('allume le ventilateur', { ...PRISES, plugs: [] }).reason, 'Je ne connais pas « ventilateur ».');
     assert.equal(understand('allume le ventilateur de la chambre', PRISES).reason, 'Pas de prise de ce nom à cet endroit. Il y a : Ventilateur (Salon).');
     assert.match(understand('éteins le ventilateur dans dix minutes', PRISES).reason, /je ne sais qu'éteindre une lampe ou une pièce/);
+});
+
+const surPrise = (phrase, maison = PRISES) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.deepEqual([ordre.type, ordre.about], ['question', 'plugs'], `« ${phrase} » : ${JSON.stringify(ordre)}`);
+    return [ordre.asked, ...ordre.plugs.map(({ id }) => id)];
+};
+
+test('demander si une prise tourne, pourquoi et depuis quand', () => {
+    for (const [phrase, attendu] of [
+        ['Pourquoi le ventilateur tourne ?', ['why', 'ventilateur']], ['Pourquoi est-ce que le ventilateur tourne ?', ['why', 'ventilateur']],
+        ['Pourquoi le ventilateur est allumé ?', ['why', 'ventilateur']], ['Pourquoi le ventilateur est-il allumé ?', ['why', 'ventilateur']],
+        ['Pourquoi le ventilateur tourne-t-il ?', ['why', 'ventilateur']],
+        ['Dis-moi pourquoi le déshumidificateur est en marche', ['why', 'sec']], ['Pourquoi tourne le ventilateur ?', ['why', 'ventilateur']],
+        ['Pourquoi le déshumidificateur s’est allumé ?', ['why', 'sec']], ['Pourquoi le ventilo du salon tourne ?', ['why', 'ventilateur']],
+        ['Depuis quand le ventilateur tourne ?', ['since', 'ventilateur']], ['Depuis combien de temps le déshumidificateur est allumé ?', ['since', 'sec']],
+        ['Est-ce que le déshumidificateur est allumé ?', ['on', 'sec']], ['Est-ce que le ventilateur tourne encore ?', ['on', 'ventilateur']],
+        ['Est-ce que le ventilateur est en marche en ce moment ?', ['on', 'ventilateur']], ['Le ventilateur est-il allumé ?', ['on', 'ventilateur']],
+        ['Le ventilateur tourne-t-il ?', ['on', 'ventilateur']], ['Est-ce que le ventilateur est allumé dans le salon ?', ['on', 'ventilateur']],
+        ['Est-ce que le dés humidificateur est éteint ?', ['off', 'sec']], ['Le ventilateur est-il à l’arrêt ?', ['off', 'ventilateur']],
+        ['Dis-moi si le ventilateur est allumé', ['on', 'ventilateur']],
+        ['Est-ce que le ventilateur et le déshumidificateur sont allumés ?', ['on', 'ventilateur', 'sec']],
+    ]) assert.deepEqual(surPrise(phrase), attendu, phrase);
+    for (const phrase of [
+        'le ventilateur tourne', 'le ventilateur est allumé', 'le ventilateur du salon est éteint', 'pourquoi le radiateur tourne', 'est-ce que l’humidificateur est allumé',
+        'est-ce que le ventilateur est cassé', 'pourquoi le ventilateur', 'pourquoi', 'pourquoi la terre tourne', 'est-ce que le ventilateur de la chambre est allumé',
+        'est-ce que le ventilateur et le plafonnier sont allumés', 'pourquoi allume le ventilateur', 'pourquoi tu allumes le ventilateur', 'si le ventilateur tourne',
+        'quand le ventilateur tourne', 'mais le ventilateur tourne',
+    ]) assert.equal(surPrise(phrase), null, phrase);
+    assert.match(understand('le ventilateur tourne', PRISES).reason, /demandez « est-ce que »/);
+    assert.equal(understand('est-ce que le ventilateur de la chambre est allumé', PRISES).reason, 'Pas de prise de ce nom à cet endroit. Il y a : Ventilateur (Salon).');
+    // Deux ventilateurs : la réponse parle des deux, une question ne change rien.
+    const deux = { ...PRISES, plugs: [VENTILATEUR, prise('nuit', 'Ventilateur', 'Chambre', 'fan')] };
+    assert.deepEqual(surPrise('est-ce que le ventilateur est allumé', deux), ['on', 'ventilateur', 'nuit']);
+    assert.deepEqual(surPrise('pourquoi le ventilateur de la chambre tourne', deux), ['why', 'nuit']);
+    // Les questions sur les lampes, et toute la maison sans prise, comme avant.
+    assert.equal(understand('est-ce que le plafonnier est allumé', PRISES).about, 'lamps');
+    assert.equal(understand('est-ce que le ventilateur est allumé', CAPTEURS).type, 'refused');
+});
+
+test('une question ou un constat sur une prise, coupé n’importe où, ne donne jamais d’ordre', () => {
+    for (const phrase of [
+        'pourquoi le ventilateur est allumé dans le salon', 'est-ce que le ventilateur est allumé', 'est-ce que le déshumidificateur est éteint', 'le ventilateur est-il éteint',
+        'depuis combien de temps le ventilateur tourne', 'dis-moi si le ventilateur est allumé', 'le déshumidificateur de la salle de bain est éteint', 'pourquoi le ventilateur s’est allumé',
+    ]) {
+        const mots = phrase.split(' ');
+        for (let debut = 0; debut < mots.length; debut++) {
+            for (let fin = debut + 1; fin <= mots.length; fin++) {
+                const bout = mots.slice(debut, fin).join(' ');
+                const { type } = understand(bout, PRISES);
+                assert.ok(['question', 'refused'].includes(type), `« ${bout} » : ${type}`);
+            }
+        }
+    }
 });
 
 test('plusieurs prises qui s’appellent pareil : la pièce tranche, sinon il demande', () => {
@@ -1864,7 +1920,7 @@ test('une prise obéit à une voix connue ; « allume tout » n’y touche pas',
 
     // Mal entendus, un temps, une question ou un « pas » ne deviennent jamais un ordre immédiat à la seconde écoute.
     reentendu = 'Allume le ventilateur';
-    for (const phrase of ['Allume le ventilateur dans une lame', 'Est-ce que le ventilateur est allumé', 'N’allume pas le ventilateur']) assert.equal((await dire(phrase)).status, 422, phrase);
+    for (const phrase of ['Allume le ventilateur dans une lame', 'Est-ce que le ventilateur est à l’humeur', 'Pourquoi le ventilateur touche', 'Le ventilateur tourne', 'N’allume pas le ventilateur']) assert.equal((await dire(phrase)).status, 422, phrase);
     assert.deepEqual(await enMarche(), []);
 
     const entetes = jeton(lea);
@@ -1876,6 +1932,62 @@ test('une prise obéit à une voix connue ; « allume tout » n’y touche pas',
         mock.timers.reset();
     }
     assert.ok(Prise.findAll().every(({ wanted }) => wanted === null));
+});
+
+test('à la voix, une prise dit pourquoi et depuis quand elle tourne, comme la page Lumos, sans rien commander', async () => {
+    await apprendre(lea, LEA);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    await carte.sync();
+    // Le tour de l'horloge, qui voit la prise éteinte, puis allumée.
+    const tour = async () => { await carte.sync(); Air.run(false); };
+    const reponse = async (phrase) => {
+        const { status, done, missed } = await dire(phrase);
+        assert.deepEqual([status, missed], [202, []], phrase);
+        assert.ok([...Prise.findAll(), ...Lumos.findAll()].every(({ wanted }) => wanted === null), `« ${phrase} » a donné un ordre`);
+        return done;
+    };
+    await tour();
+    assert.equal(await reponse('Pourquoi le ventilateur tourne ?'), "À l'arrêt : Ventilateur.");
+    assert.equal(await reponse('Est-ce que le déshumidificateur est allumé ?'), "Non, à l'arrêt : Déshumidificateur.");
+    assert.equal(await reponse('Est-ce que le déshumidificateur est éteint ?'), "Oui, à l'arrêt : Déshumidificateur.");
+    assert.equal((await dire('Pourquoi le ventilateur tourne ?', INCONNU)).status, 403);
+
+    const entetes = jeton(lea);
+    assert.equal((await dire('Allume le ventilateur')).status, 202);
+    assert.equal((await dire('Pourquoi le ventilateur tourne ?')).done, 'Ventilateur : vient de démarrer.');
+    // La carte prend l'ordre, puis dit qu'il est fait.
+    await tour();
+    await tour();
+    assert.equal(await reponse('Pourquoi le ventilateur tourne ?'), "Ventilateur : à la voix, depuis moins d'une minute.");
+    const vrai = Air.explain;
+    const tourne = (running) => { Air.explain = (plug) => ({ ...plug, running: plug.isActive ? { by: 'rule', measure: null, room: null, isPaused: false, minutes: 40, ...running } : null }); };
+    try {
+        for (const [running, attendu] of [
+            [{ measure: 'temperature', room: 'Salon' }, 'trop chaud, salon, depuis 40 min'], [{ measure: 'humidity', room: 'WC', minutes: 65 }, 'trop humide, WC, depuis 1 h 05'],
+            [{ measure: 'humidity' }, 'trop humide, depuis 40 min'], [{ measure: 'humidity', room: 'Salon', isPaused: true }, 'par une règle, en pause, depuis 40 min'],
+            [{}, 'par une règle, depuis 40 min'], [{ by: 'hand', minutes: 3 * 1440 + 5 }, 'à la main, depuis 3 jours'], [{ by: 'hand', minutes: null }, 'à la main'],
+        ]) {
+            tourne(running);
+            assert.equal(await reponse('Pourquoi le ventilateur tourne ?'), `Ventilateur : ${attendu}.`);
+            assert.equal(await reponse('Est-ce que le ventilateur est allumé ?'), `Oui, en marche. Ventilateur : ${attendu}.`);
+        }
+        assert.equal(await reponse('Depuis quand le ventilateur tourne ?'), 'Ventilateur : à la main, je ne sais pas depuis quand.');
+        assert.equal(await reponse('Est-ce que le ventilateur est éteint ?'), 'Non, en marche. Ventilateur : à la main.');
+        assert.equal(await reponse('Est-ce que le ventilateur et le déshumidificateur sont allumés ?'), "Ventilateur : à la main. À l'arrêt : Déshumidificateur.");
+    } finally {
+        Air.explain = vrai;
+    }
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        assert.equal((await dire('Est-ce que le ventilateur est allumé ?', LEA, { entetes })).done, 'Carte hors ligne, état inconnu : Ventilateur.');
+    } finally {
+        mock.timers.reset();
+    }
+    await carte.sync();
+    assert.deepEqual(carte.plugs.filter((p) => p.isActive).map((p) => p.id), ['ventilateur']);
+    // Mal entendue, puis réécoutée : une réponse, comprise à la seconde écoute.
+    reentendu = 'Pourquoi le ventilateur tourne';
+    assert.match((await dire('Pourquoi le ventilateur touche')).done, /^Ventilateur : à la voix/);
 });
 
 test('« je m’en vais » : tout s’éteint, la porte se verrouille et le robot part, une seule fois', async () => {
