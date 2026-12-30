@@ -35,17 +35,20 @@ const ORDERS_PER_SPEAKER = 12;
 const OFF_TOPIC = 200;
 
 const lamp = (id, name, room = null) => ({ card: 'maison', id, name, room, isActive: true, color: '#ffffff', brightness: 50, wanted: null, isOnline: true });
+const sensor = (room) => ({ card: 'maison', id: room, room, measures: { temperature: 20 }, isOnline: true });
 // Les pièces dont parle Speech-MASSIVE.
 const BIG_HOUSE = {
     lamps: [['Lumière du salon', 'Salon'], ['Lumière de la cuisine', 'Cuisine'], ['Lumière de la chambre', 'Chambre'],
         ['Lumière de la salle de bain', 'Salle de bain'], ['Lampe de bureau', 'Bureau'], ['Lampe de chevet', 'Chambre'],
         ['Lumière du couloir', 'Couloir'], ['Lumière du garage', 'Garage']].map(([name, room], i) => lamp(`l${i}`, name, room)),
     ambiances: [{ id: 'nuit', name: 'Bonne nuit' }, { id: 'film', name: 'Soirée film' }],
+    sensors: ['Salon', 'Cuisine', 'Chambre', 'Salle de bain', 'Bureau'].map(sensor),
 };
 // La maison de la démo, et chaque ordre : écrit, prononcé (sherpa-onnx 2 ne sait plus passer du texte aux sons), et ce qu'il doit y faire.
 const DEMO = {
     lamps: [{ ...lamp('plafond', 'Plafonnier', 'Salon'), color: null, brightness: null }, lamp('chevet', 'Lampe de chevet', 'Chambre'), lamp('bande', 'Bande LED', 'Salon')],
     ambiances: BIG_HOUSE.ambiances,
+    sensors: ['Salon', 'Chambre', 'Salle de bain'].map(sensor),
 };
 const on = { isActive: true };
 const off = { isActive: false };
@@ -113,6 +116,30 @@ const ROOM_ORDERS = [
     ['Éteins le salon et la chambre.', 'etˈɛ̃ lə salˈɔ̃ e la ʃˈɑ̃bʁ.', { plafond: off, bande: off, chevet: off }],
     ['Allume le plafonnier du salon.', 'alˈym lə plafɔnjˈe dy salˈɔ̃.', { plafond: on }],
 ];
+// Le robot aspirateur, le départ, le retour et la température.
+const HOUSE_ORDERS = [
+    ['Lance l’aspirateur.', 'lˈɑ̃s laspiʁatˈœʁ.', 'robot:start'],
+    ['Démarre l’aspirateur.', 'demˈaʁ laspiʁatˈœʁ.', 'robot:start'],
+    ['Passe l’aspirateur.', 'pˈas laspiʁatˈœʁ.', 'robot:start'],
+    ['Lance le robot.', 'lˈɑ̃s lə ʁobˈo.', 'robot:start'],
+    ['Peux-tu lancer l’aspirateur ?', 'pˈø ty lɑ̃sˈe laspiʁatˈœʁ?', 'robot:start'],
+    ['Arrête l’aspirateur.', 'aʁˈɛt laspiʁatˈœʁ.', 'robot:stop'],
+    ['Renvoie l’aspirateur à sa base.', 'ʁɑ̃vwˈa laspiʁatˈœʁ a sa bˈaz.', 'robot:dock'],
+    ['Je m’en vais.', 'ʒə mɑ̃ vˈɛ.', 'absence:true'],
+    ['On s’en va.', 'ɔ̃ sɑ̃ vˈa.', 'absence:true'],
+    ['Active le mode absence.', 'aktˈiv lə mˈɔd absˈɑ̃s.', 'absence:true'],
+    ['Je suis rentré.', 'ʒə sɥi ʁɑ̃tʁˈe.', 'absence:false'],
+    ['Je suis de retour.', 'ʒə sɥi də ʁətˈuʁ.', 'absence:false'],
+    ['Quelle est la température du salon ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ dy salˈɔ̃?', 'température:Salon'],
+    ['Quelle température fait-il dans la chambre ?', 'kˈɛl tɑ̃peʁatˈyʁ fɛtˈil dɑ̃ la ʃˈɑ̃bʁ?', 'température:Chambre'],
+    ['Il fait combien dans le salon ?', 'il fˈɛ kɔ̃bjˈɛ̃ dɑ̃ lə salˈɔ̃?', 'température:Salon'],
+    ['Température de la salle de bain.', 'tɑ̃peʁatˈyʁ də la sˈal də bˈɛ̃.', 'température:Salle de bain'],
+    // Jamais écoutées pendant la mise au point.
+    ['Mets l’aspirateur en marche.', 'mˈɛ laspiʁatˈœʁ ɑ̃ mˈaʁʃ.', 'robot:start'],
+    ['Fais le ménage.', 'fˈɛ lə menˈaʒ.', 'robot:start'],
+    ['Je quitte la maison.', 'ʒə kˈit la mɛzˈɔ̃.', 'absence:true'],
+    ['Quelle est la température de la maison ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ də la mɛzˈɔ̃?', 'température:Salon,Chambre,Salle de bain'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -128,6 +155,18 @@ const TRAPS = [
     ['Ferme la chambre.', 'fˈɛʁm la ʃˈɑ̃bʁ.'], ['Éteins la télé du salon.', 'etˈɛ̃ la telˈe dy salˈɔ̃.'],
     ['Monte la lampe dans la chambre.', 'mˈɔ̃t la lˈɑ̃p dɑ̃ la ʃˈɑ̃bʁ.'], ['Baisse le son dans le salon.', 'bˈɛs lə sˈɔ̃ dɑ̃ lə salˈɔ̃.'],
     ['Monte le son.', 'mˈɔ̃t lə sˈɔ̃.'], ['Je regarde un film ce soir.', 'ʒə ʁəɡˈaʁd œ̃ fˈilm sə swˈaʁ.'],
+    ['J’ai passé l’aspirateur.', 'ʒe pasˈe laspiʁatˈœʁ.'], ['N’arrête pas l’aspirateur.', 'naʁˈɛt pa laspiʁatˈœʁ.'],
+    ['L’aspirateur est cassé.', 'laspiʁatˈœʁ ɛ kasˈe.'], ['Où est l’aspirateur ?', 'u ɛ laspiʁatˈœʁ?'], ['Lance la balle.', 'lˈɑ̃s la bˈal.'],
+    ['Passe le sel.', 'pˈas lə sˈɛl.'], ['Arrête la musique.', 'aʁˈɛt la myzˈik.'], ['Répare l’aspirateur.', 'ʁepˈaʁ laspiʁatˈœʁ.'],
+    ['Je mangeais.', 'ʒə mɑ̃ʒˈɛ.'], ['Je m’en vais me coucher.', 'ʒə mɑ̃ vˈɛ mə kuʃˈe.'], ['Je m’en vais demain.', 'ʒə mɑ̃ vˈɛ dəmˈɛ̃.'],
+    ['Je ne m’en vais pas.', 'ʒə nə mɑ̃ vˈɛ pˈa.'], ['Je parle.', 'ʒə pˈaʁl.'], ['On parle.', 'ɔ̃ pˈaʁl.'], ['Je m’en fais.', 'ʒə mɑ̃ fˈɛ.'],
+    ['Je pars demain.', 'ʒə pˈaʁ dəmˈɛ̃.'], ['Je ne pars pas.', 'ʒə nə pˈaʁ pˈa.'],
+    ['Je pars dans dix minutes.', 'ʒə pˈaʁ dɑ̃ dˈi minˈyt.'], ['Il part.', 'il pˈaʁ.'], ['On s’en lave les mains.', 'ɔ̃ sɑ̃ lˈav le mˈɛ̃.'], ['On s’en fiche.', 'ɔ̃ sɑ̃ fˈiʃ.'],
+    ['Quand je m’en vais.', 'kɑ̃ ʒə mɑ̃ vˈɛ.'], ['Je m’ennuie.', 'ʒə mɑ̃nyˈi.'], ['Désactive le mode absence demain.', 'dezaktˈiv lə mˈɔd absˈɑ̃s dəmˈɛ̃.'],
+    ['Je suis en retard.', 'ʒə sɥi ɑ̃ ʁətˈaʁ.'], ['Je suis rentré tard.', 'ʒə sɥi ʁɑ̃tʁe tˈaʁ.'], ['Elle est rentrée.', 'ɛl ɛ ʁɑ̃tʁˈe.'],
+    ['Baisse la température du salon.', 'bˈɛs la tɑ̃peʁatˈyʁ dy salˈɔ̃.'], ['Quelle est la température dehors ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ dəˈɔʁ?'],
+    ['Quelle est la température de la cuisine ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ də la kɥizˈin?'], ['Il fait chaud dans le salon.', 'il fˈɛ ʃˈo dɑ̃ lə salˈɔ̃.'],
+    ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
 const TAKES = 3;
@@ -266,6 +305,9 @@ function effect(order) {
     if (order.type === 'refused') return null;
     if (order.type === 'ambiance') return order.id;
     if (order.type === 'door') return `porte:${order.action}`;
+    if (order.type === 'robot') return `robot:${order.action}`;
+    if (order.type === 'absence') return `absence:${order.isActive}`;
+    if (order.type === 'temperature') return `température:${order.rooms.join()}`;
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
 }
 const toEffect = (expected) => typeof expected === 'string' ? expected
@@ -306,14 +348,15 @@ async function main() {
     const massive = await readMassive();
 
     // Un nom d'assistant au début n'est pas un ordre de cette maison : on y parle après avoir appuyé sur un bouton.
-    const lights = massive.filter(({ intent, text }) => /^iot_hue/.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
+    const said = (intents) => massive.filter(({ intent, text }) => intents.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: effect(understand(phrase.text, BIG_HOUSE)) }));
-    const clear = lights.filter(({ wanted }) => wanted !== null);
+    const [lights, cleaning] = [said(/^iot_hue/), said(/^iot_cleaning/)];
+    const [clear, clearCleaning] = [lights, cleaning].map((list) => list.filter(({ wanted }) => wanted !== null));
     const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...others, ...spoken, ...reworded, ...inRooms, ...traps];
+    const [spoken, reworded, inRooms, inHouse, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -324,10 +367,13 @@ async function main() {
     print(`Phrases sans rapport, écrites : ${percent(obeyed.length, unrelated.length)} déclenchent un ordre`);
     for (const { text } of obeyed) print(`    « ${text} »`);
     report('Les mêmes, dites par de vraies personnes', clear);
+    print(`\nPhrases d'aspirateur du même jeu, écrites : ${percent(clearCleaning.length, cleaning.length)} donnent un ordre.`);
+    report('Les mêmes, dites par de vraies personnes', clearCleaning);
     report(`Ordres de la démo, dits ${TAKES} fois par quatre voix de synthèse`, spoken);
     report('  dont la porte', spoken.filter(({ wanted }) => wanted.startsWith('porte')));
     report('Les mêmes ordres, dits autrement', reworded);
     report('Les pièces', inRooms);
+    report('Le robot, le départ, le retour et la température', inHouse);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -361,4 +407,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };

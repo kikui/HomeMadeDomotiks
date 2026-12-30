@@ -97,7 +97,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Un vrai robot (Dreame D10 Plus Gen 2) : une classe et une ligne là, rien d'autre à changer. `src/models/robot.model.js` borne
   l'attente à 4 s, garde le dernier état connu et cache le détail des pannes ; `Robot.use(robot)` en change (démo, tests).
 - Commande vocale : `src/models/voix.model.js` (une voix par compte, empreintes en base, jamais de son ni de texte), en quatre morceaux :
-  `src/voix/comprendre.js` (texte → ordre, sans modèle ; `entendre.js` y joint la seconde écoute), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
+  `src/voix/comprendre.js` (texte → ordre, sans modèle, avec `phrases.js` et `mots.js` ; `entendre.js` y joint la seconde écoute), `src/voix/local.js` (lance `ecoute.js`, le processus qui porte les modèles, et
   l'arrête après 10 min sans servir ; 400 Mo de mémoire, 5 à 10 s au premier ordre) et `src/voix/modeles.js` (adresses et empreintes des
   fichiers, dans `API/modeles`, hors dépôt). Modèles absents : l'API marche, la page Lumos ne montre rien de la voix.
   - Un ordre n'est fait que d'une voix apprise (`recognize`, cosinus ≥ `SAME_VOICE`), quel que soit le compte connecté ; seule exception,
@@ -107,6 +107,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Pièces (`lamp.room`, dite par la carte) : `findRooms` les reconnaît à leurs mots exacts (jamais à peu près : « ballon » vaut presque « salon »), et
     `doubtRooms` exige alors la forme d'un ordre, car une pièce se dit dans bien des phrases qui n'en sont pas. Toute façon de parler ajoutée là
     s'ajoute aussi aux phrases refusées de `test/voix.test.js`. Le nom entier d'une lampe (« lumière du salon ») passe avant la pièce.
+  - `src/voix/phrases.js` : robot, départ, retour, température d'une pièce. Des phrases entières (`whole`), écrites comme les rend `wordsOf` (`mots.js` : ni
+    accents, ni lettres doublées, donc « pase », « comence »). Rien ne peut suivre : « je m'en vais me coucher » n'est pas un départ. Le nom exact d'une
+    ambiance passe avant. Une façon de dire de plus : une forme ici, et la phrase normale qui lui ressemble dans les refus de `test/voix.test.js` et dans `TRAPS`.
+    « Quelle est la température ? » sans pièce est refusé exprès : ce peut être le temps dehors.
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`).
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
@@ -199,7 +203,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (dans Lumos, à
-  poser ailleurs tel quel) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
+  poser ailleurs tel quel ; tous les ordres s'y disent, robot et départ compris) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos : ni onglet, ni place dans l'en-tête.
   `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
   `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
 - `Core/porte/` : l'état de la porte, son verrouillage automatique, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. Le bouton

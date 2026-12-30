@@ -321,7 +321,10 @@ Ce qui se dit :
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
 - une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle verrouille aussi la porte si elle le prévoit ;
-- la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte ».
+- la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
+- le robot : « lance l'aspirateur », « arrête l'aspirateur », « renvoie l'aspirateur à sa base », « fais le ménage » ;
+- partir et revenir : « je m'en vais », « on s'en va », « active le mode absence » ; « je suis rentré », « désactive le mode absence », comme les boutons de la page Règles ;
+- la température : « quelle est la température du salon ? », « il fait combien dans la chambre ? », « quelle est la température de la maison ? ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -331,21 +334,32 @@ Une pièce se dit comme la carte l'écrit, au pluriel près : « éteins le salo
 « allume le plafonnier de la chambre ». Dès qu'une pièce est dite, la phrase doit avoir la forme d'un ordre : « il était dans le salon », « le salon est
 allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. « La lampe du salon », s'il y en a plusieurs : la réponse demande laquelle.
 
+Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
+l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
+« Je pars » est refusé : « je parle » s'entend pareil.
+Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pourquoi.
+
 ### Erreurs mesurées
 
 `npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper) :
 
 | | Bon ordre | Rien fait, à redire | Mauvais ordre |
 |---|---|---|---|
-| vraies personnes, 33 phrases de lampes | 94 % (31) | 6 % (2) | 0 |
+| vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
+| vraies personnes, 8 phrases d'aspirateur | 100 % (8) | 0 | 0 |
 | voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 90 % (249) | 10 % (27) | 0 |
 | dont la porte, 48 ordres | 94 % (45) | 6 % (3) | 0 |
 | voix de synthèse, 252 ordres dits autrement | 86 % (217) | 14 % (35) | 0 |
 | voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 97 % (116) | 3 % (4) | 0 |
+| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 87 % (209) | 13 % (31) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 144 phrases pièges (« éteins la radio », « il était dans le salon », « éteins le ballon ») | | 144 | 0 |
+| voix de synthèse, 276 phrases pièges (« éteins la radio », « il était dans le salon », « je m'en vais me coucher ») | | 276 | 0 |
 
 Les 1 915 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
+
+Pour lancer le robot, « fais le ménage » et « mets l'aspirateur en marche » passent le mieux (11 fois sur 12), puis « lance l'aspirateur » (10) ; « passe l'aspirateur »,
+« démarre l'aspirateur » et « lance le robot » sont à redire plus souvent (7). Quatre des vingt phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point : 46 bons ordres sur 48. Une première version acceptait
+« je pars » : 5 « je parle » activaient le mode absence, d'où son refus. Les nouvelles phrases pièges, dites trois fois (396 enregistrements), n'ont ensuite rien déclenché.
 
 Sans la seconde écoute ni les corrections de mots mal entendus, 276 autres enregistrements des mêmes ordres donnaient 37 ordres à redire (13 %) et un mauvais :
 « déverrouille la porte », entendu « je verrouille la porte », la verrouillait. La synthèse tire sa prononciation au sort : une seule prise des 92 ordres
