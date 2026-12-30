@@ -300,7 +300,8 @@ exports.findUntil = function (end) {
     return [...reveils.values()].flatMap((reveil) => {
         const { id, lamp, brightness, minutes, time, skipped, handled, climb } = reveil;
         const tell = (at, moment, state) => ({ at, id, on: moment.slice(0, 10), lamp, brightness, time, state });
-        const rising = climb ? [tell(climb.endsAt.getTime(), climb.moment, 'rising')] : [];
+        // Serveur arrêté trop longtemps : raté, il ne montera plus.
+        const rising = climb && now < climb.endsAt.getTime() + LATE_MS ? [tell(climb.endsAt.getTime(), climb.moment, 'rising')] : [];
         return [...rising, ...days.filter((day) => isPlanned(reveil, day)).map((day) => `${day} ${time}`)
             .filter((moment) => moment > handled && moment !== climb?.moment)
             .flatMap((moment) => {

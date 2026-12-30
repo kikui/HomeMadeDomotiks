@@ -98,7 +98,8 @@ exports.load = async function () {
 exports.findAll = () => [...minuteries.values()].map(toMinuterie);
 
 // Ce qu'elles éteindront d'ici cet instant, dans aucun ordre : [{ at, lamp, room, isLate }]. isLate : l'heure est passée, une carte ne répond pas.
-exports.findUntil = (end) => [...minuteries.values()].filter(({ at }) => at.getTime() <= end).map((minuterie) => {
+// Sans celles qui ont trop de retard : elles n'éteindront plus rien.
+exports.findUntil = (end) => [...minuteries.values()].filter(({ at }) => at.getTime() <= end && Date.now() < at.getTime() + LATE_MS).map((minuterie) => {
     const lamps = lampsOf(minuterie);
     const { at, lamp, room } = minuterie;
     return { at: at.getTime(), lamp, room, isLate: at < Date.now() && (lamps.length === 0 || lamps.some(({ isOnline }) => !isOnline)) };

@@ -350,3 +350,16 @@ test('heure doublée : robot empêché à 02:55, dix minutes d’essais, puis de
     const [late, planned] = ['late', 'planned'].map((etat) => `2030-10-27 02:55 horaire ${etat}`);
     assert.deepEqual(etats, { '00:55': late, '01:04': late, '01:06': planned, '01:54': planned, '01:55': late, '02:04': late, '02:06': '' });
 });
+
+test('l’API revient bien après l’heure : ce qu’elle ne fera plus n’est pas annoncé', async () => {
+    await reveiller('13:00', { days: [2] });
+    await allumer('plafond');
+    await Minuterie.create({ lamp: PLAFOND, minutes: 60 });
+    mock.timers.setTime(MIDI + 45 * MINUTE);
+    await carte.sync();
+    Reveil.run();
+    await Reveil.flush();
+    mock.timers.setTime(MIDI + 90 * MINUTE);
+    await Promise.all([Reveil.load(), Minuterie.load()]);
+    assert.deepEqual(await resume(), []);
+});
