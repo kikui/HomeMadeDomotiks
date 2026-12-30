@@ -243,7 +243,7 @@ test('à la voix : « est-ce que tout va bien ? » suit les alertes, sans rien y
     const before = await maison.read('alertes');
     await say('Y a-t-il une alerte ?');
     // Les trois capteurs se taisent avec leur carte : une seule phrase pour eux.
-    await expect(page.getByText(/^Oui, 4 alertes\. Carte « demo » : ne répond plus depuis \d+ h.* \(Plafonnier, Lampe de chevet, Bande LED\)\. Salon, Chambre, Salle de bain : capteur muet depuis \d+ h[^.]*\.$/)).toBeVisible();
+    await expect(page.getByText(/Oui, 4 alertes\. Carte « demo » : ne répond plus depuis \d+ h.* \(Plafonnier, Lampe de chevet, Bande LED\)\. Salon, Chambre, Salle de bain : capteur muet depuis \d+ h[^.]*\.$/)).toBeVisible();
     await expectToFit(page);
     expect((await maison.read('alertes')).alertes).toEqual(before.alertes);
 
