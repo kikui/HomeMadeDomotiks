@@ -19,6 +19,10 @@ exports.replace = async function (req, res) {
     res.send(await Reveil.replace(req.params.id, req.body));
 };
 
+exports.setSkipped = async function (req, res) {
+    res.send(await Reveil.setSkipped(req.params.id, req.body, Journal.touchedBy(req.user)));
+};
+
 exports.remove = async function (req, res) {
     await Reveil.remove(req.params.id);
     res.sendStatus(204);

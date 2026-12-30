@@ -81,6 +81,9 @@ exports.findAll = async () => (await Ambiance.find().sort({ name: 1 }).collation
 
 exports.exists = async (id) => await Ambiance.exists(byId(id)) !== null;
 
+// Son nom, ou null si elle n'existe plus.
+exports.nameOf = async (id) => (await Ambiance.findOne(byId(id), 'name').lean())?.name ?? null;
+
 exports.create = async function (source) {
     const ambiance = read(source);
     if (await Ambiance.countDocuments() >= MAX_AMBIANCES) fail(409, `${MAX_AMBIANCES} ambiances au plus`);

@@ -1058,6 +1058,12 @@ test('le prochain horaire : une ambiance, le robot, le soleil, et ceux qu’on d
     await Horaire.create({ ambiance: soir, time: 'sunset+15', days: TOUS });
     assert.match(await demande('Qu’est-ce qui est prévu demain ?'), /^Horaires demain, mercredi 16 janvier : 17 h \d\d \(Soir, 15 min après le coucher du soleil\), 23 h \(Bonne nuit\)\.$/);
     assert.match(await demande('À quelle heure est bonne nuit demain ?'), /^Horaire demain, mercredi 16 janvier, à 23 h : Bonne nuit\.$/);
+    // Sauté depuis la page Règles : la voix le sait.
+    const [{ id }] = Horaire.findAll();
+    await Horaire.setSkipped(id, { day: '2030-01-15', isSkipped: true }, {});
+    assert.equal(await demande('À quelle heure est bonne nuit aujourd’hui ?'),
+        "Aucun horaire prévu pour Bonne nuit aujourd'hui, mardi 15 janvier. Coupé ce jour-là : 23 h. Prochain horaire demain, mercredi 16 janvier, à 23 h : Bonne nuit.");
+    await Horaire.setSkipped(id, { day: '2030-01-15', isSkipped: false }, {});
     // Lancé : le suivant est celui de demain.
     mock.timers.setTime(Date.parse('2030-01-15T22:00:30Z'));
     assert.match(await demande('À quelle heure est bonne nuit ?'), /demain, mercredi 16 janvier, à 23 h/);

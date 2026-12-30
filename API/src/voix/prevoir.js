@@ -58,6 +58,8 @@ exports.tellSchedules = async function (question) {
     const isAsked = ({ action, ambiance }) => what === null || (action === what.action && (action === 'robot' || ambiance === what.id));
     return tell(question, {
         noun: 'horaire',
+        skipped: (day) => [...new Set(Horaire.findUntil(day).filter((one) => one.state === 'skipped' && isAsked(one)).map(({ at }) => momentOf(at))
+            .filter((moment) => moment.startsWith(day)).map((moment) => moment.slice(11)))].sort(),
         about: what ? ` pour ${what.name ?? 'le robot aspirateur'}` : '',
         find: (day) => Horaire.findNext(day).filter(isAsked).map(({ moment, time, action, ambiance }) => ({
             moment, name: `${action === 'robot' ? 'robot aspirateur' : names.get(ambiance) ?? 'ambiance supprimée'}${Soleil.isSolar(time) ? `, ${Soleil.textOf(time)}` : ''}`,

@@ -16,6 +16,7 @@ const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Ambiance = require('../src/models/ambiance.model');
 const Horaire = require('../src/models/horaire.model');
+const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const Porte = require('../src/models/porte.model');
 const Robot = require('../src/models/robot.model');
@@ -107,7 +108,7 @@ async function aller(date, { enLigne = true } = {}) {
 
 test('horaires : créer, lister, remplacer, supprimer ; gardés après un redémarrage', async () => {
     const soir = await creer({ days: [7, 1, 3] });
-    assert.deepEqual(soir, { id: soir.id, action: 'ambiance', ambiance: nuit.id, time: '23:00', days: [1, 3, 7], isEnabled: true, last: null });
+    assert.deepEqual(soir, { id: soir.id, action: 'ambiance', ambiance: nuit.id, time: '23:00', days: [1, 3, 7], isEnabled: true, skipped: [], last: null });
     const autre = await creer({ time: '07:05', isEnabled: false });
     assert.deepEqual(await lister(), [soir, autre]);
     const res = await appeler('PUT', `/horaires/${soir.id}`, { ambiance: nuit.id, time: '22:30', days: [5] });
@@ -337,7 +338,7 @@ test('position pas réglée : l’horaire est refusé, sauf éteint ; déjà en 
 // Le 15 janvier 2030 est un mardi ; 10:00 à Paris, 09:00 UTC.
 test('robot : il part à l’heure dite, les jours choisis, une seule fois, même arrêté aussitôt ou API redémarrée', async () => {
     const { id } = await creerRobot({ days: [3, 5] });
-    assert.deepEqual(await lister(), [{ id, action: 'robot', ambiance: null, time: '10:00', days: [3, 5], isEnabled: true, last: null }]);
+    assert.deepEqual(await lister(), [{ id, action: 'robot', ambiance: null, time: '10:00', days: [3, 5], isEnabled: true, skipped: [], last: null }]);
     await Horaire.load();
     await aller('2030-01-16T08:59:59Z');
     assert.equal(nettoie(), false);
@@ -633,4 +634,131 @@ test('aucune lampe joignable et serrure muette : la porte continue d’essayer s
     assert.equal(fermee(), true);
     assert.equal(await probleme(), 'La serrure ne répondait pas');
     console.error.mock.restore();
+});
+
+const [MARDI, MERCREDI] = ['2030-01-15', '2030-01-16'];
+const sauter = (id, day, isSkipped = true) => appeler('PUT', `/horaires/${id}/skipped`, { day, isSkipped });
+async function sauts(id, day, isSkipped) {
+    const res = await sauter(id, day, isSkipped);
+    assert.equal(res.status, 200);
+    return (await res.json()).skipped;
+}
+
+test('« pas de Bonne nuit ce soir » : sauté une seule fois, API redémarrée comprise ; le lendemain il part', async () => {
+    const { id } = await creer();
+    await veiller();
+    await Journal.clear();
+    assert.deepEqual(await sauts(id, MARDI), [MARDI]);
+    assert.deepEqual(await sauts(id, MARDI), [MARDI], 'deux fois : pareil');
+    const { events } = await Journal.read({ id: 'x', isAdmin: true });
+    assert.deepEqual(events.map(({ text, how }) => [text, how]), [['Horaire sauté, mardi 15 janvier, 23:00 : ambiance « Bonne nuit »', 'Au doigt']]);
+
+    await Horaire.load();
+    assert.deepEqual((await lister())[0].skipped, [MARDI]);
+    for (const heure of ['22:00:01', '22:05:00', '22:09:59']) assert.equal(await aller(`2030-01-15T${heure}Z`), false, heure);
+    assert.equal(fermee(), false);
+    assert.deepEqual((await lister())[0], { id, action: 'ambiance', ambiance: nuit.id, time: '23:00', days: TOUS, isEnabled: true, skipped: [], last: null });
+    // Redémarré après l'heure : pas pris pour un retard.
+    await Horaire.load();
+    assert.equal(await aller('2030-01-15T22:09:59Z'), false);
+    assert.equal(await aller('2030-01-16T22:00:01Z'), true);
+});
+
+test('rétabli avant l’heure : il part, même API redémarrée entre-temps', async () => {
+    const { id } = await creer();
+    await veiller();
+    await sauts(id, MARDI);
+    await Horaire.load();
+    assert.deepEqual(await sauts(id, MARDI, false), []);
+    await Horaire.load();
+    assert.deepEqual((await lister())[0].skipped, []);
+    assert.equal(await aller('2030-01-15T22:00:01Z'), true);
+});
+
+test('sauter ou rétablir trop tard, un autre jour, ou un horaire éteint : refusé, sans rien lancer', async () => {
+    const { id } = await creer({ days: [2, 4] });
+    const statut = async (...saut) => (await sauter(...saut)).status;
+    assert.equal(await statut(id, MERCREDI), 409);
+    assert.equal(await statut(id, '2030-01-10'), 409, 'déjà passé');
+    for (const corps of [undefined, {}, { day: 'demain', isSkipped: true }, { day: '2030-02-30', isSkipped: true }, { day: { $ne: 1 }, isSkipped: true }, { day: MARDI }, { day: MARDI, isSkipped: 'oui' }]) {
+        assert.equal((await appeler('PUT', `/horaires/${id}/skipped`, corps)).status, 400, JSON.stringify(corps));
+    }
+    for (const inconnu of ['0123456789abcdef01234567', 'x']) assert.equal(await statut(inconnu, MARDI), 404);
+    assert.equal((await appeler('PUT', `/horaires/${id}/skipped`, { day: MARDI, isSkipped: true }, {})).status, 401);
+    const eteint = await creer({ isEnabled: false });
+    assert.equal(await statut(eteint.id, MARDI), 409);
+
+    // Sauté, puis l'heure passe : le rétablir le ferait partir en retard.
+    await veiller();
+    await sauts(id, MARDI);
+    assert.equal(await aller('2030-01-15T22:00:00Z'), false);
+    assert.equal(await statut(id, MARDI, false), 409);
+    assert.equal(await aller('2030-01-15T22:01:00Z'), false);
+    // Parti : plus rien à sauter.
+    assert.equal(await aller('2030-01-17T22:00:01Z'), true);
+    assert.equal(await statut(id, '2030-01-17'), 409);
+});
+
+test('robot empêché à l’heure dite : sauter arrête les essais', async () => {
+    const { id } = await creerRobot();
+    robot.block('Bloqué');
+    await aller('2030-01-16T09:00:00Z');
+    assert.equal((await lister())[0].last.problem, 'Robot bloqué : Bloqué');
+    await sauts(id, MERCREDI);
+    robot.release();
+    await aller('2030-01-16T09:01:00Z');
+    assert.equal(nettoie(), false);
+    await aller('2030-01-17T09:00:00Z');
+    assert.equal(nettoie(), true);
+});
+
+test('d’après le soleil : le jour sauté est celui du coucher, même si l’heure passe minuit', async (t) => {
+    t.mock.property(config, 'POSITION', { latitude: 48.85, longitude: -80 });
+    const { id } = await creerRobot({ time: 'sunset+180' });
+    // Le coucher y est à 22 h 50 environ, heure de Paris : trois heures après, c'est mercredi.
+    await sauts(id, MARDI);
+    const prochain = Horaire.findNext()[0].moment;
+    assert.match(prochain, /^2030-01-17 0[12]:/);
+    await aller('2030-01-16T02:00:00Z');
+    assert.equal(nettoie(), false);
+});
+
+test('modifier l’horaire garde le jour sauté ; le prochain lancement est cherché après les jours sautés', async () => {
+    const { id } = await creer({ days: [2] });
+    for (const day of [MARDI, '2030-01-22', '2030-01-29']) await sauts(id, day);
+    assert.equal(Horaire.findNext()[0].moment, '2030-02-05 23:00');
+    const { skipped } = await (await appeler('PUT', `/horaires/${id}`, { ambiance: nuit.id, time: '22:30', days: [2] })).json();
+    assert.deepEqual(skipped, [MARDI, '2030-01-22', '2030-01-29']);
+    await veiller();
+    assert.equal(await aller('2030-01-15T21:30:01Z'), false);
+});
+
+test('jours sautés : 31 à venir au plus, et les jours passés ne s’accumulent pas', async () => {
+    const { id } = await creer();
+    const jour = (n) => new Date(Date.parse(MARDI) + n * JOUR).toISOString().slice(0, 10);
+    for (let n = 0; n < 31; n++) await sauts(id, jour(n));
+    assert.equal((await sauter(id, jour(31))).status, 409);
+    mock.timers.setTime(Date.parse('2030-01-17T12:00:00Z'));
+    assert.equal((await sauts(id, jour(31))).length, 30);
+    const { skipped } = await mongoose.connection.collection('horaires').findOne();
+    assert.deepEqual([skipped.length, skipped[0], skipped.at(-1)], [31, jour(1), jour(31)]);
+});
+
+test('base en panne : le saut est refusé et l’horaire part ; un saut demandé pendant le lancement arrive trop tard', async (t) => {
+    const { id } = await creer();
+    await veiller();
+    const panne = t.mock.method(mongoose.model('horaires'), 'findOneAndUpdate', () => ({ lean: async () => { throw new Error('base arrêtée'); } }));
+    const muet = t.mock.method(console, 'error', () => {});
+    assert.equal((await sauter(id, MARDI)).status, 500);
+    panne.mock.restore();
+    muet.mock.restore();
+    assert.deepEqual((await lister())[0].skipped, []);
+    mock.timers.setTime(Date.parse('2030-01-15T22:00:01Z'));
+    await carte.sync();
+    const lancement = Horaire.run();
+    await assert.rejects(Horaire.setSkipped(id, { day: MARDI, isSkipped: true }), { status: 409 });
+    await lancement;
+    await carte.sync();
+    await carte.sync();
+    assert.equal(allumee(), false);
 });

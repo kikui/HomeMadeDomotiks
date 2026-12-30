@@ -1,7 +1,7 @@
 // Les horaires : une ambiance ou le robot aspirateur, lancés seuls, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
 // Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
 const mongoose = require('mongoose');
-const { firstDateOf, isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
+const { dayText, firstDateOf, isDay, isDays, momentOf, shiftDay, weekday } = require('../helpers/clock');
 const fail = require('../helpers/fail');
 const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
@@ -16,6 +16,7 @@ const MAX_HORAIRES = 50;
 // API arrêtée ou robot empêché à l'heure dite : le lancement part encore si le retard ne dépasse pas ce délai. De même pour les lampes dont la carte ne répondait pas.
 const LATE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
+const MAX_SKIPPED = 31;
 
 const Horaire = mongoose.model('horaires', new mongoose.Schema({
     // Ce qui se lance : « ambiance » ou « robot ».
@@ -27,6 +28,8 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
     // 1 : lundi … 7 : dimanche.
     days: { type: [Number], required: true },
     isEnabled: { type: Boolean, required: true },
+    // Les jours à sauter, « AAAA-MM-JJ » : ceux de days, même si le soleil fait tomber l'heure le lendemain. Les derniers passés y restent.
+    skipped: { type: [String], default: [] },
     // « AAAA-MM-JJ HH:MM » : tout ce qui était prévu jusque-là est réglé, lancé ou passé.
     handled: { type: String, required: true },
     // Le dernier lancement, ou null. problem : ce qui n'a pas suivi, ou null.
@@ -36,16 +39,16 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
     late: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { versionKey: false }));
 
-// id → horaire, avec nextTryAt et failed, le dernier moment dont l'échec est au journal (en mémoire seulement).
+// id → horaire, avec nextTryAt, failed, le dernier moment dont l'échec est au journal, et launching, celui qui part à l'instant (en mémoire seulement).
 const horaires = new Map();
 let isRunning = false;
 // Au démarrage, attendre les cartes : l'ambiance ne réglerait que les lampes déjà annoncées.
 let startsAt = 0;
 
-// Sans action : enregistré avant que le robot ait ses horaires.
-function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handled, last, late }) {
+// Sans action, ou sans skipped : enregistré par une version d'avant.
+function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, skipped = [], handled, last, late }) {
     const horaire = {
-        id: _id.toString(), action, ambiance, time, days: [...days], isEnabled, handled, nextTryAt: 0,
+        id: _id.toString(), action, ambiance, time, days: [...days], isEnabled, skipped: [...skipped], handled, nextTryAt: 0,
         last: last && { at: last.at, problem: last.problem ?? null },
         late: late ? { ...late, lamps: Rattrapage.recall(late.lamps) } : null,
     };
@@ -53,8 +56,19 @@ function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handl
     return toHoraire(horaire);
 }
 
-const toHoraire = ({ id, action, ambiance, time, days, isEnabled, last }) =>
-    ({ id, action, ambiance, time, days, isEnabled, last: last && { at: last.at.toISOString(), problem: last.problem } });
+// Sauté, et pas encore passé.
+function isSkipAhead({ time, handled }, day) {
+    const moment = Soleil.momentOn(day, time);
+    return moment !== null && moment > momentOf(Date.now()) && moment > handled;
+}
+
+const toHoraire = (horaire) => {
+    const { id, action, ambiance, time, days, isEnabled, skipped, last } = horaire;
+    return {
+        id, action, ambiance, time, days, isEnabled, skipped: skipped.filter((day) => days.includes(weekday(day)) && isSkipAhead(horaire, day)),
+        last: last && { at: last.at.toISOString(), problem: last.problem },
+    };
+};
 
 async function read(source) {
     const { action = 'ambiance', ambiance = null, time, days, isEnabled = true } = source ?? {};
@@ -99,6 +113,37 @@ exports.remove = async function (id) {
     horaires.delete(id);
 };
 
+// Saute un seul lancement, ou le rétablit. day : le jour réglé (« AAAA-MM-JJ »). Un lancement en retard se saute encore, mais ne se rétablit plus : il
+// partirait aussitôt. by : comment et par qui, pour le journal.
+exports.setSkipped = async function (id, { day, isSkipped } = {}, by) {
+    if (!isDay(day)) fail(400, 'day : un jour AAAA-MM-JJ');
+    if (typeof isSkipped !== 'boolean') fail(400, 'isSkipped : true ou false');
+    const horaire = found(horaires.get(id));
+    const { time, days, isEnabled, handled, launching, skipped } = horaire;
+    const moment = isEnabled && days.includes(weekday(day)) ? Soleil.momentOn(day, time) : null;
+    if (!moment) fail(409, "Cet horaire n'est pas prévu ce jour-là");
+    if (moment <= handled || moment === launching || moment <= momentOf(Date.now() - (isSkipped ? LATE_MS : 0))) fail(409, "Trop tard : l'heure de cet horaire est passée");
+    if (skipped.includes(day) === isSkipped) return toHoraire(horaire);
+    if (isSkipped && skipped.filter((one) => isSkipAhead(horaire, one)).length >= MAX_SKIPPED) fail(409, `${MAX_SKIPPED} jours sautés au plus`);
+    // Avant d'attendre la base : l'heure peut arriver entre-temps.
+    const setDay = (one, isIn) => { one.skipped = [...one.skipped.filter((known) => known !== day), ...(isIn ? [day] : [])].sort(); };
+    setDay(horaire, isSkipped);
+    try {
+        // $slice : les jours passés s'en vont d'eux-mêmes, les plus anciens d'abord.
+        found(await Horaire.findOneAndUpdate(byId(id), isSkipped
+            ? { $push: { skipped: { $each: [day], $sort: 1, $slice: -MAX_SKIPPED } } } : { $pull: { skipped: day } }).lean());
+    } catch (err) {
+        setDay(horaire, !isSkipped);
+        throw err;
+    }
+    // Remplacé pendant ce temps : la base a pu être relue juste avant.
+    const current = found(horaires.get(id));
+    setDay(current, isSkipped);
+    const what = current.action === 'robot' ? 'robot aspirateur' : `ambiance « ${await Ambiance.nameOf(current.ambiance) ?? 'supprimée'} »`;
+    Journal.note({ text: `Horaire ${isSkipped ? 'sauté' : 'rétabli'}, ${dayText(day)}, ${Soleil.textOf(current.time)} : ${what}`, ...by });
+    return toHoraire(current);
+};
+
 // Une ambiance supprimée emporte ses horaires.
 exports.forgetAmbiance = async function (ambiance) {
     await Horaire.deleteMany({ ambiance });
@@ -106,33 +151,35 @@ exports.forgetAmbiance = async function (ambiance) {
 };
 
 // Le moment prévu qui vient d'arriver et n'est pas encore réglé, ou null.
-function dueMoment({ time, days, isEnabled, handled }, from, now) {
+function dueMoment({ time, days, isEnabled, skipped, handled }, from, now) {
     if (!isEnabled) return null;
     // La veille aussi : le délai de retard peut passer minuit, et « 3 h après le coucher » aussi. Le lendemain : « 3 h avant
     // le lever ». Au passage à l'heure d'été, 02:30 n'existe pas, mais tombe bien entre 01:50 et 03:00.
     const today = now.slice(0, 10);
     const due = [today, shiftDay(today, -1), shiftDay(today, 1)]
-        .filter((day) => days.includes(weekday(day)))
+        .filter((day) => days.includes(weekday(day)) && !skipped.includes(day))
         .map((day) => Soleil.momentOn(day, time))
         .find((moment) => moment && moment > from && moment <= now);
     return due && due > handled ? due : null;
 }
 
-// Les prochains lancements, dans l'ordre : [{ moment, time, action, ambiance }]. day null : le prochain de chaque horaire ; sinon, ceux qui
+// Les prochains lancements, sans les jours sautés, dans l'ordre : [{ moment, time, action, ambiance }]. day null : le prochain de chaque horaire ; sinon, ceux qui
 // tombent ce jour-là, « 3 h après le coucher » de la veille compris.
 exports.findNext = function (day = null) {
     const now = momentOf(Date.now());
     const from = shiftDay(day ?? now.slice(0, 10), -1);
-    const around = Array.from({ length: day ? 3 : 10 }, (_, i) => shiftDay(from, i));
-    return [...horaires.values()].filter(({ isEnabled }) => isEnabled).flatMap(({ time, days, action, ambiance, handled }) => {
-        const moments = around.filter((one) => days.includes(weekday(one))).map((one) => Soleil.momentOn(one, time))
+    return [...horaires.values()].filter(({ isEnabled }) => isEnabled).flatMap(({ time, days, action, ambiance, skipped, handled }) => {
+        // Autant de semaines de plus que de jours sautés, au pire.
+        const around = Array.from({ length: day ? 3 : 10 + 7 * skipped.length }, (_, i) => shiftDay(from, i));
+        const moments = around.filter((one) => days.includes(weekday(one)) && !skipped.includes(one)).map((one) => Soleil.momentOn(one, time))
             .filter((moment) => moment && moment > now && moment > handled && (!day || moment.startsWith(day)));
         return moments.slice(0, 1).map((moment) => ({ moment, time, action, ambiance }));
     }).sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
 };
 
-// Tout ce qui se lancera d'ici la fin de ce jour (« AAAA-MM-JJ »), dans aucun ordre : [{ at, action, ambiance, time, isLate }]. isLate :
-// l'heure est passée, le lancement a échoué et se réessaie. Ne change rien.
+// Tout ce qui se lancera d'ici la fin de ce jour (« AAAA-MM-JJ »), dans aucun ordre : [{ at, id, on, action, ambiance, time, state }]. on : le
+// jour réglé, à rendre à setSkipped. state : « planned », « skipped » (sauté) ou « late » (l'heure est passée, le lancement a échoué et se réessaie).
+// Ne change rien.
 exports.findUntil = function (lastDay) {
     const [now, from] = [momentOf(Date.now()), momentOf(Date.now() - LATE_MS)];
     const today = now.slice(0, 10);
@@ -140,12 +187,15 @@ exports.findUntil = function (lastDay) {
     const around = [];
     for (let day = shiftDay(today, -1); day <= shiftDay(lastDay, 1); day = shiftDay(day, 1)) around.push(day);
     return [...horaires.values()].filter(({ isEnabled }) => isEnabled).flatMap((horaire) => {
-        const { time, days, action, ambiance, handled, failed } = horaire;
-        const tell = (moment, isLate) => ({ at: firstDateOf(moment), action, ambiance, time, isLate });
+        const { id, time, days, action, ambiance, skipped, handled, failed } = horaire;
         const late = dueMoment(horaire, from, now);
-        const ahead = around.filter((day) => days.includes(weekday(day))).map((day) => Soleil.momentOn(day, time))
-            .filter((moment) => moment && moment > now && moment > handled && moment.slice(0, 10) <= lastDay);
-        return [...(late && late === failed ? [tell(late, true)] : []), ...ahead.map((moment) => tell(moment, false))];
+        return around.filter((day) => days.includes(weekday(day))).flatMap((on) => {
+            const moment = Soleil.momentOn(on, time);
+            const isAhead = moment && moment > now && moment > handled && moment.slice(0, 10) <= lastDay;
+            const isLate = moment && moment === late && late === failed;
+            if (!isAhead && !isLate) return [];
+            return [{ at: firstDateOf(moment), id, on, action, ambiance, time, state: isLate ? 'late' : skipped.includes(on) ? 'skipped' : 'planned' }];
+        });
     });
 };
 
@@ -223,6 +273,7 @@ function catchUp(horaire, from) {
 async function launch(horaire, moment) {
     const at = new Date();
     const how = howOf(horaire);
+    horaire.launching = moment;
     try {
         // Un essai toutes les 30 secondes : au journal, le premier échec et le succès, pas chaque essai.
         const { problem, late = null, after } = await LAUNCHES[horaire.action](horaire, how, horaire.failed === moment, moment);
@@ -236,6 +287,8 @@ async function launch(horaire, moment) {
         horaire.failed = moment;
         horaire.nextTryAt = Date.now() + RETRY_MS;
         await note(horaire, { last: { at, problem: err.status ? err.message : 'Panne du serveur ou de sa base' } });
+    } finally {
+        horaire.launching = null;
     }
 }
 

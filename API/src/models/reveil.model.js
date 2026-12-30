@@ -222,7 +222,7 @@ function putOut(reveil) {
 }
 
 function skip(reveil, day) {
-    if (reveil.climb) putOut(reveil);
+    if (reveil.climb?.moment.startsWith(day)) putOut(reveil);
     change(reveil, { skipped: [...new Set([...reveil.skipped, day])].filter((one) => one >= shiftDay(today(), -1)).sort() });
 }
 
@@ -290,7 +290,7 @@ exports.findNext = function (day = null) {
         return next ? [...rising, { moment: `${next} ${time}`, lamp, isRising: false }] : rising;
     }).sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
 };
-// Tout ce qui montera d'ici cet instant, dans aucun ordre : [{ at, endsAt, lamp, brightness, time, state }]. at : la première lueur, ou, s'il
+// Tout ce qui montera d'ici cet instant, dans aucun ordre : [{ at, id, on, lamp, brightness, time, state }]. on : son jour, à rendre à setSkipped. at : la première lueur, ou, s'il
 // monte déjà (« rising »), son heure. « late » : elle aurait dû commencer, sa carte ne répond pas ; « skipped » : jour sauté. Ne change rien.
 exports.findUntil = function (end) {
     const now = Date.now();
@@ -298,18 +298,18 @@ exports.findUntil = function (end) {
     // La montée du dernier jour peut être celle d'un réveil du lendemain.
     for (let day = shiftDay(today(), -1); day <= shiftDay(momentOf(end).slice(0, 10), 1); day = shiftDay(day, 1)) days.push(day);
     return [...reveils.values()].flatMap((reveil) => {
-        const { lamp, brightness, minutes, time, skipped, handled, climb } = reveil;
-        const tell = (at, endsAt, state) => ({ at, endsAt, lamp, brightness, time, state });
-        const rising = climb ? [tell(climb.endsAt.getTime(), climb.endsAt.getTime(), 'rising')] : [];
+        const { id, lamp, brightness, minutes, time, skipped, handled, climb } = reveil;
+        const tell = (at, moment, state) => ({ at, id, on: moment.slice(0, 10), lamp, brightness, time, state });
+        const rising = climb ? [tell(climb.endsAt.getTime(), climb.moment, 'rising')] : [];
         return [...rising, ...days.filter((day) => isPlanned(reveil, day)).map((day) => `${day} ${time}`)
             .filter((moment) => moment > handled && moment !== climb?.moment)
             .flatMap((moment) => {
                 const endsAt = dateOf(moment);
                 const at = endsAt - minutes * MINUTE_MS;
                 if (at > end) return [];
-                if (skipped.includes(moment.slice(0, 10))) return endsAt > now ? [tell(at, endsAt, 'skipped')] : [];
+                if (skipped.includes(moment.slice(0, 10))) return endsAt > now ? [tell(at, moment, 'skipped')] : [];
                 if (now >= endsAt + LATE_MS) return [];
-                return [tell(at, endsAt, at < now && !Lumos.isCardOnline(lamp.card) ? 'late' : 'planned')];
+                return [tell(at, moment, at < now && !Lumos.isCardOnline(lamp.card) ? 'late' : 'planned')];
             })];
     });
 };
@@ -338,6 +338,29 @@ exports.skipDay = function (day, by) {
         exports.flush();
     }
     return times;
+};
+
+// Saute un seul réveil ce jour-là, ou le rétablit. S'il monte déjà, il s'arrête et sa lampe s'éteint. by : comment et par qui, pour le journal.
+exports.setSkipped = async function (id, { day, isSkipped } = {}, by) {
+    if (!isDay(day)) fail(400, 'day : un jour AAAA-MM-JJ');
+    if (typeof isSkipped !== 'boolean') fail(400, 'isSkipped : true ou false');
+    const reveil = found(reveils.get(id));
+    if (!isPlanned(reveil, day)) fail(409, "Ce réveil n'est pas prévu ce jour-là");
+    const moment = `${day} ${reveil.time}`;
+    const isRising = reveil.climb?.moment === moment;
+    // Carte muette, il peut encore commencer un peu après l'heure : il se saute, mais ne se rétablit plus.
+    const isPast = isSkipped ? Date.now() >= dateOf(moment) + LATE_MS : moment <= momentOf(Date.now());
+    if (!isRising && (isPast || moment <= reveil.handled)) fail(409, "Trop tard : l'heure de ce réveil est passée");
+    if (reveil.skipped.includes(day) !== isSkipped) {
+        if (isSkipped && reveil.skipped.filter((one) => one >= today()).length >= MAX_SKIPPED) fail(409, `${MAX_SKIPPED} jours sautés au plus`);
+        if (isSkipped) skip(reveil, day);
+        else change(reveil, { skipped: reveil.skipped.filter((one) => one !== day) });
+        Journal.note({ text: `Réveil ${isSkipped ? 'sauté' : 'rétabli'}, ${dayText(day)} à ${reveil.time} : ${Lumos.nameOf(reveil.lamp)}`, ...by });
+        await exports.flush();
+        // Une écriture déjà commencée a pu passer avant ce changement.
+        if (dirty.has(id)) await exports.flush();
+    }
+    return toReveil(reveil);
 };
 
 // Ceux qui montent en ce moment : arrêtés, lampe éteinte. Rend leurs heures.

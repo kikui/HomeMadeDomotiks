@@ -6,6 +6,7 @@ const { loggedIn } = require('../helpers/user.middleware');
 router.get('/', loggedIn, horaireController.getAll);
 router.post('/', loggedIn, horaireController.create);
 router.put('/:id', loggedIn, horaireController.replace);
+router.put('/:id/skipped', loggedIn, horaireController.setSkipped);
 router.delete('/:id', loggedIn, horaireController.remove);
 
 module.exports = router;

@@ -94,20 +94,20 @@ test('rien de prévu ; sans connexion 401', async () => {
 });
 
 test('horaires, réveils, minuteries et pauses, dans l’ordre, avec de quoi les nommer', async () => {
-    const bonneNuit = { kind: 'horaire', time: '23:00', state: 'planned', action: 'ambiance', ambiance: nuit.id, moment: '23:00' };
-    await lancer(nuit, '23:00');
-    await lancerRobot('10:00', [3]);
-    await reveiller('07:00');
+    const bonneNuit = { kind: 'horaire', time: '23:00', state: 'planned', id: '', action: 'ambiance', ambiance: nuit.id, moment: '23:00' };
+    bonneNuit.id = (await lancer(nuit, '23:00')).id;
+    const { id: propre } = await lancerRobot('10:00', [3]);
+    const { id: reveil } = await reveiller('07:00');
     await allumer('plafond');
     await Minuterie.create({ lamp: PLAFOND, minutes: 90 });
     await Pause.start('Salon', 180, {});
     assert.deepEqual(await lire(), { today: '2030-01-15', isAway: false, events: [
         { kind: 'minuterie', day: '2030-01-15', time: '13:30', state: 'planned', lamp: PLAFOND, room: null },
         { kind: 'pause', day: '2030-01-15', time: '15:00', state: 'planned', room: 'Salon' },
-        { ...bonneNuit, day: '2030-01-15' },
-        { kind: 'reveil', day: '2030-01-16', time: '06:30', state: 'planned', lamp: BANDE, brightness: 80, until: '07:00' },
-        { kind: 'horaire', day: '2030-01-16', time: '10:00', state: 'planned', action: 'robot', ambiance: null, moment: '10:00' },
-        { ...bonneNuit, day: '2030-01-16' },
+        { ...bonneNuit, day: '2030-01-15', on: '2030-01-15' },
+        { kind: 'reveil', day: '2030-01-16', time: '06:30', state: 'planned', id: reveil, on: '2030-01-16', lamp: BANDE, brightness: 80, until: '07:00' },
+        { kind: 'horaire', day: '2030-01-16', time: '10:00', state: 'planned', id: propre, on: '2030-01-16', action: 'robot', ambiance: null, moment: '10:00' },
+        { ...bonneNuit, day: '2030-01-16', on: '2030-01-16' },
     ] });
 });
 
@@ -243,4 +243,27 @@ test('changement d’heure : l’heure sautée part à 03:00, l’heure doublée
     // La montée commence au second passage de 02:40, une demi-heure avant 03:10.
     await reveiller('03:10', { days: [7] });
     assert.deepEqual(await resume(), ['2030-10-27 02:50 horaire planned', '2030-10-27 02:40 reveil planned']);
+});
+
+test('horaire ou réveil sauté : reste dans la liste, dit comme tel, et se rétablit avec ce qu’elle donne', async () => {
+    await lancer(nuit, '23:00');
+    // Mercredi soir pour jeudi : le jour à sauter est celui de l'heure, pas celui de la première lueur.
+    await reveiller('00:15', { days: [4] });
+    const attendu = (etat) => [`2030-01-15 23:00 horaire ${etat}`, '2030-01-16 23:00 horaire planned', `2030-01-16 23:45 reveil ${etat}`];
+    assert.deepEqual(await resume(), attendu('planned'));
+    const [soir, , reveil] = (await lire()).events;
+    assert.deepEqual([soir.on, reveil.on], ['2030-01-15', '2030-01-17']);
+    for (const [isSkipped, etat] of [[true, 'skipped'], [false, 'planned'], [true, 'skipped']]) {
+        for (const { kind, id, on } of [soir, reveil]) {
+            const res = await fetch(`${url}/api/v1/${kind}s/${id}/skipped`, {
+                method: 'PUT', headers: { ...connexion(), 'Content-Type': 'application/json' }, body: JSON.stringify({ day: on, isSkipped }),
+            });
+            assert.equal(res.status, 200);
+        }
+        assert.deepEqual(await resume(), attendu(etat));
+        await Promise.all([Horaire.load(), Reveil.load()]);
+        assert.deepEqual(await resume(), attendu(etat), 'après un redémarrage');
+    }
+    mock.timers.setTime(Date.parse('2030-01-15T22:00:00Z'));
+    assert.ok(!(await resume()).some((line) => line.startsWith('2030-01-15')), 'l’heure passée, il n’y est plus');
 });

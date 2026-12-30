@@ -52,6 +52,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /regles/pause` | compte connecté | mettre en pause les règles d'une pièce pour un temps choisi, ou les reprendre |
 | `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance ou le robot |
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
+| `PUT /horaires/:id/skipped`, `PUT /reveils/:id/skipped` | compte connecté | sauter un seul jour, ou le rétablir |
 | `GET /reveils`, `POST /reveils` | compte connecté | lister, créer les réveils en lumière |
 | `PUT /reveils/:id`, `DELETE /reveils/:id` | compte connecté | remplacer en entier, supprimer |
 | `POST /regles/pause/confirm` | compte connecté | confirmer la pause proposée par une phrase (`proposal` de `POST /voix/ordre`) |
@@ -246,11 +247,12 @@ Une ambiance ou le robot aspirateur se lance seul, à heure fixe ou d'après le 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/horaires \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"ambiance":"…","time":"23:00","days":[1,2,3,4,5]}'
-# {"id":"…","action":"ambiance","ambiance":"…","time":"23:00","days":[1,2,3,4,5],"isEnabled":true,"last":null}
+# {"id":"…","action":"ambiance","ambiance":"…","time":"23:00","days":[1,2,3,4,5],"isEnabled":true,"skipped":[],"last":null}
 ```
 
 - `action` : `ambiance` (par défaut) ou `robot` ; `ambiance` : l'identifiant d'une ambiance, `null` pour le robot ; `time` : à l'heure de la maison (`TIME_ZONE`), ou [d'après le soleil](#suivre-le-soleil) ; `days` : de 1 (lundi) à 7 (dimanche) ;
 - `isEnabled` : `true` par défaut ;
+- `skipped` : les jours sautés à venir ([sauter une seule fois](#sauter-une-seule-fois)) ; un `PUT` de l'horaire les garde ;
 - `last` : le dernier lancement, `{"at":"…","problem":null}` ; `problem` dit ce qui n'a pas suivi.
 
 Le lancement se fait une fois par jour choisi : un robot arrêté à la main ne repart pas. API arrêtée ou robot
@@ -310,17 +312,35 @@ curl http://127.0.0.1:7000/api/v1/prevu -H 'Authorization: Bearer …'
 # {"today":"2030-01-15","isAway":false,"events":[
 #   {"kind":"minuterie","day":"2030-01-15","time":"13:30","state":"planned","lamp":{"card":"demo","id":"plafond"},"room":null},
 #   {"kind":"pause","day":"2030-01-15","time":"15:00","state":"planned","room":"Salon"},
-#   {"kind":"horaire","day":"2030-01-15","time":"17:36","state":"planned","action":"ambiance","ambiance":"…","moment":"sunset+15"},
-#   {"kind":"reveil","day":"2030-01-16","time":"06:30","state":"planned","lamp":{"card":"demo","id":"bande"},"brightness":80,"until":"07:00"}]}
+#   {"kind":"horaire","day":"2030-01-15","time":"17:36","state":"planned","id":"…","on":"2030-01-15","action":"ambiance","ambiance":"…","moment":"sunset+15"},
+#   {"kind":"reveil","day":"2030-01-16","time":"06:30","state":"planned","id":"…","on":"2030-01-16","lamp":{"card":"demo","id":"bande"},"brightness":80,"until":"07:00"}]}
 ```
 
 - `day` et `time` : à l'heure de la maison (`TIME_ZONE`), soleil du jour et changement d'heure compris ; `moment` : l'heure telle qu'elle est réglée ;
 - un réveil est annoncé à sa première lueur ; `until` est son heure ;
-- `state` : `planned` ; `late`, l'heure est passée et la maison réessaie (carte muette, robot empêché) ; pour un réveil, `rising` (il monte, `time` est alors son heure) ou `skipped` (jour sauté) ;
+- `state` : `planned` ; `late`, l'heure est passée et la maison réessaie (carte muette, robot empêché) ; `skipped`, horaire ou réveil sauté ce jour-là ; `rising`, réveil qui monte (`time` est alors son heure) ;
+- `id` et `on` : l'horaire ou le réveil, et le jour à donner pour le [sauter](#sauter-une-seule-fois) ;
 - `isAway` : mode absence ; les horaires et les réveils passent leur tour et ne sont pas dans la liste.
 
 N'y sont pas : les règles, qui attendent une arrivée, la présence simulée du mode absence, le verrouillage automatique de la porte (page Porte), et les lampes d'une
 ambiance déjà partie qui attendent leur carte (`problem` de l'horaire).
+
+## Sauter une seule fois
+
+« Pas de Bonne nuit ce soir », sans toucher aux autres jours ; `false` rétablit :
+
+```sh
+curl -X PUT http://127.0.0.1:7000/api/v1/horaires/…/skipped \
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"day":"2030-01-15","isSkipped":true}'
+# l'horaire, avec "skipped":["2030-01-15"]
+```
+
+De même pour un réveil : `PUT /reveils/:id/skipped`. `day` est le jour réglé, le `on` de `GET /prevu` : pour un horaire d'après le soleil, celui du lever ou du coucher ; pour
+un réveil, celui de son heure, même si la lumière monte dès la veille. Le saut est en base : un redémarrage ne l'oublie pas, et le jour passé, tout reprend seul.
+
+- Sauter un horaire en retard (robot empêché) arrête les essais ; sauter un réveil qui monte l'arrête et éteint sa lampe.
+- Rétablir se fait avant l'heure : après, l'horaire partirait en retard. Un réveil rétabli pendant le temps de sa montée commence aussitôt.
+- Le journal note les deux gestes. Refus : `400` demande mal formée, `404` inconnu, `409` pas prévu ce jour-là, éteint, heure passée ou 31 jours déjà sautés.
 
 ## Mode absence
 

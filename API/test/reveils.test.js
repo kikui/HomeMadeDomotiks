@@ -605,3 +605,65 @@ test('confirmer un réveil demandé à la voix : heure passée 409, mal formé 4
     assert.deepEqual([await confirmer({ action: 'cancel', date: DEMAIN }), await confirmer({ action: 'cancel', date: DEMAIN })], [200, 200]);
     assert.deepEqual((await lister()).map(({ skipped }) => skipped), [[DEMAIN]]);
 });
+
+const sauter = (id, day, isSkipped = true) => appeler('PUT', `/reveils/${id}/skipped`, { day, isSkipped });
+
+test('sauté une seule fois depuis la page, puis rétabli ; gardé après un redémarrage, et les autres réveils sonnent', async () => {
+    const { id } = await creer();
+    const autre = await creer({ time: '08:00' });
+    assert.deepEqual((await (await sauter(id, '2030-01-15')).json()).skipped, ['2030-01-15']);
+    assert.deepEqual((await (await sauter(id, DEMAIN)).json()).skipped, ['2030-01-15', DEMAIN]);
+    assert.equal((await sauter(id, DEMAIN)).status, 200, 'deux fois : pareil');
+    assert.deepEqual((await (await sauter(id, DEMAIN, false)).json()).skipped, ['2030-01-15']);
+    assert.deepEqual((await lignes()).map(([text, how]) => [text, how]), [
+        ['Réveil sauté, mardi 15 janvier à 07:00 : Bande LED', 'Au doigt'], ['Réveil sauté, mercredi 16 janvier à 07:00 : Bande LED', 'Au doigt'],
+        ['Réveil rétabli, mercredi 16 janvier à 07:00 : Bande LED', 'Au doigt'],
+    ]);
+    // Tel quel en base, sans attendre le tour suivant.
+    await Reveil.load();
+    assert.deepEqual((await lister()).map(({ skipped }) => skipped), [['2030-01-15'], []]);
+    assert.deepEqual([...new Set(await jusqua('07:20'))], [0]);
+    await jusqua('07:40');
+    assert.ok(lueur() > 0, 'celui de 8 h monte');
+    await sauter(autre.id, '2030-01-15');
+    await seconde(Date.now() + SECONDE);
+    assert.equal(lueur(), 0, 'sauté pendant qu’il monte : la lampe s’éteint');
+    assert.deepEqual([...new Set(await jusqua('08:10'))], [0]);
+    await aller('2030-01-16T05:29:00Z');
+    await jusqua('07:01');
+    assert.equal(lueur(), 80, 'le lendemain, il sonne');
+});
+
+test('sauter demain pendant que celui d’aujourd’hui monte : la lampe continue', async () => {
+    const { id } = await creer();
+    await jusqua('06:45');
+    assert.ok(lueur() > 0);
+    assert.equal((await sauter(id, DEMAIN)).status, 200);
+    await jusqua('07:01');
+    assert.equal(lueur(), 80);
+});
+
+test('rétabli pendant le temps de la montée : il commence aussitôt et finit à l’heure', async () => {
+    const { id } = await creer();
+    await sauter(id, '2030-01-15');
+    assert.deepEqual([...new Set(await jusqua('06:45'))], [0]);
+    assert.equal((await sauter(id, '2030-01-15', false)).status, 200);
+    await jusqua('07:01');
+    assert.equal(lueur(), 80);
+});
+
+test('sauter un réveil : trop tard, un autre jour ou éteint 409, mal formé 400, inconnu 404, sans connexion 401', async () => {
+    const { id } = await creer({ days: [2] });
+    const eteint = await creer({ isEnabled: false });
+    const statut = async (...saut) => (await sauter(...saut)).status;
+    assert.deepEqual([await statut(id, DEMAIN), await statut(eteint.id, DEMAIN), await statut(id, '2030-01-08')], [409, 409, 409]);
+    assert.equal(await statut('0123456789abcdef01234567', '2030-01-15'), 404);
+    for (const corps of [undefined, {}, { day: '2030-02-30', isSkipped: true }, { day: '2030-01-15' }, { day: '2030-01-15', isSkipped: 1 }]) {
+        assert.equal((await appeler('PUT', `/reveils/${id}/skipped`, corps)).status, 400, JSON.stringify(corps));
+    }
+    assert.equal((await appeler('PUT', `/reveils/${id}/skipped`, { day: '2030-01-15', isSkipped: true }, {})).status, 401);
+    await sauter(id, '2030-01-15');
+    await aller('2030-01-15T06:00:30Z');
+    assert.equal(await statut(id, '2030-01-15', false), 409, 'l’heure est passée : il ne part pas en retard');
+    assert.equal(lueur(), 0);
+});

@@ -584,6 +584,16 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         dire(minutes === null ? `règles reprises : ${id}` : `règles en pause : ${id}, ${minutes} min`);
         pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
     });
+    // « Pas de Bonne nuit ce soir », depuis la page : ce lancement n'est plus attendu, et serait une contradiction ; ou il l'est de nouveau.
+    const sauter = (e, isSkipped) => demander(async () => {
+        const { id } = api.Horaire.findAll()[HORAIRES.indexOf(e.horaire)];
+        await api.Horaire.setSkipped(id, { day: e.jour, isSkipped }, { how: 'Au doigt' });
+        compter(isSkipped ? 'horaire sauté' : 'horaire rétabli');
+        dire(`appli : horaire ${isSkipped ? 'sauté' : 'rétabli'}, ${e.jour} ${e.horaire.time}`);
+        const i = echeances.indexOf(e);
+        if (i >= 0) echeances.splice(i, 1);
+        if (!isSkipped) echeances.push(e);
+    });
     // « Réveille-moi demain à… », « pas de réveil demain » : ce qui était prévu ce jour-là ne l'est plus. time null : aucun réveil.
     const dicterReveil = (jour, cle, time) => {
         // Maison en panne : il redemande une minute plus tard, tant que ce n'est pas déjà le jour dit.
@@ -649,7 +659,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     for (let n = -1; n <= jours; n++) {
         const jour = jourA(n);
         for (const horaire of HORAIRES) {
-            if (horaire.days.includes(Clock.weekday(jour))) echeances.push({ horaire, at: premier(api.Soleil.momentOn(jour, horaire.time)), lancements: 0 });
+            if (horaire.days.includes(Clock.weekday(jour))) echeances.push({ horaire, jour, at: premier(api.Soleil.momentOn(jour, horaire.time)), lancements: 0 });
         }
         for (const reveil of REVEILS) {
             if (!reveil.days.includes(Clock.weekday(jour))) continue;
@@ -743,6 +753,15 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         chezLui(at - avant - 10 * S, () => { if (!vraie(cle).isActive) appuyer(cle); });
         chezLui(at - avant, () => debrancher(lampe(cle).card, avant + d, false));
         if (touche) chezLui(at + coupures.entre(0.1, 0.9) * d, () => appuyer(cle));
+    }
+
+    // Un horaire sauté une fois, parfois rétabli ensuite. Un tirage à part.
+    const sauts = hasard(graine + 1299709);
+    for (const e of echeances) {
+        const [estSaute, avant, estRetabli, reste] = [sauts.chance(0.2), sauts.entre(0.05, 20) * H, sauts.chance(0.4), sauts.entre(0.05, 0.9)];
+        if (!e.horaire || !estSaute || e.at - avant <= t) continue;
+        prevoir(e.at - avant, () => sauter(e, true));
+        if (estRetabli) prevoir(e.at - avant * reste, () => { if (!echeances.includes(e)) return sauter(e, false); });
     }
 
     // Les pannes : la moitié au pire moment, autour d'une échéance.
