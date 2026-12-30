@@ -1335,6 +1335,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     // Chaud ou humide juste assez pour lancer une prise, sans alerte ; des gestes, des pannes, une pause, un départ ou un redémarrage au milieu. Un tirage à part.
     const airDuJour = hasard(graine + 67867967);
     const lasse = hasard(graine + 86028121);
+    // Une prise qui tourne au moment de partir en voyage, allumée à la main.
+    const oubliee = lasse.parmi(clesPrises);
+    chezLui(depart - 6 * MIN, () => { if (!vraiePrise(oubliee).isActive) appuyerPrise(oubliee); });
     for (let n = 0; n < jours; n++) {
         for (const [i, regle] of AIRS_DE_BASE.entries()) {
             const { sensor, plug, measure, above } = regle;
