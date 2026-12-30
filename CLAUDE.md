@@ -86,7 +86,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   plus : `MEASURES`, `pointSchema`, `summarize`, et `mesures.ts` côté back-office. Une base en panne ne doit jamais faire échouer un échange.
 - Alertes : `src/models/alerte.model.js` (`surveillances`, en base et recopiées en mémoire par `load`) : chaque capteur entendu une fois, ses seuils et ses
   alertes en cours. `Alerte.run()` est appelé chaque seconde par `server.js`, pas par les échanges des cartes : une carte muette n'échange plus.
-  Une limite de plus (trop sec…) : `LIMITS`, le schéma, `toThresholds`, et côté back-office `FIELDS` et `draft` de `seuils.component.ts` (bornes comprises), `alerte.model.ts` et le filtre `sensors` d'`alerte.service.ts` ;
+  Une limite de plus (trop sec…) : `LIMITS`, le schéma, `toThresholds`, et côté back-office `LIMITS` de `limites.ts` (bornes comprises, lues par le formulaire et par les courbes) et `draft` de `seuils.component.ts`, `alerte.model.ts` et le filtre `sensors` d'`alerte.service.ts` ;
   à la voix, `PARTS` et `NONE` ; dans la semaine, `EXCES` et son temps. Son texte de fin (`over`) est à elle seule : l'arbitre de la semaine s'en sert pour savoir laquelle finit.
   - Un seuil absent en base vaut le seuil par défaut, `null` veut dire « ne pas prévenir ». Seul `replace` écrit les seuils ; `flush` n'écrit que le nom et les alertes.
   - 30 min avant de prévenir (une douche ne compte pas), et `back` pour cesser : sans l'un ou l'autre, une mesure autour du seuil remplirait le journal.
@@ -285,6 +285,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
+  Seuils sur les courbes : `overruns` (`mesures.ts`) calcule les moments dépassés d'après les points montrés et les seuils d'aujourd'hui, pas d'après les alertes : une douche de 10 min s'y voit sans avoir
+  prévenu, et une semaine (moyennes de 30 min) peut en lisser de courts. Un seuil loin des mesures (`reach`) et jamais dépassé se dit sous la courbe sans y être tracé, sinon elle s'aplatirait.
 - Alertes : `Services/alerte.service.ts`, relu toutes les 10 s par le menu (`watch`) pour toutes les pages ; les autres lisent son signal `state` et
   appellent `reload()` après un geste. `cards` (cartes de lampes) se montre dans Lumos, `sensors` dans Capteurs, `robot` dans Robot, `door` dans Porte, chacun avec son nombre dans le menu (`alertCounts`).
   `Core/capteurs/alertes.component` (la liste, `about` : laquelle des quatre ; oublier un capteur ou une carte) et `seuils.component` (« Prévenir », pour la pièce choisie).
