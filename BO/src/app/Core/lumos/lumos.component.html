@@ -1,7 +1,7 @@
 <main>
     <h1>Lumos</h1>
     <app-lien-voix />
-    <app-alertes about="cards" />
+    <app-alertes about="lumos" />
     @if (failed()) {
         <p class="error" role="alert">L'API ne répond pas. Nouvel essai chaque seconde.</p>
     }
@@ -78,6 +78,7 @@
         }
         @if (prises().length > 0) {
             <app-prises [prises]="prises()" [failed]="failed()" (ordered)="refreshPrises($event)" />
+            <app-oubli />
         }
     } @else if (!failed()) {
         <p>Chargement…</p>

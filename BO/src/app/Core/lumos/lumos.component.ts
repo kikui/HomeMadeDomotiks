@@ -13,6 +13,7 @@ import { VoixService } from '../../Services/voix.service';
 import { AlertesComponent } from '../capteurs/alertes.component';
 import { LienVoixComponent } from '../voix/lien-voix.component';
 import { MinuterieComponent } from './minuterie.component';
+import { OubliComponent } from './oubli.component';
 import { PrisesComponent } from './prises.component';
 
 // Le rythme des cartes : un ordre se voit confirmé en une à deux secondes.
@@ -28,7 +29,7 @@ const keyOf = ({ card, id }: { card: string, id: string }) => `${card}/${id}`;
 
 @Component({
     selector: 'app-lumos',
-    imports: [AlertesComponent, LienVoixComponent, MinuterieComponent, PrisesComponent],
+    imports: [AlertesComponent, LienVoixComponent, MinuterieComponent, OubliComponent, PrisesComponent],
     templateUrl: './lumos.component.html',
     styleUrl: './lumos.component.scss'
 })

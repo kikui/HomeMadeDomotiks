@@ -7,10 +7,11 @@ import { VoixService } from '../app/Services/voix.service';
 // Un test de l'un ou de l'autre reprend le vrai : { provide: AlerteService, useClass: AlerteService }.
 class QuietAlerteService {
     readonly state = signal(null);
-    readonly cards = signal([]);
+    readonly lumos = signal([]);
     readonly sensors = signal([]);
     readonly robot = signal([]);
     readonly door = signal([]);
+    readonly plugHours = signal(undefined);
     seuilsOf = () => null;
     watch = () => NEVER;
     reload = () => { };

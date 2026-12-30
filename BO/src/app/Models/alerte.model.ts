@@ -1,6 +1,6 @@
 // Ce qui sort de l'ordinaire, tel que le donne l'API : une mesure ou un capteur (AlerteCapteur), une carte de lampes (AlerteCarte), le robot
-// ou la serrure (AlerteAppareil).
-export type Alerte = AlerteCapteur | AlerteCarte | AlerteAppareil;
+// ou la serrure (AlerteAppareil), une prise oubliée (AlertePrise).
+export type Alerte = AlerteCapteur | AlerteCarte | AlerteAppareil | AlertePrise;
 
 export interface AlerteCapteur {
     card: string;
@@ -46,6 +46,24 @@ export interface AlerteAppareil {
     canForget: false;
 }
 
+// Une prise allumée par quelqu'un, et qui tourne depuis trop longtemps.
+export interface AlertePrise {
+    card: string;
+    id: string;
+    room: string | null;
+    kind: 'plug';
+    // « Ventilateur »
+    name: string;
+    // « toujours en marche »
+    label: string;
+    // « à la main », « à la voix »
+    detail: string;
+    since: string;
+    // Elle tournait déjà quand l'API l'a découverte, à `since`.
+    isAtLeast: boolean;
+    canForget: false;
+}
+
 // Les seuils d'un capteur ; null : ne pas prévenir.
 export interface Seuils {
     card: string;
@@ -57,7 +75,13 @@ export interface Seuils {
     maxHumidity: number | null;
 }
 
+// Au bout de combien d'heures une prise allumée par quelqu'un est oubliée ; null : ne pas prévenir.
+export interface SeuilPrises {
+    hours: number | null;
+}
+
 export interface Alertes {
     alertes: Alerte[];
     seuils: Seuils[];
+    prises: SeuilPrises;
 }

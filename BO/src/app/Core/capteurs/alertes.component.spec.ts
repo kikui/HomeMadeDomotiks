@@ -6,7 +6,7 @@ import { fakeToken } from '../../../testing/fake-token';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Alerte, AlerteAppareil, AlerteCapteur, AlerteCarte, Seuils } from '../../Models/alerte.model';
+import { Alerte, AlerteAppareil, AlerteCapteur, AlerteCarte, AlertePrise, Seuils } from '../../Models/alerte.model';
 import { Capteur } from '../../Models/capteur.model';
 import { AlerteService } from '../../Services/alerte.service';
 
@@ -28,6 +28,10 @@ const ROBOT: AlerteAppareil = {
     card: null, id: 'robot', room: null, kind: 'robot', name: 'Robot aspirateur', label: 'bloqué', detail: 'brosse coincée', since: HUMIDE.since, canForget: false
 };
 const SERRURE: AlerteAppareil = { ...ROBOT, id: 'serrure', kind: 'lock', name: 'Serrure', label: 'ne répond plus', detail: null };
+const PRISE: AlertePrise = {
+    card: 'demo', id: 'ventilateur', room: 'Salon', kind: 'plug', name: 'Ventilateur', label: 'toujours en marche', detail: 'à la main',
+    since: new Date(Date.now() - 7 * 3_600_000).toISOString(), isAtLeast: false, canForget: false
+};
 const SEUILS: Seuils[] = [
     { card: 'demo', id: 'salon', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxTemperature: null, maxHumidity: 65 }
 ];
@@ -49,8 +53,8 @@ describe('Alertes', () => {
         fixture.detectChanges();
     }
 
-    async function answer(alertes: Alerte[] = [], seuils = SEUILS) {
-        api.expectOne({ method: 'GET', url: URL }).flush({ alertes, seuils });
+    async function answer(alertes: Alerte[] = [], seuils = SEUILS, hours: number | null = 6) {
+        api.expectOne({ method: 'GET', url: URL }).flush({ alertes, seuils, prises: { hours } });
         await wait(1);
     }
 
@@ -65,8 +69,8 @@ describe('Alertes', () => {
     }
 
     // Ni la page Lumos : elle relit ses lampes chaque seconde.
-    async function answerLamps() {
-        for (const request of api.match('api/v1/lumos').filter(({ cancelled }) => !cancelled)) request.flush({ lumos: [] });
+    async function answerLamps(prises: object[] = []) {
+        for (const request of api.match('api/v1/lumos').filter(({ cancelled }) => !cancelled)) request.flush({ lumos: [], prises });
         await wait(1);
     }
 
@@ -275,6 +279,49 @@ describe('Alertes', () => {
         await answerPage(SALON);
         expect(text('app-alertes li p')).toEqual(['Salon : trop humide (78 %, 70 % au plus), depuis 45 min.']);
         await answerLamps();
+    });
+
+    it('une prise oubliée se dit dans Lumos, sans rien à oublier ni à arrêter ; la durée se règle et se coupe', async () => {
+        const prises = [{ card: 'demo', id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: true, wanted: null, isOnline: true, running: null }];
+        await open('/lumos');
+        await answer([PRISE, { ...PRISE, id: 'brasseur', name: 'Brasseur', room: null, detail: 'à la voix', isAtLeast: true }, CARTE]);
+        await answerLamps(prises);
+        expect(text('nav a[href$=lumos] .badge')).toEqual(['3 alertes']);
+        expect(text('app-alertes li > p').slice(0, 2)).toEqual([
+            'Ventilateur (Salon) : toujours en marche (à la main), depuis 7 h.', 'Brasseur : toujours en marche (à la voix), depuis au moins 7 h.'
+        ]);
+        expect(text('app-alertes button')).toEqual(['Oublier cette carte']);
+
+        const field = (type: string) => page.querySelector<HTMLInputElement>(`app-oubli input[type=${type}]`)!;
+        const save = () => page.querySelector<HTMLButtonElement>('app-oubli button')!;
+        expect(text('app-oubli summary')).toEqual(['Prises oubliées prévenir après 6 h']);
+        for (const wrong of ['', '0', '73', '1.5']) {
+            await write(field('number'), wrong);
+            expect(save().disabled, wrong).toBe(true);
+        }
+        await write(field('number'), '12');
+        await wait(9_990);
+        await answerLamps(prises);
+        await answer([PRISE]);
+        expect(field('number').value, 'une relecture n’efface pas ce qui est écrit').toBe('12');
+        save().click();
+        const request = api.expectOne({ method: 'PUT', url: `${URL}/prises` });
+        expect(request.request.body).toEqual({ hours: 12 });
+        request.flush({ hours: 12 });
+        await wait(1);
+        await answer([], SEUILS, 12);
+        expect([text('app-oubli summary'), text('app-oubli [role=status]'), text('app-alertes li')]).toEqual([['Prises oubliées prévenir après 12 h'], ['Durée enregistrée.'], []]);
+
+        await write(field('checkbox'), false);
+        expect(field('number').disabled).toBe(true);
+        save().click();
+        const off = api.expectOne({ method: 'PUT', url: `${URL}/prises` });
+        expect(off.request.body).toEqual({ hours: null });
+        off.flush({ hours: null });
+        await wait(1);
+        await answer([], SEUILS, null);
+        expect(text('app-oubli summary')).toEqual(['Prises oubliées ne pas prévenir']);
+        await answerLamps(prises);
     });
 
     it('le robot bloqué se dit dans Robot, la serrure muette dans Porte, sans rien à oublier', async () => {

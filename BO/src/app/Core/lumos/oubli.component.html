@@ -1,0 +1,24 @@
+@if (hours() !== undefined) {
+    <details>
+        <summary>Prises oubliées <span>{{ summary() }}</span></summary>
+        <form (submit)="$event.preventDefault(); save()">
+            <div class="field">
+                <label>
+                    <input #on type="checkbox" [checked]="draft().isOn" (change)="change({ isOn: on.checked })">
+                    Prévenir après
+                </label>
+                <span class="number">
+                    <input #value type="number" inputmode="numeric" aria-label="Prévenir après (heures)" min="1" [max]="MAX_HOURS" step="1"
+                        [value]="draft().value" [disabled]="!draft().isOn" (input)="change({ value: value.value })">
+                    h
+                </span>
+            </div>
+            <p class="hint">Pour une prise allumée à la main ou à la voix, jamais par une règle. Elle n'est pas arrêtée.</p>
+            @if (action.error(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
+            }
+            <button matButton="filled" type="submit" [disabled]="!canSave()">Enregistrer</button>
+            <p class="done" role="status">{{ action.done() }}</p>
+        </form>
+    </details>
+}

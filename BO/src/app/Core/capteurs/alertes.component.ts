@@ -6,10 +6,10 @@ import { Action } from '../action';
 import { formatSince } from './mesures';
 
 // Un nom ne se coupe pas entre deux guillemets.
-const nameOf = (alerte: Alerte) => 'name' in alerte ? alerte.name : alerte.room ?? `Carte «\u00a0${alerte.card}\u00a0»`;
+const nameOf = (alerte: Alerte) => alerte.kind === 'plug' && alerte.room ? `${alerte.name} (${alerte.room})` : 'name' in alerte ? alerte.name : alerte.room ?? `Carte «\u00a0${alerte.card}\u00a0»`;
 const keyOf = ({ card, id, kind }: Alerte) => `${card}/${id}/${kind}`;
 
-// Ce qui sort de l'ordinaire dans la maison : les cartes de lampes en haut de la page Lumos, le robot et la serrure en haut
+// Ce qui sort de l'ordinaire dans la maison : les cartes de lampes et les prises oubliées en haut de la page Lumos, le robot et la serrure en haut
 // de la leur, le reste en haut de la page Capteurs.
 @Component({
     selector: 'app-alertes',
@@ -22,7 +22,7 @@ export class AlertesComponent {
     private alerteService = inject(AlerteService);
     readonly action = new Action(inject(DestroyRef), () => this.alerteService.reload());
 
-    readonly about = input.required<'cards' | 'sensors' | 'robot' | 'door'>();
+    readonly about = input.required<'lumos' | 'sensors' | 'robot' | 'door'>();
     readonly alertes = computed((): Alerte[] => this.alerteService[this.about()]());
     readonly keyOf = keyOf;
     readonly nameOf = nameOf;
@@ -33,7 +33,8 @@ export class AlertesComponent {
         const { label, detail, since } = alerte;
         // Un nombre et son unité ne se séparent pas en fin de ligne.
         const measured = detail ? ` (${detail.replace(/ (?=[%°])/g, '\u00a0')})` : '';
-        return `${nameOf(alerte)} : ${label}${measured}, depuis ${formatSince(Date.now() - Date.parse(since))}.`;
+        const atLeast = alerte.kind === 'plug' && alerte.isAtLeast ? 'au moins ' : '';
+        return `${nameOf(alerte)} : ${label}${measured}, depuis ${atLeast}${formatSince(Date.now() - Date.parse(since))}.`;
     }
 
     // « Plafonnier (Salon), Applique »
