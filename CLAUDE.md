@@ -33,6 +33,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   redémarrage y recharge tous les modules de `src/` : ce qui n'est pas en base est vraiment perdu. Une chose de plus que la maison fait seule : lui donner une raison dans
   `raisonsAllumer` ou `raisonEteindre`, et de quoi se produire dans la semaine. Un signalement peut venir de l'arbitre : lire la trace avant de corriger la maison.
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
+  Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`.
   Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
@@ -81,7 +82,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Une limite de plus (trop chaud…) : `LIMITS`, le schéma, et `FIELDS` de `seuils.component.ts` côté back-office, bornes comprises.
   - Un seuil absent en base vaut le seuil par défaut, `null` veut dire « ne pas prévenir ». Seul `replace` écrit les seuils ; `flush` n'écrit que le nom et les alertes.
   - 30 min avant de prévenir (une douche ne compte pas), et `back` pour cesser : sans l'un ou l'autre, une mesure autour du seuil remplirait le journal.
-  - Mesure inconnue : l'alerte en cours attend, jusqu'à ce que le capteur soit déclaré muet. Seuil changé : l'alerte s'en va sans ligne au journal.
+  - Mesure inconnue : l'alerte en cours reste ; après 10 min (`isLost`, mesure par mesure), elle se cache dans `findAll` sans se fermer, et reprend ou finit au retour. La fermer la ferait annoncer deux fois.
+    Seuil changé : l'alerte s'en va sans ligne au journal.
+  - Ce qui n'est pas encore une alerte est en base dès une minute (`quietSince`, `pending` ; `quietSince` aussi dans `carte.model.js`), sinon chaque redémarrage ferait repartir le compte. `noteWaiting` n'écrit
+    qu'une fois par minute au plus. Au démarrage, `WAIT_MINUTES` laisse revenir une carte coupée avec l'API.
 - Cartes de lampes muettes : `src/models/carte.model.js` (`cartes`, en base et recopiées en mémoire par `load`), `Carte.run()` chaque seconde comme `Alerte.run()`. `GET /alertes` joint les deux listes
   (`kind: 'card'`, `id` et `room` à `null`, `lamps`). Le nom des lampes est en base, car `lumos.model.js` oublie tout au redémarrage : une carte jamais revenue dit quand même ce qui manque. Une carte sans lampe
   ne prévient pas là, ses capteurs le font. `Lumos.findCards()` donne aussi les cartes sans lampe, `Lumos.findAll()` non : elles y sembleraient muettes.

@@ -17,6 +17,13 @@ const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'carte', 'horaire',
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
 const SUITE = 7 * S;
+// Une alerte commence ou finit à cela près.
+const MARGE = 12 * S;
+// Les seuils par défaut, et la mesure à partir de laquelle l'alerte cesse.
+const EXCES = {
+    froid: { mesure: 'temperature', kind: 'cold', debut: 'trop froid', fin: 'température revenue à la normale', depasse: (v) => v < 15, estFini: (v) => v >= 15.5 },
+    humide: { mesure: 'humidity', kind: 'humid', debut: 'trop humide', fin: 'humidité revenue à la normale', depasse: (v) => v > 70, estFini: (v) => v <= 67 },
+};
 
 const TOUS = [1, 2, 3, 4, 5, 6, 7];
 const LAMPES = {
@@ -100,6 +107,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const vraie = (cle) => cartes[lampe(cle).card].lamps.find(({ id }) => id === lampe(cle).id);
     const habitant = { piece: 'salon', oubli: null };
     const present = (capteur) => habitant.piece === capteur && habitant.oubli !== capteur;
+    // Le temps qu'il fait dans chaque pièce, et les sondes qui ne se lisent plus.
+    const climat = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { temperature: 20, humidity: 50, cassees: new Set() }]));
+    const mesurer = (id, nom) => (climat[id].cassees.has(nom) ? null : climat[id][nom]);
     // La serrure et le robot : des appareils, ils survivent aux redémarrages.
     const serrure = {
         name: 'Porte', isSimulated: true, muette: false, isLocked: true, ouverteA: 0, parleDepuis: 0,
@@ -225,6 +235,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const [vu, at, avant] = [suivi[cle], t, suivi[cle].su];
         const sa = lampe(cle).card;
         e.tenues ??= new Set();
+        // Déjà changée depuis que l'API l'a entendue, coupure de courant comprise : pour elle, quelqu'un y a touché.
+        if (avant && vraie(cle).isActive !== avant.isActive) return void e.tenues.add(cle);
         const suivre = () => {
             if (t > e.at + RETARD - SUITE || absence.depuis >= at) return;
             const vrai = vraie(cle);
@@ -335,15 +347,116 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (Math.floor(t / MIN) !== Math.floor(at / MIN) && !estEmpeche) contredit('ce qui est annoncé arrive à la minute dite', cle);
     }
 
+    // ---- Les alertes, comparées à ce que l'API a pu entendre
+    // Une carte ou un capteur muet. dit : annoncé au journal, et pas encore fini ; vu : entendu en entier pour la dernière fois ;
+    // ecoute : depuis, combien de temps l'API écoutait ; relances : ses démarrages depuis ; retour : répond sans trou depuis.
+    const muets = Object.fromEntries([...Object.keys(LAMPES), ...Object.keys(CARTE_DE)].map((qui) => [qui, { dit: false, vu: null, ecoute: 0, relances: 0, retour: null }]));
+    // Une pièce trop froide ou trop humide. tot, tard : depuis quand elle l'est, au plus tôt et au plus tard, selon ce qu'un trou a laissé savoir.
+    const exces = Object.keys(CARTE_DE).flatMap((id) => Object.entries(EXCES).map(([nom, regle]) => (
+        { id, nom, ...regle, dit: false, tot: null, tard: null, connu: 0, suite: null, retour: null })));
+    let apiDepuis = 0;
+    let alerteLue = 0;
+    const alertesLues = () => [...api.Alerte.findAll(), ...api.Carte.findAll()];
+    const alerteDe = (qui, kind, liste = alertesLues()) => liste.find((alerte) => alerte.kind === kind && (kind === 'card' ? alerte.card : alerte.id) === qui);
+    const sorteDe = (qui) => (qui in LAMPES ? 'card' : 'silent');
+
+    function entendre(qui) {
+        const m = muets[qui];
+        if (m.vu === null || t - m.vu > 6 * S) m.retour = t;
+        Object.assign(m, { vu: t, ecoute: 0, relances: 0 });
+    }
+    // Ce qu'une carte vient de dire à l'API.
+    function ecouterClimat(message) {
+        entendre(message.card);
+        for (const { id, temperature, humidity } of message.sensors) {
+            if (temperature !== null && humidity !== null) entendre(id);
+            for (const e of exces.filter((x) => x.id === id)) {
+                const valeur = { temperature, humidity }[e.mesure];
+                if (valeur === null) continue;
+                const trou = t - e.connu;
+                if (trou > 6 * S) e.suite = t;
+                e.connu = t;
+                // Dix minutes sans savoir, et le compte repart ; entre 8 et 12, les deux vont.
+                if (!e.depasse(valeur) || trou > 12 * MIN) e.tot = null;
+                if (!e.depasse(valeur) || trou > 8 * MIN) e.tard = null;
+                if (e.depasse(valeur)) { e.tot ??= t; e.tard ??= t; }
+                e.retour = e.estFini(valeur) ? e.retour ?? t : null;
+            }
+        }
+    }
+    function annoncer(suivie, qui, commence) {
+        if (suivie.dit === commence) contredit(commence ? 'une alerte prévient une seule fois' : 'seule une alerte annoncée finit', qui);
+        suivie.dit = commence;
+    }
+    function ligneAlerte(text) {
+        const [, carte, suite] = text.match(/^Carte « (.+) » : (.+)$/) ?? [];
+        const [piece, dit] = carte ? [carte, suite] : text.split(' : ');
+        if (!(piece in muets)) return;
+        const m = muets[piece];
+        if (['ne répond plus', 'capteur muet'].includes(dit)) {
+            compter(`alerte : ${dit}`);
+            if (m.relances > 0) compter(`alerte malgré un redémarrage : ${dit}`);
+            annoncer(m, text, true);
+            // Ni une coupure courte, ni un serveur qui vient à peine de revenir écouter.
+            if (t - m.vu < 10 * MIN - S || m.ecoute < MIN - MARGE) contredit('une alerte ne prévient pas à tort', text);
+            const depuis = Date.parse(alerteDe(piece, sorteDe(piece))?.since);
+            if (m.relances === 0 && !(Math.abs(depuis - m.vu) <= MARGE)) contredit('une alerte dit depuis quand', text);
+        } else if (['répond à nouveau', 'le capteur répond à nouveau'].includes(dit)) {
+            compter(`fin d’alerte : ${dit}`);
+            annoncer(m, text, false);
+            if (t - m.vu > MARGE) contredit('une alerte ne finit qu’au retour', text);
+        }
+        for (const e of exces.filter(({ id }) => id === piece)) {
+            if (dit === e.debut) {
+                compter(`alerte : ${dit}`);
+                if (e.tot !== null && apiDepuis > e.tot) compter(`alerte malgré un redémarrage : ${dit}`);
+                annoncer(e, text, true);
+                if (e.tot === null || t - e.tot < 30 * MIN - S) contredit('une alerte ne prévient pas à tort', text);
+                const depuis = Date.parse(alerteDe(piece, e.kind)?.since);
+                if (e.tot !== null && !(depuis >= e.tot - S && depuis <= e.tard + MARGE)) contredit('une alerte dit depuis quand', text);
+            } else if (dit === e.fin) {
+                compter(`fin d’alerte : ${dit}`);
+                annoncer(e, text, false);
+                if (e.retour === null) contredit('une alerte ne finit qu’au retour', text);
+            }
+        }
+    }
+    function surveillerAlertes() {
+        const ecoule = t - alerteLue;
+        alerteLue = t;
+        for (const m of Object.values(muets)) m.ecoute += ecoule;
+        const liste = alertesLues();
+        for (const [qui, m] of Object.entries(muets)) {
+            if (m.vu === null) continue;
+            if (Boolean(alerteDe(qui, sorteDe(qui), liste)) !== m.dit) contredit('la page et le journal disent les mêmes alertes', `${qui} : ${sorteDe(qui)}`);
+            // Un redémarrage peut faire perdre une minute, pas davantage.
+            if (!m.dit && m.ecoute > 10 * MIN + MARGE + m.relances * (MIN + MARGE) && t - apiDepuis > MIN + MARGE) contredit('une alerte prévient à temps', `${qui} muet`);
+            if (m.dit && t - m.vu < 4 * S && t - m.retour > MARGE) contredit('une alerte finit au retour', `${qui} muet`);
+        }
+        for (const e of exces) {
+            const estLue = Boolean(alerteDe(e.id, e.kind, liste));
+            const estConnu = t - e.connu < 4 * S && t - e.suite > MARGE;
+            if (estLue && !e.dit) contredit('la page et le journal disent les mêmes alertes', `${e.id} : ${e.debut}`);
+            if (estConnu && e.dit && !estLue) contredit('la page et le journal disent les mêmes alertes', `${e.id} : ${e.debut}`);
+            // Capteur muet : on ne sait plus.
+            if (estLue && t - e.connu > 11 * MIN && muets[e.id].dit && t - apiDepuis > MARGE) contredit('une mesure perdue n’est plus affirmée', `${e.id} : ${e.debut}`);
+            if (estConnu && !e.dit && e.tard !== null && t - e.tard > 30 * MIN + MARGE) contredit('une alerte prévient à temps', `${e.id} : ${e.debut}`);
+            if (estConnu && e.dit && e.retour !== null && t - e.retour > MARGE) contredit('une alerte finit au retour', `${e.id} : ${e.debut}`);
+        }
+    }
+
     // Une ligne du journal de la maison.
     function ligne({ text, how, problem }) {
         dire(`journal : ${text} | ${how}${problem ? ` | ${problem}` : ''}`);
+        ligneAlerte(text);
         if (how?.startsWith('Horaire : ')) {
             const e = echeances.find(({ horaire, at }) => horaire && `Horaire : ${api.Soleil.textOf(horaire.time)}` === how && t >= at && t <= at + RETARD + MIN);
             if (text.includes('rattrapée')) {
                 compter('lampe rattrapée');
                 if (!e || e.lancements === 0) contredit('un horaire ne rattrape que ce qu’il a lancé', text);
                 if (absence.active && t - absence.depuis > SUITE) contredit('un horaire se tait pendant l’absence', text);
+                const noms = text.split(' : ')[1].split(', ');
+                for (const l of AMBIANCES[e?.horaire.ambiance]?.lamps ?? []) if (noms.includes(vraie(nomDe(l)).name)) choisir(nomDe(l), l);
                 return;
             }
             if (e && text.includes('pas lancé')) e.estRefuse = true;
@@ -487,6 +600,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         surveillerAbsence();
         surveillerEcheances();
         surveillerMinuteries();
+        surveillerAlertes();
         if (t < agiteJusqua || Math.floor(t / MIN) !== minuteLue) lireAnnonce();
     }
 
@@ -565,6 +679,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         await neuve.Horloge.load();
         for (const su of Object.values(entendu)) su.relu = true;
         for (const vu of Object.values(suivi)) vu.su = null;
+        for (const m of Object.values(muets)) m.relances++;
+        apiDepuis = alerteLue = t;
         api = neuve;
     }
     // Attend tout ce qui s'écrit.
@@ -573,6 +689,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
+        // Dépassé depuis moins d'une minute : l'API a pu l'oublier.
+        for (const e of exces) if (e.tard !== null && t - e.tard < MIN + MARGE) e.tard = null;
         await poser();
         await new Promise((resolve) => setTimeout(resolve, 10));
         await Promise.all([api.Journal.flush(), api.Capteur.flush()]);
@@ -586,12 +704,13 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             let reponse;
             api.Cartes.sync({ body: message }, { send: (corps) => { reponse = corps; } });
             ecouter(this.id);
+            ecouterClimat(message);
             for (const { id, isActive } of message.lamps) suivi[`${this.id}/${id}`].su = { isActive };
             return reponse;
         }
     }
     for (const id of Object.keys(LAMPES)) {
-        const sensors = CAPTEURS[id].map((piece) => ({ id: piece, room: piece, read: () => ({ presence: present(piece), temperature: 20, humidity: 50 }) }));
+        const sensors = CAPTEURS[id].map((piece) => ({ id: piece, room: piece, read: () => ({ presence: present(piece), temperature: mesurer(piece, 'temperature'), humidity: mesurer(piece, 'humidity') }) }));
         cartes[id] = new Carte({ id, lamps: LAMPES[id], sensors });
     }
 
@@ -899,6 +1018,47 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         const minuit = a(n, 0);
         const [debut, d] = [minuit + nuits.entre(1.9, 3.2) * H, nuits.parmi([nuits.entre(5, 60) * S, nuits.entre(1, 9) * MIN, nuits.entre(11, 75) * MIN])];
         if (a(n + 1, 0) - minuit !== 24 * H && nuits.chance(0.8)) prevoir(debut, () => redemarrer(d));
+    }
+    // Du froid, de l'humidité, des sondes et des cartes en panne, l'API qui redémarre au milieu, parfois plusieurs fois. Un tirage à part.
+    const temps = hasard(graine + 32452843);
+    const relancer = (debut, longueur) => {
+        for (let i = 0, at = debut; i < 4; i++) {
+            at += temps.entre(0.5, 20) * MIN;
+            const d = temps.parmi([temps.entre(2, 90) * S, temps.entre(2, 15) * MIN]);
+            if (at < debut + longueur) prevoir(at, () => redemarrer(d));
+        }
+    };
+    for (let n = 0; n < jours; n++) {
+        for (const [nom, normale, exagere, presque] of [
+            ['temperature', 20, () => temps.entre(8, 14.9), () => temps.entre(15, 15.4)], ['humidity', 50, () => temps.entre(71, 95), () => temps.entre(68, 70)],
+        ]) {
+            const [piece, debut] = [temps.parmi(Object.keys(CARTE_DE)), a(n, temps.entre(0, 23))];
+            const tirees = [temps.entre(5, 29), temps.entre(31, 60), temps.entre(60, 240)];
+            // Le premier jour, de quoi prévenir à coup sûr ou presque : la vie la plus courte doit en voir.
+            const d = (n === 0 ? tirees[2] : temps.parmi(tirees)) * MIN;
+            const devenir = (at, valeur) => prevoir(at, () => { climat[piece][nom] = valeur; dire(`${piece} : ${nom} ${valeur.toFixed(1)}`); });
+            devenir(debut, exagere());
+            // Autour du seuil, sans vraiment revenir.
+            if (temps.chance(0.5)) {
+                const milieu = debut + temps.entre(0.1, 0.8) * d;
+                devenir(milieu, presque());
+                devenir(milieu + temps.entre(0.02, 0.15) * d, exagere());
+            }
+            devenir(debut + d, normale);
+            if (temps.chance(0.5)) relancer(debut, d);
+            if (temps.chance(0.4)) { const longueur = temps.entre(0.2, 50) * MIN; prevoir(debut + temps.entre(0, 1) * d, () => debrancher(CARTE_DE[piece], longueur, false)); }
+            // L'autre sonde de la pièce, parfois.
+            if (temps.chance(0.4)) {
+                const [cassee, at, longueur] = [temps.parmi(['temperature', 'humidity']), debut + temps.entre(-0.2, 0.8) * d, temps.entre(2, 90) * MIN];
+                prevoir(at, () => { climat[piece].cassees.add(cassee); compter('sonde en panne'); dire(`${piece} : ${cassee} ne se lit plus`); });
+                prevoir(at + longueur, () => { climat[piece].cassees.delete(cassee); dire(`${piece} : ${cassee} se lit à nouveau`); });
+            }
+        }
+        if (temps.chance(0.5)) {
+            const [id, debut, longueur] = [temps.parmi(['bas', 'haut']), a(n, temps.entre(0, 23)), temps.entre(9, 90) * MIN];
+            prevoir(debut, () => debrancher(id, longueur, false));
+            if (temps.chance(0.6)) relancer(debut, longueur);
+        }
     }
     // Une vraie coupure : tout s'arrête et tout revient ensemble.
     for (let i = 0; i < 2; i++) {
