@@ -482,7 +482,7 @@ Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heur
 Ces chiffres viennent de sons neufs, et bougent de quelques points d'un tirage à l'autre : la ligne des questions a donné 177, 164 puis 169 bonnes réponses. Des sons d'avant ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
 « est-ce que la bande était ») l'éteignait.
 
-Pour l'heure du réveil, « à quelle heure est mon réveil ? » passe mieux que « à quelle heure sonne mon réveil ? » (« sommes on réveille »). Trois des seize phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point. Les
+Pour l'heure du réveil, « à quelle heure est mon réveil ? » passe mieux que « à quelle heure sonne mon réveil ? » (« sommes on réveille »). Quatre des seize phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point. Les
 nouvelles phrases pièges ont montré un mauvais ordre plus ancien : « la bande est éteinte », entendu « la bande était », l'éteignait. Corrigé et remesuré.
 
 Demander ne change plus rien : « est-ce que la porte est verrouillée ? » la verrouillait, « est-ce que le chevet est allumé ? » l'allumait, et « j'ai éteint le chevet » (entendu « j'éteins le chevet »)
