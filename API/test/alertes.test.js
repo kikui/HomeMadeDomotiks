@@ -188,6 +188,76 @@ test('un redémarrage garde les seuils, l’alerte en cours et un capteur jamais
     assert.deepEqual(await alertes(), [['silent', null]]);
 });
 
+test('redémarrer ne fait pas repartir le compte : ni celui d’une pièce trop froide, ni celui d’un capteur muet', async () => {
+    mesures.temperature = 12;
+    await passer(20);
+    await redemarrer();
+    await passer(10);
+    assert.deepEqual(await alertes(), []);
+    await passer(1);
+    assert.deepEqual((await lire()).alertes.map(({ kind, since }) => [kind, since]), [['cold', iso(1)]]);
+    mesures.temperature = 20;
+    await passer(1);
+    for (let i = 0; i < 3; i++) {
+        await passer(3, { echange: false });
+        await redemarrer();
+    }
+    await passer(1, { echange: false });
+    assert.deepEqual((await lire()).alertes.map(({ kind, since }) => [kind, since]), [['silent', iso(32)]]);
+    assert.equal((await lignes()).length, 3);
+});
+
+test('l’API arrêtée longtemps : rien n’est affirmé de ce qu’elle n’a pas pu entendre', async () => {
+    mesures.temperature = 12;
+    await passer(20);
+    await redemarrer();
+    mock.timers.tick(40 * MINUTE);
+    await Alerte.load();
+    await passer(30);
+    assert.deepEqual(await alertes(), [], 'le compte repart de zéro');
+    await passer(1);
+    assert.deepEqual((await alertes()).map(([kind]) => kind), ['cold']);
+});
+
+test('une carte coupée juste avant l’API a une minute pour revenir avec elle', async () => {
+    await passer(2, { echange: false });
+    await redemarrer();
+    mock.timers.tick(40 * MINUTE);
+    await Alerte.load();
+    await Alerte.run();
+    assert.deepEqual(await alertes(), []);
+    await passer(1);
+    assert.deepEqual([await alertes(), await lignes()], [[], []]);
+});
+
+test('trop humide, muet, puis de retour : la même alerte reprend, ou finit, sans être annoncée deux fois', async () => {
+    mesures.humidity = 80;
+    await passer(31);
+    await passer(20, { echange: false });
+    await redemarrer();
+    assert.deepEqual(await alertes(), [['silent', null]]);
+    await passer(1);
+    assert.deepEqual(await alertes(), [['humid', '80 %, 70 % au plus']]);
+    await passer(20, { echange: false });
+    mesures.humidity = 50;
+    await passer(1);
+    assert.deepEqual(await alertes(), []);
+    assert.deepEqual((await lignes()).map(([text]) => text), ['Cave : trop humide', 'Cave : capteur muet', 'Cave : le capteur répond à nouveau',
+        'Cave : capteur muet', 'Cave : le capteur répond à nouveau', 'Cave : humidité revenue à la normale']);
+});
+
+test('une sonde en panne, et la carte se tait un instant : l’alerte de l’autre mesure reste', async () => {
+    mesures = { temperature: null, humidity: 80 };
+    await passer(15);
+    await passer(1, { echange: false });
+    await passer(15);
+    assert.deepEqual((await alertes()).map(([kind]) => kind), ['silent', 'humid'], 'le compte n’est pas reparti');
+    await passer(1, { echange: false });
+    assert.deepEqual((await alertes()).map(([kind]) => kind), ['silent', 'humid']);
+    await passer(5);
+    assert.equal((await lignes()).length, 2);
+});
+
 test('changer un seuil : l’alerte suit, sans rien dire de faux au journal', async () => {
     mesures = { temperature: 12, humidity: 75 };
     await passer(31);

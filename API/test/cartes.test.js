@@ -153,6 +153,25 @@ test('un redémarrage garde l’alerte, sans la noter deux fois, et la carte jam
     assert.equal((await lignes()).length, 2);
 });
 
+test('redémarrer ne fait pas repartir le compte d’une carte muette ; coupée avec l’API, elle a une minute pour revenir', async () => {
+    for (let i = 0; i < 3; i++) {
+        await passer(3);
+        await redemarrer();
+    }
+    await passer(1);
+    assert.deepEqual((await alertes()).map(({ kind, since }) => [kind, since]), [['card', iso(0)]]);
+    await passer(1, carte);
+    await passer(2);
+    await redemarrer();
+    mock.timers.tick(40 * MINUTE);
+    await Carte.load();
+    await Carte.run();
+    await passer(1, carte);
+    await passer(9);
+    assert.deepEqual(await alertes(), [], 'revenue : le compte est effacé');
+    assert.equal((await lignes()).length, 2);
+});
+
 test('oublier une carte : refusé tant qu’elle répond ; ensuite elle et ses lampes s’en vont, et elle revient neuve', async () => {
     const refus = await appeler('DELETE', '/bas');
     assert.equal(refus.status, 409);

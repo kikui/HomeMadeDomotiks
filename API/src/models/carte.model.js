@@ -11,30 +11,40 @@ const MAX_WATCHED = 64;
 const RETRY_MS = 60_000;
 // En minutes, comme un capteur muet : une coupure de réseau ou une mise à jour ne préviennent personne.
 const SILENT_MINUTES = 10;
+// Comme pour un capteur : un silence d'une minute est en base, et une carte coupée avec l'API a une minute pour revenir.
+const KEEP_MINUTES = 1;
+const WAIT_MINUTES = 1;
 
 const watchSchema = new mongoose.Schema({
     card: { type: String, required: true, unique: true },
     lamps: [new mongoose.Schema({ id: String, name: String, room: { type: String, default: null } }, { _id: false, id: false })],
     // L'alerte en cours : depuis quand la carte se tait. null : elle répond.
     since: { type: Date, default: null },
+    // Pas encore une alerte : silencieuse depuis quand.
+    quietSince: { type: Date, default: null },
 }, { versionKey: false });
 
 const Watch = mongoose.model('cartes', watchSchema);
 
-// card → { card, lamps: [{ id, name, room }], since }, et en mémoire seulement : heardAt (la dernière fois qu'elle répondait), isDirty.
+// card → { card, lamps: [{ id, name, room }], since, quietSince }, et en mémoire seulement : heardAt (la dernière fois qu'elle répondait), isDirty.
 const watched = new Map();
 let minuteMs = 60_000;
+let loadedAt = 0;
 let flushing = null;
 let retryAt = 0;
 
-const keep = ({ card, lamps, since = null }) =>
-    watched.set(card, { card, lamps, since, heardAt: Date.now(), isDirty: false }).get(card);
+const keep = ({ card, lamps, since = null, quietSince = null }) =>
+    watched.set(card, { card, lamps, since, quietSince, heardAt: quietSince ?? Date.now(), isDirty: false }).get(card);
 
 exports.load = async function () {
     const saved = await Watch.find().sort({ _id: 1 }).lean();
     watched.clear();
-    for (const { card, lamps, since } of saved) {
-        keep({ card, lamps: lamps.map(({ id, name, room }) => ({ id, name, room })), since: since?.getTime() ?? null });
+    loadedAt = Date.now();
+    for (const { card, lamps, since, quietSince } of saved) {
+        keep({
+            card, lamps: lamps.map(({ id, name, room }) => ({ id, name, room })),
+            since: since?.getTime() ?? null, quietSince: quietSince?.getTime() ?? null,
+        });
     }
 };
 
@@ -47,6 +57,7 @@ const isSame = (a, b) => a.length === b.length
 function hear(watch, lamps) {
     watch.heardAt = Date.now();
     if (!isSame(watch.lamps, lamps)) Object.assign(watch, { lamps, isDirty: true });
+    if (watch.quietSince !== null) Object.assign(watch, { quietSince: null, isDirty: true });
     if (watch.since === null) return;
     Object.assign(watch, { since: null, isDirty: true });
     Journal.note({ text: `Carte « ${watch.card} » : répond à nouveau` });
@@ -54,8 +65,13 @@ function hear(watch, lamps) {
 
 function miss(watch) {
     // Plus aucune lampe : rien ne manque à personne.
-    if (watch.since !== null || watch.lamps.length === 0 || Date.now() - watch.heardAt < SILENT_MINUTES * minuteMs) return;
-    Object.assign(watch, { since: watch.heardAt, isDirty: true });
+    if (watch.since !== null || watch.lamps.length === 0) return;
+    const now = Date.now();
+    if (now - watch.heardAt < SILENT_MINUTES * minuteMs || now - loadedAt < WAIT_MINUTES * minuteMs) {
+        if (watch.quietSince === null && now - watch.heardAt >= KEEP_MINUTES * minuteMs) Object.assign(watch, { quietSince: watch.heardAt, isDirty: true });
+        return;
+    }
+    Object.assign(watch, { since: watch.heardAt, quietSince: null, isDirty: true });
     Journal.note({
         text: `Carte « ${watch.card} » : ne répond plus`,
         problem: `Lampes injoignables : ${watch.lamps.map(({ name }) => name).join(', ')}`,
@@ -79,10 +95,10 @@ exports.run = function () {
 async function write() {
     if (Date.now() < retryAt || mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
     for (const watch of [...watched.values()].filter(({ isDirty }) => isDirty)) {
-        const { card, lamps, since } = watch;
+        const { card, lamps, since, quietSince } = watch;
         watch.isDirty = false;
         try {
-            await Watch.updateOne({ card }, { $set: { lamps, since } }, { upsert: true });
+            await Watch.updateOne({ card }, { $set: { lamps, since, quietSince } }, { upsert: true });
         } catch (err) {
             watch.isDirty = true;
             retryAt = Date.now() + RETRY_MS;
@@ -128,6 +144,7 @@ exports.clear = async function () {
     await flushing;
     watched.clear();
     retryAt = 0;
+    loadedAt = 0;
     minuteMs = 60_000;
     await Watch.deleteMany({});
 };

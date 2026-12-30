@@ -11,6 +11,10 @@ const RETRY_MS = 60_000;
 // En minutes. Une douche ou une fenêtre ouverte un instant ne doivent prévenir personne.
 const HOLD_MINUTES = 30;
 const SILENT_MINUTES = 10;
+// Ce qui dure depuis une minute sans alerte encore est aussi en base, sinon chaque redémarrage ferait repartir le compte de zéro.
+const KEEP_MINUTES = 1;
+// Après un démarrage, le temps qu'une carte coupée avec l'API revienne : elle se taisait déjà, mais n'est pas muette pour autant.
+const WAIT_MINUTES = 1;
 
 const DEGREES = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 const degrees = (value) => `${DEGREES.format(value)} °C`;
@@ -31,6 +35,7 @@ const KINDS = ['silent', ...Object.keys(LIMITS)];
 const MEASURE_NAMES = { temperature: 'température', humidity: 'humidité', presence: 'présence' };
 
 const alertSchema = new mongoose.Schema({ since: Date, detail: String }, { _id: false });
+const pendingSchema = new mongoose.Schema({ since: Date, knownAt: Date }, { _id: false });
 const watchSchema = new mongoose.Schema({
     card: { type: String, required: true },
     id: { type: String, required: true },
@@ -40,34 +45,68 @@ const watchSchema = new mongoose.Schema({
     maxHumidity: Number,
     // Les alertes en cours : { humid: { since, detail } }.
     alerts: Object.fromEntries(KINDS.map((kind) => [kind, alertSchema])),
+    // Pas encore une alerte : silencieux depuis quand, et { cold: { since, knownAt } } pour une limite dépassée, mesurée la dernière fois à knownAt.
+    quietSince: { type: Date, default: null },
+    pending: Object.fromEntries(Object.keys(LIMITS).map((kind) => [kind, pendingSchema])),
 }, { versionKey: false });
 watchSchema.index({ card: 1, id: 1 }, { unique: true });
 
 const Watch = mongoose.model('surveillances', watchSchema);
 
 // « card/id » → { card, id, room, minTemperature, maxHumidity, alerts: Map(kind → { since, detail }) }, et en mémoire seulement :
-// overSince (kind → depuis quand la mesure dépasse), heardAt (la dernière fois que toutes ses mesures étaient lues), measures, isHeard, isDirty.
+// overSince (kind → depuis quand la mesure dépasse), knownAt (kind → la dernière fois qu'elle était lue), heardAt (la dernière fois que toutes
+// l'étaient), measures, isHeard, isDirty, saved (ce qui attend, tel qu'en base).
 const watched = new Map();
 let minuteMs = 60_000;
+let loadedAt = 0;
 let flushing = null;
 let retryAt = 0;
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const thresholdOf = (saved, { threshold, byDefault }) => (saved[threshold] === undefined ? byDefault : saved[threshold]);
 
-function keep({ card, id, room, alerts = {}, ...saved }) {
+function keep({ card, id, room, alerts = {}, quietSince = null, pending = {}, ...saved }) {
+    const now = Date.now();
+    // Un dépassement en attente dont on ne sait plus rien depuis trop longtemps, API arrêtée comprise, repart de zéro.
+    const waiting = Object.entries(pending).filter(([kind, { knownAt }]) => LIMITS[kind] && now - knownAt < SILENT_MINUTES * minuteMs);
+    const lastKnown = alerts.silent?.since ?? quietSince ?? now;
     const watch = {
-        card, id, room, measures: {}, isHeard: false, isDirty: false, heardAt: Date.now(), overSince: new Map(),
+        card, id, room, measures: {}, isHeard: false, isDirty: false, heardAt: Number(quietSince ?? now),
+        overSince: new Map(waiting.map(([kind, { since }]) => [kind, since.getTime()])),
+        knownAt: new Map(Object.keys(LIMITS).map((kind) => [kind, Number(lastKnown)])),
         alerts: new Map(KINDS.filter((kind) => alerts[kind]).map((kind) => [kind, { since: alerts[kind].since.getTime(), detail: alerts[kind].detail ?? null }])),
     };
+    for (const [kind, { knownAt }] of waiting) watch.knownAt.set(kind, knownAt.getTime());
+    watch.saved = waitingOf(watch);
     for (const limit of Object.values(LIMITS)) watch[limit.threshold] = thresholdOf(saved, limit);
     watched.set(keyOf(watch), watch);
     return watch;
 }
 
+// Ce qui dure depuis un moment et n'est pas encore une alerte, à garder en base.
+function waitingOf({ heardAt, overSince, knownAt, alerts }) {
+    const isLong = (since) => Date.now() - since >= KEEP_MINUTES * minuteMs;
+    return {
+        quietSince: !alerts.has('silent') && isLong(heardAt) ? heardAt : null,
+        pending: Object.fromEntries([...overSince].filter(([kind, since]) => !alerts.has(kind) && isLong(since))
+            .map(([kind, since]) => [kind, { since, knownAt: knownAt.get(kind) }])),
+    };
+}
+// Une écriture par minute au plus tant que ça dure, pour que knownAt reste à jour.
+function noteWaiting(watch) {
+    const { saved } = watch;
+    const now = waitingOf(watch);
+    const kinds = Object.keys(now.pending);
+    const isSame = now.quietSince === saved.quietSince && kinds.length === Object.keys(saved.pending).length
+        && kinds.every((kind) => now.pending[kind].since === saved.pending[kind]?.since
+            && now.pending[kind].knownAt - saved.pending[kind].knownAt < KEEP_MINUTES * minuteMs);
+    if (!isSame) Object.assign(watch, { saved: now, isDirty: true });
+}
+
 exports.load = async function () {
     const saved = await Watch.find().sort({ _id: 1 }).lean();
     watched.clear();
+    loadedAt = Date.now();
     saved.forEach(keep);
 };
 
@@ -96,7 +135,7 @@ function checkSilence(watch) {
     }
     const detail = watch.isHeard ? `pas de mesure : ${missing.map((name) => MEASURE_NAMES[name]).join(', ')}` : null;
     const alert = watch.alerts.get('silent');
-    if (!alert && now - watch.heardAt >= SILENT_MINUTES * minuteMs) {
+    if (!alert && now - watch.heardAt >= SILENT_MINUTES * minuteMs && now - loadedAt >= WAIT_MINUTES * minuteMs) {
         open(watch, 'silent', watch.heardAt, detail);
         Journal.note({ text: `${watch.room} : capteur muet`, problem: detail ? `P${detail.slice(1)}` : 'Aucune nouvelle du capteur' });
     } else if (alert && alert.detail !== detail) {
@@ -104,15 +143,18 @@ function checkSilence(watch) {
     }
 }
 
+const isLost = ({ knownAt }, kind) => Date.now() - knownAt.get(kind) >= SILENT_MINUTES * minuteMs;
+
 function checkLimit(watch, kind) {
     const { measure, threshold, back, isOver, label, format, bound, over } = LIMITS[kind];
     const limit = watch[threshold];
     const value = watch.isHeard ? watch.measures[measure] : null;
     if (typeof value !== 'number') {
-        // Pas de nouvelle : attendre. Muet pour de bon, c'est cette alerte-là qui compte.
-        if (watch.alerts.has('silent')) close(watch, kind);
+        // Pas de nouvelle : attendre. Trop longtemps, et le compte repart ; une alerte déjà donnée, elle, se cache (findAll) et reprend au retour.
+        if (isLost(watch, kind)) watch.overSince.delete(kind);
         return;
     }
+    watch.knownAt.set(kind, Date.now());
     const alert = watch.alerts.get(kind);
     if (alert) {
         if (isOver(value, limit + back)) {
@@ -150,6 +192,7 @@ exports.run = function () {
         }
         checkSilence(watch);
         for (const kind of Object.keys(LIMITS)) checkLimit(watch, kind);
+        noteWaiting(watch);
     }
     return exports.flush();
 };
@@ -157,11 +200,11 @@ exports.run = function () {
 async function write() {
     if (Date.now() < retryAt || mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
     for (const watch of [...watched.values()].filter(({ isDirty }) => isDirty)) {
-        const { card, id, room, alerts } = watch;
+        const { card, id, room, alerts, saved } = watch;
         watch.isDirty = false;
         try {
             // Jamais les seuils : c'est replace() qui les écrit.
-            await Watch.updateOne({ card, id }, { $set: { room, alerts: Object.fromEntries(alerts) } }, { upsert: true });
+            await Watch.updateOne({ card, id }, { $set: { room, alerts: Object.fromEntries(alerts), ...saved } }, { upsert: true });
         } catch (err) {
             watch.isDirty = true;
             retryAt = Date.now() + RETRY_MS;
@@ -174,7 +217,11 @@ async function write() {
 // Met en base ce qui a changé. Ne lève jamais d'erreur.
 exports.flush = () => flushing ??= write().finally(() => { flushing = null; });
 
-exports.findAll = () => [...watched.values()].flatMap(({ card, id, room, alerts, isHeard }) => KINDS.filter((kind) => alerts.has(kind)).map((kind) => {
+// Trop froid il y a dix minutes, et plus de mesure depuis : seul « capteur muet » est encore sûr.
+const isShown = (watch, kind) => watch.alerts.has(kind) && (kind === 'silent' || !isLost(watch, kind));
+
+exports.findAll = () => [...watched.values()].flatMap((watch) => KINDS.filter((kind) => isShown(watch, kind)).map((kind) => {
+    const { card, id, room, alerts, isHeard } = watch;
     const { since, detail } = alerts.get(kind);
     return {
         card, id, room, kind, label: LIMITS[kind]?.label ?? 'capteur muet', detail, since: new Date(since).toISOString(),
@@ -242,6 +289,7 @@ exports.clear = async function () {
     await flushing;
     watched.clear();
     retryAt = 0;
+    loadedAt = 0;
     minuteMs = 60_000;
     await Watch.deleteMany({});
 };
