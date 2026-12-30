@@ -1070,7 +1070,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         compter(minutes === null ? 'pause annulée' : 'pause');
         dire(minutes === null ? `règles reprises : ${id}` : `règles en pause : ${id}, ${minutes} min`);
         if (minutes !== null && !enPause(id)) pauses[id].debut = t;
-        pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
+        // Reprises sans être en pause : rien n'a changé.
+        pauses[id].jusqua = minutes === null ? Math.min(pauses[id].jusqua, t) : t + minutes * MIN;
         prevoir(pauses[id].jusqua, () => {});
     });
     // « Pas de Bonne nuit ce soir », depuis la page : ce lancement n'est plus attendu, et serait une contradiction ; ou il l'est de nouveau.
