@@ -102,6 +102,8 @@
     } @else if (horaireForm(); as form) {
         <app-horaire [horaire]="form.horaire" [ambiances]="ambiances()" [soleil]="soleil()" [action]="action"
             (saved)="closeHoraire($event)" (closed)="closeHoraire()" />
+    } @else if (reveilForm(); as form) {
+        <app-reveil [reveil]="form.reveil" [lamps]="reveilLamps()" [action]="action" (saved)="closeReveil($event)" (closed)="closeReveil()" />
     } @else {
         <h1>Règles</h1>
         <p><a routerLink="/journal">Journal de la maison</a></p>
@@ -197,6 +199,31 @@
                 <p>Aucun horaire. Un horaire lance une ambiance ou le robot aspirateur tout seul, à heure fixe ou d'après le soleil, les jours choisis.</p>
             }
             <button class="new" matButton="outlined" type="button" (click)="openHoraire(null)">Nouvel horaire</button>
+            <h2 class="part">Réveils en lumière</h2>
+            <ul>
+                @for (reveil of reveils(); track reveil.id) {
+                    <li [class.off]="!reveil.isEnabled">
+                        <h3>{{ reveilTitle(reveil) }}</h3>
+                        <p class="summary">{{ reveilSummary(reveil) }}</p>
+                        @if (reveil.last?.problem; as problem) {
+                            <p class="offline">Dernier réveil raté. {{ problem }}.</p>
+                        }
+                        <div class="actions">
+                            <label class="check">
+                                <input #enabled type="checkbox" [attr.aria-label]="'Actif : ' + reveilTitle(reveil)" [checked]="reveil.isEnabled"
+                                    [disabled]="busy()" (change)="enableReveil(reveil, enabled.checked); enabled.checked = reveil.isEnabled">
+                                Actif
+                            </label>
+                            <button matButton="outlined" type="button" [attr.aria-label]="'Modifier : ' + reveilTitle(reveil)"
+                                (click)="openReveil(reveil)">Modifier</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (reveils().length === 0) {
+                <p>Aucun réveil. Un réveil monte doucement la lumière d'une lampe jusqu'à l'heure réglée, les jours choisis.</p>
+            }
+            <button class="new" matButton="outlined" type="button" (click)="openReveil(null)">Nouveau réveil</button>
         } @else if (!failed()) {
             <p>Chargement…</p>
         }

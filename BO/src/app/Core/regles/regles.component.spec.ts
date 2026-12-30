@@ -8,10 +8,12 @@ import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Horaire } from '../../Models/horaire.model';
 import { Absence, Regle } from '../../Models/regle.model';
+import { Reveil } from '../../Models/reveil.model';
 import { Soleil } from '../../Models/soleil.model';
 
 const URL = 'api/v1/regles';
 const HORAIRES = 'api/v1/horaires';
+const REVEILS = 'api/v1/reveils';
 const AMBIANCES = 'api/v1/ambiances';
 const ABSENCE = 'api/v1/absence';
 const CAPTEURS = 'api/v1/capteurs';
@@ -27,6 +29,10 @@ const GRENIER: Regle = {
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
 const NUIT: Horaire = { id: 'h1', action: 'ambiance', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
+const MATIN: Reveil = {
+    id: 'v1', lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 30, time: '07:00', days: [1, 2, 3, 4, 5],
+    isEnabled: true, isRising: false, last: null
+};
 const ambiance = (id: string, name: string) => ({ id, name, lamps: [], locksDoor: true });
 const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null };
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
@@ -65,9 +71,10 @@ describe('Page Règles', () => {
     }
 
     async function answer(regles: Regle[], absence = MAISON, lumos = [lampe('plafond', 'Plafonnier'), lampe('bande', 'Bande LED')],
-        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER) {
+        horaires: Horaire[] = [], ambiances = [ambiance('a1', 'Bonne nuit'), ambiance('a2', 'Soirée film')], soleil = HIVER, reveils: Reveil[] = []) {
         api.expectOne(URL).flush({ regles });
         api.expectOne(HORAIRES).flush({ horaires });
+        api.expectOne(REVEILS).flush({ reveils });
         api.expectOne(AMBIANCES).flush({ ambiances });
         api.expectOne(ABSENCE).flush(absence);
         api.expectOne(CAPTEURS).flush({ capteurs: [
@@ -79,6 +86,9 @@ describe('Page Règles', () => {
     }
 
     const answerHoraires = (horaires: Horaire[], ambiances?: ReturnType<typeof ambiance>[]) => answer([], MAISON, [], horaires, ambiances);
+
+    const answerReveils = (reveils: Reveil[], lumos = [lampe('plafond', 'Plafonnier'), { ...lampe('bande', 'Bande LED'), brightness: 60 }]) =>
+        answer([], MAISON, lumos, [], undefined, undefined, reveils);
 
     function expectCall(method: string, url: string, body: unknown = null) {
         const request = api.expectOne(r => r.method === method && r.url === url);
@@ -562,11 +572,102 @@ describe('Page Règles', () => {
         await answerHoraires([{ id: 'h2', ...body, last: null }], []);
     });
 
+    it('dit ce que fait chaque réveil, et comment a fini le dernier', async () => {
+        const at = '2030-01-14T06:00:00Z';
+        await answerReveils([
+            MATIN,
+            { ...MATIN, id: 'v2', time: '00:10', days: [6, 7], isEnabled: false, last: { at, note: 'Lampe déjà allumée', problem: null } },
+            { ...MATIN, id: 'v3', isRising: true, last: { at, note: null, problem: null } },
+            { ...MATIN, id: 'v4', lamp: { card: 'grenier', id: 'spot' }, last: { at, note: null, problem: 'Carte hors ligne' } }
+        ]);
+        expect([...page.querySelectorAll('li h3')].map(h => h.textContent))
+            .toEqual(['Bande LED à 07:00', 'Bande LED à 00:10', 'Bande LED à 07:00', 'spot (carte grenier) à 07:00']);
+        const summaries = [...page.querySelectorAll('li .summary')].map(p => p.textContent);
+        const matin = "Du lundi au vendredi, de 06:30 à 07:00, jusqu'à 80 %.";
+        expect(summaries.filter((_, i) => i !== 1)).toEqual([matin, `${matin} La lumière monte en ce moment.`, matin]);
+        expect(summaries[1]).toMatch(/^Le samedi et le dimanche, de 23:40 à 00:10, jusqu'à 80 %\. Dernier réveil : 14 janvier à \d\d:00\. Lampe déjà allumée\.$/);
+        expect([...page.querySelectorAll('li .offline')].map(p => p.textContent)).toEqual(['Dernier réveil raté. Carte hors ligne.']);
+        expect(field('Actif : Bande LED à 00:10').checked).toBe(false);
+    });
+
+    it('crée un réveil : seules les lampes à intensité réglable, une heure, au moins un jour', async () => {
+        await answerReveils([]);
+        expect(page.textContent).toContain('Aucun réveil');
+        await press('Nouveau réveil');
+        expect([...field<HTMLSelectElement>('Lampe').options].map(o => o.text)).toEqual(['Bande LED']);
+        expect(text('.hint')).toContain('La lampe commence à 06:30.');
+        await set('Heure du réveil', '');
+        expect(button('Enregistrer').disabled).toBe(true);
+        await set('Heure du réveil', '06:15');
+        await set('Monter pendant', '20');
+        expect(text('.hint')).toContain('La lampe commence à 05:55.');
+        await set('Intensité au réveil', '65');
+        expect(text('.level')).toBe('65 %');
+        for (const day of ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi']) {
+            field(day).click();
+            await wait();
+        }
+        expect(button('Enregistrer').disabled).toBe(true);
+        field('samedi').click();
+        // La page se relit pendant la saisie, sans la défaire.
+        await wait(5000);
+        await answerReveils([]);
+        await press('Enregistrer');
+        const body = { lamp: { card: 'demo', id: 'bande' }, brightness: 65, minutes: 20, time: '06:15', days: [6], isEnabled: true };
+        const saved = { ...body, id: 'v2', isRising: false, last: null };
+        expectCall('POST', REVEILS, body).flush(saved);
+        await wait();
+        await answerReveils([saved]);
+        expect(text('[role=status]')).toBe('« Bande LED à 06:15 » est enregistré.');
+        expect(text('li h3')).toBe('Bande LED à 06:15');
+    });
+
+    it('sans lampe à intensité réglable, un réveil ne s’enregistre pas, et la page dit pourquoi', async () => {
+        await answerReveils([], [lampe('plafond', 'Plafonnier')]);
+        await press('Nouveau réveil');
+        expect(text('.offline')).toContain('Il faut une lampe à intensité réglable');
+        expect(button('Enregistrer').disabled).toBe(true);
+    });
+
+    it('modifie un réveil sans rien perdre, lampe débranchée comprise ; un refus reste dans le formulaire', async () => {
+        const { isRising, last, id, ...reglages } = { ...MATIN, lamp: { card: 'grenier', id: 'spot' }, minutes: 25, isEnabled: false };
+        await answerReveils([{ isRising, last, id, ...reglages }]);
+        await press('Modifier : spot (carte grenier) à 07:00');
+        await set('Heure du réveil', '07:30');
+        await press('Enregistrer');
+        expectCall('PUT', `${REVEILS}/v1`, { ...reglages, time: '07:30' })
+            .flush({ message: "Ce réveil n'existe plus" }, { status: 404, statusText: 'Not Found' });
+        await wait();
+        await answerReveils([]);
+        expect(text('[role=alert]')).toBe("Ce réveil n'existe plus");
+        expect(text('h1')).toBe('Modifier le réveil');
+        await press('Annuler');
+        expect(text('h1')).toBe('Règles');
+    });
+
+    it('désactive et supprime un réveil', async () => {
+        await answerReveils([MATIN]);
+        const { id, isRising, last, ...reglages } = MATIN;
+        field('Actif : Bande LED').click();
+        await wait();
+        expectCall('PUT', `${REVEILS}/v1`, { ...reglages, isEnabled: false }).flush({ ...MATIN, isEnabled: false });
+        await wait();
+        await answerReveils([{ ...MATIN, isEnabled: false }]);
+        expect(text('[role=status]')).toBe('« Bande LED à 07:00 » est désactivé.');
+        await press('Modifier : Bande LED à 07:00');
+        await press('Supprimer');
+        await press('Confirmer la suppression');
+        expectCall('DELETE', `${REVEILS}/v1`).flush(null);
+        await wait();
+        await answerReveils([]);
+        expect(text('[role=status]')).toBe('Réveil supprimé.');
+    });
+
     it('API en panne : le dit, garde ce qui était affiché, et se remet seule', async () => {
         await answer([SALON]);
         await wait(5000);
         api.expectOne(URL).error(new ProgressEvent('error'));
-        [HORAIRES, AMBIANCES, ABSENCE, CAPTEURS, LUMOS, SOLEIL].forEach(url => api.expectOne(url));
+        [HORAIRES, REVEILS, AMBIANCES, ABSENCE, CAPTEURS, LUMOS, SOLEIL].forEach(url => api.expectOne(url));
         await wait();
         expect(text('[role=alert]')).toContain('ne répond pas');
         expect(text('li h2')).toBe('Salon → Plafonnier');

@@ -8,12 +8,14 @@ import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
 import { Lumos } from '../../Models/lumos.model';
 import { Absence, Regle, Target } from '../../Models/regle.model';
+import { Reveil } from '../../Models/reveil.model';
 import { Soleil } from '../../Models/soleil.model';
 import { AmbianceService } from '../../Services/ambiance.service';
 import { CapteurService } from '../../Services/capteur.service';
 import { HoraireService } from '../../Services/horaire.service';
 import { LumosService } from '../../Services/lumos.service';
 import { RegleService } from '../../Services/regle.service';
+import { ReveilService } from '../../Services/reveil.service';
 import { SoleilService } from '../../Services/soleil.service';
 import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
@@ -21,6 +23,8 @@ import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
 import { parseSun, rangeText, todayTime } from './moments';
+import { ReveilComponent } from './reveil.component';
+import { startOf } from './reveils';
 
 const REFRESH_MS = 5000;
 // Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
@@ -77,7 +81,7 @@ const toChoices = (all: (Target & { name: string; room?: string | null })[]): Ch
 
 @Component({
     selector: 'app-regles',
-    imports: [HoraireComponent, MatButtonModule, MomentComponent, RouterLink],
+    imports: [HoraireComponent, MatButtonModule, MomentComponent, ReveilComponent, RouterLink],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']
@@ -89,6 +93,7 @@ export class ReglesComponent {
     private horaireService = inject(HoraireService);
     private ambianceService = inject(AmbianceService);
     private lumosService = inject(LumosService);
+    private reveilService = inject(ReveilService);
     private soleilService = inject(SoleilService);
     private document = inject(DOCUMENT);
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -106,6 +111,9 @@ export class ReglesComponent {
     readonly ambiances = signal<Ambiance[]>([]);
     // Le formulaire d'un horaire, à la place de la page ; horaire null : un nouveau.
     readonly horaireForm = signal<{ horaire: Horaire | null } | null>(null);
+    readonly reveils = signal<Reveil[]>([]);
+    // De même pour un réveil.
+    readonly reveilForm = signal<{ reveil: Reveil | null } | null>(null);
     readonly soleil = signal<Soleil | null>(null);
     readonly evening = EVENING;
     readonly soft = SOFT;
@@ -143,6 +151,10 @@ export class ReglesComponent {
     readonly canColor = computed(() => typeof this.draft()?.color === 'string' || this.targeted().some(lamp => lamp.color !== null));
     readonly notDimmed = computed(() => this.targeted().filter(lamp => lamp.brightness === null).map(({ name }) => name).join(', '));
     readonly notColored = computed(() => this.targeted().filter(lamp => lamp.color === null).map(({ name }) => name).join(', '));
+    readonly reveilLamps = computed(() => {
+        const reveil = this.reveilForm()?.reveil;
+        return this.withCurrent(toChoices(this.allLamps().filter(lamp => lamp.brightness !== null)), reveil ? keyOf(reveil.lamp) : '');
+    });
     readonly delays = computed(() => {
         const current = this.draft()?.offAfterMinutes;
         return current && !DELAYS.includes(current) ? [...DELAYS, current].sort((a, b) => a - b) : DELAYS;
@@ -161,6 +173,7 @@ export class ReglesComponent {
             switchMap(delay => this.document.hidden ? EMPTY : timer(delay, REFRESH_MS).pipe(exhaustMap(() => forkJoin({
                 regles: this.regleService.getAll(),
                 horaires: this.horaireService.getAll(),
+                reveils: this.reveilService.getAll(),
                 ambiances: this.ambianceService.getAll(),
                 absence: this.regleService.getAbsence(),
                 capteurs: this.capteurService.getAll(),
@@ -174,9 +187,10 @@ export class ReglesComponent {
                 })
             )))),
             takeUntilDestroyed()
-        ).subscribe(({ regles, horaires, ambiances, absence, capteurs, lamps, soleil }) => {
+        ).subscribe(({ regles, horaires, reveils, ambiances, absence, capteurs, lamps, soleil }) => {
             this.regles.set(regles);
             this.horaires.set(horaires);
+            this.reveils.set(reveils);
             this.ambiances.set(ambiances);
             this.absence.set(absence);
             this.soleil.set(soleil);
@@ -279,6 +293,39 @@ export class ReglesComponent {
     // done : ce qui vient d'être fait ; sans lui, le formulaire est annulé.
     closeHoraire(done = '') {
         this.horaireForm.set(null);
+        this.error.set('');
+        if (!done) return;
+        this.done.set(done);
+        this.refresh.next(0);
+    }
+
+    reveilTitle({ lamp, time }: Reveil): string {
+        return `${this.nameOf(this.lamps(), keyOf(lamp))} à ${time}`;
+    }
+
+    reveilSummary({ brightness, minutes, time, days, isRising, last }: Reveil): string {
+        const what = `${daysText(days)}, de ${startOf({ time, minutes })} à ${time}, jusqu'à ${brightness} %.`;
+        if (isRising) return `${what} La lumière monte en ce moment.`;
+        return what + (last && !last.problem ? ` Dernier réveil : ${dateText(last.at)}.` + (last.note ? ` ${last.note}.` : '') : '');
+    }
+
+    enableReveil({ id, lamp, brightness, minutes, time, days }: Reveil, isEnabled: boolean) {
+        this.action.run(this.reveilService.save(id, { lamp, brightness, minutes, time, days, isEnabled }), saved => {
+            this.reveils.update(reveils => reveils.map(r => r.id === id ? saved : r));
+            this.done.set(`« ${this.reveilTitle(saved)} » est ${isEnabled ? 'activé' : 'désactivé'}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    openReveil(reveil: Reveil | null) {
+        this.action.clear();
+        this.reveilForm.set({ reveil });
+        this.host.nativeElement.scrollIntoView?.();
+    }
+
+    // done : comme pour un horaire.
+    closeReveil(done = '') {
+        this.reveilForm.set(null);
         this.error.set('');
         if (!done) return;
         this.done.set(done);

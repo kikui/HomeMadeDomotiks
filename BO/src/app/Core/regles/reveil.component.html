@@ -1,0 +1,66 @@
+<h1>{{ reveil() ? 'Modifier le réveil' : 'Nouveau réveil' }}</h1>
+<form (submit)="$event.preventDefault(); save()">
+    <label>
+        <span>Lampe</span>
+        <select #chosenLamp (change)="change({ lamp: chosenLamp.value })">
+            @for (one of lamps(); track one.key) {
+                <option [value]="one.key" [selected]="one.key === lamp()">{{ one.name }}</option>
+            }
+        </select>
+    </label>
+    @if (lamps().length === 0) {
+        <p class="offline">Il faut une lampe à intensité réglable : aucune carte n'en a annoncé à l'API.</p>
+    }
+    <label>
+        <span>Heure du réveil</span>
+        <input #time type="time" [value]="draft().time" (input)="change({ time: time.value })">
+    </label>
+    <label>
+        <span>Monter pendant</span>
+        <select #minutes (change)="change({ minutes: +minutes.value })">
+            @for (one of durations(); track one) {
+                <option [value]="one" [selected]="one === draft().minutes">{{ one }} min</option>
+            }
+        </select>
+    </label>
+    <span>Jusqu'à</span>
+    <div class="setting">
+        <input #level type="range" min="1" max="100" aria-label="Intensité au réveil" [attr.aria-valuetext]="draft().brightness + ' %'"
+            [value]="draft().brightness" (input)="change({ brightness: level.valueAsNumber })">
+        <span class="level">{{ draft().brightness }} %</span>
+    </div>
+    <fieldset>
+        <legend>Les jours</legend>
+        <div>
+            @for (one of days; track one.day) {
+                <label class="check">
+                    <input #chosen type="checkbox" [checked]="draft().days.includes(one.day)" (change)="setDay(one.day, chosen.checked)">
+                    {{ one.name }}
+                </label>
+            }
+        </div>
+    </fieldset>
+    <p class="hint">
+        @if (start(); as start) { La lampe commence à {{ start }}. }
+        Dès que quelqu'un y touche, elle s'arrête de monter. Déjà allumée, elle ne change pas. Rien ne se lance pendant le mode absence.
+    </p>
+    @if (action().error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+    }
+    <div class="actions">
+        <button matButton="filled" type="submit" [disabled]="!canSave()">Enregistrer</button>
+        <button matButton="outlined" type="button" (click)="closed.emit()">Annuler</button>
+        @if (reveil() && !confirmingRemoval()) {
+            <button class="remove" matButton="outlined" type="button" (click)="confirmingRemoval.set(true)">Supprimer</button>
+        }
+    </div>
+    <!-- Sur sa propre ligne : un double appui sur « Supprimer » ne doit pas tomber dessus. -->
+    @if (confirmingRemoval()) {
+        <div class="removal">
+            <p>Supprimer ce réveil ?</p>
+            <button class="remove" matButton="outlined" type="button" [disabled]="action().busy()" (click)="remove()">
+                Confirmer la suppression
+            </button>
+        </div>
+    }
+</form>
