@@ -83,6 +83,19 @@ test('le robot bloqué et la serrure muette préviennent sur toutes les pages, e
     await speak(page, 'Parler');
     await expect(page.getByText(/Non, 2 alertes\. Serrure : ne répond plus depuis \d+ h[^.]*\. Robot aspirateur : bloqué depuis \d+ h[^.]* \(brosse coincée\)\.$/)).toBeVisible();
 
+    // Un seul appareil, demandé par son nom.
+    await maison.hears('Est-ce que le robot est bloqué ?');
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Oui, le robot aspirateur est bloqué depuis \d+ h[^.]* \(brosse coincée\)\. Et 1 autre alerte : Serrure : ne répond plus depuis \d+ h[^.]*\.$/)).toBeVisible();
+    await expectToFit(page);
+    await maison.hears('Est-ce que la serrure répond ?');
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Non, la serrure ne répond plus depuis \d+ h/)).toBeVisible();
+    // Un constat n'est pas une question.
+    await maison.hears('Le robot est bloqué');
+    await speak(page, 'Parler');
+    await expect(page.getByRole('alert')).toContainText('est-ce que le robot est bloqué');
+
     const alertes = page.getByRole('list', { name: 'Alertes' });
     await onglet(/^Porte/).click();
     await expect(alertes).toContainText(/Serrure : ne répond plus, depuis/);

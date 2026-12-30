@@ -174,7 +174,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Alertes (« est-ce que tout va bien ? », « y a-t-il un capteur muet ? ») : les formes sont dans `questions.js` (`ALERTS`, `PARTS` pour un seul genre d'alerte), la réponse dans `src/voix/signaler.js`, d'après `Appareil.findAll`, `Carte.findAll` et `Alerte.findAll`, comme les pages.
     « Oui » seulement si tout répond à l'instant : `look()` des trois modèles donne ce qui se tait depuis trop peu pour une alerte. Demander un genre dit aussi les autres alertes. Toute la maison seulement ; une pièce dite est refusée, pas ignorée.
     « Tout va bien » est un constat, refusé en disant comment le demander. Un genre d'alerte de plus : une ligne dans `PARTS` et dans `NONE`.
-    Le robot et la serrure n'ont pas encore de question à eux (« est-ce que le robot est bloqué ? ») : ils se disent avec toutes les alertes.
+  - Un seul appareil (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») : les formes sont dans `questions.js` (`DEVICES`), la réponse dans `signaler.js` (`tellDevice`), d'après `Appareil.lookAt`, qui interroge à l'instant.
+    Elle dit aussi les autres alertes. Muet, on ne sait pas s'il est bloqué : « je ne sais pas », jamais « non ». « Le robot est bloqué » est un constat, refusé en disant comment le demander. Refusés exprès : « la serrure est bloquée ? »
+    (verrouillée ou coincée ?) et « l'aspirateur marche ? » (il peut répondre sans nettoyer). Un appareil de plus : une ligne dans `DEVICES`, `DEVICE_EXAMPLES` et `THE`.
   - Réveils (« réveille-moi à 7 heures ») : `src/voix/reveils.js` lit la phrase, l'heure et le jour, sans connaître l'heure qu'il est ; `src/voix/reveiller.js` choisit le jour et la lampe. Une heure mal entendue l'est
     aussi à la seconde écoute (mesuré, quatre écoutes) : régler ou couper n'est donc jamais fait par la voix, seulement proposé (`proposal`), et fait par `confirm` quand la page le rend. Ne pas sauter cette étape.
     Seul « arrête le réveil » agit tout de suite. `isAlarm`, `isNoAlarm` : la seconde écoute ne peut alors donner qu'un réveil, ou que l'annuler.
