@@ -572,6 +572,9 @@ bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu s
 Une question commence comme une question (« est-ce que… », « quelles lampes… », « la porte est-elle… ») : le ton ne s'entend pas dans le texte, donc « le chevet est allumé » ou « la porte est fermée » ne
 font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la carte ne répond plus est citée à part, son état inconnu. Une question mal entendue ou coupée (« est-ce que la bande était… ») ne devient jamais un ordre.
 
+« Qu'est-ce qui est allumé ? » et « est-ce que tout est éteint ? » comptent aussi les prises en marche, toute la maison ou une pièce : « Non, aucune lampe allumée, mais en marche : Ventilateur (Salon). » « Quelles lampes sont allumées ? », « est-ce que les lumières
+sont éteintes ? » et « est-ce que le salon est éteint ? » ne parlent que des lampes, comme « éteins tout » ne touche qu'à elles.
+
 Le prochain réveil et le prochain horaire se disent avec leur jour, leur heure et ce qui se lance : « Prochain réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED. » Un jour mal entendu se voit donc dans la réponse.
 Un réveil coupé ce jour-là est cité comme coupé, avec le suivant ; le mode absence et une carte hors ligne sont dits aussi. « Demain » vaut comme pour régler un réveil : jusqu'à 4 h, c'est le matin qui vient. « J'ai un réveil
 demain » ou « mon réveil est à sept heures » ne demandent rien. Les horaires sont ceux de la maison, pas ceux d'un agenda.
@@ -604,7 +607,8 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | voix de synthèse, 192 questions sur les prises (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? »), mesurées à part | 94 % (181) | 6 % (11) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
-| voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 87 % (167) | 13 % (25) | 0 |
+| voix de synthèse, 216 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? »), mesurées à part | 90 % (195) | 10 % (21) | 0 |
+| dont 60 qui citent aussi les prises en marche (« est-ce que tout est éteint ? », « est-ce qu'il y a quelque chose d'allumé ? ») | 95 % (57) | 5 % (3) | 0 |
 | voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
 | voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 90 % (173) | 10 % (19) | 0 |
 | voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 95 % (137) | 5 % (7) | 0 |

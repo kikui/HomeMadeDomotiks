@@ -192,12 +192,12 @@ const TIMER_ORDERS = [
     ['Peux-tu éteindre le salon dans quarante-cinq minutes ?', 'pˈø ty etˈɛ̃dʁ lə salˈɔ̃ dɑ̃ kaʁɑ̃tsˈɛ̃k minˈyt?', 'minuterie:45:Salon'],
     ['Annule la minuterie de la bande.', 'anˈyl la minytʁˈi də la bˈɑ̃d.', 'annuler:bande'],
 ];
-// Demander sans rien changer. L'effet : `question:<sujet>:<lampes ou pièces>:<ce qui est demandé>`.
+// Demander sans rien changer. L'effet : `question:<sujet>:<lampes ou pièces>:<ce qui est demandé>` ; `lamps+prises` : la réponse cite aussi les prises en marche.
 const QUESTIONS = [
-    ['Qu’est-ce qui est allumé ?', 'kɛs ki ɛt alymˈe?', 'question:lamps::'],
+    ['Qu’est-ce qui est allumé ?', 'kɛs ki ɛt alymˈe?', 'question:lamps+prises::'],
     ['Quelles lumières sont allumées ?', 'kˈɛl lymjˈɛʁ sɔ̃t alymˈe?', 'question:lamps::'],
-    ['Qu’est-ce qui est allumé dans le salon ?', 'kɛs ki ɛt alymˈe dɑ̃ lə salˈɔ̃?', 'question:lamps:Salon:'],
-    ['Est-ce que tout est éteint ?', 'ɛs kə tˈut ɛt etˈɛ̃?', 'question:lamps::off'],
+    ['Qu’est-ce qui est allumé dans le salon ?', 'kɛs ki ɛt alymˈe dɑ̃ lə salˈɔ̃?', 'question:lamps+prises:Salon:'],
+    ['Est-ce que tout est éteint ?', 'ɛs kə tˈut ɛt etˈɛ̃?', 'question:lamps+prises::off'],
     ['Est-ce que le chevet est allumé ?', 'ɛs kə lə ʃəvˈɛ ɛt alymˈe?', 'question:lamps:chevet:on'],
     ['Est-ce que la chambre est allumée ?', 'ɛs kə la ʃˈɑ̃bʁ ɛt alymˈe?', 'question:lamps:Chambre:on'],
     ['Est-ce que la porte est verrouillée ?', 'ɛs kə la pˈɔʁt ɛ vɛʁujˈe?', 'question:door::locked'],
@@ -210,6 +210,8 @@ const QUESTIONS = [
     ['La porte est-elle verrouillée ?', 'la pˈɔʁt ɛt ɛl vɛʁujˈe?', 'question:door::locked'],
     ['Quelles lampes sont allumées dans la chambre ?', 'kˈɛl lˈɑ̃p sɔ̃t alymˈe dɑ̃ la ʃˈɑ̃bʁ?', 'question:lamps:Chambre:'],
     ['Est-ce que la bande est éteinte ?', 'ɛs kə la bˈɑ̃d ɛt etˈɛ̃t?', 'question:lamps:bande:off'],
+    ['Est-ce qu’il y a quelque chose d’allumé ?', 'ɛs kil i a kɛlkə ʃˈoz dalymˈe?', 'question:lamps+prises::on'],
+    ['Est-ce que tout est éteint dans le salon ?', 'ɛs kə tˈut ɛt etˈɛ̃ dɑ̃ lə salˈɔ̃?', 'question:lamps+prises:Salon:off'],
     ['Il reste combien de temps à la minuterie du salon ?', 'il ʁˈɛst kɔ̃bjˈɛ̃ də tˈɑ̃ a la minytʁˈi dy salˈɔ̃?', 'question:timers:Salon:'],
 ];
 // Régler ou couper un réveil. L'effet : `réveil:<heure>:<jour>:<lampe>`, `pas de réveil:<jour>` ou `réveil arrêté`.
@@ -588,7 +590,7 @@ function effect(order) {
     if (order.type === 'question') {
         const targets = (order.plugs?.map(({ id }) => id).sort() ?? order.targets?.map(({ lamp, room }) => room ?? lamp.id))?.join() ?? '';
         const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : order.about === 'device' ? `:${order.device}` : '';
-        return `question:${order.about}:${order.day ?? targets}:${order.asked ?? ''}${plan}`;
+        return `question:${order.about}${order.withPlugs ? '+prises' : ''}:${order.day ?? targets}:${order.asked ?? ''}${plan}`;
     }
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
 }
