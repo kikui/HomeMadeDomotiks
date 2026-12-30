@@ -150,13 +150,15 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     ordre : « est-ce que la porte est verrouillée ? » contient les mots de « verrouille la porte ». Il faut la forme d'une question, car le ton ne s'écrit pas ; un constat (« le chevet est allumé »,
     « la porte est fermée ») est refusé (`isStatement`, `findDoor`). `isAsked` marque une question pas comprise : la seconde écoute ne peut alors donner qu'une réponse. Une voix inconnue n'en obtient aucune
     (la réponse dit si la maison est vide ou ouverte). Une lampe dont la carte est muette : dire qu'on ne sait pas, jamais « tout est éteint ».
+  - Prochain réveil, prochain horaire (« à quelle heure est mon réveil ? ») : les formes sont dans `questions.js` (`findPlanned`), la réponse dans `src/voix/prevoir.js`, d'après `Reveil.findNext` et `Horaire.findNext`, qui
+    ne changent rien. Les confusions (« mon rêve », « et je réveille demain ») n'y sont admises que parce qu'une question ne fait rien : ne pas les reprendre dans `reveils.js`. Une question refusée est toujours réécoutée, même `isFinal`.
   - Réveils (« réveille-moi à 7 heures ») : `src/voix/reveils.js` lit la phrase, l'heure et le jour, sans connaître l'heure qu'il est ; `src/voix/reveiller.js` choisit le jour et la lampe. Une heure mal entendue l'est
     aussi à la seconde écoute (mesuré, quatre écoutes) : régler ou couper n'est donc jamais fait par la voix, seulement proposé (`proposal`), et fait par `confirm` quand la page le rend. Ne pas sauter cette étape.
     Seul « arrête le réveil » agit tout de suite. `isAlarm`, `isNoAlarm` : la seconde écoute ne peut alors donner qu'un réveil, ou que l'annuler.
   - Pauses (« pas d'automatismes au salon pendant deux heures ») : `src/voix/pauses.js` lit la phrase, la pièce et la durée (les deux obligatoires) ; `src/voix/suspendre.js` propose la pause (`proposal`, `confirm`), jamais
     faite par la voix seule : « huit heures » s'entend « dix heures ». Reprendre est immédiat. « Active les règles » est refusé exprès (fin de « désactive »). `isPause`, `isNoResume` : la seconde écoute ne peut alors donner que cela, et jamais une
     reprise après un « pas » ou une durée. « Pause » s'entend « pose ». Les pièces viennent des lampes, des capteurs et des règles (`rooms`).
-  - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`).
+  - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`), sauf dans une question.
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
   - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Tué faute de mémoire après avoir fabriqué des sons neufs : le relancer, ils sont gardés. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
