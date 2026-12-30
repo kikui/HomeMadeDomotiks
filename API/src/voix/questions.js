@@ -139,7 +139,8 @@ function findPlanned(sentence, readAmbiance) {
 // Les alertes, celles des pages Lumos et Capteurs : « est-ce que tout va bien ? », « y a-t-il une alerte ? ». Toute la maison seulement : une pièce dite ne serait pas écoutée.
 const HOME = '(?: (?:(?:a|dans|de|pour) (?:toute )?(?:(?:la|ma|notre) maison|l apartement)|chez (?:moi|nous)|ici|partout|quelque part))?';
 const ALL_WELL = '(?:(?:va|vas|marche|fonctione|se pase) (?:tres )?bien|(?:est|et) (?:normal|en ordre|ok|sous controle))';
-const THERE_IS = `(?:${WHETHER}(?:il y a|j ai|on a)|${START}(?:est ce qu il y a|y a t il|ai je|a t on))(?: encore)?`;
+// « Y a-t-il » s'entend « et a-t-il ».
+const THERE_IS = `(?:${WHETHER}(?:il y a|j ai|on a)|${START}(?:est ce qu il y a|(?:y|et) a t il|ai je|a t on))(?: encore)?`;
 const TROUBLE = '(?:alertes?|problemes?|soucis?|panes?|anomalies?)';
 const SILENT = '(?:muet(?:e?s?)|hors ligne|en pane|injoignables?|debranche[srz]?|deconecte[srz]?|(?:qui )?(?:ne )?repond(?:ent)? (?:pas|plus))';
 const ANSWERS = '(?:(?:repond|marche|fonctione)(?:nt|ent)?(?: (?:bien|toutes|tous))*|(?:est|sont) (?:bien |toutes |tous )*(?:en ligne|conecte[srz]?|branche[srz]?))';
@@ -228,5 +229,5 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
 const POLITE = new RegExp(`^${START}`);
 // « Est-il tout », au début, est « éteins tout » mal entendu, pas une question.
-const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|y a t il|reste t il|il reste|quand|ou en |(?:a|pour) quel|(?:ai|et) je |as tu |a t on |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont) (?:t )?(?:il|ele)s?\b/;
+const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou en |(?:a|pour) quel|(?:ai|et) je |as tu |a t on |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont) (?:t )?(?:il|ele)s?\b/;
 exports.soundsAsked = (words) => ASKS.test(words.join(' ').replace(POLITE, ''));

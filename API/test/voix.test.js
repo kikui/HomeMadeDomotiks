@@ -607,7 +607,7 @@ test('demander si tout va bien, ou s’il y a une alerte', () => {
     for (const [attendu, phrases] of Object.entries({
         'alertes well': ['Est-ce que tout va bien ?', 'est-ce que tout va bien à la maison', 'est-ce que tout va bien dans la maison en ce moment', 'est-ce que tout va bien chez moi', 'est-ce que ça va bien', 'est-ce que la maison va bien', 'est-ce que tout fonctionne bien', 'est-ce que tout est normal', 'est-ce que tout est en ordre',
             'tout va-t-il bien', 'dis-moi si tout va bien', 'peux-tu me dire si tout va bien, s’il te plaît'],
-        'alertes any': ['Y a-t-il une alerte ?', 'y a-t-il des alertes', 'est-ce qu’il y a une alerte', 'est-ce qu’il y a des alertes en cours', 'est-ce qu’il y a un problème', 'y a-t-il un problème à la maison', 'est-ce que j’ai une alerte', 'ai-je une alerte', 'y a-t-il d’autres alertes', 'est-ce qu’il y a encore une alerte',
+        'alertes any': ['Y a-t-il une alerte ?', 'y a-t-il des alertes', 'et a-t-il une alerte', 'est-ce qu’il y a une alerte', 'est-ce qu’il y a des alertes en cours', 'est-ce qu’il y a un problème', 'y a-t-il un problème à la maison', 'est-ce que j’ai une alerte', 'ai-je une alerte', 'y a-t-il d’autres alertes', 'est-ce qu’il y a encore une alerte',
             'est-ce qu’il y a un souci', 'est-ce qu’il y a quelque chose d’anormal', 'est-ce que quelque chose ne va pas', 'est-ce qu’il y a quelque chose qui ne va pas'],
         alertes: ['Quelles sont les alertes ?', 'quelles sont les alertes en cours', 'combien y a-t-il d’alertes', 'qu’est-ce qui ne va pas', 'dis-moi ce qui ne va pas', 'dis-moi les alertes', 'comment va la maison'],
         'alertes well card': ['Est-ce que les cartes répondent ?', 'est-ce que toutes les lampes répondent', 'est-ce que les lampes sont en ligne', 'est-ce que les cartes sont connectées'], 'alertes any card': ['Y a-t-il une lampe qui ne répond plus ?', 'est-ce qu’il y a une carte muette', 'est-ce qu’une carte est hors ligne'], 'alertes card': ['quelles lampes ne répondent plus', 'quelles cartes sont hors ligne'],
@@ -661,7 +661,7 @@ test('une question mal entendue ne devient jamais un ordre à la seconde écoute
     await serrure.unlock();
     for (const [phrase, ensuite] of [
         ['Est-ce que le chevet est à l’humeur', 'Allume le chevet'], ['La lampe de chevet est-elle à l’hume', 'Allume la lampe de chevet'], ['Est-ce que la porte est vers où il est', 'Verrouille la porte'],
-        ['Qu’est-ce qui est à l’humeur', 'Allume tout'], ['Est-ce que tout va bientôt', 'Éteins tout'], ['Y a-t-il une lampe alerte', 'Allume une lampe'], ['Tout va bien', 'Allume tout'],
+        ['Qu’est-ce qui est à l’humeur', 'Allume tout'], ['Est-ce que tout va bientôt', 'Éteins tout'], ['Et a-t-il une lampe alerte', 'Allume la lampe de chevet'], ['Tout va bien', 'Allume tout'],
         ['Combien de temps reste la mine', 'Éteins tout dans le salon dans dix minutes'],
     ]) {
         reentendu = ensuite;
