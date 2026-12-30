@@ -524,7 +524,8 @@ Ce qui se dit :
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? » ;
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
 - demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide ») ;
-- demander des nouvelles d'un appareil : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? », « est-ce que l'aspirateur est en panne ? ».
+- demander des nouvelles d'un appareil : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? », « est-ce que l'aspirateur est en panne ? » ;
+- demander si une prise tourne, pourquoi et depuis quand : « pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? », « depuis quand le ventilateur tourne ? ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -536,7 +537,10 @@ allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. �
 
 Une prise ne part que si elle est nommée, dans une phrase entière : son nom exact, ou « ventilateur », « ventilo », « déshumidificateur » selon ce qu'elle porte. « Allume tout », « éteins tout » et « allume le salon » n'y touchent pas,
 et « allume l'humidificateur » n'est pas « allume le déshumidificateur ». Deux prises du même nom : la réponse demande la pièce ; une pièce où elle n'est pas : refus. « Mets le ventilateur » seul, « active » (la fin de « désactive »), une durée, « demain » ou « s'il fait chaud » ne lancent
-rien ; « le ventilateur est allumé » et « est-ce que le ventilateur est allumé ? » non plus.
+rien ; « le ventilateur est allumé » non plus.
+
+« Pourquoi le ventilateur tourne ? » répond ce que dit la page Lumos : « Ventilateur : trop chaud, salon, depuis 40 min. », « à la main » ou « à la voix ». « Est-ce que le ventilateur est allumé ? » dit d'abord oui ou non. À l'arrêt ou carte hors ligne, la réponse le dit.
+Ces questions n'allument ni n'éteignent rien, même mal entendues. Il faut la forme d'une question : « le ventilateur tourne » est refusé, en disant comment le demander.
 
 Un temps choisi ne sert qu'à éteindre une lampe ou une pièce, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
 par le verbe, ou par la durée puis le verbe : « le salon s'éteint dans dix minutes » ne fait rien, « éteins tout dans dix minutes » demande quoi, « à dix heures » n'est pas une durée.
@@ -593,6 +597,7 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | voix de synthèse, 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 73 % (70) | 27 % (26) | 0 |
 | voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 92 % (111) | 8 % (9) | 0 |
 | voix de synthèse, 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur »), mesurés à part | 91 % (175) | 9 % (17) | 0 |
+| voix de synthèse, 192 questions sur les prises (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? »), mesurées à part | 94 % (181) | 6 % (11) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 87 % (167) | 13 % (25) | 0 |
@@ -617,7 +622,11 @@ Pour les prises, trente phrases proches (« allume l'humidificateur », « étei
 personnes donnent exactement ce que donnait le code d'avant. « Lance le déshumidificateur » s'entend souvent « l'un se déshumidificateur » : « allume » passe mieux. Une première version refusait « mais le ventilateur en marche » (« mets ») et « était le ventilateur » (« éteins ») : sur les mêmes sons, les accepter
 a fait passer les bons ordres de 160 à 183 sur 192, sans un mauvais. Les seize phrases de cette ligne ont servi à la mise au point.
 
-Toutes les lignes du tableau, sauf celle des prises, viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
+Pour les questions sur les prises, une première mesure donnait 166 bonnes réponses sur 192 : « tourne » s'entend « tombe » ou « tourront », « depuis quand » s'entend « depuis tant ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 181. Les mêmes sons
+ont redonné 177 ordres de prises sur 192, sans un mauvais, et 456 enregistrements de 38 phrases proches (« le ventilateur tourne », « pourquoi éteindre le déshumidificateur ? », « est-ce que l'humidificateur est allumé ? ») n'ont rien déclenché. Sur 4 870 phrases écrites et bouts
+de phrase de cette mesure, la seule différence avec le code d'avant est une réponse là où il y avait un refus. Les seize phrases de cette ligne ont servi à la mise au point.
+
+Toutes les lignes du tableau, sauf les deux des prises, viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
 
 Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : trois fois sur 192, six à la mesure d'avant, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
 proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refusées (« p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).
