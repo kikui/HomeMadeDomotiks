@@ -158,35 +158,132 @@ function findAmbiance(words, ambiances) {
     return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name };
 }
 
+const isCommon = (word) => LIGHTS.has(word) || FILLER.has(word) || word === 'led' || word === 'leds';
+// Sans les mots courants du début et de la fin : « chevet », « salle de bain ».
+const coreOf = (name) => name.slice(name.findIndex((word) => !isCommon(word)), name.findLastIndex((word) => !isCommon(word)) + 1);
+
+// Une pièce de la maison, reconnue à ses mots exacts, au pluriel près : « éteins le ballon » ne doit pas éteindre le salon.
+const roomKey = (words) => words.map((word) => word.replace(/(.{3})[sx]$/, '$1')).join('');
+
 // Les lampes nommées, sans les mots « lampe », « de »… de leur nom : « chevet » suffit pour « Lampe de chevet ».
+// Rend une liste par nom dit : [[lampe], [lampe, sa jumelle d'une autre carte]].
 function findLamps(words, lamps, used) {
+    const roomKeys = new Set(lamps.map(({ room }) => roomKey(wordsOf(room ?? ''))));
     const isFree = (i) => !used.has(i);
-    const isCommon = (word) => LIGHTS.has(word) || FILLER.has(word) || word === 'led' || word === 'leds';
     const candidates = lamps.flatMap((lamp) => {
         const full = wordsOf(lamp.name);
         // Le nom entier ne compte qu'exact : « lumière du balcon » ressemble trop à « lumière du salon ».
         return [
             { lamp, name: full, closeEnough: 1 },
-            // Sans les mots courants du début et de la fin : « chevet », « salle de bain ».
-            { lamp, name: full.slice(full.findIndex((word) => !isCommon(word)), full.findLastIndex((word) => !isCommon(word)) + 1) },
+            { lamp, name: coreOf(full) },
             { lamp, name: wordsOf(lamp.id) },
-        ].filter(({ name }) => !name.every(isCommon));
+        // Le nom d'une pièce désigne la pièce, à ses mots exacts (findRooms).
+        ].filter(({ name }) => !name.every(isCommon) && !roomKeys.has(roomKey(name)));
     });
-    const chosen = new Set();
+    const groups = [];
     for (;;) {
         const hits = candidates.map(({ lamp, name, closeEnough }) => ({ lamp, ...find(name, words, { isFree, closeEnough }) })).filter((hit) => hit.taken)
             .sort((a, b) => b.taken.length - a.taken.length || b.score - a.score);
-        if (hits.length === 0) return [...chosen];
+        if (hits.length === 0) return groups;
         // Deux lampes du même nom, sur deux cartes : les deux.
-        for (const { lamp, taken, score } of hits) {
-            if (score === hits[0].score && taken.join() === hits[0].taken.join()) chosen.add(lamp);
-        }
+        groups.push([...new Set(hits.filter(({ taken, score }) => score === hits[0].score && taken.join() === hits[0].taken.join())
+            .map(({ lamp }) => lamp))]);
         hits[0].taken.forEach((i) => used.add(i));
     }
 }
 
+// Les pièces dites, dans l'ordre : [{ name, words, lamps, at, end }]. Leurs mots sont pris, sauf dans le nom entier d'une lampe
+// (« lumière du salon » : elle seule, si c'est son nom).
+function findRooms(words, lamps, used) {
+    const rooms = new Map();
+    for (const lamp of lamps) {
+        const name = wordsOf(lamp.room ?? '');
+        if (name.every((word) => isCommon(word) || EVERYWHERE.has(word))) continue;
+        const key = roomKey(name);
+        if (!rooms.has(key)) rooms.set(key, { name: lamp.room, words: name, lamps: [] });
+        rooms.get(key).lamps.push(lamp);
+    }
+    const names = lamps.map((lamp) => wordsOf(lamp.name));
+    const isLampName = (at, end) => names.some((name) => name.length > end - at
+        && words.some((_, i) => i <= at && i + name.length >= end && name.every((word, j) => word === words[i + j])));
+    const found = [];
+    for (let size = Math.max(0, ...[...rooms.values()].map((room) => room.words.length)) + 1; size > 0; size--) {
+        for (let at = 0; at + size <= words.length; at++) {
+            const end = at + size;
+            const room = rooms.get(roomKey(words.slice(at, end)));
+            const taken = Array.from({ length: size }, (_, i) => at + i);
+            // « salon la » n'est pas une pièce : un mot de plus ou de moins au plus, celui que la reconnaissance a coupé ou collé.
+            if (!room || Math.abs(size - room.words.length) > 1 || taken.some((i) => used.has(i)) || isLampName(at, end)) continue;
+            taken.forEach((i) => used.add(i));
+            found.push({ ...room, at, end });
+        }
+    }
+    return found.sort((a, b) => a.at - b.at);
+}
+
+// Une pièce se dit dans bien des phrases qui ne sont pas des ordres : « il était dans le salon », « monte dans la chambre », « ferme le
+// garage », « le salon est allumé ». Dès qu'une pièce est dite, la phrase doit donc avoir la forme d'un ordre.
+const ARTICLE = list('le la l les ma mon mes ta ton tes notre nos votre vos cette ce cet');
+const PREPOSITION = list('du de d des dans au aux a en sur pour');
+const ORDER_VERB = /^(etei(n|nt|n?s|nds?|ndre|ndez|gne[sz]?)|r?alume[rsz]?|eclaire[rz]?|tamise[rz]?)$/;
+const SHUT = /^(ferme[rz]?|coupe[rz]?)$/;
+const STATE = list('est sont soit soient etre y');
+const GLOW = list('lumiere lumieres luminosite intensite eclairage eclairages');
+const ONE_LAMP = list('lampe ampoule');
+const ALL = list('tout toute toutes tous');
+const HOUSE = list('partout maison appartement');
+
+// Rend null si c'est bien un ordre pour ces pièces, sinon la raison du refus.
+function doubtRooms(words, { rooms, named, isName, verbs, color, level, percent }) {
+    const [room] = rooms;
+    const example = `Pour toute une pièce (${room.name}), dites « allume », « éteins » ou « baisse la lumière », puis la pièce.`;
+    const has = (set) => words.some((word, i) => !isName(i) && set.has(word));
+    const before = (i) => words[i - 1];
+
+    // Un constat, pas un ordre : « le salon est allumé », « il y a… », « il était… », « j'ai éteint… ».
+    if (words.some((word, i) => !isName(i) && ((STATE.has(word) && words[i + 1] !== 'ce')
+        || (word === 'il' && !['te', 'vous', 'faut', 'me', 'plait'].includes(words[i + 1])) || (word === 'ai' && words[i + 1] !== 'besoin')))) return example;
+    if (has(HOUSE)) return 'Une pièce, ou toute la maison : un seul ordre à la fois.';
+
+    const saysGlow = has(GLOW);
+    const saysAll = words.some((word, i) => ALL.has(word) && words[i + 1] !== 'de');
+    const saysLight = saysGlow || saysAll || named || words.some((word, i) => !isName(i) && LIGHTS.has(word) && word !== 'puisance');
+    // De quoi parle le verbe : la pièce, la lumière, une lampe nommée. Il vient avant (« lumière du salon allumée » n'est pas un ordre).
+    const lastObject = words.findLastIndex((word, i) => isName(i) || LIGHTS.has(word));
+    const explicit = words.flatMap((word, i) => !isName(i) && VERBS.some(([, pattern]) => pattern.test(word)) ? [i] : []);
+    for (const i of explicit) {
+        // « Éteins », mal entendu (« était le salon ») : au début, et devant ce qu'il éteint.
+        const isMisheard = i === 0 && ARTICLE.has(words[1]) && VERBS[0][1].test(words[0]) && !SHUT.test(words[0]);
+        const isClear = ORDER_VERB.test(words[i]) || isMisheard || (saysLight && SHUT.test(words[i]))
+            // Baisser ou monter : la lumière. Seuls, ce peut être le son, un volet, ou l'escalier (« monte la lampe dans la chambre »).
+            || ((saysGlow || (named && !/^monte/.test(words[i]))) && VERBS.slice(2).some(([, pattern]) => pattern.test(words[i])));
+        if (!isClear || i > lastObject || ['j', 'je', 'a', 'ai'].includes(before(i))) return example;
+    }
+    if (verbs.has('off') && explicit.length === 0) return example;
+
+    // Ce qui précède chaque pièce : « [et] [dans] le salon ».
+    for (const [n, { at }] of rooms.entries()) {
+        let i = at - 1;
+        while (ARTICLE.has(words[i])) i--;
+        const isInside = PREPOSITION.has(words[i]);
+        while (PREPOSITION.has(words[i]) || ARTICLE.has(words[i])) i--;
+        // « Éteins dans le salon » a perdu un mot ; « éteins le salon et le chevet » mélange une pièce et une lampe.
+        if (!isInside && named) return 'Une pièce ou une lampe : un seul ordre à la fois.';
+        if (isInside && !saysLight) return example;
+        if (n === 0 ? words[i] === 'et' && !named : words[i] !== 'et' && rooms[n - 1].end !== i + 1) return example;
+    }
+
+    // « Mets le salon à fond », « plus fort » : la musique ? « La chambre verte », « du blanc dans la cuisine » : pas une lumière.
+    const isAsked = explicit.length > 0 || words.slice(0, room.at).some((word) => CHANGE.has(word));
+    const isStronger = verbs.has('up') || (verbs.has('down') && !explicit.some((i) => /^tamis/.test(words[i])));
+    if (!saysLight && (!isAsked || isStronger || (level !== null && !percent))) return example;
+    // « Rends le salon bleu » ne laisse pas de doute.
+    if (color && !words.some((word) => /^rend(s|re|ez)?$/.test(word)) && !['en', 'au', 'couleur'].includes(before(color.at)) && !GLOW.has(before(color.at))) return example;
+    return null;
+}
+
 /**
- * lamps : comme Lumos.findAll() ; ambiances : { id, name }.
+ * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name }.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done } (done : la phrase qui le dit)
  * ou { type: 'refused', reason, isFinal } (isFinal : ne pas réécouter en espérant mieux).
  */
@@ -218,7 +315,11 @@ function read(text, { lamps, ambiances }) {
     const used = new Set();
     const take = (test) => words.filter((word, i) => !used.has(i) && test(word, i) && used.add(i));
     // Les lampes d'abord : leur nom peut contenir une couleur ou un mot courant.
-    const named = findLamps(words, lamps, used);
+    const rooms = findRooms(words, lamps, used);
+    const groups = findLamps(words, lamps, used);
+    const names = new Set(used);
+    let named = [...new Set(groups.flat())];
+    let among = lamps;
 
     const forbidden = raw.find((_, i) => !used.has(i) && REFUSED.has(words[i]));
     if (forbidden) return refuseForGood(`Je ne sais faire qu'un ordre simple, tout de suite (${quote([forbidden])}).`);
@@ -271,13 +372,39 @@ function read(text, { lamps, ambiances }) {
     const unknown = raw.filter((_, i) => !used.has(i));
     if (unknown.length > 0) return refuse(`Je ne connais pas ${quote(unknown)}.`);
     if (!verb && level === null && !color) {
-        return refuse(changes || named.length > 0 || saysLights ? 'Je n’ai pas compris quoi faire : allumer, éteindre, une couleur, une intensité ?' : 'Je n’ai pas compris l’ordre.');
+        return refuse(changes || named.length > 0 || rooms.length > 0 || saysLights ? 'Je n’ai pas compris quoi faire : allumer, éteindre, une couleur, une intensité ?' : 'Je n’ai pas compris l’ordre.');
     }
-    if (named.length === 0 && !saysLights && !saysEverywhere) return refuse('Quelle lampe ? Dites son nom, ou « toutes les lampes ».');
+    if (named.length === 0 && rooms.length === 0 && !saysLights && !saysEverywhere) return refuse('Quelle lampe ? Dites son nom, ou « toutes les lampes ».');
     if (verb === 'off' && (color || level !== null)) return refuse('Éteindre, ou régler : un seul ordre à la fois.');
     if (lamps.length === 0) return refuse("Aucune lampe ne s'est annoncée.");
 
-    return toOrders({ verb, color, level, step, named, lamps });
+    if (rooms.length > 0) {
+        const doubt = doubtRooms(words, { rooms, named: named.length > 0, isName: (i) => names.has(i), verbs, color, level, percent });
+        if (doubt) return refuse(doubt);
+        among = [...new Set(rooms.flatMap((room) => room.lamps))];
+        if (groups.length > 0) {
+            const missing = missingLamp(groups, rooms);
+            if (missing) return refuse(missing);
+            named = named.filter((lamp) => among.includes(lamp));
+        } else if (words.some((word, i) => !names.has(i) && ONE_LAMP.has(word) && words[i - 1] !== 'les')) {
+            // « La lampe du salon » : laquelle ? Celle qui s'appelle presque ainsi, ou la seule.
+            const alike = lamps.filter((lamp) => rooms.some((room) => roomKey(coreOf(wordsOf(lamp.name))) === roomKey(room.words)));
+            named = alike.length === 1 ? alike : among;
+            if (named.length > 1) return refuse(`Quelle lampe : ${named.map(({ name }) => name).join(', ')} ? Dites son nom, ou « les lampes ».`);
+        }
+    }
+
+    return toOrders({ verb, color, level, step, named, lamps: among });
+}
+
+// « Le plafonnier du salon » : chaque lampe nommée doit être dans la pièce dite. Rend la raison du refus, ou null.
+function missingLamp(groups, rooms) {
+    if (groups.length > 1 && rooms.length > 1) return 'Un seul ordre à la fois : une lampe, ou une pièce.';
+    for (const group of groups) {
+        const without = rooms.find((room) => !group.some((lamp) => room.lamps.includes(lamp)));
+        if (without) return `Pas de lampe « ${group[0].name} » dans cette pièce (${without.name}).`;
+    }
+    return null;
 }
 
 function toOrders({ verb, color, level, step, named, lamps }) {

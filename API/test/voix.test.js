@@ -222,6 +222,79 @@ test('les noms de la maison décident : couleurs, noms proches, noms en double, 
     assert.equal(comprendre('baisse la lumière', eteinte), null);
 });
 
+// Deux plafonniers, une lampe qui porte le nom de sa pièce, une pièce en trois mots et une autre au nom plus long que sa voisine.
+const PIECES = {
+    lamps: [
+        lampe('plafond', 'Plafonnier', { room: 'Salon', isActive: true }),
+        lampe('bande', 'Bande LED', { room: 'Salon', isActive: true, color: '#ffb066', brightness: 60 }),
+        lampe('plafond2', 'Plafonnier', { card: 'nuit', room: 'Chambre' }),
+        lampe('chevet', 'Lampe de chevet', { room: 'Chambre', brightness: 50 }),
+        lampe('bain', 'Lumière de la salle de bain', { room: 'Salle de bain' }), lampe('miroir', 'Miroir', { room: 'Salle de bain' }),
+        lampe('amis', 'Applique', { room: 'Chambre d’amis' }), lampe('garage', 'Néon', { room: 'Garage' }),
+        lampe('entree', 'Suspension', { room: 'Entrée' }), lampe('dehors', 'Guirlande', { color: '#ffffff', brightness: 40 }),
+    ],
+    ambiances: MAISON.ambiances,
+};
+const eteindre = (...ids) => Object.fromEntries(ids.map((id) => [id, OFF]));
+const allumer = (...ids) => Object.fromEntries(ids.map((id) => [id, ON]));
+
+test('toute une pièce : allumer, éteindre, régler', () => {
+    for (const [phrase, attendu] of [
+        ['Éteins le salon.', eteindre('plafond', 'bande')], ['Éteint le salon', eteindre('plafond', 'bande')],
+        ['allume la chambre', allumer('plafond2', 'chevet')], ['Peux-tu éteindre le salon, s’il te plaît ?', eteindre('plafond', 'bande')],
+        ['Est-ce que tu peux allumer la chambre', allumer('plafond2', 'chevet')], ['était le salon', eteindre('plafond', 'bande')],
+        ['éteins tout de suite le salon', eteindre('plafond', 'bande')], ['éteins tout dans le salon', eteindre('plafond', 'bande')],
+        ['éteins toutes les lumières du salon', eteindre('plafond', 'bande')], ['éteins la lumière dans le salon', eteindre('plafond', 'bande')],
+        ['allume les lampes de la chambre', allumer('plafond2', 'chevet')], ['dans le salon éteins les lumières', eteindre('plafond', 'bande')],
+        ['éteins le salon et la chambre', eteindre('plafond', 'bande', 'plafond2', 'chevet')],
+        ['éteins les lumières du salon et de la chambre', eteindre('plafond', 'bande', 'plafond2', 'chevet')],
+        ['éteins la chambre d’amis', eteindre('amis')], ['éteins la salle de bains', eteindre('bain', 'miroir')],
+        ['éteins l’entrée', eteindre('entree')], ['ferme la lumière du garage', eteindre('garage')], ['éclaire le garage', allumer('garage')],
+        ['mets le salon en bleu', { bande: { ...ON, color: '#0000ff' } }], ['mets le salon à vingt pour cent', { bande: { ...ON, brightness: 20 } }],
+        ['rends le salon bleu', { bande: { ...ON, color: '#0000ff' } }],
+        ['baisse la lumière du salon', { bande: { ...ON, brightness: 35 } }], ['tamise le salon', { bande: { ...ON, brightness: 35 } }],
+        ['mets une lumière verte dans le salon', { bande: { ...ON, color: '#00ff00' } }],
+        ['plus de lumière dans la chambre', { chevet: { ...ON, brightness: 75 } }],
+    ]) assert.deepEqual(comprendre(phrase, PIECES), attendu, phrase);
+    assert.equal(understand('Éteins le salon', PIECES).done, 'Éteint : Plafonnier, Bande LED.');
+});
+
+test('une lampe d’une pièce : la pièce tranche entre deux lampes du même nom', () => {
+    for (const [phrase, attendu] of [
+        ['éteins le plafonnier du salon', eteindre('plafond')], ['allume le plafonnier de la chambre', allumer('plafond2')],
+        ['éteins le plafonnier', eteindre('plafond', 'plafond2')], ['éteins la lampe de chevet dans la chambre', eteindre('chevet')],
+        ['éteins le plafonnier et la bande du salon', eteindre('plafond', 'bande')], ['dans la chambre allume le chevet', allumer('chevet')],
+        ['éteins le plafonnier du salon et de la chambre', eteindre('plafond', 'plafond2')],
+        // Le nom entier d'une lampe : elle seule ; la pièce, dite seule : toute la pièce.
+        ['allume la lumière de la salle de bain', allumer('bain')], ['allume la salle de bain', allumer('bain', 'miroir')],
+        ['allume la lampe de la salle de bain', allumer('bain')], ['éteins la lampe du garage', eteindre('garage')],
+    ]) assert.deepEqual(comprendre(phrase, PIECES), attendu, phrase);
+    assert.match(understand('éteins le chevet du salon', PIECES).reason, /Pas de lampe « Lampe de chevet » dans cette pièce \(Salon\)/);
+    assert.match(understand('allume la lampe de la chambre', PIECES).reason, /Quelle lampe : Plafonnier, Lampe de chevet/);
+});
+
+test('une pièce dite ne suffit pas à faire un ordre', () => {
+    for (const phrase of [
+        // Des sons voisins, ou une pièce sans lampe.
+        'éteins le ballon', 'allume le talon', 'éteins la cuisine', 'éteins le garagiste', 'allume la chambre verte', 'éteins la chambre de Léo',
+        // Autre chose que la lumière.
+        'ferme le garage', 'ferme la chambre', 'ferme l’entrée', 'ouvre le garage', 'coupe le garage', 'monte dans la chambre', 'monte la lampe dans la chambre',
+        'monte la lampe de chevet dans la chambre', 'baisse le salon', 'monte le salon', 'mets le salon plus fort', 'mets le salon au maximum', 'éteins la télé du salon',
+        'allume le chauffage de la chambre', 'baisse le ton dans le salon', 'mets la lampe rouge dans la chambre', 'mets du blanc dans le salon',
+        'passe au salon', 'les allumettes dans le salon', 'change l’ampoule rouge du salon', 'baisse la puissance dans le salon',
+        // Un constat.
+        'il était dans le salon', 'était dans le salon', 'étant dans la chambre', 'est à la chambre', 'est un salon', 'le salon est allumé', 'le salon allumé',
+        'la chambre est éteinte', 'la lumière du salon est éteinte', 'la lumière est allumée dans le salon', 'le salon est vert', 'la chambre rouge', 'la lumière du salon allumée',
+        'j’ai éteint le salon', 'j’éteins le salon', 'il a allumé la chambre', 'a éteint le salon', 'il y a moins de lumière dans le salon',
+        // Une condition, un mot perdu, deux choses à la fois.
+        'n’éteins pas le salon', 'éteins tout sauf le salon', 'éteins le salon dans dix minutes', 'éteins le salon et', 'éteins dans le salon',
+        'le salon', 'éteins et le salon', 'éteins le salon et le chevet', 'éteins toute la maison et le salon', 'éteins le salon en rouge', 'allume le salon et éteins la chambre',
+        'éteins le salon de la chambre', 'éteins le plafonnier du salon et le chevet de la chambre', 'éteins le plafonnier du salon et la chambre',
+    ]) assert.equal(comprendre(phrase, PIECES), null, phrase);
+    // Verrouiller reste verrouiller.
+    assert.equal(understand('ferme la porte d’entrée', PIECES).action, 'lock');
+});
+
 test('apprendre sa voix, phrase par phrase, puis l’effacer', async () => {
     const debut = await lire(lea);
     assert.deepEqual(debut, { isInstalled: true, phrases: Voix.PHRASES, learned: 0, voices: 0 });
