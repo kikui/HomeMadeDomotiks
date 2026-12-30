@@ -1,5 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AlerteService } from '../../Services/alerte.service';
 import { AuthService } from '../../Services/auth.service';
 
 // Le cadre des pages réservées aux comptes connectés : le menu, puis la page.
@@ -13,6 +15,10 @@ export class MenuComponent {
 
     private authService = inject(AuthService);
     private router = inject(Router);
+    private alerteService = inject(AlerteService);
+
+    // Sur l'onglet Capteurs, quelle que soit la page ouverte.
+    readonly alertCount = computed(() => this.alerteService.state()?.alertes.length ?? 0);
 
     // Connecté sans mot de passe : se déconnecter reconnecterait aussitôt.
     readonly canLogout = computed(() => !this.authService.allowed() && !this.authService.isAuto());
@@ -51,6 +57,10 @@ export class MenuComponent {
             icon: 'M5 4h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h14a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM8 7.5h.01M8 16.5h.01'
         }
     ];
+
+    constructor() {
+        this.alerteService.watch().pipe(takeUntilDestroyed()).subscribe();
+    }
 
     logout() {
         this.authService.logout();

@@ -1,0 +1,40 @@
+ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.hint {
+    color: var(--doux);
+    font-size: 14px;
+}
+
+button {
+    min-height: 44px;
+    margin-top: 0.5rem;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+}
+
+.remove {
+    --mat-button-outlined-outline-color: var(--rouge);
+    --mat-button-outlined-label-text-color: var(--texte);
+}
+
+// Toujours dans la page, même vide : un lecteur d'écran n'annonce que ce qui change dedans.
+.done:not(:empty) {
+    margin: 0.75rem 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    background: var(--carte);
+}

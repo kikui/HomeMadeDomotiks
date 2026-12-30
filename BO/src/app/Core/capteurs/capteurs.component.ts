@@ -4,8 +4,11 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, EMPTY, exhaustMap, fromEvent, map, Observable, startWith, switchMap, timeout, timer } from 'rxjs';
 import { Capteur, History, MeasureName, Period } from '../../Models/capteur.model';
 import { CapteurService } from '../../Services/capteur.service';
+import { AlerteService } from '../../Services/alerte.service';
+import { AlertesComponent } from './alertes.component';
 import { CourbeComponent } from './courbe.component';
 import { formatMeasure, formatSince, formatTime, LABELS } from './mesures';
+import { SeuilsComponent } from './seuils.component';
 
 const REFRESH_MS = 5000;
 // L'historique avance d'un point toutes les 5 minutes.
@@ -17,13 +20,14 @@ const keyOf = ({ card, id }: Capteur) => `${card}/${id}`;
 
 @Component({
     selector: 'app-capteurs',
-    imports: [CourbeComponent],
+    imports: [AlertesComponent, CourbeComponent, SeuilsComponent],
     templateUrl: './capteurs.component.html',
     styleUrl: './capteurs.component.scss'
 })
 export class CapteursComponent {
 
     private capteurService = inject(CapteurService);
+    private alerteService = inject(AlerteService);
     private document = inject(DOCUMENT);
 
     readonly capteurs = signal<Capteur[] | null>(null);
@@ -114,6 +118,12 @@ export class CapteursComponent {
     private reset() {
         this.cursor.set(null);
         this.historyFailed.set(false);
+    }
+
+    // « trop humide » ; « capteur muet » se lit déjà dans la case d'une carte hors ligne.
+    warnings({ card, id, isOnline }: Capteur): string[] {
+        return (this.alerteService.state()?.alertes ?? [])
+            .filter(alerte => alerte.card === card && alerte.id === id && (isOnline || alerte.kind !== 'silent')).map(({ label }) => label);
     }
 
     names({ measures }: Capteur): MeasureName[] {

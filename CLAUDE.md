@@ -26,7 +26,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
@@ -65,6 +65,12 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   5 min, effacé après 8 jours). `card.controller.js` vérifie tout le message (`Capteur.read`, puis `Lumos.sync`) avant de noter
   (`Capteur.record`, appelé à chaque échange, chaque seconde). Une mesure de
   plus : `MEASURES`, `pointSchema`, `summarize`, et `mesures.ts` côté back-office. Une base en panne ne doit jamais faire échouer un échange.
+- Alertes : `src/models/alerte.model.js` (`surveillances`, en base et recopiées en mémoire par `load`) : chaque capteur entendu une fois, ses seuils et ses
+  alertes en cours. `Alerte.run()` est appelé chaque seconde par `server.js`, pas par les échanges des cartes : une carte muette n'échange plus.
+  Une limite de plus (trop chaud…) : `LIMITS`, le schéma, et `FIELDS` de `seuils.component.ts` côté back-office, bornes comprises.
+  - Un seuil absent en base vaut le seuil par défaut, `null` veut dire « ne pas prévenir ». Seul `replace` écrit les seuils ; `flush` n'écrit que le nom et les alertes.
+  - 30 min avant de prévenir (une douche ne compte pas), et `back` pour cesser : sans l'un ou l'autre, une mesure autour du seuil remplirait le journal.
+  - Mesure inconnue : l'alerte en cours attend, jusqu'à ce que le capteur soit déclaré muet. Seuil changé : l'alerte s'en va sans ligne au journal.
 - Règles et absence : `src/models/regle.model.js`, `src/models/absence.model.js`, en base et recopiées en mémoire (`load`, appelé par
   `server.js`). Aucune horloge à elles : `automate` de `card.controller.js` les fait avancer à chaque échange, les ordres partent
   au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle n'éteint que ce qu'elle a allumé (`lit`) ; l'absence impose un état
@@ -126,6 +132,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
 - `test/capteurs.test.js` : capteurs et historique, avec une base ; l'heure est simulée, `Capteur.flush()` attend l'écriture.
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un.
+- `test/alertes.test.js` : alertes, avec une base ; l'heure est simulée, `passer(minutes)` fait échanger la carte et appelle `Alerte.run()` chaque minute.
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`.
@@ -183,6 +190,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
+- Alertes : `Services/alerte.service.ts`, relu toutes les 10 s par le menu (`watch`) pour toutes les pages ; les autres lisent son signal `state` et
+  appellent `reload()` après un geste. `Core/capteurs/alertes.component` (la liste, oublier un capteur) et `seuils.component` (« Prévenir », pour la pièce choisie).
+  Dans les tests, `src/testing/providers.ts` (`providersFile` d'`angular.json`) le remplace par un service muet, sinon chaque test d'une page aurait à
+  répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
 - `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).

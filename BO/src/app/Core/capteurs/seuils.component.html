@@ -1,0 +1,27 @@
+@if (fields().length > 0) {
+    <details>
+        <summary>Prévenir <span>{{ summary() }}</span></summary>
+        <form (submit)="$event.preventDefault(); save()">
+            @for (field of fields(); track field.name) {
+                <div class="field">
+                    <label>
+                        <input #on type="checkbox" [checked]="draft()[field.name].isOn" (change)="change(field.name, { isOn: on.checked })">
+                        {{ field.label }}
+                    </label>
+                    <span class="number">
+                        <input #value type="number" inputmode="decimal" [attr.aria-label]="field.label + ' (' + field.unit + ')'" [min]="field.min" [max]="field.max"
+                            [step]="field.step" [value]="draft()[field.name].value" [disabled]="!draft()[field.name].isOn"
+                            (input)="change(field.name, { value: value.value })">
+                        {{ field.unit }}
+                    </span>
+                </div>
+            }
+            <p class="hint">Prévient quand cela dure depuis 30 minutes. Un capteur muet depuis 10 minutes prévient toujours.</p>
+            @if (action.error(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
+            }
+            <button matButton="filled" type="submit" [disabled]="!canSave()">Enregistrer</button>
+            <p class="done" role="status">{{ action.done() }}</p>
+        </form>
+    </details>
+}

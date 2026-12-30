@@ -3,6 +3,7 @@
     @if (failed()) {
         <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 5 secondes.</p>
     }
+    <app-alertes />
     @if (capteurs(); as capteurs) {
         @if (selected(); as selected) {
             <ul class="rooms" [class.old]="failed()">
@@ -19,6 +20,9 @@
                                     <span class="humidity">{{ formatMeasure('humidity', capteur.measures) }}<span class="unit"> humidité</span></span>
                                 }
                             </span>
+                            @for (label of warnings(capteur); track label) {
+                                <span class="warning">{{ label }}</span>
+                            }
                             @if (!capteur.isOnline) {
                                 <span class="status">Hors ligne : dernières mesures connues</span>
                             } @else if (capteur.measures.presence !== undefined) {
@@ -38,6 +42,7 @@
                         }
                     </div>
                 </div>
+                <app-seuils [capteur]="selected" />
                 @if (historyFailed() && !failed()) {
                     <p class="error" role="alert">L'historique n'a pas pu être lu. Nouvel essai chaque minute.</p>
                 }

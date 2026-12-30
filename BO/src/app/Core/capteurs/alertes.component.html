@@ -1,0 +1,24 @@
+<p class="done" role="status">{{ action.done() }}</p>
+@if (action.error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+}
+@if (alertes().length > 0) {
+    <ul aria-label="Alertes">
+        @for (alerte of alertes(); track keyOf(alerte)) {
+            <li class="offline">
+                <p>{{ text(alerte) }}</p>
+                @if (alerte.canForget) {
+                    @if (confirming() !== keyOf(alerte)) {
+                        <button matButton="outlined" type="button" [attr.aria-label]="'Oublier : ' + alerte.room" (click)="ask(alerte)">Oublier ce capteur</button>
+                    } @else {
+                        <p class="hint">Ses seuils seront perdus. S'il répond un jour, il reviendra comme un capteur neuf.</p>
+                        <div class="actions">
+                            <button matButton="outlined" type="button" (click)="confirming.set('')">Annuler</button>
+                            <button class="remove" matButton="outlined" type="button" [disabled]="action.busy()" (click)="forget(alerte)">Confirmer l'oubli</button>
+                        </div>
+                    }
+                }
+            </li>
+        }
+    </ul>
+}
