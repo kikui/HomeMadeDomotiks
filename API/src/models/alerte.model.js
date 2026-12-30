@@ -1,4 +1,4 @@
-// Les alertes : une pièce trop froide ou trop humide, un capteur muet. Chaque capteur entendu une fois est gardé en base avec ses seuils
+// Les alertes : une pièce trop froide, trop chaude ou trop humide, un capteur muet. Chaque capteur entendu une fois est gardé en base avec ses seuils
 // et ses alertes en cours, et recopié en mémoire (load) : un redémarrage n'oublie ni un capteur muet, ni une alerte déjà notée au journal.
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
@@ -26,6 +26,10 @@ const LIMITS = {
         measure: 'temperature', threshold: 'minTemperature', byDefault: 15, min: -10, max: 35, back: 0.5,
         isOver: (value, limit) => value < limit, label: 'trop froid', format: degrees, bound: 'au moins', over: 'température revenue à la normale',
     },
+    hot: {
+        measure: 'temperature', threshold: 'maxTemperature', byDefault: 28, min: 10, max: 50, back: -0.5,
+        isOver: (value, limit) => value > limit, label: 'trop chaud', format: degrees, bound: 'au plus', over: 'température redescendue à la normale',
+    },
     humid: {
         measure: 'humidity', threshold: 'maxHumidity', byDefault: 70, min: 20, max: 100, back: -3,
         isOver: (value, limit) => value > limit, label: 'trop humide', format: percent, bound: 'au plus', over: 'humidité revenue à la normale',
@@ -42,6 +46,7 @@ const watchSchema = new mongoose.Schema({
     room: { type: String, required: true },
     // null : ne pas prévenir. Absent : le seuil par défaut.
     minTemperature: Number,
+    maxTemperature: Number,
     maxHumidity: Number,
     // Les alertes en cours : { humid: { since, detail } }.
     alerts: Object.fromEntries(KINDS.map((kind) => [kind, alertSchema])),
@@ -53,7 +58,7 @@ watchSchema.index({ card: 1, id: 1 }, { unique: true });
 
 const Watch = mongoose.model('surveillances', watchSchema);
 
-// « card/id » → { card, id, room, minTemperature, maxHumidity, alerts: Map(kind → { since, detail }) }, et en mémoire seulement :
+// « card/id » → { card, id, room, minTemperature, maxTemperature, maxHumidity, alerts: Map(kind → { since, detail }) }, et en mémoire seulement :
 // overSince (kind → depuis quand la mesure dépasse), knownAt (kind → la dernière fois qu'elle était lue), heardAt (la dernière fois que toutes
 // l'étaient), measures, isHeard, isDirty, saved (ce qui attend, tel qu'en base).
 const watched = new Map();
@@ -237,19 +242,25 @@ exports.look = () => ({
         .map(({ card, room }) => ({ card, room })),
 });
 
-const toThresholds = ({ card, id, minTemperature, maxHumidity }) => ({ card, id, minTemperature, maxHumidity });
+const toThresholds = ({ card, id, minTemperature, maxTemperature, maxHumidity }) => ({ card, id, minTemperature, maxTemperature, maxHumidity });
 exports.thresholds = () => [...watched.values()].map(toThresholds);
 
 const found = (card, id) => watched.get(keyOf({ card, id })) ?? fail(404, 'Capteur inconnu');
 
 function read(source) {
-    return Object.fromEntries(Object.values(LIMITS).map(({ threshold, min, max, measure }) => {
+    const thresholds = Object.fromEntries(Object.values(LIMITS).map(({ threshold, min, max, label }) => {
         const value = source?.[threshold];
         if (value !== null && !(typeof value === 'number' && value >= min && value <= max)) {
-            fail(400, `Seuil de ${MEASURE_NAMES[measure]} : un nombre de ${min} à ${max}, ou rien`);
+            fail(400, `Seuil « ${label} » : un nombre de ${min} à ${max}, ou rien`);
         }
         return [threshold, value === null ? null : Math.round(value * 10) / 10];
     }));
+    const { minTemperature, maxTemperature } = thresholds;
+    // Sinon la même température serait trop froide et trop chaude à la fois.
+    if (minTemperature !== null && maxTemperature !== null && minTemperature >= maxTemperature) {
+        fail(400, 'Le seuil « trop froid » doit être plus bas que le seuil « trop chaud »');
+    }
+    return thresholds;
 }
 
 exports.replace = async function (card, id, source) {
