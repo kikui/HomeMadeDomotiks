@@ -614,6 +614,7 @@ test('demander si tout va bien, ou s’il y a une alerte', () => {
         'alertes well card': ['Est-ce que les cartes répondent ?', 'est-ce que toutes les lampes répondent', 'est-ce que les lampes sont en ligne', 'est-ce que les cartes sont connectées'], 'alertes any card': ['Y a-t-il une lampe qui ne répond plus ?', 'est-ce qu’il y a une carte muette', 'est-ce qu’une carte est hors ligne'], 'alertes card': ['quelles lampes ne répondent plus', 'quelles cartes sont hors ligne'],
         'alertes well silent': ['Est-ce que les capteurs répondent ?', 'est-ce que tous les capteurs fonctionnent'], 'alertes any silent': ['Y a-t-il un capteur muet ?', 'est-ce qu’il y a des capteurs en panne', 'est-ce qu’un capteur est débranché'], 'alertes silent': ['quels capteurs sont muets', 'quel capteur ne répond pas'],
         'alertes any cold': ['Est-ce qu’une pièce est trop froide ?', 'y a-t-il une pièce trop froide', 'est-ce qu’il fait trop froid quelque part', 'est-ce qu’il fait trop froid dans la maison'], 'alertes cold': ['quelles pièces sont trop froides'],
+        'alertes any hot': ['Est-ce qu’une pièce est trop chaude ?', 'y a-t-il une pièce trop chaude', 'est-ce qu’il fait trop chaud quelque part', 'est-ce qu’il fait trop chaud dans la maison'], 'alertes hot': ['quelles pièces sont trop chaudes'],
         'alertes any humid': ['Est-ce qu’une pièce est trop humide ?', 'y a-t-il des pièces trop humides'], 'alertes humid': ['quelle pièce est trop humide'],
     })) for (const phrase of phrases) assert.equal(signaler(phrase), attendu, phrase);
     assert.equal(comprendre('Est-ce que tout va bien', { ...CAPTEURS, ambiances: [{ id: 'zen', name: 'Est-ce que tout va bien' }] }), 'zen', 'le nom d’une ambiance passe avant');
@@ -622,9 +623,9 @@ test('demander si tout va bien, ou s’il y a une alerte', () => {
 test('dire que tout va bien, parler d’un problème ou demander autre chose avec : rien', () => {
     for (const phrase of [
         // Des constats.
-        'tout va bien', 'tout va bien à la maison', 'ça va bien', 'ça va', 'il y a une alerte', 'il y a un problème', 'j’ai un problème', 'une alerte', 'alerte', 'les alertes', 'quelque chose ne va pas', 'ça ne va pas', 'tout ne va pas bien', 'si tout va bien', 'il fait trop froid', 'la chambre est trop humide', 'un capteur est muet', 'les lampes répondent', 'ce qui ne va pas',
+        'tout va bien', 'tout va bien à la maison', 'ça va bien', 'ça va', 'il y a une alerte', 'il y a un problème', 'j’ai un problème', 'une alerte', 'alerte', 'les alertes', 'quelque chose ne va pas', 'ça ne va pas', 'tout ne va pas bien', 'si tout va bien', 'il fait trop froid', 'il fait trop chaud', 'il fait trop chaud dans la maison', 'la chambre est trop humide', 'la chambre est trop chaude', 'un capteur est muet', 'les lampes répondent', 'ce qui ne va pas',
         // Autre chose que cette maison, ou une pièce : la réponse ne parle que de toute la maison.
-        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il y a un problème avec la voiture',
+        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il fait trop chaud', 'est-ce qu’il fait trop chaud dehors', 'est-ce que l’eau est trop chaude', 'est-ce qu’il fait trop chaud éteins tout', 'est-ce qu’il y a un problème avec la voiture',
         'y a-t-il une lettre', 'y a-t-il un message', 'y a-t-il du lait', 'est-ce qu’il y a une alerte météo', 'quels sont les problèmes de maths', 'est-ce que le train est en panne', 'est-ce que la radio marche',
         // Coupées, ou avec un ordre au bout.
         'est-ce que tout', 'est-ce que tout va', 'y a-t-il', 'y a-t-il une', 'est-ce que tout va bien éteins tout', 'est-ce que tout va bien et éteins le salon', 'y a-t-il une alerte éteins le chevet', 'est-ce que tout va bien demain', 'éteins tout est-ce que tout va bien', 'est-ce que tout ne va pas bien',
@@ -1377,6 +1378,7 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
     assert.equal(await demande('Quelles sont les alertes ?'), 'Aucune alerte.');
     assert.equal(await demande('Est-ce que les cartes répondent ?'), 'Oui, aucune carte de lampes muette.');
     assert.equal(await demande('Est-ce qu’une pièce est trop froide ?'), 'Non, aucune pièce signalée trop froide.');
+    assert.equal(await demande('Est-ce qu’une pièce est trop chaude ?'), 'Non, aucune pièce signalée trop chaude.');
 
     // Deux minutes de silence : pas encore une alerte, mais plus « oui ».
     await passer(2, cave);
@@ -1393,6 +1395,12 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
         '1 alerte. Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Et 2 autres alertes : Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
     assert.equal((await dire('Est-ce que tout va bien ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas ce qui se passe dans la maison');
 
+    climat = [mesures('cave', 18, 50), mesures('cellier', 31.5, 50)];
+    await passer(31, haut, cave);
+    assert.equal(await demande(), 'Non, 1 alerte. Cellier : trop chaud depuis 12 h 43 (31,5 °C, 28 °C au plus).');
+    assert.equal(await demande('Quelles pièces sont trop chaudes ?'), '1 alerte. Cellier : trop chaud depuis 12 h 43 (31,5 °C, 28 °C au plus).');
+    assert.equal(await demande('Est-ce qu’une pièce est trop froide ?'), 'Non, aucune pièce signalée trop froide. Mais 1 autre alerte : Cellier : trop chaud depuis 12 h 43 (31,5 °C, 28 °C au plus).');
+
     // Débranchée jusqu'au lendemain : une phrase pour ses deux capteurs, avec le jour.
     climat = [mesures('cave', 18, 50), mesures('cellier', 18, 50)];
     await passer(1, haut, cave);
@@ -1402,7 +1410,7 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
     await passer(10, haut);
     mock.timers.setTime(Date.parse(DEBUT) + 24 * 60 * 60_000);
     await passer(1, haut);
-    assert.equal(await demande(), 'Non, 2 alertes. Cave, Cellier : capteur muet depuis mardi 15 janvier, 12 h 43.');
+    assert.equal(await demande(), 'Non, 2 alertes. Cave, Cellier : capteur muet depuis mardi 15 janvier, 13 h 14.');
     assert.equal(Alerte.findAll().length + Carte.findAll().length, 2, 'demander ne ferme aucune alerte');
     assert.equal(Lumos.findAll().find(({ id }) => id === 'applique').isActive, true, 'ni n’éteint une lampe');
     // Aucune phrase entendue, aucune question au journal.

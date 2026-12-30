@@ -149,6 +149,7 @@ const PARTS = [
     ['card', '(?:cartes?|lampes?|lumieres?)', SILENT],
     ['silent', 'capteurs?', SILENT],
     ['cold', 'pieces?', '(?:trop )?froide?s?'],
+    ['hot', 'pieces?', '(?:trop )?chaude?s?'],
     ['humid', 'pieces?', '(?:trop )?humides?'],
 ];
 const ALERTS = [
@@ -170,6 +171,7 @@ const ALERTS = [
     ['well', 'silent', whole(WHETHER, `(?:tous )?les capteurs ${ANSWERS}`, HOME, NOW)],
     // « Est-ce qu'il fait trop froid ? », sans lieu, ce peut être dehors.
     ['any', 'cold', whole(WHETHER, `il fait trop froid(?= )`, HOME, NOW)],
+    ['any', 'hot', whole(WHETHER, `il fait trop chaud(?= )`, HOME, NOW)],
 ];
 // « Tout va bien » : un constat, comme « la porte est fermée ». Le ton ne s'écrit pas.
 const SAID_WELL = whole(`(?:tout|ca) ${ALL_WELL}`, HOME, NOW);
@@ -191,7 +193,7 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
  * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, targets }, { type: 'question', about: 'door', asked: 'open',
  * 'locked' ou null }, { type: 'question', about: 'timers', targets }, { type: 'question', about: 'alarms' ou 'schedules', asked: 'any' (y en a-t-il ?) ou null (à
  * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, { type: 'question', about: 'alerts',
- * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'humid' ou null (toutes) }, un refus, ou null si la phrase ne demande rien de tout cela.
+ * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'hot', 'humid' ou null (toutes) }, un refus, ou null si la phrase ne demande rien de tout cela.
  */
 exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
     const sentence = wordsOf(text).join(' ');

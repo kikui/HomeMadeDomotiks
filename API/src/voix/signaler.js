@@ -11,7 +11,8 @@ const MAX_TOLD = 5;
 
 // Quand il n'y en a pas du genre demandé. « Signalée » : un seuil peut être coupé, et une pièce ne prévient qu'au bout de 30 minutes.
 const NONE = {
-    card: 'aucune carte de lampes muette', silent: 'aucun capteur muet', cold: 'aucune pièce signalée trop froide', humid: 'aucune pièce signalée trop humide',
+    card: 'aucune carte de lampes muette', silent: 'aucun capteur muet', cold: 'aucune pièce signalée trop froide', hot: 'aucune pièce signalée trop chaude',
+    humid: 'aucune pièce signalée trop humide',
 };
 
 function tellSince(since) {
