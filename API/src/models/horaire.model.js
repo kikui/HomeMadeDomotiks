@@ -123,7 +123,7 @@ async function note(horaire, changes) {
 
 async function launch(horaire, moment) {
     const at = new Date();
-    const how = `Horaire de ${horaire.time}`;
+    const how = `Horaire : ${Soleil.textOf(horaire.time)}`;
     try {
         // Un essai toutes les 30 secondes : au journal, le premier échec et le succès, pas chaque essai.
         const result = await Ambiance.launch(horaire.ambiance, { how, isRetry: horaire.failed === moment });

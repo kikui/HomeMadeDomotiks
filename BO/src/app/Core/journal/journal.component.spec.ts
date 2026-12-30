@@ -14,7 +14,7 @@ const event = (id: string, at: Date, text: string, rest: Partial<JournalEvent> =
 const EVENTS = [
     event('4', new Date(2030, 0, 16, 9, 5), 'Porte ouverte', { how: 'À la voix', person: 'Léa' }),
     event('3', new Date(2030, 0, 16, 0, 0), 'Robot aspirateur lancé'),
-    event('2', new Date(2030, 0, 15, 23, 59), 'Ambiance « Nuit » pas lancée', { how: 'Horaire de 23:59', problem: 'Aucune lampe joignable' }),
+    event('2', new Date(2030, 0, 15, 23, 59), 'Ambiance « Nuit » pas lancée', { how: 'Horaire : 23:59', problem: 'Aucune lampe joignable' }),
     event('1', new Date(2030, 0, 13, 12, 0), 'Départ : mode absence activé', { how: 'Au doigt' })
 ];
 
@@ -56,7 +56,7 @@ describe('Page Journal', () => {
         expect(texts('h2')).toEqual(["Aujourd'hui", 'Hier', 'Dimanche 13 janvier']);
         expect(texts('li')).toEqual([
             '09:05Porte ouverteÀ la voix, par Léa', '00:00Robot aspirateur lancé',
-            '23:59Ambiance « Nuit » pas lancéeHoraire de 23:59Aucune lampe joignable', '12:00Départ : mode absence activéAu doigt'
+            '23:59Ambiance « Nuit » pas lancéeHoraire : 23:59Aucune lampe joignable', '12:00Départ : mode absence activéAu doigt'
         ]);
         expect(texts('.problem')).toEqual(['Aucune lampe joignable']);
         expect(button('Voir plus')).toBeUndefined();

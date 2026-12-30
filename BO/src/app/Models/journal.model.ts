@@ -3,7 +3,7 @@ export interface JournalEvent {
     id: string;
     at: string;
     text: string;
-    // « Au doigt », « Horaire de 23:00 »…
+    // « Au doigt », « Horaire : 23:00 »…
     how: string | null;
     // Qui l'a fait, si l'API le sait et si ce compte peut le voir.
     person: string | null;

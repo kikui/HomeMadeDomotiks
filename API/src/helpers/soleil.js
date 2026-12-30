@@ -56,6 +56,15 @@ exports.isSolar = (time) => typeof time === 'string' && SOLAR.test(time);
 exports.isMoment = (time) => isTime(time) || (exports.isSolar(time) && Math.abs(parse(time).offset) <= MAX_OFFSET);
 exports.isPositionSet = () => config.POSITION !== null;
 
+const NAMES = { sunrise: 'lever du soleil', sunset: 'coucher du soleil' };
+// « 23:00 », « coucher du soleil », « 15 min après le coucher du soleil ».
+exports.textOf = function (time) {
+    const solar = parse(time);
+    if (!solar) return time;
+    const { event, offset } = solar;
+    return offset === 0 ? NAMES[event] : `${Math.abs(offset)} min ${offset > 0 ? 'après' : 'avant'} le ${NAMES[event]}`;
+};
+
 // Refuser d'enregistrer ce qui ne partirait jamais.
 exports.requirePosition = function (...times) {
     if (!exports.isPositionSet() && times.some(exports.isSolar)) {

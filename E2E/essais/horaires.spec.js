@@ -28,5 +28,5 @@ test('un horaire réglé dans la page lance « Soirée film » tout seul', async
     await expect(page.getByText(/Dernier lancement/)).toBeVisible({ timeout: 10_000 });
     const { horaires } = await maison.read('horaires');
     expect(horaires.filter(({ last }) => last).map((horaire) => [horaire.time, horaire.last.problem])).toEqual([[time, null]]);
-    expect((await maison.read('journal')).events.map(({ text, how }) => [text, how])).toEqual([['Ambiance « Soirée film » lancée', `Horaire de ${time}`]]);
+    expect((await maison.read('journal')).events.map(({ text, how }) => [text, how])).toEqual([['Ambiance « Soirée film » lancée', `Horaire : ${time}`]]);
 });

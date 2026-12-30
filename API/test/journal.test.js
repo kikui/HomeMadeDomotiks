@@ -11,7 +11,9 @@ const KEY = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 process.env.CARD_KEY = KEY;
 process.env.TIME_ZONE = 'Europe/Paris';
+process.env.POSITION = '48.85,2.35';
 process.env.MAISON_CONNEXION_AUTO = '1';
+const Soleil = require('../src/helpers/soleil');
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Ambiance = require('../src/models/ambiance.model');
@@ -149,7 +151,7 @@ test('une ambiance : au doigt, à la voix, à heure fixe, et par qui', async () 
     await Horaire.run();
     const lancee = 'Ambiance « Bonne nuit » lancée, porte verrouillée';
     assert.deepEqual(await lignes(), [
-        [lancee, 'Au doigt', 'Membre', null], [lancee, 'À la voix', 'Membre', null], [lancee, 'Horaire de 12:05', null, null],
+        [lancee, 'Au doigt', 'Membre', null], [lancee, 'À la voix', 'Membre', null], [lancee, 'Horaire : 12:05', null, null],
     ]);
     assert.equal((await lire()).events[0].at, new Date(MIDI + 5 * MINUTE + SECONDE).toISOString());
 });
@@ -186,9 +188,22 @@ test('un horaire qui réessaie : le premier échec, puis le succès ; et de mêm
         await carte.sync();
         await Horaire.run();
     }
-    const echec = ['Ambiance « Film » pas lancée', 'Horaire de 12:05', null, "Aucune lampe de l'ambiance n'est joignable"];
-    const succes = ['Ambiance « Film » lancée', 'Horaire de 12:05', null, null];
+    const echec = ['Ambiance « Film » pas lancée', 'Horaire : 12:05', null, "Aucune lampe de l'ambiance n'est joignable"];
+    const succes = ['Ambiance « Film » lancée', 'Horaire : 12:05', null, null];
     assert.deepEqual(await lignes(), [echec, succes, echec, succes]);
+});
+
+test('un horaire qui suit le soleil se lit en français', async () => {
+    for (const time of ['sunset+15', 'sunset', 'sunrise-90']) {
+        const { id } = await Horaire.create({ ambiance: nuit.id, time, days: [3] });
+        mock.timers.setTime(Date.parse(`${Soleil.momentOn('2030-01-16', time).replace(' ', 'T')}:00+01:00`));
+        await Horaire.run();
+        await Horaire.remove(id);
+        mock.timers.setTime(MIDI);
+    }
+    assert.deepEqual((await lignes()).map(([, comment]) => comment).sort(), [
+        'Horaire : 15 min après le coucher du soleil', 'Horaire : 90 min avant le lever du soleil', 'Horaire : coucher du soleil',
+    ]);
 });
 
 test('une règle : allumé, puis éteint une seule fois, même si la carte tarde', async () => {

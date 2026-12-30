@@ -14,7 +14,7 @@ const eventSchema = new mongoose.Schema({
     at: { type: Date, required: true },
     // Ce qui s'est passé : « Porte ouverte ».
     text: { type: String, required: true },
-    // Comment : « Au doigt », « Horaire de 23:00 ».
+    // Comment : « Au doigt », « Horaire : 23:00 ».
     how: { type: String, default: null },
     // Le compte qui l'a fait, s'il est connu. Son nom est lu à l'affichage : un compte supprimé n'en laisse pas ici.
     user: { type: String, default: null },
