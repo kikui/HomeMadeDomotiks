@@ -38,7 +38,8 @@
                 <app-moment label="De" [time]="draft.from" [fixed]="evening.from" [soleil]="soleil()" (changed)="change({ from: $event })" />
                 <app-moment label="À" [time]="draft.to" [fixed]="evening.to" [soleil]="soleil()" (changed)="change({ to: $event })" />
             }
-            <p class="hint">Une lampe déjà allumée à la main n'est jamais éteinte par une règle.</p>
+            <p class="hint">Une lampe déjà allumée à la main n'est jamais éteinte par une règle. Éteinte à la main, elle ne se rallume seule
+                qu'une fois la pièce restée vide.</p>
             @if (!draft.sensor || !draft.target) {
                 <p class="offline">Il faut au moins un capteur de présence et une lampe : aucune carte n'en a annoncé à l'API.</p>
             }

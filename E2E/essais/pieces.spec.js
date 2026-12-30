@@ -46,3 +46,20 @@ test('une règle allume toute la pièce où quelqu’un entre', async ({ page, m
     await page.getByRole('link', { name: 'Journal de la maison' }).click();
     await expect(page.getByText('Allumé : Plafonnier', { exact: true })).toBeVisible();
 });
+
+test('une lampe éteinte au doigt ne se rallume pas quand le capteur revoit quelqu’un', async ({ page, maison }) => {
+    const isPresent = async () => (await maison.read('capteurs')).capteurs.find(({ id }) => id === 'salon').measures.presence;
+    await login(page, 'membre@exemple.test');
+    await maison.walks('salon');
+    await expect(lamp(page, 'Plafonnier')).toContainText('Allumée');
+    await lamp(page, 'Plafonnier').click();
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
+
+    for (const present of [false, true]) {
+        await maison.walks('salon');
+        await expect.poll(isPresent).toBe(present);
+    }
+    // Le temps de plusieurs échanges : une règle allume en moins d'une seconde.
+    await page.waitForTimeout(2500);
+    expect(await maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
+});
