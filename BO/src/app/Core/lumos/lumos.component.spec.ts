@@ -7,8 +7,10 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
+import { Minuterie } from '../../Models/minuterie.model';
 
 const URL = 'api/v1/lumos';
+const TIMERS = 'api/v1/minuteries';
 // Délai entre deux ordres à une même lampe.
 const GAP = 200;
 const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
@@ -54,6 +56,23 @@ describe('Page Lumos', () => {
 
     async function answer(...lumos: Lumos[]) {
         api.expectOne(URL).flush({ lumos });
+        await wait(0);
+    }
+
+    const list = (name: string) => page.querySelector<HTMLSelectElement>(`select[aria-label="Minuterie : ${name}"]`);
+    const cancel = (name: string) => page.querySelector<HTMLButtonElement>(`[aria-label="Annuler la minuterie : ${name}"]`);
+    // Ce que la liste montre, fermée.
+    const timer = (name: string) => list(name)!.selectedOptions[0].textContent;
+
+    async function choose(name: string, text: string) {
+        const select = list(name)!;
+        select.value = [...select.options].find(option => option.textContent === text)!.value;
+        select.dispatchEvent(new Event('change'));
+        await wait(0);
+    }
+
+    async function answerWith(minuteries: Minuterie[], ...lumos: Lumos[]) {
+        api.expectOne(URL).flush({ lumos, minuteries });
         await wait(0);
     }
 
@@ -184,6 +203,73 @@ describe('Page Lumos', () => {
         api.expectNone(`${URL}/autre/spot`);
         await gap();
         await answer(PLAFOND, silent);
+    });
+
+    it("minuterie d'une lampe : choisir, voir le temps qui reste, en changer, annuler", async () => {
+        const [demandee, bientot] = [30, 1].map(minutesLeft => ({ id: 'm1', lamp: { card: 'demo', id: 'chevet' }, room: null, minutesLeft }));
+        await answer(PLAFOND, CHEVET);
+        // Rien à éteindre : pas de minuterie.
+        expect(list('Plafonnier')).toBeNull();
+        expect([timer('Lampe de chevet'), cancel('Lampe de chevet')]).toEqual(['Éteindre dans…', null]);
+
+        await choose('Lampe de chevet', 'dans 30 min');
+        const start = api.expectOne(TIMERS);
+        expect([start.request.method, start.request.body]).toEqual(['POST', { lamp: { card: 'demo', id: 'chevet' }, room: null, minutes: 30 }]);
+        start.flush(demandee);
+        await wait(1);
+        await answerWith([demandee], PLAFOND, CHEVET);
+        expect(timer('Lampe de chevet')).toBe("S'éteint dans 30 min");
+        await wait(1000);
+        await answerWith([bientot], PLAFOND, CHEVET);
+        expect(timer('Lampe de chevet')).toBe("S'éteint dans 1 min");
+
+        await choose('Lampe de chevet', 'dans 1 h 30');
+        const again = api.expectOne(TIMERS);
+        expect(again.request.body.minutes).toBe(90);
+        again.flush({ ...demandee, id: 'm2', minutesLeft: 90 });
+        await wait(1);
+        await answerWith([{ ...demandee, id: 'm2', minutesLeft: 65 }], PLAFOND, CHEVET);
+        expect(timer('Lampe de chevet')).toBe("S'éteint dans 1 h 05");
+
+        cancel('Lampe de chevet')!.click();
+        const stop = api.expectOne(`${TIMERS}/m2`);
+        expect(stop.request.method).toBe('DELETE');
+        stop.flush(null);
+        await wait(1);
+        await answerWith([], PLAFOND, CHEVET);
+        expect([timer('Lampe de chevet'), cancel('Lampe de chevet')]).toEqual(['Éteindre dans…', null]);
+    });
+
+    it("minuterie d'une pièce : celle de ses lampes n'est pas la sienne, et l'attente d'une carte se voit", async () => {
+        const salon: Minuterie = { id: 'm1', lamp: null, room: 'salon', minutesLeft: 0 };
+        await answer(PLAFOND, { ...BANDE, isActive: false }, CHEVET);
+        expect(list('toute la pièce Salon')).toBeNull();
+        await wait(1000);
+        await answer(PLAFOND, BANDE, CHEVET);
+        // Une seule lampe : la sienne suffit.
+        expect(list('toute la pièce Chambre')).toBeNull();
+        await choose('toute la pièce Salon', 'dans 1 h');
+        const start = api.expectOne(TIMERS);
+        expect(start.request.body).toEqual({ lamp: null, room: 'Salon', minutes: 60 });
+        start.flush(salon);
+        await wait(1);
+        await answerWith([salon], PLAFOND, BANDE, CHEVET);
+        expect([timer('toute la pièce Salon'), timer('Bande LED')]).toEqual(['Attend la carte pour éteindre', 'Éteindre dans…']);
+    });
+
+    it('minuterie refusée ou API en panne : la page dit pourquoi et se relit', async () => {
+        await answer(CHEVET);
+        await choose('Lampe de chevet', 'dans 5 min');
+        api.expectOne(TIMERS).flush({ message: 'Déjà éteint', status: 409 }, { status: 409, statusText: 'Conflict' });
+        await wait(1);
+        await answer(CHEVET);
+        expect(alert()).toBe('Minuterie : Déjà éteint');
+        await choose('Lampe de chevet', 'dans 5 min');
+        api.expectOne(TIMERS).error(new ProgressEvent('error'));
+        await wait(1);
+        await answer({ ...CHEVET, isOnline: false });
+        expect(alert()).toContain("l'API ne répond pas");
+        expect(list('Lampe de chevet')!.disabled).toBe(true);
     });
 
     it('bande LED allumée : montre couleur et intensité ; éteinte ou lampe simple, aucun réglage', async () => {

@@ -26,7 +26,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
-  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
+  mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes et des minuteries, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
 - Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
@@ -57,6 +57,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
   carte annonce l'état voulu. Réglages (`isActive`, `color`, `brightness`) : tous décrits dans `SETTINGS`, chacun confirmé ou
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
+- Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
+  appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
+  - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`).
+  - Après un démarrage, rien pendant 5 s (`WAIT_CARDS_MS`) : tant que toutes les cartes ne sont pas revenues, une pièce paraît éteinte ou vide.
 - Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
   `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
   lampe, puis par `Porte.lock` si `locksDoor`, et rend ce qui n'a pas suivi (`missed`, `isDoorLocked`) : à réutiliser pour lancer une ambiance d'ailleurs (règles, voix).
@@ -135,6 +139,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - L'adresse de l'application est retenue à l'enregistrement (`origin`), rien à configurer. En changer (nom, port) : réenregistrer le téléphone.
 - Un refus prévu se lève avec `helpers/fail.js` (`err.status` en 4xx), en français : la page Ambiances montre ce message tel quel ; `src/app.js` cache le message des 5xx et les écrit au journal.
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
+- `test/minuteries.test.js` : minuteries, avec une base ; l'heure est simulée, `passer(durée)` fait échanger les cartes et appelle `Minuterie.run()`.
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
 - `test/capteurs.test.js` : capteurs et historique, avec une base ; l'heure est simulée, `Capteur.flush()` attend l'écriture.
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un.
@@ -193,6 +198,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   réel annoncé par la carte ; après un ordre, la lecture en cours est abandonnée (elle montrerait l'ancien état). Une lampe se
   reconnaît à `card` et `id` ensemble. Un curseur envoie à chaque mouvement : `order()` espace les ordres d'une lampe de
   200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
+  `minuterie.component` : la liste « Éteindre dans… », pour une lampe allumée ou une pièce ; fermée, elle dit le temps qui reste (`minutesLeft`, compté par
+  l'API : l'horloge du téléphone n'est pas celle du serveur).
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.

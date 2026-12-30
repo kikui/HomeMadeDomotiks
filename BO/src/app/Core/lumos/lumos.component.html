@@ -21,6 +21,10 @@
                             (click)="switchAll(room.lamps, false)">Tout éteindre</button>
                     }
                 </div>
+                @if (room.key !== null && (room.timer || room.lamps.length > 1 && anyOn(room.lamps))) {
+                    <app-minuterie [name]="'toute la pièce ' + room.name" [timer]="room.timer" [disabled]="failed() || !room.isOnline"
+                        (chosen)="startTimer({ lamp: null, room: room.name }, $event)" (cancelled)="cancelTimer($event)" />
+                }
                 @if (!room.isOnline) {
                     <p class="offline">Hors ligne : dernier état connu.</p>
                 }
@@ -36,6 +40,11 @@
                                 </span>
                                 <span class="track"></span>
                             </button>
+                            @if (shown.isActive) {
+                                <app-minuterie [name]="lamp.name" [timer]="timerOf(lamp)" [disabled]="!canOrder(lamp)"
+                                    (chosen)="startTimer({ lamp: { card: lamp.card, id: lamp.id }, room: null }, $event)"
+                                    (cancelled)="cancelTimer($event)" />
+                            }
                             @if (shown.isActive && (shown.color !== null || shown.brightness !== null)) {
                                 <div class="settings">
                                     @if (shown.color !== null) {

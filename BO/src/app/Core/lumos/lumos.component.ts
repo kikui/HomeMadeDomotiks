@@ -3,12 +3,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-    catchError, EMPTY, exhaustMap, fromEvent, merge, startWith, Subject, switchMap, timeout, timer
+    catchError, EMPTY, exhaustMap, fromEvent, merge, Observable, startWith, Subject, switchMap, timeout, timer
 } from 'rxjs';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
+import { Minuterie, MinuterieTarget } from '../../Models/minuterie.model';
 import { LumosService } from '../../Services/lumos.service';
 import { VoixService } from '../../Services/voix.service';
 import { LienVoixComponent } from '../voix/lien-voix.component';
+import { MinuterieComponent } from './minuterie.component';
 
 // Le rythme des cartes : un ordre se voit confirmé en une à deux secondes.
 const REFRESH_MS = 1000;
@@ -19,11 +21,11 @@ const ORDER_GAP_MS = 200;
 
 const NO_ROOM = 'Sans pièce';
 
-const keyOf = ({ card, id }: Lumos) => `${card}/${id}`;
+const keyOf = ({ card, id }: { card: string, id: string }) => `${card}/${id}`;
 
 @Component({
     selector: 'app-lumos',
-    imports: [LienVoixComponent],
+    imports: [LienVoixComponent, MinuterieComponent],
     templateUrl: './lumos.component.html',
     styleUrl: './lumos.component.scss'
 })
@@ -34,6 +36,7 @@ export class LumosComponent {
     private destroyRef = inject(DestroyRef);
 
     private readonly lamps = signal<Lumos[] | null>(null);
+    private readonly timers = signal<Minuterie[]>([]);
     // Lampes dont un ordre vient de partir : lampe → réglages demandés, ceux qui attendent leur tour compris.
     private readonly sending = signal<ReadonlyMap<string, Partial<LumosSettings>>>(new Map());
     // Réglages changés trop tôt après un ordre, à envoyer ensuite.
@@ -46,10 +49,13 @@ export class LumosComponent {
     readonly rooms = computed(() => {
         const all = this.lamps();
         if (!all) return null;
-        const roomOf = (lamp: Lumos) => lamp.room?.toLocaleLowerCase('fr') ?? null;
+        const roomOf = ({ room }: { room: string | null }) => room?.toLocaleLowerCase('fr') ?? null;
         return [...new Set(all.map(roomOf))].map(key => {
             const lamps = all.filter(lamp => roomOf(lamp) === key);
-            return { key, name: lamps[0].room ?? NO_ROOM, lamps, isOnline: lamps.some(lamp => lamp.isOnline) };
+            return {
+                key, name: lamps[0].room ?? NO_ROOM, lamps, isOnline: lamps.some(lamp => lamp.isOnline),
+                timer: this.timers().find(timer => timer.lamp === null && roomOf(timer) === key)
+            };
         }).sort((a, b) => Number(a.key === null) - Number(b.key === null) || a.name.localeCompare(b.name, 'fr'));
     });
 
@@ -59,7 +65,7 @@ export class LumosComponent {
         merge(fromEvent(this.document, 'visibilitychange'), this.restart, inject(VoixService).ordered).pipe(
             startWith(null),
             switchMap(() => this.document.hidden ? EMPTY : timer(0, REFRESH_MS).pipe(
-                exhaustMap(() => this.lumosService.getAll().pipe(
+                exhaustMap(() => this.lumosService.read().pipe(
                     timeout(TIMEOUT_MS),
                     catchError(() => {
                         this.failed.set(true);
@@ -68,8 +74,9 @@ export class LumosComponent {
                 ))
             )),
             takeUntilDestroyed()
-        ).subscribe(lamps => {
-            this.lamps.set(lamps);
+        ).subscribe(({ lumos, minuteries = [] }) => {
+            this.lamps.set(lumos);
+            this.timers.set(minuteries);
             this.failed.set(false);
         });
     }
@@ -103,6 +110,35 @@ export class LumosComponent {
 
     switchAll(lamps: Lumos[], isActive: boolean) {
         for (const lamp of this.toChange(lamps, isActive)) this.order(lamp, { isActive });
+    }
+
+    anyOn(lamps: Lumos[]): boolean {
+        return lamps.some(lamp => this.target(lamp).isActive);
+    }
+
+    timerOf(lamp: Lumos): Minuterie | undefined {
+        return this.timers().find(timer => timer.lamp !== null && keyOf(timer.lamp) === keyOf(lamp));
+    }
+
+    startTimer(target: MinuterieTarget, minutes: number) {
+        this.sendTimer(this.lumosService.startTimer(target, minutes));
+    }
+
+    cancelTimer(id: string) {
+        this.sendTimer(this.lumosService.cancelTimer(id));
+    }
+
+    // Refusée ou non, la page se relit : elle montre ce que l'API a gardé.
+    private sendTimer(request: Observable<unknown>) {
+        this.orderError.set('');
+        request.pipe(timeout(TIMEOUT_MS), takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: () => this.restart.next(),
+            error: (err: HttpErrorResponse) => {
+                const refused = err.status >= 400 && err.status < 500;
+                this.orderError.set(`Minuterie : ${refused && err.error?.message || "l'API ne répond pas, réessayez."}`);
+                this.restart.next();
+            }
+        });
     }
 
     order(lamp: Lumos, changes: Partial<LumosSettings>) {

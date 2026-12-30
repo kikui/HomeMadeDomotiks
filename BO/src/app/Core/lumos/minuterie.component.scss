@@ -1,0 +1,39 @@
+:host {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+}
+
+select {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 36px;
+    padding: 0 0.5rem;
+    border: 1px solid var(--trait);
+    border-radius: 10px;
+    background: var(--carte);
+    color: var(--texte);
+    // 16 px au moins : en dessous, un iPhone agrandit la page au toucher.
+    font: inherit;
+    cursor: pointer;
+
+    &:disabled {
+        color: var(--doux);
+        cursor: not-allowed;
+    }
+}
+
+button {
+    flex: none;
+    min-height: 44px;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
