@@ -2,7 +2,7 @@ const { test, expect, expectToFit, login, lamp, learnVoice, open, speak } = requ
 
 test('éteindre et allumer une pièce entière, au doigt puis à la voix', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Chambre', 'Salon']);
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Chambre', 'Salon', 'Prises']);
     await lamp(page, 'Lampe de chevet').click();
     await page.getByRole('button', { name: 'Tout allumer : Salon' }).click();
     await expect.poll(() => maison.lamps()).toEqual({ plafond: true, chevet: true, bande: true });
