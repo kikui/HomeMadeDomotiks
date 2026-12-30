@@ -79,7 +79,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   plus : `MEASURES`, `pointSchema`, `summarize`, et `mesures.ts` côté back-office. Une base en panne ne doit jamais faire échouer un échange.
 - Alertes : `src/models/alerte.model.js` (`surveillances`, en base et recopiées en mémoire par `load`) : chaque capteur entendu une fois, ses seuils et ses
   alertes en cours. `Alerte.run()` est appelé chaque seconde par `server.js`, pas par les échanges des cartes : une carte muette n'échange plus.
-  Une limite de plus (trop chaud…) : `LIMITS`, le schéma, et `FIELDS` de `seuils.component.ts` côté back-office, bornes comprises.
+  Une limite de plus (trop sec…) : `LIMITS`, le schéma, `toThresholds`, et côté back-office `FIELDS` et `draft` de `seuils.component.ts` (bornes comprises), `alerte.model.ts` et le filtre `sensors` d'`alerte.service.ts` ;
+  à la voix, `PARTS` et `NONE` ; dans la semaine, `EXCES` et son temps. Son texte de fin (`over`) est à elle seule : l'arbitre de la semaine s'en sert pour savoir laquelle finit.
   - Un seuil absent en base vaut le seuil par défaut, `null` veut dire « ne pas prévenir ». Seul `replace` écrit les seuils ; `flush` n'écrit que le nom et les alertes.
   - 30 min avant de prévenir (une douche ne compte pas), et `back` pour cesser : sans l'un ou l'autre, une mesure autour du seuil remplirait le journal.
   - Mesure inconnue : l'alerte en cours reste ; après 10 min (`isLost`, mesure par mesure), elle se cache dans `findAll` sans se fermer, et reprend ou finit au retour. La fermer la ferait annoncer deux fois.

@@ -176,21 +176,22 @@ une panne de la base, les points attendent en mémoire, un jour au plus. Refus :
 
 ## Alertes
 
-Une pièce trop froide ou trop humide depuis 30 minutes, un capteur muet, une carte de lampes, la serrure ou le robot aspirateur
+Une pièce trop froide, trop chaude ou trop humide depuis 30 minutes, un capteur muet, une carte de lampes, la serrure ou le robot aspirateur
 qui ne répond plus depuis 10, un robot bloqué depuis 2 :
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/alertes -H 'Authorization: Bearer …'
 # {"alertes":[{"card":"demo","id":"salon","room":"Salon","kind":"humid","label":"trop humide","detail":"78 %, 70 % au plus","since":"…","canForget":false}],
-#  "seuils":[{"card":"demo","id":"salon","minTemperature":15,"maxHumidity":70}, …]}
+#  "seuils":[{"card":"demo","id":"salon","minTemperature":15,"maxTemperature":28,"maxHumidity":70}, …]}
 curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
-  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"minTemperature":17,"maxHumidity":null}'
+  -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"minTemperature":17,"maxTemperature":26,"maxHumidity":null}'
 ```
 
-- `minTemperature` (de -10 à 35 °C, 15 par défaut) et `maxHumidity` (de 20 à 100 %, 70 par défaut), les deux à chaque fois ; `null` : ne pas prévenir ;
-- `kind` : `cold`, `humid` ou `silent` (muet : carte ou capteur sans nouvelles, ou mesure impossible à lire, que `detail` nomme alors) ;
+- `minTemperature` (de -10 à 35 °C, 15 par défaut), `maxTemperature` (de 10 à 50 °C, 28 par défaut) et `maxHumidity` (de 20 à 100 %, 70 par défaut), les trois à chaque fois ; `null` : ne pas prévenir.
+  `minTemperature` doit être plus bas que `maxTemperature` ;
+- `kind` : `cold`, `hot`, `humid` ou `silent` (muet : carte ou capteur sans nouvelles, ou mesure impossible à lire, que `detail` nomme alors) ;
 - une alerte cesse quand la mesure repasse le seuil d'un demi-degré ou de 3 points d'humidité : elle ne clignote pas ;
-- capteur muet : une pièce trop froide ou trop humide ne l'est plus dans la liste, faute de mesure. À son retour, la même alerte reprend, sans nouvelle ligne au journal, ou finit ;
+- capteur muet : une pièce trop froide, trop chaude ou trop humide ne l'est plus dans la liste, faute de mesure. À son retour, la même alerte reprend, sans nouvelle ligne au journal, ou finit ;
 - `canForget` : le capteur ne répond plus du tout, on peut l'oublier. Il perd ses seuils ; s'il revient, il est neuf ;
 - carte de lampes muette, même sans capteur : `{"card":"demo","id":null,"room":null,"kind":"card","label":"ne répond plus","detail":null,"since":"…","canForget":true,"lamps":[{"id":"plafond","name":"Plafonnier","room":"Salon"}, …]}`.
   Les lampes sont celles de sa dernière annonce ; l'alerte cesse dès que la carte répond. Ses capteurs, s'il y en a, gardent chacun la leur. L'oublier retire aussi ses lampes de `GET /lumos` ; si elle revient, elles aussi.
@@ -199,7 +200,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
 
 Le début et la fin de chaque alerte vont au journal. Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
 ou une carte qui n'est jamais revenu. Les 10 et 30 minutes déjà comptées non plus, à une minute près ; mais dix minutes sans mesure, serveur arrêté compris, font repartir
-celles du froid et de l'humidité. Une carte, un robot ou une serrure coupés en même temps que le serveur ont une minute pour revenir avant d'être dits muets. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur ou carte inconnus, `409` oublier un capteur ou une carte qui répond.
+celles du froid, du chaud et de l'humidité. Une carte, un robot ou une serrure coupés en même temps que le serveur ont une minute pour revenir avant d'être dits muets. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur ou carte inconnus, `409` oublier un capteur ou une carte qui répond.
 
 ## Règles automatiques
 
@@ -466,7 +467,7 @@ Ce qui se dit :
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? » ;
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
-- demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop humide »).
+- demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide »).
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -646,6 +647,6 @@ npm run semaine
 
 fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
-raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid,
+raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid ou chaud,
 l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.
