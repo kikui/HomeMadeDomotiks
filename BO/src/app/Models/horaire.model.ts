@@ -1,8 +1,9 @@
-// Une ambiance lancée seule, à heure fixe ou d'après le soleil, certains jours ; jamais pendant une absence.
+// Une ambiance ou le robot aspirateur, lancés seuls, à heure fixe ou d'après le soleil, certains jours ; jamais pendant une absence.
 export interface Horaire {
     id: string;
-    // L'identifiant de l'ambiance.
-    ambiance: string;
+    action: 'ambiance' | 'robot';
+    // L'identifiant de l'ambiance ; null pour le robot.
+    ambiance: string | null;
     // « HH:MM », heure de la maison, ou « sunset+15 » (Core/regles/moments.ts).
     time: string;
     // 1 : lundi … 7 : dimanche.

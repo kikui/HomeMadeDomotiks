@@ -15,5 +15,7 @@ export function daysText(days: number[]): string {
     return 'Le ' + (names.length > 1 ? `${names.slice(0, -1).join(', ')} et ${names.at(-1)}` : names[0]);
 }
 
-export const horaireTitle = ({ ambiance, time }: Pick<Horaire, 'ambiance' | 'time'>, ambiances: Ambiance[]) =>
-    `${ambiances.find(({ id }) => id === ambiance)?.name ?? 'Ambiance supprimée'} ${atText(time)}`;
+export const horaireTitle = ({ action, ambiance, time }: Pick<Horaire, 'action' | 'ambiance' | 'time'>, ambiances: Ambiance[]) => {
+    const name = action === 'robot' ? 'Robot aspirateur' : ambiances.find(({ id }) => id === ambiance)?.name ?? 'Ambiance supprimée';
+    return `${name} ${atText(time)}`;
+};

@@ -11,6 +11,8 @@ import { MomentComponent } from './moment.component';
 type Draft = Omit<Horaire, 'id' | 'last'>;
 
 const DEFAULT_TIME = '23:00';
+// La valeur du robot dans la liste ; les autres sont des identifiants d'ambiance.
+const ROBOT = 'robot';
 
 // Le formulaire d'un horaire, que la page Règles montre à la place de ses listes.
 @Component({
@@ -32,6 +34,7 @@ export class HoraireComponent {
     readonly saved = output<string>();
     readonly closed = output();
 
+    readonly robot = ROBOT;
     readonly defaultTime = DEFAULT_TIME;
     readonly days = DAYS;
     readonly confirmingRemoval = signal(false);
@@ -39,18 +42,24 @@ export class HoraireComponent {
     readonly draft = linkedSignal<Horaire | null, Draft>({
         source: this.horaire,
         computation: horaire => horaire
-            ? { ambiance: horaire.ambiance, time: horaire.time, days: horaire.days, isEnabled: horaire.isEnabled }
-            : { ambiance: '', time: DEFAULT_TIME, days: DAYS.map(({ day }) => day), isEnabled: true }
+            ? { action: horaire.action, ambiance: horaire.ambiance, time: horaire.time, days: horaire.days, isEnabled: horaire.isEnabled }
+            : { action: 'ambiance', ambiance: null, time: DEFAULT_TIME, days: DAYS.map(({ day }) => day), isEnabled: true }
     });
-    // L'ambiance choisie ; à défaut (rien de choisi, ou supprimée entre-temps), la première.
+    // L'ambiance choisie ; à défaut (rien de choisi, ou supprimée entre-temps), la première. null : le robot, seul choix sans ambiance.
     readonly ambiance = computed(() => {
-        const chosen = this.draft().ambiance;
-        return this.ambiances().some(({ id }) => id === chosen) ? chosen : this.ambiances().at(0)?.id ?? '';
+        const { action, ambiance } = this.draft();
+        if (action === 'robot') return null;
+        return this.ambiances().some(({ id }) => id === ambiance) ? ambiance : this.ambiances().at(0)?.id ?? null;
     });
-    readonly canSave = computed(() => !!this.ambiance() && !!this.draft().time && this.draft().days.length > 0 && !this.action().busy());
+    readonly isRobot = computed(() => this.ambiance() === null);
+    readonly canSave = computed(() => !!this.draft().time && this.draft().days.length > 0 && !this.action().busy());
 
     change(changes: Partial<Draft>) {
         this.draft.update(draft => ({ ...draft, ...changes }));
+    }
+
+    choose(value: string) {
+        this.change(value === ROBOT ? { action: 'robot', ambiance: null } : { action: 'ambiance', ambiance: value });
     }
 
     setDay(day: number, isChosen: boolean) {
@@ -60,7 +69,7 @@ export class HoraireComponent {
 
     save() {
         if (!this.canSave()) return;
-        const draft = { ...this.draft(), ambiance: this.ambiance() };
+        const draft: Draft = { ...this.draft(), action: this.isRobot() ? 'robot' : 'ambiance', ambiance: this.ambiance() };
         this.action().run(this.horaireService.save(this.horaire()?.id ?? null, draft),
             saved => this.saved.emit(`« ${horaireTitle(saved, this.ambiances())} » est enregistré.`));
     }

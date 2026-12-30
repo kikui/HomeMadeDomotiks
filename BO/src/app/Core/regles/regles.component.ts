@@ -234,13 +234,15 @@ export class ReglesComponent {
         return horaireTitle(horaire, this.ambiances());
     }
 
-    horaireSummary({ time, days, last }: Horaire): string {
+    horaireSummary({ action, time, days, last }: Horaire): string {
+        // Un robot qui a un problème n'est pas parti ; une ambiance, elle, est souvent partie en partie.
+        const lastTime = action === 'robot' && last?.problem ? 'Dernier essai' : 'Dernier lancement';
         const today = parseSun(time) && todayTime(time, this.soleil());
-        return `${daysText(days)}.` + (today ? ` Aujourd'hui, ce serait à ${today}.` : '') + (last ? ` Dernier lancement : ${dateText(last.at)}.` : '');
+        return `${daysText(days)}.` + (today ? ` Aujourd'hui, ce serait à ${today}.` : '') + (last ? ` ${lastTime} : ${dateText(last.at)}.` : '');
     }
 
-    enableHoraire({ id, ambiance, time, days }: Horaire, isEnabled: boolean) {
-        this.action.run(this.horaireService.save(id, { ambiance, time, days, isEnabled }), saved => {
+    enableHoraire({ id, action, ambiance, time, days }: Horaire, isEnabled: boolean) {
+        this.action.run(this.horaireService.save(id, { action, ambiance, time, days, isEnabled }), saved => {
             this.horaires.update(horaires => horaires.map(h => h.id === id ? saved : h));
             this.done.set(`« ${this.horaireTitle(saved)} » est ${isEnabled ? 'activé' : 'désactivé'}.`);
             this.refresh.next(0);

@@ -26,7 +26,7 @@ const GRENIER: Regle = {
     id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' }, room: null,
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
-const NUIT: Horaire = { id: 'h1', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
+const NUIT: Horaire = { id: 'h1', action: 'ambiance', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
 const ambiance = (id: string, name: string) => ({ id, name, lamps: [], locksDoor: true });
 const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null };
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
@@ -324,7 +324,7 @@ describe('Page Règles', () => {
         expect(page.textContent).toContain('Aucun horaire');
         await press('Nouvel horaire');
         expect(text('h1')).toBe('Nouvel horaire');
-        expect([...field<HTMLSelectElement>("Lancer l'ambiance").options].map(o => o.text)).toEqual(['Bonne nuit', 'Soirée film']);
+        expect([...field<HTMLSelectElement>('Lancer').options].map(o => o.text)).toEqual(['Bonne nuit', 'Soirée film', 'Le robot aspirateur']);
         expect(field('À').value).toBe('23:00');
         const days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
         for (const day of days) {
@@ -337,12 +337,12 @@ describe('Page Règles', () => {
         await set('À', '');
         expect(button('Enregistrer').disabled).toBe(true);
         await set('À', '21:15');
-        await set("Lancer l'ambiance", 'a2');
+        await set('Lancer', 'a2');
         // La page se relit pendant la saisie, sans la défaire.
         await wait(5000);
         await answerHoraires([]);
         await press('Enregistrer');
-        const body = { ambiance: 'a2', time: '21:15', days: [1, 6], isEnabled: true };
+        const body = { action: 'ambiance' as const, ambiance: 'a2', time: '21:15', days: [1, 6], isEnabled: true };
         const saved = { id: 'h2', ...body, last: null };
         expectCall('POST', HORAIRES, body).flush(saved);
         await wait();
@@ -357,7 +357,7 @@ describe('Page Règles', () => {
         await press('Modifier : Bonne nuit à 23:00');
         await set('À', '22:45');
         await press('Enregistrer');
-        const body = { ambiance: 'a1', time: '22:45', days: NUIT.days, isEnabled: false };
+        const body = { action: 'ambiance' as const, ambiance: 'a1', time: '22:45', days: NUIT.days, isEnabled: false };
         expectCall('PUT', `${HORAIRES}/h1`, body).flush({ message: "Cette ambiance n'existe plus" }, { status: 400, statusText: 'Bad Request' });
         await wait();
         expect(text('[role=alert]')).toBe("Cette ambiance n'existe plus");
@@ -376,7 +376,7 @@ describe('Page Règles', () => {
         await set('Avant ou après', '15');
         expect(text('.moment .hint')).toBe("Aujourd'hui à 17:36.");
         await press('Enregistrer');
-        const body = { ambiance: 'a1', time: 'sunset+15', days: NUIT.days, isEnabled: true };
+        const body = { action: 'ambiance' as const, ambiance: 'a1', time: 'sunset+15', days: NUIT.days, isEnabled: true };
         const saved = { id: 'h2', ...body, last: null };
         expectCall('POST', HORAIRES, body).flush(saved);
         await wait();
@@ -448,11 +448,58 @@ describe('Page Règles', () => {
         expect(page.querySelector('li h3')).toBeNull();
     });
 
-    it('sans ambiance, dit d’en créer une d’abord', async () => {
+    it('un horaire lance le robot aspirateur, et la page dit quand il n’a pas pu partir', async () => {
+        await answerHoraires([]);
+        await press('Nouvel horaire');
+        await set('Lancer', 'robot');
+        expect(text('form > .hint')).toMatch(/^Il nettoie une fois, puis rentre à sa base\.\s+Rien ne se lance pendant le mode absence\.$/);
+        await set('À', '10:00');
+        field('dimanche').click();
+        await wait();
+        await press('Enregistrer');
+        const body = { action: 'robot' as const, ambiance: null, time: '10:00', days: [1, 2, 3, 4, 5, 6], isEnabled: true };
+        const saved = { id: 'h2', ...body, last: null };
+        expectCall('POST', HORAIRES, body).flush(saved);
+        await wait();
+        await answerHoraires([saved]);
+        expect(text('[role=status]')).toBe('« Robot aspirateur à 10:00 » est enregistré.');
+        expect(text('li h3')).toBe('Robot aspirateur à 10:00');
+
+        await wait(5000);
+        await answerHoraires([{ ...saved, last: { at: '2030-01-14T09:00:00Z', problem: 'Batterie trop faible (8 %)' } }]);
+        expect(text('li .summary')).toContain('Dernier essai : 14 janvier');
+        expect(text('li .offline')).toBe("Le robot n'est pas parti. Batterie trop faible (8 %).");
+        field('Actif').click();
+        await wait();
+        expectCall('PUT', `${HORAIRES}/h2`, { ...body, isEnabled: false }).flush({ ...saved, isEnabled: false });
+        await wait();
+        await answerHoraires([{ ...saved, isEnabled: false }]);
+    });
+
+    it('un horaire passe du robot à une ambiance', async () => {
+        const robot: Horaire = { ...NUIT, action: 'robot', ambiance: null };
+        await answerHoraires([robot]);
+        await press('Modifier : Robot aspirateur à 23:00');
+        expect(field('Lancer').value).toBe('robot');
+        await set('Lancer', 'a2');
+        await press('Enregistrer');
+        const body = { action: 'ambiance', ambiance: 'a2', time: '23:00', days: NUIT.days, isEnabled: true };
+        expectCall('PUT', `${HORAIRES}/h1`, body).flush({ ...NUIT, ambiance: 'a2' });
+        await wait();
+        await answerHoraires([{ ...NUIT, ambiance: 'a2' }]);
+        expect(text('[role=status]')).toBe('« Soirée film à 23:00 » est enregistré.');
+    });
+
+    it('sans ambiance, seul le robot se choisit, et la page dit où créer une ambiance', async () => {
         await answerHoraires([], []);
         await press('Nouvel horaire');
-        expect(text('form .offline')).toContain("d'abord une ambiance");
-        expect(button('Enregistrer').disabled).toBe(true);
+        expect([...field<HTMLSelectElement>('Lancer').options].map(o => o.text)).toEqual(['Le robot aspirateur']);
+        expect(page.querySelector('form')!.textContent).toContain("créez-la d'abord dans la page Ambiances");
+        await press('Enregistrer');
+        const body = { action: 'robot' as const, ambiance: null, time: '23:00', days: NUIT.days, isEnabled: true };
+        expectCall('POST', HORAIRES, body).flush({ id: 'h2', ...body, last: null });
+        await wait();
+        await answerHoraires([{ id: 'h2', ...body, last: null }], []);
     });
 
     it('API en panne : le dit, garde ce qui était affiché, et se remet seule', async () => {

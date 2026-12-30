@@ -142,7 +142,7 @@
                             <p class="offline">Suspendu : la position de la maison n'est pas réglée sur le serveur.</p>
                         }
                         @if (horaire.last?.problem; as problem) {
-                            <p class="offline">{{ problem }}.</p>
+                            <p class="offline">@if (horaire.action === 'robot') {Le robot n'est pas parti. }{{ problem }}.</p>
                         }
                         <div class="actions">
                             <label class="check">
@@ -157,7 +157,7 @@
                 }
             </ul>
             @if (horaires().length === 0) {
-                <p>Aucun horaire. Un horaire lance une ambiance tout seul, à heure fixe ou d'après le soleil, les jours choisis.</p>
+                <p>Aucun horaire. Un horaire lance une ambiance ou le robot aspirateur tout seul, à heure fixe ou d'après le soleil, les jours choisis.</p>
             }
             <button class="new" matButton="outlined" type="button" (click)="openHoraire(null)">Nouvel horaire</button>
         } @else if (!failed()) {

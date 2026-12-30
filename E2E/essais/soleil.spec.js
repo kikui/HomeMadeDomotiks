@@ -8,7 +8,7 @@ test('un horaire et une règle suivent le soleil, et la page dit à quelle heure
     await login(page, 'membre@exemple.test');
     await open(page, 'Règles');
     await page.getByRole('button', { name: 'Nouvel horaire' }).click();
-    await page.getByLabel("Lancer l'ambiance").selectOption('Soirée film');
+    await page.getByLabel('Lancer').selectOption('Soirée film');
     await page.getByLabel('Heure ou soleil : À').selectOption('Coucher du soleil');
     await expect(page.getByText(`Aujourd'hui à ${sunset}.`)).toBeVisible();
     await page.getByLabel('Avant ou après : À').selectOption('15 min après');

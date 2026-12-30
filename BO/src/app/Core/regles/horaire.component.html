@@ -1,11 +1,16 @@
 <h1>{{ horaire() ? "Modifier l'horaire" : 'Nouvel horaire' }}</h1>
 <form (submit)="$event.preventDefault(); save()">
     <label>
-        <span>Lancer l'ambiance</span>
-        <select #choice (change)="change({ ambiance: choice.value })">
-            @for (one of ambiances(); track one.id) {
-                <option [value]="one.id" [selected]="one.id === ambiance()">{{ one.name }}</option>
+        <span>Lancer</span>
+        <select #choice (change)="choose(choice.value)">
+            @if (ambiances().length > 0) {
+                <optgroup label="Une ambiance">
+                    @for (one of ambiances(); track one.id) {
+                        <option [value]="one.id" [selected]="one.id === ambiance()">{{ one.name }}</option>
+                    }
+                </optgroup>
             }
+            <option [value]="robot" [selected]="isRobot()">Le robot aspirateur</option>
         </select>
     </label>
     <app-moment label="À" [time]="draft().time" [fixed]="defaultTime" [soleil]="soleil()" (changed)="change({ time: $event })" />
@@ -20,9 +25,14 @@
             }
         </div>
     </fieldset>
-    <p class="hint">Rien ne se lance pendant le mode absence.</p>
+    <p class="hint">
+        @if (isRobot()) {
+            Il nettoie une fois, puis rentre à sa base.
+        }
+        Rien ne se lance pendant le mode absence.
+    </p>
     @if (ambiances().length === 0) {
-        <p class="offline">Il faut d'abord une ambiance : créez-la dans la page Ambiances.</p>
+        <p class="hint">Pour lancer aussi une ambiance, créez-la d'abord dans la page Ambiances.</p>
     }
     @if (action().error(); as message) {
         <p class="error" role="alert">{{ message }}</p>

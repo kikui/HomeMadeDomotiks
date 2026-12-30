@@ -82,10 +82,11 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   est un texte, partout le même : « HH:MM » ou `sunset+15` ; le vérifier par `isMoment`, jamais par `isTime`. `momentOn(jour, moment)` pour les
   horaires (peut tomber la veille ou le lendemain), `isBetween` pour les plages des règles : le soleil peut passer de l'autre côté de l'heure
   fixe selon la saison, la plage est alors vide, jamais « toute la journée ». La position ne sort dans aucune réponse ni aucun journal.
-- Horaires : `src/models/horaire.model.js`, une ambiance à heure fixe ou d'après le soleil, en base et recopiés en mémoire (`load`). `Horaire.run()` est appelé chaque
+- Horaires : `src/models/horaire.model.js`, une ambiance ou le robot aspirateur (`action` ; `ambiance` est alors `null`), à heure fixe ou d'après le soleil, en base et recopiés en mémoire (`load`). `Horaire.run()` est appelé chaque
   seconde par `server.js`, comme `Porte.run()`, et pas par les échanges des cartes. `handled` (« AAAA-MM-JJ HH:MM », heure de la maison) : tout ce
   qui était prévu jusque-là est réglé ; il avance au lancement, au tour passé pendant une absence et à chaque enregistrement. Un retard de
   10 min au plus se rattrape (`LATE_MS`). `ambiance.model.js` ne connaît pas les horaires : c'est son contrôleur qui les supprime avec elle.
+  Une chose de plus à lancer : une ligne dans `LAUNCHES` (qui note au journal et lève une erreur si c'est à réessayer), `read`, et `horaire.component` côté back-office.
 - Journal : `src/models/journal.model.js` (`evenements`, effacés après 8 jours). `Journal.note({ text, how, user, problem, isPrivate })` ne s'attend
   pas et ne lève rien ; base arrêtée, les lignes attendent en mémoire. C'est le modèle qui agit qui note (ambiances, règles, absence, porte), avec ce
   que l'appelant sait du comment (`by`, `Journal.touchedBy(req.user)` pour un geste). Une chose nouvelle qui se fait seule ou peut échouer : y ajouter sa ligne.
@@ -219,7 +220,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.
 
 ## Essais de bout en bout (`E2E/`)
-- Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`).
+- Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`, deux fois).
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
