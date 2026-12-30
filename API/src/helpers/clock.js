@@ -10,10 +10,21 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 // « HH:MM », de 00:00 à 23:59.
 exports.isTime = (time) => typeof time === 'string' && TIME.test(time);
 
+// La minute en cours est redemandée des dizaines de fois par seconde, et ce calcul est lent : retenir les dernières.
+const MAX_KNOWN = 200;
+const known = new Map();
+
 // { day: 'AAAA-MM-JJ', minute: minutes écoulées depuis minuit }
 exports.houseTime = function (date = Date.now()) {
-    const part = Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));
-    return { day: `${part.year}-${part.month}-${part.day}`, minute: Number(part.hour) * 60 + Number(part.minute) };
+    const key = Math.floor(Number(date) / 60_000);
+    let time = known.get(key);
+    if (!time) {
+        const part = Object.fromEntries(format.formatToParts(date).map(({ type, value }) => [type, value]));
+        time = Object.freeze({ day: `${part.year}-${part.month}-${part.day}`, minute: Number(part.hour) * 60 + Number(part.minute) });
+        if (known.size >= MAX_KNOWN) known.clear();
+        known.set(key, time);
+    }
+    return time;
 };
 
 const pad = (number) => String(number).padStart(2, '0');

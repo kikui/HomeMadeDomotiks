@@ -1,0 +1,15 @@
+// Ce que la maison relit en base au démarrage, et ce qu'elle fait seule chaque seconde. Ici et pas dans server.js : la semaine
+// simulée (test/maison-simulee.js) fait vivre exactement la même liste.
+const Absence = require('./models/absence.model');
+const Alerte = require('./models/alerte.model');
+const Horaire = require('./models/horaire.model');
+const Minuterie = require('./models/minuterie.model');
+const Pause = require('./models/pause.model');
+const Porte = require('./models/porte.model');
+const Regle = require('./models/regle.model');
+const Reveil = require('./models/reveil.model');
+const User = require('./models/user.model');
+
+exports.load = () => Promise.all([Absence, Regle, Porte, Horaire, Reveil, Minuterie, Pause, Alerte, User].map((model) => model.load()));
+
+exports.RUNS = [Porte.run, Horaire.run, Reveil.run, Minuterie.run, Pause.run, Alerte.run];

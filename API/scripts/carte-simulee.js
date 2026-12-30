@@ -46,17 +46,22 @@ class SimulatedCard {
 
     // Un échange : donner l'état réel et les mesures, exécuter les ordres reçus. Rend le délai avant le prochain.
     async sync() {
-        const res = await fetch(`${this.url}/api/v1/card/sync`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Card-Key': this.key },
-            body: JSON.stringify({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure() }),
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-        const { orders, nextSyncMs } = await res.json();
+        const { orders, nextSyncMs } = await this.exchange({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure() });
         for (const { id, ...changes } of orders) this.#set(id, changes, 'ordre de l’API');
         // Un ordre vient d'être exécuté : le confirmer tout de suite.
         return orders.length > 0 ? 0 : nextSyncMs;
+    }
+
+    // Le message part, la réponse revient. La semaine simulée le remplace pour se passer du réseau.
+    async exchange(message) {
+        const res = await fetch(`${this.url}/api/v1/card/sync`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Card-Key': this.key },
+            body: JSON.stringify(message),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+        return res.json();
     }
 
     // L'interrupteur mural : la lampe change sans que l'API l'ait demandé.

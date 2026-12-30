@@ -248,7 +248,7 @@ curl -X POST http://127.0.0.1:7000/api/v1/horaires \
 - `last` : le dernier lancement, `{"at":"…","problem":null}` ; `problem` dit ce qui n'a pas suivi.
 
 Le lancement se fait une fois par jour choisi : un robot arrêté à la main ne repart pas. API arrêtée, aucune lampe joignable ou robot
-empêché (batterie, bloqué, muet) à l'heure dite : il se fait encore dans les 10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
+empêché (batterie, bloqué, muet) à l'heure dite : il se fait encore dans les 10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Après un redémarrage, l'API laisse 7 secondes aux cartes pour revenir avant de lancer quoi que ce soit. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
 Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
 ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints ou `POSITION` pas réglée.
 
@@ -298,7 +298,8 @@ curl -X PUT http://127.0.0.1:7000/api/v1/absence \
 Tout s'éteint, les règles, les horaires et les réveils se taisent jusqu'à `{"isActive":false}`, redémarrage de l'API compris. `stillOn` nomme les lampes
 pas encore éteintes ; une carte hors ligne éteint les siennes à son retour. Avec `simulates` (gardé d'une fois sur l'autre),
 une lampe tirée au sort s'allume chaque soir, une autre toutes les 40 minutes, de 18 h à 23 h environ ; jamais dans le quart
-d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant.
+d'heure qui suit le départ. Une lampe allumée par un visiteur le reste jusqu'au changement suivant, redémarrage de l'API compris. Au retour, la lampe allumée par
+cette présence simulée ne le reste pas : elle s'éteint, ou, si une règle éteint d'habitude cette lampe, une fois la pièce vide.
 
 Avec `cleans` (`true` par défaut, gardé d'une fois sur l'autre), le robot aspirateur part au départ, une seule fois par absence.
 S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.
@@ -527,3 +528,12 @@ npm test
 ```
 
 Les tests lancent leur propre MongoDB en mémoire et n'ont pas besoin des modèles de la commande vocale.
+
+```sh
+npm run semaine
+```
+
+fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
+redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
+raison, horaire parti deux fois, réveil manqué, intensité pas rendue…). Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
+`npm test` n'en vit que deux jours.

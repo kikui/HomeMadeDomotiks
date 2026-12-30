@@ -27,7 +27,12 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
   mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, des minuteries et des pauses, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
-- Tester : `npm test` (`node:test`, environ 10 s ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
+- Tester : `npm test` (`node:test`, environ 30 s, dont 20 pour `semaine.test.js` ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
+- Semaine en accéléré : `npm run semaine -- [nombre] [graine]` (environ une minute par semaine). À lancer après tout changement des règles, horaires, réveils, minuteries ou de l'absence.
+  `test/maison-simulee.js` tire au sort une vie et des pannes, et son arbitre relève ce qui contredit les promesses du README, d'après les lampes et le journal seulement. Chaque
+  redémarrage y recharge tous les modules de `src/` : ce qui n'est pas en base est vraiment perdu. Une chose de plus que la maison fait seule : lui donner une raison dans
+  `raisonsAllumer` ou `raisonEteindre`, et de quoi se produire dans la semaine. Un signalement peut venir de l'arbitre : lire la trace avant de corriger la maison.
+- `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
   `src/routes` → `src/helpers/user.middleware.js` (`loggedIn`, `adminOnly`) → `src/controllers` → `src/models`.
 - Toute route est réservée (`loggedIn`, puis `adminOnly` s'il le faut), sauf `/login`, `/login/auto` et `/card/sync` (clé des cartes, `cardOnly`). Une nouvelle route d'administrateur se
@@ -59,8 +64,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
 - Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
   appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
-  - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`).
-  - Après un démarrage, rien pendant 5 s (`WAIT_CARDS_MS`) : tant que toutes les cartes ne sont pas revenues, une pièce paraît éteinte ou vide.
+  - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.
+  - Après un démarrage, rien pendant 7 s (`Lumos.WAIT_CARDS_MS`, les horaires aussi ; une carte réessaie toutes les 5 s) : tant que toutes les cartes ne sont pas revenues, une pièce paraît éteinte ou vide.
 - Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
   `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
   lampe, puis par `Porte.lock` si `locksDoor`, et rend ce qui n'a pas suivi (`missed`, `isDoorLocked`) : à réutiliser pour lancer une ambiance d'ailleurs (règles, voix).
@@ -82,7 +87,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   une lampe éteinte autrement que par une règle (`refused`, déduit de `shining` à chaque échange) que si la pièce est restée vide le temps de la règle.
   Elle donne aussi une intensité et une couleur (`brightness`, `color`, `null` : ne pas y toucher), retenues dans `borrowed` et rendues par `giveBack` une fois la lampe vraiment éteinte :
   jamais dans l'ordre d'éteindre, elle brillerait un instant. Plusieurs règles pour une lampe : `precision` choisit (des heures, puis la lampe plutôt que la pièce) ; l'absence impose un état
-  une seule fois (`reached`), puis laisse la main. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
+  une seule fois (`reached`, en base), puis laisse la main ; au retour, `handBack` confie la lampe simulée à sa règle (`Regle.adopt`) ou l'éteint. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
   il réessaie chaque minute (`launchRobot`, appelé par `run`, donc seulement si une carte échange).
   Ce qu'une règle retient tient à un redémarrage : `remembered` le rassemble en un document (`memoires`), que `flush` écrit après chaque échange s'il a changé
   (rien qui change chaque seconde ne doit donc y entrer) et que `load` relit. Une chose de plus à retenir : `remembered` et `recall`. `shining` n'y est pas, exprès : une carte
@@ -105,7 +110,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   change s'écrit par `flush`, réessayé. `climb` : la montée en cours, en base aussi, pour la reprendre après un redémarrage.
   - `isTouched` compare la lampe à la dernière intensité demandée (`given`) et à la dernière vue (`seen`) : tout autre changement ou ordre, d'où qu'il vienne, l'arrête pour ce jour-là. Rien à
     prévenir ailleurs : une nouvelle façon de commander une lampe n'a pas à connaître les réveils. Il n'ordonne `isActive: true` qu'avant de l'avoir vue allumée, jamais ensuite : il rallumerait ce qu'on éteint.
-  - `borrowed` : l'intensité d'avant, rendue une fois la lampe éteinte (`giveBack`, à appeler avant les ordres du tour), comme pour les règles, mais retenue en base.
+  - `borrowed` : l'intensité d'avant (`before`), avec la dernière demandée (`given`) et celle qu'avait la lampe à ce moment (`last`, si l'ordre se perd), rendue une fois la lampe éteinte (`giveBack`, à appeler avant les ordres du tour), comme pour les règles, mais retenue en base.
   - Les calculs d'heure et de jours partagés avec les horaires (`dateOf`, `weekday`, `shiftDay`, `isDays`) sont dans `helpers/clock.js`.
 - Journal : `src/models/journal.model.js` (`evenements`, effacés après 8 jours). `Journal.note({ text, how, user, problem, isPrivate })` ne s'attend
   pas et ne lève rien ; base arrêtée, les lignes attendent en mémoire. C'est le modèle qui agit qui note (ambiances, règles, absence, porte), avec ce

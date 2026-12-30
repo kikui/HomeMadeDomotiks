@@ -1,0 +1,727 @@
+// Une maison entière qui vit en accéléré : quelqu'un va et vient, appuie, règle, part en voyage ; l'API redémarre, les cartes se
+// débranchent, la serrure et le robot font des leurs. Tout est tiré au sort d'une graine : la même graine rejoue la même vie.
+// Un arbitre, qui ne lit que ce que la maison montre (lampes, journal), relève tout ce qui contredit ce qu'on a promis à l'habitant.
+// Avant de charger ce fichier : TIME_ZONE et POSITION. Avant vivre() : mongoose connecté et l'heure (Date) simulée par `mock`.
+const crypto = require('node:crypto');
+const path = require('node:path');
+const { mock } = require('node:test');
+const mongoose = require('mongoose');
+const { SimulatedCard } = require('../scripts/carte-simulee');
+
+const S = 1000;
+const MIN = 60 * S;
+const H = 60 * MIN;
+const SRC = path.join(__dirname, '..', 'src') + path.sep;
+const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'regle', 'reveil', 'robot'];
+// Le retard que rattrapent horaires, réveils et minuteries.
+const RETARD = 10 * MIN;
+// Un ordre donné est exécuté, ou oublié, dans ce délai.
+const SUITE = 7 * S;
+
+const TOUS = [1, 2, 3, 4, 5, 6, 7];
+const LAMPES = {
+    bas: [
+        { id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false },
+        { id: 'bande', name: 'Bande LED', room: 'Salon', isActive: false, color: '#ffb066', brightness: 60 },
+    ],
+    haut: [
+        { id: 'chevet', name: 'Chevet', room: 'Chambre', isActive: false, brightness: 70 },
+        { id: 'applique', name: 'Applique', room: 'Couloir', isActive: false },
+    ],
+};
+// Le capteur du couloir est sur l'autre carte que sa lampe.
+const CAPTEURS = { bas: ['salon', 'couloir'], haut: ['chambre'] };
+const CARTE_DE = { salon: 'bas', couloir: 'bas', chambre: 'haut' };
+const lampe = (cle) => ({ card: cle.split('/')[0], id: cle.split('/')[1] });
+
+const REGLES_DE_BASE = [
+    { sensor: { card: 'bas', id: 'salon' }, room: 'Salon', offAfterMinutes: 5 },
+    { sensor: { card: 'bas', id: 'salon' }, lamp: lampe('bas/bande'), offAfterMinutes: 5, brightness: 10, color: '#ff0000', from: '22:00', to: '07:00' },
+    { sensor: { card: 'bas', id: 'couloir' }, lamp: lampe('haut/applique'), offAfterMinutes: 1 },
+    { sensor: { card: 'haut', id: 'chambre' }, lamp: lampe('haut/chevet'), offAfterMinutes: 10, brightness: 30, from: 'sunset', to: '23:00' },
+];
+const AMBIANCES = {
+    'Bonne nuit': { lamps: Object.entries(LAMPES).flatMap(([card, l]) => l.map(({ id }) => ({ card, id, isActive: false }))), locksDoor: true },
+    'Soirée': { lamps: [{ ...lampe('bas/bande'), isActive: true, brightness: 85, color: '#00ff00' }, { ...lampe('bas/plafond'), isActive: false }] },
+    'Ronde': { lamps: [{ ...lampe('bas/plafond'), isActive: false }], locksDoor: true },
+};
+const HORAIRES_DE_BASE = [
+    { ambiance: 'Bonne nuit', time: '23:00', days: TOUS },
+    { ambiance: 'Soirée', time: 'sunset+15', days: TOUS },
+    // N'existe pas le jour du passage à l'heure d'été, passe deux fois à celui de l'heure d'hiver.
+    { ambiance: 'Ronde', time: '02:30', days: TOUS },
+    { action: 'robot', time: '10:00', days: [1, 3, 5] },
+];
+const REVEILS_DE_BASE = [
+    { lamp: lampe('haut/chevet'), brightness: 80, minutes: 30, time: '07:00', days: [1, 2, 3, 4, 5] },
+    { lamp: lampe('haut/chevet'), brightness: 75, minutes: 45, time: '09:00', days: [6, 7] },
+    // La montée commence la veille.
+    { lamp: lampe('bas/bande'), brightness: 50, minutes: 30, time: '00:10', days: [3, 6] },
+];
+
+// Un tirage qui se rejoue (mulberry32).
+function hasard(graine) {
+    let a = graine >>> 0;
+    const nombre = () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let x = Math.imul(a ^ (a >>> 15), 1 | a);
+        x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+        return ((x ^ (x >>> 14)) >>> 0) / 2 ** 32;
+    };
+    const entre = (min, max) => min + nombre() * (max - min);
+    return { nombre, entre, parmi: (liste) => liste[Math.floor(nombre() * liste.length)], chance: (p) => nombre() < p };
+}
+
+// lundi : « AAAA-MM-JJ ». Rend { contradictions, vecu } : ce qui cloche, et combien de fois chaque chose est arrivée.
+exports.vivre = async function ({ graine, lundi, jours = 7 }) {
+    const de = hasard(graine);
+    // Des délais et des heures différents d'une graine à l'autre.
+    const REGLES = REGLES_DE_BASE.map((regle) => ({ ...regle, offAfterMinutes: Math.ceil(de.entre(0, 12)) }));
+    const HORAIRES = HORAIRES_DE_BASE.map((horaire) => (horaire.ambiance === 'Bonne nuit' ? { ...horaire, time: de.parmi(['22:15', '23:00', '23:45', '00:00']) } : horaire));
+    const REVEILS = REVEILS_DE_BASE.map((reveil) => ({ ...reveil, minutes: de.parmi([1, 10, 30, 45, 90]) }));
+    const contradictions = [];
+    const vecu = {};
+    const compter = (quoi) => { vecu[quoi] = (vecu[quoi] ?? 0) + 1; };
+    // Les derniers faits, pour comprendre une contradiction.
+    const trace = [];
+
+    // ---- La maison
+    let api = null;
+    let t = 0;
+    let agiteJusqua = 0;
+    const agenda = [];
+    const prevoir = (at, faire) => agenda.push({ at: Math.round(at / S) * S, faire });
+    const cartes = {};
+    const cles = Object.entries(LAMPES).flatMap(([card, l]) => l.map(({ id }) => `${card}/${id}`));
+    const vraie = (cle) => cartes[lampe(cle).card].lamps.find(({ id }) => id === lampe(cle).id);
+    const habitant = { piece: 'salon', oubli: null };
+    const present = (capteur) => habitant.piece === capteur && habitant.oubli !== capteur;
+    // La serrure et le robot : des appareils, ils survivent aux redémarrages.
+    const serrure = {
+        name: 'Porte', isSimulated: true, muette: false, isLocked: true, ouverteA: 0, parleDepuis: 0,
+        repondre() { if (this.muette) throw new Error('muette'); },
+        read() { this.repondre(); return { isLocked: this.isLocked }; },
+        lock() { this.repondre(); this.isLocked = true; },
+        unlock() { this.repondre(); this.isLocked = false; },
+    };
+    let robot;
+
+    // ---- L'arbitre
+    // Pannes finies ou en cours : { qui: 'api' | 'bas' | 'haut', debut, fin }.
+    const pannes = [];
+    const enPanne = (qui) => pannes.some((p) => p.qui === qui && p.fin === Infinity);
+    // Rien n'a manqué à ceux-là depuis cet instant.
+    const calme = (depuis, ...qui) => !pannes.some((p) => qui.includes(p.qui) && p.fin > depuis);
+    const absence = { active: false, depuis: 0, finie: 0, robots: 0 };
+    const suivi = Object.fromEntries(cles.map((cle) => [cle, {
+        // Qui a pu l'allumer.
+        par: new Set(), change: 0, ordre: { at: 0 }, geste: 0, coupure: 0, gout: null,
+    }]));
+    const entendu = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { present: null, vide: 0, arrivee: 0 }]));
+    const echeances = [];
+    const minuteries = [];
+    const verifs = [];
+    const heure = (at = t) => new Date(at).toLocaleString('sv-SE', { timeZone: 'Europe/Paris' });
+    const dire = (texte) => {
+        trace.push(`${heure()} ${texte}`);
+        if (trace.length > 400) trace.shift();
+    };
+    const dejaDit = new Map();
+    function contredit(promesse, detail) {
+        dire(`✗ ${promesse} : ${detail}`);
+        // Une contradiction qui dure ne remplit pas la liste.
+        const [cle, avant] = [`${promesse} ${detail}`, dejaDit.get(`${promesse} ${detail}`) ?? 0];
+        dejaDit.set(cle, t);
+        if (t - avant > 30 * MIN) contradictions.push({ promesse, detail, quand: heure(), graine, lundi, trace: [...trace] });
+    }
+    const nomme = (cle) => (gens) => gens.lamp ? `${gens.lamp.card}/${gens.lamp.id}` === cle : cle.startsWith('bas/') && gens.room === 'Salon';
+    const reglesDe = (cle) => REGLES.filter(nomme(cle));
+    const dansSesHeures = ({ from = null, to }) => from === null || api.Soleil.isBetween(from, to);
+    // La pause des règles d'une pièce ; ici, une règle n'éclaire que la pièce de son capteur. fin : la pièce compte comme vide à partir de là.
+    const pauses = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { jusqua: 0, estVue: false, fin: 0 }]));
+    const enPause = (id, at = t) => at < pauses[id].jusqua;
+    const libre = (id) => Math.max(entendu[id].vide, pauses[id].fin);
+    const pieceVide = (cle, marge = -S) => reglesDe(cle).every(({ sensor, offAfterMinutes }) =>
+        entendu[sensor.id].present === false && !enPause(sensor.id) && t - libre(sensor.id) >= offAfterMinutes * MIN + marge);
+    const enSoiree = () => {
+        const { minute } = api.Clock.houseTime(t);
+        return t >= absence.depuis + 15 * MIN - S && minute >= 18 * 60 && minute <= 23 * 60 + 15;
+    };
+    const veut = (ambiance, cle) => AMBIANCES[ambiance]?.lamps.find((l) => `${l.card}/${l.id}` === cle);
+    const horaireEnCours = (cle, isActive) => echeances.some((e) => e.horaire?.ambiance && t >= e.at && t <= e.at + RETARD + SUITE
+        && veut(e.horaire.ambiance, cle)?.isActive === isActive);
+    const montees = (cle) => echeances.filter((e) => e.reveil && `${e.reveil.lamp.card}/${e.reveil.lamp.id}` === cle
+        && t >= e.debut && t <= e.at + RETARD + SUITE && !(e.finiA < t - SUITE));
+
+    // Pourquoi la maison a pu allumer cette lampe à l'instant.
+    function raisonsAllumer(cle) {
+        const vu = suivi[cle];
+        const raisons = new Set();
+        if (vu.ordre.isActive === true && t - vu.ordre.at <= SUITE) raisons.add('main');
+        if (horaireEnCours(cle, true)) raisons.add('horaire');
+        if (reglesDe(cle).some((r) => t - entendu[r.sensor.id].arrivee <= SUITE && !enPause(r.sensor.id, entendu[r.sensor.id].arrivee))) raisons.add('règle');
+        if (montees(cle).length > 0) raisons.add('réveil');
+        if (absence.active) {
+            for (const interdit of ['horaire', 'règle', 'réveil']) if (t - absence.depuis > SUITE) raisons.delete(interdit);
+            if (enSoiree()) raisons.add('absence');
+        }
+        return raisons;
+    }
+    function raisonEteindre(cle) {
+        const vu = suivi[cle];
+        if (vu.ordre.isActive === false && t - vu.ordre.at <= SUITE) return 'main';
+        if (horaireEnCours(cle, false)) return 'horaire';
+        if (minuteries.some((m) => m.vivante && m.cles.includes(cle) && t >= m.at && t <= m.at + RETARD + SUITE)) return 'minuterie';
+        if (absence.active) {
+            const duVisiteur = vu.par.has('main') && vu.par.size === 1 && vu.change > absence.depuis + SUITE;
+            if (!duVisiteur || enSoiree() || !calme(absence.depuis, lampe(cle).card)) return 'absence';
+            return null;
+        }
+        if (vu.par.has('absence') && t - absence.finie <= SUITE) return 'retour';
+        if ((vu.par.has('règle') || vu.par.has('absence')) && reglesDe(cle).length > 0 && pieceVide(cle)) return 'règle';
+        return null;
+    }
+
+    function changement(cle, avant, apres) {
+        const vu = suivi[cle];
+        if (!avant.isActive && apres.isActive) {
+            const raisons = raisonsAllumer(cle);
+            dire(`${cle} allumée par la maison (${[...raisons].join(', ') || 'personne'}) ${apres.brightness ?? ''}`);
+            if (raisons.size === 0) contredit('rien ne s’allume sans raison', cle);
+            for (const raison of raisons) compter(`allumée : ${raison}`);
+            Object.assign(vu, { par: raisons, change: t });
+        } else if (avant.isActive && !apres.isActive) {
+            const raison = raisonEteindre(cle);
+            dire(`${cle} éteinte par la maison (${raison})`);
+            if (!raison) contredit('rien ne s’éteint sans raison', `${cle}, allumée par ${[...vu.par].join(', ')}`);
+            compter(`éteinte : ${raison}`);
+            if (raison !== 'réveil') for (const e of montees(cle)) if (t >= e.debut) e.gene ??= t;
+            Object.assign(vu, { par: new Set(), change: t });
+        } else if (apres.isActive && avant.brightness !== apres.brightness) {
+            const estPermis = t - vu.ordre.at <= SUITE || horaireEnCours(cle, true) || montees(cle).length > 0;
+            if (!estPermis) contredit('une lampe allumée garde son intensité', `${cle} : ${avant.brightness} → ${apres.brightness}`);
+        }
+    }
+
+    // Ce que l'habitant a choisi pour cette lampe : elle doit l'avoir chaque fois qu'elle est éteinte.
+    function choisir(cle, { brightness, color }) {
+        const vu = suivi[cle];
+        vu.gout = { ...vu.gout, ...(brightness && { brightness }), ...(color && { color }) };
+        // L'ordre s'est peut-être perdu : on ne sait plus.
+        const at = vu.goutA = t;
+        verifs.push({ at: t + SUITE, faire: () => { if (!calme(at, 'api', lampe(cle).card)) vu.gout = null; } });
+    }
+    function gener(cle) {
+        for (const e of montees(cle)) e.gene ??= t;
+    }
+
+    // Une ligne du journal de la maison.
+    function ligne({ text, how, problem }) {
+        dire(`journal : ${text} | ${how}${problem ? ` | ${problem}` : ''}`);
+        if (how?.startsWith('Horaire : ')) {
+            if (!/ lancée?(,|$)/.test(text) || text.includes('pas lancé')) return;
+            const e = echeances.find(({ horaire, at }) => horaire && `Horaire : ${api.Soleil.textOf(horaire.time)}` === how && t >= at && t <= at + RETARD + MIN);
+            if (!e) {
+                // 02:30 passe deux fois à l'heure d'hiver : manqué au premier passage, il part au second.
+                const second = echeances.find(({ horaire, at, lancements }) => horaire?.time === '02:30' && how.endsWith('02:30') && lancements === 0
+                    && t >= at + H && t <= at + H + RETARD + MIN && api.Clock.momentOf(at) === api.Clock.momentOf(at + H));
+                if (second) second.lancements++;
+                else contredit('un horaire part à son heure', text);
+                return;
+            }
+            compter('horaire lancé');
+            if (++e.lancements > 1) contredit('un horaire ne part qu’une fois', text);
+            if (absence.active && t - absence.depuis > SUITE) contredit('un horaire se tait pendant l’absence', text);
+            if (problem?.includes('Pas réglé') && calme(t - SUITE, 'bas', 'haut')) contredit('un horaire règle toutes les lampes joignables', `${text} : ${problem}`);
+            for (const l of AMBIANCES[e.horaire.ambiance]?.lamps ?? []) {
+                const cle = `${l.card}/${l.id}`;
+                gener(cle);
+                if (!enPanne(l.card)) choisir(cle, l);
+                verifs.push({ at: t + SUITE, faire: (at = e.vuA) => {
+                    if (!calme(at - SUITE, 'api', l.card) || absence.depuis >= at || suivi[cle].geste >= at || entendu.salon.arrivee >= at || entendu.couloir.arrivee >= at || entendu.chambre.arrivee >= at) return;
+                    // Un réveil qui commence à la même seconde passe devant : mieux vaut une lampe allumée qu'un réveil manqué.
+                    if (echeances.some((x) => x.reveil && `${x.reveil.lamp.card}/${x.reveil.lamp.id}` === cle && Math.abs(x.debut - at) <= SUITE)) return;
+                    if (vraie(cle).isActive !== l.isActive) contredit('un horaire est suivi', `${text} : ${cle}`);
+                } });
+            }
+            e.vuA = t;
+        } else if (how?.startsWith('Réveil : ')) {
+            const e = echeances.find(({ reveil, debut, at }) => reveil && how === `Réveil : ${reveil.time}` && t >= debut
+                // L'API arrêtée longtemps ne dit qu'à son retour qu'il est raté.
+                && t <= at + (text.includes('raté') ? 12 * H : RETARD + MIN));
+            if (!e) return contredit('un réveil commence à son heure', text);
+            if (text.includes('raté')) {
+                compter('réveil raté');
+                if (calme(e.at - S, 'api', e.reveil.lamp.card)) contredit('un réveil ne rate pas sans panne', text);
+                e.finiA = t;
+            } else {
+                compter('réveil commencé');
+                if (++e.lancements > 1) contredit('un réveil ne commence qu’une fois', text);
+            }
+        } else if (text.startsWith('Réveil en lumière arrêté')) {
+            const e = echeances.find((x) => x.reveil && t >= x.debut && t <= x.at + RETARD && text.endsWith(vraie(`${x.reveil.lamp.card}/${x.reveil.lamp.id}`).name));
+            compter('réveil arrêté');
+            if (e && !e.gene) contredit('un réveil ne s’arrête que si on touche à la lampe', text);
+            if (e) e.finiA = t;
+        } else if (text === 'Robot aspirateur lancé' && how === 'Au départ') {
+            if (++absence.robots > 1) contredit('le robot part une fois par absence', heure(absence.depuis));
+        }
+    }
+
+    // Ce que l'API vient d'entendre des capteurs.
+    function ecouter(card) {
+        for (const id of CAPTEURS[card]) {
+            const su = entendu[id];
+            const ici = present(id);
+            if (ici && su.present === false) arriver(id, su);
+            // Vide depuis la dernière fois que l'API y a entendu quelqu'un ; après un redémarrage, depuis qu'elle réécoute.
+            if (ici || (su.present !== false && su.relu)) su.vide = t;
+            su.relu = false;
+            su.present = ici;
+        }
+    }
+    function arriver(id, su) {
+        const vide = t - su.vide;
+        su.arrivee = t;
+        for (const cle of cles) {
+            const vu = suivi[cle];
+            const regle = reglesDe(cle).find((r) => r.sensor.id === id && dansSesHeures(r));
+            const pannePossible = !calme(t - 70 * S, 'api', card(id), lampe(cle).card);
+            if (!regle || enPause(id) || pannePossible || absence.active || t - absence.finie < 20 * S) continue;
+            if (vraie(cle).isActive || t - vu.change < 15 * S || t - vu.ordre.at < 15 * S || vide < regle.offAfterMinutes * MIN + 5 * S) continue;
+            if (horaireEnCours(cle, false)) continue;
+            const at = t;
+            verifs.push({ at: t + SUITE, faire: () => {
+                if (vraie(cle).isActive || vu.change >= at || !calme(at, 'api', lampe(cle).card) || absence.depuis >= at) return;
+                contredit('entrer dans une pièce vide l’allume', cle);
+            } });
+        }
+    }
+    const card = (id) => CARTE_DE[id];
+
+    // À chaque pas : ce qui doit être vrai en permanence.
+    function surveiller() {
+        for (let i = verifs.length - 1; i >= 0; i--) if (verifs[i].at <= t) verifs.splice(i, 1)[0].faire();
+        if (!api) return;
+        for (const [id, pause] of Object.entries(pauses)) {
+            if (enPause(id) || pause.estVue) pause.fin = t;
+            pause.estVue = enPause(id);
+        }
+        for (const cle of cles) {
+            const vu = suivi[cle];
+            const vrai = vraie(cle);
+            const sa = lampe(cle).card;
+            const estCalme = calme(t - 17 * S, 'api', sa);
+            // Une règle éteint ce qu'elle a allumé.
+            if (vrai.isActive && vu.par.has('règle') && vu.par.size === 1 && !absence.active) {
+                const mises = reglesDe(cle).map(({ sensor, offAfterMinutes }) => (entendu[sensor.id].present === false && !enPause(sensor.id) ? libre(sensor.id) + offAfterMinutes * MIN : Infinity));
+                if (t > Math.max(...mises) + 20 * S && calme(t - 20 * S, 'api', 'bas', 'haut')) contredit('une règle éteint ce qu’elle a allumé', cle);
+            }
+            // Ce que la présence simulée a allumé ne reste pas après le retour.
+            if (vrai.isActive && vu.par.has('absence') && vu.par.size === 1 && !absence.active && t - absence.finie > 15 * MIN && pieceVide(cle, 20 * S)
+                && calme(t - 15 * MIN, 'api', 'bas', 'haut')) {
+                contredit('la lampe de la présence simulée s’éteint après le retour', cle);
+            }
+            // Éteinte, elle a retrouvé ce que l'habitant avait choisi.
+            if (!vrai.isActive && t - vu.change > 17 * S && estCalme && !absence.active && t - absence.finie > 17 * S && t - Math.max(vu.ordre.at, vu.goutA ?? 0) > 17 * S) {
+                vu.gout ??= { brightness: vrai.brightness, color: vrai.color };
+                for (const nom of ['brightness', 'color']) {
+                    if (vu.gout[nom] !== undefined && vu.gout[nom] !== vrai[nom]) {
+                        contredit('une lampe éteinte retrouve les réglages choisis', `${cle} : ${nom} ${vrai[nom]} au lieu de ${vu.gout[nom]}`);
+                        vu.gout = null;
+                        break;
+                    }
+                }
+            }
+            if (absence.active && t - absence.depuis > 20 * S && estCalme && vrai.isActive && !enSoiree()
+                && !(vu.par.has('main') && vu.change >= absence.depuis)) {
+                contredit('pendant l’absence, tout est éteint', `${cle}, allumée par ${[...vu.par].join(', ')}`);
+            }
+        }
+        surveillerAbsence();
+        surveillerEcheances();
+        surveillerMinuteries();
+    }
+
+    function surveillerAbsence() {
+        if (!absence.active) return;
+        const { minute } = api.Clock.houseTime(t);
+        const allumees = cles.filter((cle) => vraie(cle).isActive && suivi[cle].par.has('absence') && suivi[cle].par.size === 1);
+        if (allumees.length > 1 && calme(t - 17 * S, 'api', 'bas', 'haut')) contredit('une seule lampe simulée à la fois', allumees.join(', '));
+        // Éteinte par quelqu'un ou une coupure, elle le reste jusqu'à ce que le sort tombe sur une autre : la même peut sortir deux fois.
+        const touchee = cles.some((cle) => Math.max(suivi[cle].geste, suivi[cle].coupure) > t - 5 * H);
+        if (minute >= 18 * 60 + 46 && minute < 22 * 60 + 29 && t > absence.depuis + 16 * MIN && calme(t - 60 * S, 'api') && calme(t - 41 * MIN, 'bas', 'haut')
+            && !touchee && !cles.some((cle) => vraie(cle).isActive)) contredit('la soirée simulée garde une lampe allumée', '');
+        if (!serrure.isLocked && t - Math.max(absence.depuis, serrure.ouverteA, serrure.parleDepuis) > 25 * S && serrure.ouverteA < absence.depuis
+            && !serrure.muette && calme(t - 25 * S, 'api')) contredit('la porte se verrouille au départ', '');
+    }
+
+    function surveillerEcheances() {
+        for (const e of echeances) {
+            if (t < (e.debut ?? e.at) - S || t > e.at + RETARD + 2 * MIN) continue;
+            if (e.reveil) {
+                const cle = `${e.reveil.lamp.card}/${e.reveil.lamp.id}`;
+                const sa = e.reveil.lamp.card;
+                if (absence.active || (t < e.debut + 5 * S && vraie(cle).isActive && e.lancements === 0)) e.gene ??= t;
+                if (t >= e.at + 17 * S && !e.juge) {
+                    e.juge = true;
+                    // Commencé après la panne, il finit à l'heure.
+                    if (e.gene || !calme(e.at - 60 * S, 'api', sa)) continue;
+                    compter('réveil jugé');
+                    if (!vraie(cle).isActive || vraie(cle).brightness !== e.reveil.brightness) {
+                        contredit('un réveil arrive à l’heure', `${e.reveil.time}, ${cle} : ${vraie(cle).isActive ? vraie(cle).brightness : 'éteinte'}`);
+                    }
+                }
+                continue;
+            }
+            const besoin = e.horaire.action === 'robot' ? ['api'] : ['api', 'bas', 'haut'];
+            // Passé pendant l'absence, il ne se rattrape pas au retour.
+            if (absence.active && t >= e.at) e.juge = true;
+            const possible = calme(Math.max(e.at, t - 45 * S), ...besoin) && !absence.active && !(e.horaire.action === 'robot' && robot.capot);
+            if (!possible) e.possibleDepuis = null;
+            else e.possibleDepuis ??= Math.max(e.at, t);
+            if (t < e.at + RETARD && e.possibleDepuis && t - e.possibleDepuis > 45 * S && e.lancements === 0 && !e.juge) {
+                e.juge = true;
+                contredit('un horaire part, même en retard', `${e.horaire.time} ${e.horaire.ambiance ?? 'robot'}`);
+            }
+        }
+    }
+
+    function surveillerMinuteries() {
+        for (const m of minuteries) {
+            if (!m.vivante) continue;
+            if (t > m.at + RETARD + MIN) { m.vivante = false; continue; }
+            const ses = m.cles.map((cle) => lampe(cle).card);
+            const allumees = m.cles.filter((cle) => vraie(cle).isActive);
+            if (allumees.length === 0) {
+                // Vue éteinte par l'API, elle s'en va ; rallumée avant, ou pendant une panne, on ne peut pas savoir.
+                if (calme(t - 7 * S, 'api', ...ses) && m.cles.every((cle) => t - suivi[cle].change > 7 * S)) m.vivante = false;
+                m.flou = true;
+                continue;
+            }
+            if (m.flou || t < m.at + 17 * S || !calme(t - 17 * S, 'api', ...ses)) continue;
+            for (const cle of allumees) if (suivi[cle].change < m.at) contredit('une minuterie éteint à l’heure', cle);
+        }
+    }
+
+    // ---- L'API : chaque démarrage repart de modules neufs, il ne lui reste que la base.
+    async function demarrer() {
+        for (const fichier of Object.keys(require.cache)) if (fichier.startsWith(SRC)) delete require.cache[fichier];
+        for (const nom of mongoose.modelNames()) mongoose.deleteModel(nom);
+        const neuve = Object.fromEntries(MODELES.map((nom) => [nom[0].toUpperCase() + nom.slice(1), require(`${SRC}models/${nom}.model`)]));
+        Object.assign(neuve, { Clock: require(`${SRC}helpers/clock`), Soleil: require(`${SRC}helpers/soleil`), Cartes: require(`${SRC}controllers/card.controller`), Horloge: require(`${SRC}horloge`) });
+        const { note } = neuve.Journal;
+        neuve.Journal.note = (evenement) => { ligne(evenement); note(evenement); };
+        if (robot) neuve.Robot.use(robot);
+        neuve.Porte.use(serrure);
+        await neuve.Horloge.load();
+        for (const su of Object.values(entendu)) su.relu = true;
+        api = neuve;
+    }
+    // Attend tout ce qui s'écrit.
+    async function poser() {
+        await Promise.all([api.Regle.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Absence.flush()]);
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+    async function arreter() {
+        await poser();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        await Promise.all([api.Journal.flush(), api.Capteur.flush()]);
+        api = null;
+    }
+
+    class Carte extends SimulatedCard {
+        prochain = 0;
+        async exchange(message) {
+            if (!api || enPanne(this.id)) throw new Error('injoignable');
+            let reponse;
+            api.Cartes.sync({ body: message }, { send: (corps) => { reponse = corps; } });
+            ecouter(this.id);
+            return reponse;
+        }
+    }
+    for (const id of Object.keys(LAMPES)) {
+        const sensors = CAPTEURS[id].map((piece) => ({ id: piece, room: piece, read: () => ({ presence: present(piece), temperature: 20, humidity: 50 }) }));
+        cartes[id] = new Carte({ id, lamps: LAMPES[id], sensors });
+    }
+
+    function panne(qui, duree, rendre) {
+        if (enPanne(qui)) return false;
+        const p = { qui, debut: t, fin: Infinity };
+        pannes.push(p);
+        prevoir(t + duree, async () => {
+            await rendre?.();
+            // L'API et une carte se retrouvent au plus tard au prochain essai de la carte, 5 s après.
+            p.fin = t + 6 * S;
+            verifs.push({ at: p.fin, faire: () => {} });
+        });
+        return true;
+    }
+    // fin passe au futur dès le retour : enPanne ne vaut que pendant la panne.
+    async function redemarrer(duree) {
+        if (!api || enPanne('api')) return;
+        compter('redémarrage');
+        dire(`l’API s’arrête ${Math.round(duree / S)} s`);
+        await arreter();
+        panne('api', duree, async () => {
+            await demarrer();
+            dire('l’API revient');
+        });
+    }
+    // Sans réseau, la lampe reste comme elle est et l'interrupteur marche. Sans courant, elle revient éteinte, réglages d'usine.
+    function debrancher(id, duree, sansCourant) {
+        if (!panne(id, duree, () => { dire(`la carte ${id} revient`); })) return;
+        compter(sansCourant ? 'coupure de courant' : 'carte débranchée');
+        dire(`la carte ${id} ${sansCourant ? 'n’a plus de courant' : 'perd le réseau'} ${Math.round(duree / S)} s`);
+        if (!sansCourant) return;
+        for (const { id: l, ...neuve } of LAMPES[id]) {
+            const cle = `${id}/${l}`;
+            gener(cle);
+            Object.assign(vraie(cle), neuve);
+            Object.assign(suivi[cle], { gout: { brightness: neuve.brightness, color: neuve.color }, coupure: t, change: t, par: new Set() });
+        }
+    }
+
+    // ---- Les gestes de l'habitant. L'API répond comme à l'appli : un refus ne casse rien.
+    async function demander(geste) {
+        if (!api) return undefined;
+        try {
+            return await geste();
+        } catch (err) {
+            if (!err.status) throw err;
+            return undefined;
+        }
+    }
+    function appuyer(cle) {
+        const { card: sa, id } = lampe(cle);
+        // Sans courant, l'interrupteur ne fait rien.
+        if (enPanne(sa) && suivi[cle].coupure >= pannes.findLast(({ qui }) => qui === sa).debut) return;
+        cartes[sa].press(id);
+        compter('interrupteur');
+        const isActive = vraie(cle).isActive;
+        dire(`interrupteur : ${cle} ${isActive ? 'allumée' : 'éteinte'}`);
+        Object.assign(suivi[cle], { par: new Set(isActive ? ['main'] : []), change: t, geste: t });
+        gener(cle);
+    }
+    const commander = (cle, reglages) => demander(async () => {
+        const { card: sa, id } = lampe(cle);
+        const possibles = Object.fromEntries(Object.entries(reglages).filter(([nom]) => nom in vraie(cle)));
+        api.Lumos.order(sa, id, possibles);
+        compter('appli');
+        dire(`appli : ${cle} ${JSON.stringify(possibles)}`);
+        gener(cle);
+        Object.assign(suivi[cle], { ordre: { at: t, ...possibles }, geste: t });
+        // Déjà allumée, elle devient à lui.
+        if (possibles.brightness) choisir(cle, possibles);
+    });
+    const lancer = (nom) => demander(async () => {
+        const { id } = (await api.Ambiance.findAll()).find(({ name }) => name === nom);
+        dire(`appli : ambiance ${nom}`);
+        for (const l of AMBIANCES[nom].lamps) {
+            const cle = `${l.card}/${l.id}`;
+            if (!api.Lumos.isCardOnline(l.card)) continue;
+            gener(cle);
+            Object.assign(suivi[cle], { ordre: { at: t, isActive: l.isActive }, geste: t });
+            choisir(cle, l);
+        }
+        await api.Ambiance.launch(id, { how: 'Au doigt' });
+        compter('ambiance');
+    });
+    const compterAvant = (cible, minutes) => demander(async () => {
+        const { id } = await api.Minuterie.create({ ...cible, minutes });
+        compter('minuterie');
+        const lesCles = cible.lamp ? [`${cible.lamp.card}/${cible.lamp.id}`] : cles.filter((cle) => vraie(cle).room === cible.room);
+        dire(`minuterie : ${lesCles.join(', ')} dans ${minutes} min`);
+        for (const m of minuteries) if (m.nom === JSON.stringify(cible)) m.vivante = false;
+        const m = { id, nom: JSON.stringify(cible), cles: lesCles, at: t + minutes * MIN, vivante: true };
+        minuteries.push(m);
+        prevoir(m.at, () => {});
+        if (de.chance(0.2)) {
+            prevoir(t + de.entre(0.2, 0.9) * minutes * MIN, () => demander(async () => {
+                if (!m.vivante) return;
+                m.vivante = false;
+                api.Minuterie.remove(id);
+                dire('minuterie annulée');
+            }));
+        }
+    });
+    const suspendre = (id, minutes) => demander(async () => {
+        await api.Regle.setPause({ room: id, minutes }, { how: 'Au doigt' });
+        compter(minutes === null ? 'pause annulée' : 'pause');
+        dire(minutes === null ? `règles reprises : ${id}` : `règles en pause : ${id}, ${minutes} min`);
+        pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
+    });
+    async function absenter(isActive) {
+        if (!api) return prevoir(t + MIN, () => absenter(isActive));
+        if (absence.active === isActive) return undefined;
+        dire(isActive ? 'départ' : 'retour');
+        compter(isActive ? 'départ' : 'retour');
+        Object.assign(absence, isActive ? { active: true, depuis: t, robots: 0 } : { active: false, finie: t });
+        await demander(() => api.Absence.set({ isActive, simulates: true, cleans: true }));
+        return undefined;
+    }
+    const aller = (piece) => { habitant.piece = piece; dire(`habitant : ${piece ?? 'sorti'}`); };
+
+    // ---- La semaine
+    const Clock = require(`${SRC}helpers/clock`);
+    const jourA = (n) => Clock.shiftDay(lundi, n);
+    const a = (n, heures) => Clock.dateOf(`${jourA(n)} 00:00`) + heures * H;
+    t = a(-1, 20);
+    const fin = a(jours, 0.5);
+    mock.timers.setTime(t);
+    robot = null;
+    await demarrer();
+    const { SimulatedRobot } = require(`${SRC}robots/simule`);
+    robot = new SimulatedRobot();
+    api.Robot.use(robot);
+    await Promise.all([api.Absence, api.Alerte, api.Capteur, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    api.Porte.use(serrure);
+    for (const regle of REGLES) await api.Regle.create(regle);
+    const idDe = {};
+    for (const [name, reste] of Object.entries(AMBIANCES)) idDe[name] = (await api.Ambiance.create({ name, ...reste })).id;
+    for (const horaire of HORAIRES) await api.Horaire.create({ ...horaire, ambiance: idDe[horaire.ambiance] ?? null });
+    for (const reveil of REVEILS) await api.Reveil.create(reveil);
+
+    // Le premier instant où l'horloge de la maison a atteint ce moment, changements d'heure compris.
+    function premier(moment) {
+        let at = Clock.dateOf(moment) - 2 * H;
+        while (Clock.momentOf(at) < moment) at += MIN;
+        return at;
+    }
+    for (let n = -1; n <= jours; n++) {
+        const jour = jourA(n);
+        for (const horaire of HORAIRES) {
+            if (horaire.days.includes(Clock.weekday(jour))) echeances.push({ horaire, at: premier(api.Soleil.momentOn(jour, horaire.time)), lancements: 0 });
+        }
+        for (const reveil of REVEILS) {
+            if (!reveil.days.includes(Clock.weekday(jour))) continue;
+            const at = Clock.dateOf(`${jour} ${reveil.time}`);
+            echeances.push({ reveil, at, debut: at - reveil.minutes * MIN, lancements: 0 });
+        }
+    }
+    for (let i = echeances.length - 1; i >= 0; i--) if ((echeances[i].debut ?? echeances[i].at) <= t || echeances[i].at > fin - 15 * MIN) echeances.splice(i, 1);
+    for (const e of echeances) for (const at of [e.debut, e.at]) if (at) prevoir(at, () => {});
+
+    // Un voyage, de quelques heures à trois jours, et des sorties d'un jour.
+    const depart = a(de.entre(1, 3) | 0, de.entre(8, 21));
+    const retour = depart + de.entre(6, 72) * H;
+    const enVoyage = (at) => at >= depart - 5 * MIN && at <= retour + 5 * MIN;
+    prevoir(depart, async () => { await absenter(true); });
+    prevoir(depart + de.entre(5, 90) * S, () => aller(null));
+    prevoir(retour, () => aller(de.parmi(['salon', 'couloir'])));
+    prevoir(retour + de.entre(-60, 90) * S, () => absenter(false));
+    // Qui vient arroser les plantes.
+    if (retour - depart > 20 * H) {
+        const visite = depart + de.entre(5, 15) * H;
+        prevoir(visite, () => { aller('salon'); appuyer('bas/plafond'); });
+        prevoir(visite + 20 * MIN, () => aller(null));
+    }
+    const chezLui = (at, faire) => { if (at > t && at < fin && !enVoyage(at)) prevoir(at, faire); };
+    for (let n = 0; n < jours; n++) {
+        const lever = a(n, de.entre(6.3, 9.2));
+        for (const [i, piece] of ['couloir', 'salon', 'couloir', 'chambre', 'salon'].entries()) chezLui(lever + i * de.entre(1, 12) * MIN, () => aller(piece));
+        if (de.chance(0.6)) chezLui(lever + de.entre(1, 20) * MIN, () => { if (vraie('haut/chevet').isActive) appuyer('haut/chevet'); });
+        const sortie = a(n, de.entre(10, 13));
+        const rentree = a(n, de.entre(16, 19));
+        const dit = de.chance(0.3);
+        chezLui(sortie, async () => { if (dit) await absenter(true); aller(null); });
+        chezLui(rentree, async () => { aller('couloir'); if (dit) await absenter(false); });
+        if (dit && enVoyage(rentree) && !enVoyage(sortie)) prevoir(retour, () => absenter(false));
+        for (let i = 0, at = rentree; i < 14; i++) {
+            at += de.entre(0.5, 40) * MIN;
+            if (at < a(n, 22.4)) chezLui(at, () => aller(de.parmi(['salon', 'salon', 'chambre', 'couloir'])));
+        }
+        const coucher = a(n, de.entre(22.4, 24.2));
+        chezLui(coucher, () => aller('chambre'));
+        if (de.chance(0.5)) {
+            const nuit = a(n + 1, de.entre(1, 5));
+            for (const [i, piece] of ['couloir', 'salon', 'couloir', 'chambre'].entries()) chezLui(nuit + i * de.entre(0.3, 3) * MIN, () => aller(piece));
+        }
+        // Le capteur perd quelqu'un d'immobile.
+        for (let i = 0; i < 4; i++) {
+            chezLui(a(n, de.entre(0, 24)), () => {
+                const piece = habitant.oubli = habitant.piece;
+                prevoir(t + de.entre(0.1, 15) * MIN, () => { if (habitant.oubli === piece) habitant.oubli = null; });
+            });
+        }
+        const eveille = () => a(n, de.chance(0.3) ? de.entre(6.4, 9.5) : de.entre(16.5, 24.4));
+        for (let i = 0; i < 4; i++) { const cle = de.parmi(cles); chezLui(eveille(), () => appuyer(cle)); }
+        for (let i = 0; i < 4; i++) {
+            const cle = de.parmi(cles);
+            const reglages = de.parmi([{ isActive: true }, { isActive: false }, { isActive: true, brightness: 81 + (de.nombre() * 19 | 0) }, { brightness: 81 + (de.nombre() * 19 | 0), color: '#0000ff' }]);
+            chezLui(eveille(), () => { if (!reglages.brightness || 'brightness' in vraie(cle)) return commander(cle, reglages); });
+        }
+        for (let i = 0; i < 3; i++) {
+            const cible = de.parmi([...cles.map((cle) => ({ lamp: lampe(cle) })), { room: 'Salon' }, { room: 'Chambre' }]);
+            const minutes = Math.ceil(de.entre(1, 90));
+            chezLui(eveille(), () => compterAvant(cible, minutes));
+        }
+        if (de.chance(0.7)) {
+            const [id, minutes, debut] = [de.parmi(['salon', 'salon', 'chambre', 'couloir']), Math.ceil(de.entre(1, 150)), eveille()];
+            chezLui(debut, () => suspendre(id, minutes));
+            if (de.chance(0.3)) chezLui(debut + de.entre(0.1, 1.2) * minutes * MIN, () => suspendre(id, null));
+        }
+        if (de.chance(0.6)) { const nom = de.parmi(Object.keys(AMBIANCES)); chezLui(eveille(), () => lancer(nom)); }
+        if (de.chance(0.6)) chezLui(eveille(), () => { if (!serrure.isLocked) return; serrure.isLocked = false; serrure.ouverteA = t; dire('porte ouverte à la clé'); });
+    }
+
+    // Les pannes : la moitié au pire moment, autour d'une échéance.
+    const pireMoment = () => {
+        const e = de.parmi(echeances);
+        return de.chance(0.5) ? a(0, de.entre(0, jours * 24)) : de.parmi([e.debut ?? e.at, e.at]) + de.entre(-60, 60) * S;
+    };
+    const duree = () => de.parmi([de.entre(1, 5) * S, de.entre(5, 60) * S, de.entre(1, 8) * MIN, de.entre(8, 40) * MIN]);
+    for (let i = 0; i < jours * 2; i++) { const d = duree(); prevoir(pireMoment(), () => redemarrer(d)); }
+    for (let i = 0; i < jours * 2; i++) {
+        const [id, d, sansCourant] = [de.parmi(['bas', 'haut']), duree(), de.chance(0.3)];
+        prevoir(pireMoment(), () => debrancher(id, d, sansCourant));
+    }
+    // Une vraie coupure : tout s'arrête et tout revient ensemble.
+    for (let i = 0; i < 2; i++) {
+        const d = duree();
+        prevoir(pireMoment(), async () => { for (const id of ['bas', 'haut']) debrancher(id, d, true); await redemarrer(d); });
+    }
+    for (let i = 0; i < 2; i++) {
+        const d = duree();
+        prevoir(pireMoment(), () => { serrure.muette = true; prevoir(t + d, () => { serrure.muette = false; serrure.parleDepuis = t; }); });
+        prevoir(pireMoment(), () => { robot.capot = true; robot.block('brosse coincée'); prevoir(t + d, () => { robot.capot = false; robot.release(); robot.dock(); }); });
+    }
+
+    // ---- Le temps passe : à la seconde quand il se passe quelque chose, par pas de 4 s (moins qu'une carte hors ligne) sinon.
+    const erreurs = mock.method(console, 'error', () => {});
+    // La soirée simulée se tire au sort de là : la même graine doit rejouer la même.
+    const tirage = mock.method(crypto, 'randomUUID', () => `soirée ${graine} ${t}`);
+    let pas = 0;
+    try {
+        while (t < fin) {
+            agenda.sort((x, y) => x.at - y.at);
+            const suivant = agenda[0]?.at ?? Infinity;
+            t = Math.max(t + S, Math.min(t + (t < agiteJusqua ? S : 4 * S), suivant));
+            mock.timers.setTime(t);
+            for (; agenda.length > 0 && agenda[0].at <= t; agiteJusqua = t + 20 * S) {
+                await agenda.shift().faire();
+                agenda.sort((x, y) => x.at - y.at);
+            }
+            const avant = Object.fromEntries(cles.map((cle) => [cle, { ...vraie(cle) }]));
+            const echanger = async () => {
+                for (const c of de.chance(0.5) ? [cartes.bas, cartes.haut] : [cartes.haut, cartes.bas]) {
+                    for (let i = 0; i < 4 && t >= c.prochain; i++) c.prochain = t + await c.sync().catch(() => 5 * S);
+                }
+            };
+            const tourner = async () => { if (api) await Promise.all(api.Horloge.RUNS.map((run) => run())); };
+            for (const faire of de.chance(0.5) ? [echanger, tourner] : [tourner, echanger]) await faire();
+            for (const cle of cles) {
+                changement(cle, avant[cle], vraie(cle));
+                if (avant[cle].isActive !== vraie(cle).isActive) agiteJusqua = t + 20 * S;
+            }
+            surveiller();
+            // Pendant une montée aussi : la base suit chaque marche.
+            if (api && (t < agiteJusqua || ++pas % 50 === 0 || api.Reveil.findAll().some(({ isRising }) => isRising))) await poser();
+        }
+        if (api) await arreter();
+    } finally {
+        erreurs.mock.restore();
+        tirage.mock.restore();
+    }
+    return { contradictions, vecu };
+};
