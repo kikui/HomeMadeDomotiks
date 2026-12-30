@@ -1,6 +1,6 @@
 // Une maison entière qui vit en accéléré : quelqu'un va et vient, appuie, règle, part en voyage ; l'API redémarre, les cartes se
 // débranchent, la serrure et le robot font des leurs. Tout est tiré au sort d'une graine : la même graine rejoue la même vie.
-// Un arbitre, qui ne lit que ce que la maison montre (lampes, journal), relève tout ce qui contredit ce qu'on a promis à l'habitant.
+// Un arbitre, qui ne lit que ce que la maison montre (lampes, prises, journal), relève tout ce qui contredit ce qu'on a promis à l'habitant.
 // Avant de charger ce fichier : TIME_ZONE et POSITION. Avant vivre() : mongoose connecté et l'heure (Date) simulée par `mock`.
 const crypto = require('node:crypto');
 const path = require('node:path');
@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'prevu', 'regle', 'reveil', 'robot'];
+const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -45,6 +45,24 @@ const LAMPES = {
 // Le capteur du couloir est sur l'autre carte que sa lampe.
 const CAPTEURS = { bas: ['salon', 'couloir'], haut: ['chambre'] };
 const CARTE_DE = { salon: 'bas', couloir: 'bas', chambre: 'haut' };
+// Des prises, chacune sur une autre carte que le capteur de sa règle, sauf le brasseur ; le déshumidificateur sert la chambre depuis le couloir.
+const PRISES = {
+    bas: [
+        { id: 'deshumidificateur', name: 'Déshumidificateur', room: 'Couloir', kind: 'dehumidifier', isActive: false },
+        { id: 'brasseur', name: 'Brasseur', room: 'Couloir', kind: 'fan', isActive: false },
+    ],
+    haut: [{ id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: false }],
+};
+const AIRS_DE_BASE = [
+    { sensor: { card: 'bas', id: 'salon' }, plug: { card: 'haut', id: 'ventilateur' }, measure: 'temperature', above: 26 },
+    { sensor: { card: 'bas', id: 'salon' }, plug: { card: 'haut', id: 'ventilateur' }, measure: 'humidity', above: 65 },
+    { sensor: { card: 'haut', id: 'chambre' }, plug: { card: 'bas', id: 'deshumidificateur' }, measure: 'humidity', above: 60 },
+    { sensor: { card: 'bas', id: 'couloir' }, plug: { card: 'bas', id: 'brasseur' }, measure: 'temperature', above: 25 },
+];
+// De combien la mesure doit repasser sous le seuil, combien de temps elle doit durer, et le silence au bout duquel tout s'éteint.
+const RECUL = { temperature: 1, humidity: 5 };
+const TENUE = MIN;
+const SILENCE = 10 * MIN;
 const lampe = (cle) => ({ card: cle.split('/')[0], id: cle.split('/')[1] });
 
 const REGLES_DE_BASE = [
@@ -111,6 +129,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const cartes = {};
     const cles = Object.entries(LAMPES).flatMap(([card, l]) => l.map(({ id }) => `${card}/${id}`));
     const vraie = (cle) => cartes[lampe(cle).card].lamps.find(({ id }) => id === lampe(cle).id);
+    const clesPrises = Object.entries(PRISES).flatMap(([card, l]) => l.map(({ id }) => `${card}/${id}`));
+    const vraiePrise = (cle) => cartes[lampe(cle).card].plugs.find(({ id }) => id === lampe(cle).id);
     const habitant = { piece: 'salon', oubli: null };
     const present = (capteur) => habitant.piece === capteur && habitant.oubli !== capteur;
     // Le temps qu'il fait dans chaque pièce, et les sondes qui ne se lisent plus.
@@ -159,7 +179,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const reglesDe = (cle) => REGLES.filter(nomme(cle));
     const dansSesHeures = ({ from = null, to }) => from === null || api.Soleil.isBetween(from, to);
     // La pause des règles d'une pièce ; ici, une règle n'éclaire que la pièce de son capteur. fin : la pièce compte comme vide à partir de là.
-    const pauses = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { jusqua: 0, estVue: false, fin: 0 }]));
+    const pauses = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { debut: 0, jusqua: 0, estVue: false, fin: 0 }]));
     const enPause = (id, at = t) => at < pauses[id].jusqua;
     const libre = (id) => Math.max(entendu[id].vide, pauses[id].fin);
     const pieceVide = (cle, marge = -S) => reglesDe(cle).every(({ sensor, offAfterMinutes }) =>
@@ -490,11 +510,143 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         }
     }
 
+    // ---- Les prises et leurs règles, d'après ce que l'API a pu entendre
+    // peut : la règle demande peut-être sa prise ; sur : elle la demande à coup sûr. Entre les deux, un trou ou un redémarrage a pu décaler le compte.
+    // haut, bas : depuis quand la mesure dit « trop », ou « plus trop », au plus tôt et au plus tard.
+    const personne = { peut: false, sur: false, plusDepuis: 0, surDepuis: Infinity, haut: { tot: null, tard: null }, bas: { tot: null, tard: null } };
+    const airs = AIRS_DE_BASE.map((regle) => ({ ...regle, isEnabled: true, valeur: null, connu: 0, reprise: 0, ...structuredClone(personne) }));
+    // par : qui l'a allumée (« main », « règle », les deux si on ne peut pas savoir) ; dite : la maison a dit qu'elle l'éteignait ;
+    // refus : éteinte par quelqu'un, l'API l'a vu ; peutEtreRefus : elle a pu le voir ; demandeeA : la dernière fois qu'une règle a pu la demander.
+    const suiviPrises = Object.fromEntries(clesPrises.map((cle) => [cle, { par: new Set(), change: 0, dite: 0, ordre: { at: 0 }, geste: 0, coupure: 0, refus: false, peutEtreRefus: false, demandeeA: 0 }]));
+    const airsDe = (cle) => airs.filter(({ plug, isEnabled }) => isEnabled && nomDe(plug) === cle);
+    const piecesDe = (cle) => new Set([vraiePrise(cle).room.toLowerCase(), ...airsDe(cle).map(({ sensor }) => sensor.id)]);
+    const priseEnPause = (cle, at = t) => [...piecesDe(cle)].some((id) => at >= pauses[id].debut && at < pauses[id].jusqua);
+    const pauseRecente = (cle, duree) => [...piecesDe(cle)].some((id) => pauses[id].debut <= t && pauses[id].jusqua > t - duree);
+    const noter = (compte, estVrai, trou) => {
+        if (!estVrai) return void Object.assign(compte, { tot: null, tard: null });
+        compte.tot ??= t;
+        if (trou > 4 * S) compte.tard = null;
+        compte.tard ??= t;
+    };
+    function ecouterAir({ card: sa, sensors }) {
+        for (const a of airs) {
+            const valeur = a.sensor.card === sa ? sensors.find(({ id }) => id === a.sensor.id)?.[a.measure] ?? null : null;
+            if (valeur === null) continue;
+            const trou = t - a.connu;
+            Object.assign(a, { valeur, connu: t });
+            noter(a.haut, valeur > a.above, trou);
+            noter(a.bas, valeur <= a.above - RECUL[a.measure], trou);
+        }
+    }
+    function jugerAir() {
+        for (const a of airs) {
+            const { peut, sur } = a;
+            const depuis = (at) => (at === null ? -1 : t - at);
+            const muetDepuis = t - a.connu;
+            if (!a.isEnabled) Object.assign(a, { peut: false, sur: false });
+            else {
+                if (depuis(a.haut.tot) >= TENUE - S) a.peut = true;
+                if (muetDepuis <= 4 * S && depuis(a.haut.tard) >= TENUE + MARGE) a.sur = true;
+                if (depuis(a.bas.tot) >= TENUE - S || muetDepuis >= SILENCE - S) a.sur = false;
+                // Un silence commencé avant un redémarrage compte, avec une minute pour laisser revenir la carte.
+                if ((muetDepuis <= 4 * S && depuis(a.bas.tard) >= TENUE + MARGE) || (api && t - Math.max(a.connu, a.reprise) > SILENCE + MARGE && t - apiDepuis > MIN + MARGE)) a.peut = false;
+            }
+            if (peut && !a.peut) a.plusDepuis = t;
+            if (a.sur && !sur) a.surDepuis = t;
+        }
+        for (const cle of clesPrises) {
+            const vu = suiviPrises[cle];
+            if (absence.active || !airsDe(cle).some(({ sur }) => sur)) vu.refus = false;
+            if (airsDe(cle).some(({ peut }) => peut)) vu.demandeeA = t;
+            if (t - vu.demandeeA > SUITE && calme(t - SUITE, 'api', lampe(cle).card)) vu.peutEtreRefus = false;
+        }
+    }
+    // Une règle demande cette prise, et la dernière mesure ne dit pas déjà le contraire.
+    const demandee = (cle) => (!priseEnPause(cle) || !priseEnPause(cle, t - SUITE)) && airs.some((a) => nomDe(a.plug) === cle && (a.peut || t - a.plusDepuis <= SUITE)
+        && t - a.connu <= 5 * S + SUITE && (a.bas.tot === null || t - a.bas.tot <= SUITE));
+    function changementPrise(cle, avant, apres) {
+        if (avant === apres) return;
+        const vu = suiviPrises[cle];
+        const estMain = vu.ordre.isActive === apres && t - vu.ordre.at <= SUITE;
+        if (apres) {
+            const parRegle = demandee(cle) && !(absence.active && t - absence.depuis > SUITE);
+            const raisons = [...(estMain ? ['main'] : []), ...(parRegle ? ['règle'] : [])];
+            dire(`${cle} allumée par la maison (${raisons.join(', ') || 'personne'})`);
+            if (raisons.length === 0) contredit('une prise ne s’allume pas sans raison', cle);
+            if (!estMain && vu.refus) contredit('une prise éteinte à la main ne repart qu’à la fois suivante', cle);
+            for (const raison of raisons) compter(`prise allumée : ${raison}`);
+            Object.assign(vu, { par: new Set(raisons), change: t, refus: false });
+            return;
+        }
+        const estDite = vu.dite >= vu.change;
+        dire(`${cle} éteinte par la maison (${estMain ? 'main' : estDite ? 'dite' : 'personne'})`);
+        // Un geste pendant une panne : la maison ne l'a pas vu, elle finit ce qu'elle avait commencé.
+        if (!estMain && !estDite && calme(vu.change - SUITE, 'api', lampe(cle).card)) contredit('une prise ne s’éteint pas sans raison', `${cle}, allumée par ${[...vu.par].join(', ')}`);
+        if (estMain) refuser(cle);
+        compter(`prise éteinte : ${estMain ? 'main' : vu.pourquoi}`);
+        Object.assign(vu, { par: new Set(), change: t });
+    }
+    function refuser(cle) {
+        const vu = suiviPrises[cle];
+        vu.peutEtreRefus = true;
+        const at = t;
+        // Vue allumée, puis éteinte, sans panne autour : l'API le sait, tant qu'une règle demande la prise.
+        if (vu.par.has('règle') && calme(at - 17 * S, 'api', lampe(cle).card)) {
+            verifs.push({ at: at + SUITE, faire: () => {
+                if (calme(at, 'api', lampe(cle).card) && !vraiePrise(cle).isActive && vu.change <= at + S && !absence.active && airsDe(cle).some(({ sur, surDepuis }) => sur && surDepuis < at)) vu.refus = true;
+            } });
+        }
+    }
+    function lignePrise(text, how) {
+        const [verbe, nom] = text.split(' : ');
+        const cle = clesPrises.find((c) => vraiePrise(c).name === nom);
+        if (!cle || !['Allumé', 'Éteint'].includes(verbe)) return;
+        const vu = suiviPrises[cle];
+        const estAllumee = vraiePrise(cle).isActive;
+        if (verbe === 'Allumé') {
+            compter('prise dite allumée');
+            if (estAllumee) contredit('le journal ne dit que ce qui change', text);
+            if (!demandee(cle)) contredit('une prise ne s’allume pas sans raison', `${text}, au journal`);
+            return;
+        }
+        if (!estAllumee && !(vu.par.size === 0 && demandee(cle))) contredit('le journal ne dit que ce qui change', text);
+        vu.dite = t;
+        vu.pourquoi = how === 'Au départ' ? 'départ' : 'règle';
+        if (how === 'Au départ') {
+            const estVisiteur = vu.par.has('main') && vu.change > absence.depuis + SUITE && calme(absence.depuis - SUITE, 'api', lampe(cle).card);
+            if (!absence.active || estVisiteur) contredit('une prise ne s’éteint pas sans raison', `${text}, au départ`);
+            return;
+        }
+        if (how.includes('plus aucune mesure')) compter('prise éteinte : capteur muet');
+        if (!vu.par.has('règle')) contredit('une prise allumée à la main le reste', cle);
+        if (airsDe(cle).some(({ sur }) => sur)) contredit('une prise tourne tant qu’une règle la demande', cle);
+        if (priseEnPause(cle) && priseEnPause(cle, t - SUITE)) contredit('une pause laisse la prise comme elle est', cle);
+    }
+    function surveillerPrises() {
+        jugerAir();
+        for (const cle of clesPrises) {
+            const [vu, sa, { isActive }] = [suiviPrises[cle], lampe(cle).card, vraiePrise(cle)];
+            if (!calme(t - 20 * S, 'api', sa)) continue;
+            if (absence.active) {
+                if (isActive && t - absence.depuis > 20 * S && !(vu.par.has('main') && vu.change >= absence.depuis)) contredit('pendant l’absence, les prises sont éteintes', cle);
+                continue;
+            }
+            if (t - absence.finie <= 20 * S || pauseRecente(cle, 20 * S)) continue;
+            const siennes = airsDe(cle);
+            if (isActive && vu.par.size === 1 && vu.par.has('règle') && t - vu.demandeeA > 20 * S) {
+                contredit('une prise ne reste pas allumée quand plus rien ne la demande', cle);
+            }
+            if (!isActive && !vu.peutEtreRefus && siennes.some((a) => a.sur && t - a.surDepuis > 20 * S && a.bas.tot === null && calme(t - 20 * S, a.sensor.card)
+                && t - a.connu <= 4 * S)) contredit('une pièce qui passe le seuil lance sa prise', cle);
+        }
+    }
+
     // Une ligne du journal de la maison.
     function ligne({ text, how, problem }) {
         dire(`journal : ${text} | ${how}${problem ? ` | ${problem}` : ''}`);
         ligneAlerte(text);
         ligneAppareil(text);
+        lignePrise(text, how);
         if (how?.startsWith('Horaire : ')) {
             const e = echeances.find(({ horaire, at }) => horaire && `Horaire : ${api.Soleil.textOf(horaire.time)}` === how && t >= at && t <= at + RETARD + MIN);
             if (text.includes('rattrapée')) {
@@ -647,6 +799,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         surveillerEcheances();
         surveillerMinuteries();
         surveillerAlertes();
+        surveillerPrises();
         if (t < agiteJusqua || Math.floor(t / MIN) !== minuteLue) lireAnnonce();
     }
 
@@ -726,17 +879,24 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         for (const su of Object.values(entendu)) su.relu = true;
         for (const vu of Object.values(suivi)) vu.su = null;
         for (const m of [...Object.values(muets), ...appareils]) m.relances++;
+        // Le compte d'une minute n'est pas en base : il repart.
+        for (const a of airs) {
+            a.haut.tard = a.bas.tard = null;
+            if (!a.silenceNote) a.reprise = t;
+        }
         apiDepuis = alerteLue = t;
         api = neuve;
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
         // Dépassé depuis moins d'une minute : l'API a pu l'oublier.
         for (const e of exces) if (e.tard !== null && t - e.tard < MIN + MARGE) e.tard = null;
+        // Un silence de plus d'une minute est en base, un plus court repart de zéro.
+        for (const a of airs) a.silenceNote = t - Math.max(a.connu, a.reprise) > MIN + MARGE;
         await poser();
         await new Promise((resolve) => setTimeout(resolve, 10));
         await Promise.all([api.Journal.flush(), api.Capteur.flush()]);
@@ -751,13 +911,14 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             api.Cartes.sync({ body: message }, { send: (corps) => { reponse = corps; } });
             ecouter(this.id);
             ecouterClimat(message);
+            ecouterAir(message);
             for (const { id, isActive } of message.lamps) suivi[`${this.id}/${id}`].su = { isActive };
             return reponse;
         }
     }
     for (const id of Object.keys(LAMPES)) {
         const sensors = CAPTEURS[id].map((piece) => ({ id: piece, room: piece, read: () => ({ presence: present(piece), temperature: mesurer(piece, 'temperature'), humidity: mesurer(piece, 'humidity') }) }));
-        cartes[id] = new Carte({ id, lamps: LAMPES[id], sensors });
+        cartes[id] = new Carte({ id, lamps: LAMPES[id], sensors, plugs: PRISES[id] });
     }
 
     function panne(qui, duree, rendre) {
@@ -795,6 +956,10 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             Object.assign(vraie(cle), neuve);
             Object.assign(suivi[cle], { gout: { brightness: neuve.brightness, color: neuve.color }, coupure: t, change: t, par: new Set() });
         }
+        for (const { id: p } of PRISES[id]) {
+            vraiePrise(`${id}/${p}`).isActive = false;
+            Object.assign(suiviPrises[`${id}/${p}`], { coupure: t, change: t, par: new Set() });
+        }
     }
 
     // ---- Les gestes de l'habitant. L'API répond comme à l'appli : un refus ne casse rien.
@@ -818,6 +983,45 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         Object.assign(suivi[cle], { par: new Set(isActive ? ['main'] : []), change: t, geste: t });
         gener(cle);
     }
+    // Le bouton de la prise, ou l'appli.
+    function appuyerPrise(cle) {
+        const { card: sa, id } = lampe(cle);
+        const vu = suiviPrises[cle];
+        if (enPanne(sa) && vu.coupure >= pannes.findLast(({ qui }) => qui === sa).debut) return;
+        const estSue = calme(t - SUITE, 'api', sa);
+        cartes[sa].press(id);
+        const { isActive } = vraiePrise(cle);
+        compter('bouton de prise');
+        dire(`bouton : ${cle} ${isActive ? 'allumée' : 'éteinte'}`);
+        if (!isActive) refuser(cle);
+        // Rallumée sans que l'API l'ait vue éteinte, elle est encore à la règle pour elle.
+        Object.assign(vu, { par: new Set(isActive ? ['main', ...(estSue ? [] : ['règle'])] : []), change: t, geste: t, ...(isActive && { refus: false }) });
+    }
+    const commanderPrise = (cle, isActive) => demander(() => {
+        const { card: sa, id } = lampe(cle);
+        const vu = suiviPrises[cle];
+        api.Prise.order(sa, id, { isActive });
+        compter('prise à l’appli');
+        dire(`appli : ${cle} ${isActive}`);
+        Object.assign(vu, { ordre: { at: t, isActive }, geste: t });
+        if (!isActive) vu.peutEtreRefus = true;
+    });
+    // Une règle arrêtée, reprise, ou son seuil changé.
+    const changerAir = (i, changes) => demander(async () => {
+        const a = airs[i];
+        const { sensor, plug, measure, above, isEnabled } = { ...a, ...changes };
+        await api.Air.replace(api.Air.findAll()[i].id, { sensor, plug, measure, above, isEnabled });
+        compter('règle de prise changée');
+        dire(`règle de prise ${i} : ${JSON.stringify(changes)}`);
+        const etaitActive = a.isEnabled;
+        Object.assign(a, { above, isEnabled });
+        // Le seuil encore dépassé, rien ne change ; sinon elle repart de zéro. Capteur muet : on ne sait pas.
+        if (t - a.connu > 4 * S) return void Object.assign(a, { sur: false, haut: { tot: a.haut.tot, tard: null }, bas: { tot: a.bas.tot, tard: null } });
+        const estHaut = etaitActive && a.valeur > above;
+        const compte = (estVrai) => ({ tot: estVrai ? t : null, tard: estVrai ? t : null });
+        if (!estHaut) Object.assign(a, { sur: false, peut: false, plusDepuis: t });
+        Object.assign(a, { haut: { ...compte(a.valeur > above), ...(estHaut && a.haut.tot && { tot: a.haut.tot }) }, bas: compte(a.valeur <= above - RECUL[measure]) });
+    });
     const commander = (cle, reglages) => demander(async () => {
         const { card: sa, id } = lampe(cle);
         const possibles = Object.fromEntries(Object.entries(reglages).filter(([nom]) => nom in vraie(cle)));
@@ -864,6 +1068,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         await api.Regle.setPause({ room: id, minutes }, { how: 'Au doigt' });
         compter(minutes === null ? 'pause annulée' : 'pause');
         dire(minutes === null ? `règles reprises : ${id}` : `règles en pause : ${id}, ${minutes} min`);
+        if (minutes !== null && !enPause(id)) pauses[id].debut = t;
         pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
         prevoir(pauses[id].jusqua, () => {});
     });
@@ -926,9 +1131,10 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
     for (const regle of REGLES) await api.Regle.create(regle);
+    for (const regle of AIRS_DE_BASE) await api.Air.create(regle);
     const idDe = {};
     for (const [name, reste] of Object.entries(AMBIANCES)) idDe[name] = (await api.Ambiance.create({ name, ...reste })).id;
     for (const horaire of HORAIRES) await api.Horaire.create({ ...horaire, ambiance: idDe[horaire.ambiance] ?? null });
@@ -1125,6 +1331,49 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             if (redemarre) prevoir(debut + milieu * duree, () => redemarrer(ennuis.entre(2, 90) * S));
         }
     }
+    // Chaud ou humide juste assez pour lancer une prise, sans alerte ; des gestes, des pannes, une pause, un départ ou un redémarrage au milieu. Un tirage à part.
+    const airDuJour = hasard(graine + 67867967);
+    for (let n = 0; n < jours; n++) {
+        for (const [i, regle] of AIRS_DE_BASE.entries()) {
+            const { sensor, plug, measure, above } = regle;
+            const cle = nomDe(plug);
+            const [debut, d] = [a(n, airDuJour.entre(0.5, 22)), (n === 0 ? airDuJour.entre(40, 120) : airDuJour.parmi([airDuJour.entre(0.3, 2), airDuJour.entre(5, 40), airDuJour.entre(40, 200)])) * MIN];
+            const [normale, recul] = [measure === 'temperature' ? 20 : 50, RECUL[measure]];
+            const devenir = (at, valeur) => prevoir(at, () => { climat[sensor.id][measure] = valeur; dire(`${sensor.id} : ${measure} ${valeur.toFixed(1)}`); });
+            const aUnMoment = () => debut + airDuJour.entre(-0.05, 1.2) * d;
+            devenir(debut, above + airDuJour.entre(0.2, 1.8));
+            // Sous le seuil sans être vraiment redescendu, ou redescendu moins d'une minute.
+            if (airDuJour.chance(0.4)) { const at = aUnMoment(); devenir(at, above - airDuJour.entre(0.1, 0.8) * recul); devenir(at + airDuJour.entre(0.2, 6) * MIN, above + 1); }
+            if (airDuJour.chance(0.4)) { const at = aUnMoment(); devenir(at, normale); devenir(at + airDuJour.entre(5, 50) * S, above + 1); }
+            devenir(debut + 1.25 * d, normale);
+            for (let j = 0; j < 2; j++) {
+                const [at, geste, isActive] = [aUnMoment(), airDuJour.nombre(), airDuJour.chance(0.5)];
+                if (geste < 0.3) chezLui(at, () => appuyerPrise(cle));
+                else if (geste < 0.6) chezLui(at, () => commanderPrise(cle, isActive));
+                // L'ordre de l'appli se perd : la carte vient de se taire.
+                else if (geste < 0.75) chezLui(at, () => { debrancher(plug.card, 30 * S, false); return commanderPrise(cle, isActive); });
+            }
+            const [malheur, at, longueur] = [airDuJour.nombre(), aUnMoment(), airDuJour.parmi([airDuJour.entre(3, 60) * S, airDuJour.entre(1, 9) * MIN, airDuJour.entre(9, 40) * MIN])];
+            if (malheur < 0.2) prevoir(at, () => debrancher(plug.card, longueur, airDuJour.chance(0.5)));
+            else if (malheur < 0.4) prevoir(at, () => redemarrer(longueur));
+            else if (malheur < 0.55) prevoir(at, async () => { for (const id of ['bas', 'haut']) debrancher(id, longueur, true); await redemarrer(longueur); });
+            else if (malheur < 0.7) {
+                prevoir(at, () => { climat[sensor.id].cassees.add(measure); compter('sonde en panne'); dire(`${sensor.id} : ${measure} ne se lit plus`); });
+                prevoir(at + longueur, () => { climat[sensor.id].cassees.delete(measure); dire(`${sensor.id} : ${measure} se lit à nouveau`); });
+                if (airDuJour.chance(0.5)) prevoir(at + airDuJour.entre(0.1, 0.9) * longueur, () => redemarrer(10 * S));
+            } else if (malheur < 0.85) {
+                const [piece, minutes] = [airDuJour.parmi([sensor.id, PRISES[plug.card].find(({ id }) => id === plug.id).room.toLowerCase()]), Math.ceil(airDuJour.entre(1, 60))];
+                chezLui(at, () => suspendre(piece, minutes));
+                if (airDuJour.chance(0.5)) prevoir(at + airDuJour.entre(0.1, 1) * minutes * MIN, () => redemarrer(airDuJour.entre(2, 30) * S));
+            }
+            if (airDuJour.chance(0.25)) {
+                const [quand, reprise, changes] = [aUnMoment(), airDuJour.entre(0.2, 60) * MIN, airDuJour.chance(0.5) ? { isEnabled: false } : { above: above + airDuJour.parmi([-1, 1, 3]) }];
+                prevoir(quand, () => changerAir(i, changes));
+                const reprendre = () => (api ? changerAir(i, { isEnabled: true, above }) : prevoir(t + MIN, reprendre));
+                prevoir(quand + reprise, reprendre);
+            }
+        }
+    }
     // Une vraie coupure : tout s'arrête et tout revient ensemble.
     for (let i = 0; i < 2; i++) {
         const d = duree();
@@ -1154,6 +1403,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             // Juste avant que la maison agisse : ce qu'elle va faire dans l'instant doit y être aussi.
             if (api && t < agiteJusqua) lireAnnonce();
             const avant = Object.fromEntries(cles.map((cle) => [cle, { ...vraie(cle) }]));
+            const prisesAvant = Object.fromEntries(clesPrises.map((cle) => [cle, vraiePrise(cle).isActive]));
+            jugerAir();
             const echanger = async () => {
                 for (const c of de.chance(0.5) ? [cartes.bas, cartes.haut] : [cartes.haut, cartes.bas]) {
                     for (let i = 0; i < 4 && t >= c.prochain; i++) c.prochain = t + await c.sync().catch(() => 5 * S);
@@ -1164,6 +1415,10 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             for (const cle of cles) {
                 changement(cle, avant[cle], vraie(cle));
                 if (avant[cle].isActive !== vraie(cle).isActive) agiteJusqua = t + 20 * S;
+            }
+            for (const cle of clesPrises) {
+                changementPrise(cle, prisesAvant[cle], vraiePrise(cle).isActive);
+                if (prisesAvant[cle] !== vraiePrise(cle).isActive) agiteJusqua = t + 20 * S;
             }
             surveiller();
             // Pendant une montée aussi : la base suit chaque marche.

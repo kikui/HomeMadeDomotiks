@@ -250,8 +250,8 @@ curl -X POST http://127.0.0.1:7000/api/v1/air \
 
 Une prise allumée à la main n'est jamais éteinte par une règle ; éteinte à la main, elle ne se rallume seule qu'à la prochaine fois que la pièce passe le seuil. Plusieurs règles pour
 une prise : elle tourne tant que l'une la demande. Sans mesure depuis 10 minutes (capteur muet), la prise s'éteint. En mode absence, toutes les prises s'éteignent
-au départ, même allumées à la main, et les règles se taisent jusqu'au retour. La pause d'une pièce vaut aussi pour ces règles. Tout cela tient à un redémarrage de l'API ; après une coupure de courant, la prise repart si la
-pièce est toujours au-dessus. Un ventilateur ne refroidit pas l'air : il peut tourner jusqu'à la fraîcheur du soir. Dans la démo, une minute passe en une seconde. Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
+au départ, même allumées à la main, et les règles se taisent jusqu'au retour. La pause d'une pièce vaut aussi pour ces règles. Tout cela tient à un redémarrage de l'API ; après une coupure de courant, la prise repart si
+le capteur le redemande, jamais d'après une mesure d'avant la panne. Un ordre d'éteindre qui se perd ne change rien : la règle éteindra quand même la prise à la fin. Un ventilateur ne refroidit pas l'air : il peut tourner jusqu'à la fraîcheur du soir. Dans la démo, une minute passe en une seconde. Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
 
 Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni les minuteries, ni la présence simulée n'y touchent ; à la voix, il faut dire son nom. Jamais de chauffage
 sur une prise commandée : l'API refuse ce genre d'appareil. Refus d'un ordre : `400` ordre mal formé, `404` prise inconnue, `409` carte hors ligne.
@@ -724,5 +724,6 @@ npm run semaine
 fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
 raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid ou chaud,
-l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
+l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Trois prises et leurs règles y vivent aussi : jamais allumées
+sans raison, jamais laissées allumées, éteintes au départ, et laissées à qui y a touché. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.

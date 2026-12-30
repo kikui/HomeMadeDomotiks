@@ -34,6 +34,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `raisonsAllumer` ou `raisonEteindre`, et de quoi se produire dans la semaine. Un signalement peut venir de l'arbitre : lire la trace avant de corriger la maison.
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
+  Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
+  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure. Une règle de prise de plus : `AIRS_DE_BASE`.
   Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
@@ -71,7 +73,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Règles des prises : `src/models/air.model.js` (`/air`, lues dans `GET /regles`), en base, `Air.run(absence)` chaque seconde par `horloge.js`, pas par les échanges : le capteur peut se taire et la prise tourner. `calls` : la
   pièce passe le seuil (`HOLD_MINUTES`, puis `back` pour cesser ; `LOST_MINUTES` sans mesure : éteindre). `settle` décide prise par prise : `lit` (à la règle), `refused` (éteinte par quelqu'un), `leaving` (extinction
   en cours), `left` (déjà éteinte depuis le départ), en base (`remembered`) ; `shining` non, exprès : une prise revenue éteinte d'une coupure de courant repart. Au départ, toutes les prises s'éteignent, une fois.
-  `air.model.js` n'importe ni `regle.model.js`, qui l'importe pour les pauses (`findRooms`), ni `absence.model.js`. La semaine en accéléré ne les connaît pas encore.
+  `air.model.js` n'importe ni `regle.model.js`, qui l'importe pour les pauses (`findRooms`), ni `absence.model.js`.
+  - Pour allumer, il faut `isHeard` : la mesure le dit à l'instant. Le souvenir d'avant une panne (`isCalling`) ne sert qu'à laisser tourner. Un ordre d'éteindre venu de quelqu'un peut se perdre : `lit` et `left` n'en tiennent compte
+    qu'une fois la prise vraiment éteinte, sinon plus personne ne l'éteindrait. `silentSince` : un capteur muet depuis plus d'une minute, en base, sinon chaque redémarrage redonnerait dix minutes.
 - Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
   appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
   - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.
