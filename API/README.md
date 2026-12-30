@@ -530,8 +530,8 @@ proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refu
 Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
 « dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
 
-Pour les alertes, « est-ce que tout va bien ? » a été compris à chaque fois ; « quelles sont les alertes ? » et « est-ce que les lampes répondent ? » sont à redire plus souvent. Les seize phrases de cette ligne ont servi à la mise au point. Le reste du
-tableau, remesuré ce jour-là sur des sons neufs, a donné de 80 à 96 % de bons ordres, et toujours aucun mauvais.
+Pour les alertes, « est-ce que tout va bien ? » a été compris à chaque fois ; « quelles sont les alertes ? » et « est-ce que les lampes répondent ? » sont à redire plus souvent. Les seize phrases de cette ligne ont servi à la mise au point. Les autres
+lignes, remesurées ce jour-là, ont donné de 80 à 96 % de bons ordres pour les voix de synthèse, de 94 à 100 % pour les vraies personnes, et toujours aucun mauvais.
 
 Ces chiffres viennent de sons neufs, et bougent de quelques points d'un tirage à l'autre : la ligne des questions a donné 177, 164 puis 169 bonnes réponses. Des sons d'avant ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
 « est-ce que la bande était ») l'éteignait.
