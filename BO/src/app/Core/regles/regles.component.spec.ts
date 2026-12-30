@@ -31,7 +31,7 @@ const GRENIER: Regle = {
     id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' }, room: null, brightness: null, color: null,
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
-const NUIT: Horaire = { id: 'h1', action: 'ambiance', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
+const NUIT: Horaire = { id: 'h1', action: 'ambiance', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, skipped: [], last: null };
 const MATIN: Reveil = {
     id: 'v1', lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 30, time: '07:00', days: [1, 2, 3, 4, 5],
     date: null, skipped: [], isEnabled: true, isRising: false, last: null
@@ -456,7 +456,7 @@ describe('Page Règles', () => {
         await answerHoraires([]);
         await press('Enregistrer');
         const body = { action: 'ambiance' as const, ambiance: 'a2', time: '21:15', days: [1, 6], isEnabled: true };
-        const saved = { id: 'h2', ...body, last: null };
+        const saved = { id: 'h2', ...body, skipped: [], last: null };
         expectCall('POST', HORAIRES, body).flush(saved);
         await wait();
         await answerHoraires([saved]);
@@ -490,7 +490,7 @@ describe('Page Règles', () => {
         expect(text('.moment .hint')).toBe("Aujourd'hui à 17:36.");
         await press('Enregistrer');
         const body = { action: 'ambiance' as const, ambiance: 'a1', time: 'sunset+15', days: NUIT.days, isEnabled: true };
-        const saved = { id: 'h2', ...body, last: null };
+        const saved = { id: 'h2', ...body, skipped: [], last: null };
         expectCall('POST', HORAIRES, body).flush(saved);
         await wait();
         await answerHoraires([saved]);
@@ -543,7 +543,7 @@ describe('Page Règles', () => {
         await answerHoraires([NUIT]);
         field('Actif').click();
         await wait();
-        const { id, last, ...body } = NUIT;
+        const { id, last, skipped, ...body } = NUIT;
         const off = { ...NUIT, isEnabled: false };
         expectCall('PUT', `${HORAIRES}/h1`, { ...body, isEnabled: false }).flush(off);
         await wait();
@@ -571,7 +571,7 @@ describe('Page Règles', () => {
         await wait();
         await press('Enregistrer');
         const body = { action: 'robot' as const, ambiance: null, time: '10:00', days: [1, 2, 3, 4, 5, 6], isEnabled: true };
-        const saved = { id: 'h2', ...body, last: null };
+        const saved = { id: 'h2', ...body, skipped: [], last: null };
         expectCall('POST', HORAIRES, body).flush(saved);
         await wait();
         await answerHoraires([saved]);
@@ -610,9 +610,9 @@ describe('Page Règles', () => {
         expect(page.querySelector('form')!.textContent).toContain("créez-la d'abord dans la page Ambiances");
         await press('Enregistrer');
         const body = { action: 'robot' as const, ambiance: null, time: '23:00', days: NUIT.days, isEnabled: true };
-        expectCall('POST', HORAIRES, body).flush({ id: 'h2', ...body, last: null });
+        expectCall('POST', HORAIRES, body).flush({ id: 'h2', ...body, skipped: [], last: null });
         await wait();
-        await answerHoraires([{ id: 'h2', ...body, last: null }], []);
+        await answerHoraires([{ id: 'h2', ...body, skipped: [], last: null }], []);
     });
 
     it('dit ce que fait chaque réveil, et comment a fini le dernier', async () => {
@@ -744,10 +744,10 @@ describe('Page Règles', () => {
             { ...today, kind: 'minuterie', time: '13:30', lamp: plafond, room: null },
             { ...today, kind: 'minuterie', time: '13:45', lamp: null, room: 'Salon' },
             { ...today, kind: 'pause', time: '15:00', room: 'Salon' },
-            { ...today, kind: 'horaire', time: '17:36', action: 'ambiance', ambiance: 'a2', moment: 'sunset+15' },
-            { ...today, kind: 'horaire', time: '23:00', action: 'ambiance', ambiance: 'a1', moment: '23:00' },
-            { ...tomorrow, kind: 'reveil', time: '06:30', lamp: bande, brightness: 80, until: '07:00' },
-            { ...tomorrow, kind: 'horaire', time: '10:00', action: 'robot', ambiance: null, moment: '10:00' }
+            { ...today, kind: 'horaire', id: 'h1', on: '2030-01-15', time: '17:36', action: 'ambiance', ambiance: 'a2', moment: 'sunset+15' },
+            { ...today, kind: 'horaire', id: 'h1', on: '2030-01-15', time: '23:00', action: 'ambiance', ambiance: 'a1', moment: '23:00' },
+            { ...tomorrow, kind: 'reveil', id: 'v1', on: '2030-01-16', time: '06:30', lamp: bande, brightness: 80, until: '07:00' },
+            { ...tomorrow, kind: 'horaire', id: 'h1', on: '2030-01-15', time: '10:00', action: 'robot', ambiance: null, moment: '10:00' }
         ]);
         expect(prevuDays()).toEqual(["Aujourd'hui", 'Demain, mercredi 16 janvier']);
         expect(prevuLines()).toEqual([
@@ -762,9 +762,9 @@ describe('Page Règles', () => {
     });
 
     it('dit ce qui est en retard, en cours ou sauté', async () => {
-        const reveil = { kind: 'reveil' as const, lamp: { card: 'grenier', id: 'spot' }, brightness: 80, until: '00:10' };
+        const reveil = { kind: 'reveil' as const, id: 'v1', on: '2030-01-16', lamp: { card: 'grenier', id: 'spot' }, brightness: 80, until: '00:10' };
         await answerPrevu([
-            { kind: 'horaire', day: '2030-01-14', time: '23:55', state: 'late', action: 'robot', ambiance: null, moment: '23:55' },
+            { kind: 'horaire', id: 'h1', on: '2030-01-14', day: '2030-01-14', time: '23:55', state: 'late', action: 'robot', ambiance: null, moment: '23:55' },
             { kind: 'minuterie', day: '2030-01-14', time: '23:58', state: 'late', lamp: { card: 'demo', id: 'plafond' }, room: null },
             { ...reveil, day: '2030-01-15', time: '00:10', state: 'rising' },
             { ...reveil, day: '2030-01-15', time: '23:40', state: 'skipped' }
@@ -778,6 +778,54 @@ describe('Page Règles', () => {
         ]);
         expect(page.querySelectorAll('app-prevu .late').length).toBe(2);
         expect(page.querySelectorAll('app-prevu li.skipped').length).toBe(1);
+    });
+
+    it('saute un horaire ce soir seulement, dit ce qui est fait, et le rétablit', async () => {
+        const soir: PrevuEvent = { kind: 'horaire', id: 'h1', on: '2030-01-15', day: '2030-01-15', time: '23:00', state: 'planned', action: 'ambiance', ambiance: 'a1', moment: '23:00' };
+        const demain: PrevuEvent = { ...soir, on: '2030-01-16', day: '2030-01-16' };
+        const nom = "Ambiance «\u00a0Bonne nuit\u00a0», aujourd'hui à 23:00";
+        const lire = (events: PrevuEvent[], skipped: string[] = []) =>
+            answer([], MAISON, undefined, [{ ...NUIT, skipped }], undefined, undefined, [], [], { ...RIEN, events });
+        await lire([soir, demain]);
+        await press(`Sauter : ${nom}`);
+        // Un double appui n'envoie qu'un ordre.
+        button(`Sauter : ${nom}`).click();
+        expectCall('PUT', `${HORAIRES}/h1/skipped`, { day: '2030-01-15', isSkipped: true }).flush({ ...NUIT, skipped: ['2030-01-15'] });
+        await wait();
+        await lire([{ ...soir, state: 'skipped' }, demain], ['2030-01-15']);
+        expect(text('[role=status]')).toBe(`Sauté : ${nom}.`);
+        expect(prevuLines()).toEqual([
+            ['23:00', 'Ambiance «\u00a0Bonne nuit\u00a0»', 'Sauté cette fois.'], ['23:00', 'Ambiance «\u00a0Bonne nuit\u00a0»']
+        ]);
+        expect([...page.querySelectorAll('app-prevu button')].map(b => b.textContent!.trim())).toEqual(['Rétablir', 'Sauter']);
+        expect(page.textContent).toContain('Pas de lancement mardi 15 janvier.');
+
+        await press(`Rétablir : ${nom}`);
+        expectCall('PUT', `${HORAIRES}/h1/skipped`, { day: '2030-01-15', isSkipped: false }).flush(NUIT);
+        await wait();
+        await lire([soir, demain]);
+        expect(text('[role=status]')).toBe(`Rétabli : ${nom}.`);
+        expect(page.textContent).not.toContain('Pas de lancement');
+    });
+
+    it('saute un réveil, au jour de son heure et pas de sa première lueur ; un refus se lit', async () => {
+        const reveil = { kind: 'reveil' as const, id: 'v1', on: '2030-01-17', day: '2030-01-16', time: '23:45', lamp: { card: 'demo', id: 'bande' }, brightness: 80, until: '00:15' };
+        await answerPrevu([{ ...reveil, state: 'late' }]);
+        await press('Sauter : Réveil en lumière : Bande LED, demain, mercredi 16 janvier à 23:45');
+        expectCall('PUT', `${REVEILS}/v1/skipped`, { day: '2030-01-17', isSkipped: true })
+            .flush({ message: "Trop tard : l'heure de ce réveil est passée" }, { status: 409, statusText: 'Conflict' });
+        await wait();
+        expect(text('[role=alert]')).toBe("Trop tard : l'heure de ce réveil est passée");
+    });
+
+    it('ni une minuterie, ni une pause, ni un réveil qui monte ne se sautent', async () => {
+        const today = { day: '2030-01-15', state: 'planned' as const };
+        await answerPrevu([
+            { ...today, kind: 'minuterie', time: '13:30', lamp: null, room: 'Salon' }, { ...today, kind: 'pause', time: '15:00', room: 'Salon' },
+            { ...today, state: 'rising', kind: 'reveil', id: 'v1', on: '2030-01-15', time: '16:00', lamp: { card: 'demo', id: 'bande' }, brightness: 80, until: '16:00' }
+        ]);
+        expect(prevuLines().length).toBe(3);
+        expect(page.querySelectorAll('app-prevu button').length).toBe(0);
     });
 
     it('rien de prévu, ou mode absence : le dit', async () => {

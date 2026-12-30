@@ -3,6 +3,15 @@ import { Target } from '../../Models/regle.model';
 import { atText, parseSun } from './moments';
 import { dayText } from './reveils';
 
+// Un horaire ou un réveil de la liste, à sauter ce jour-là, ou à rétablir s'il l'est déjà. name : « Ambiance « Bonne nuit », aujourd'hui à 23:00 ».
+export interface Skip {
+    kind: 'horaire' | 'reveil';
+    id: string;
+    on: string;
+    isSkipped: boolean;
+    name: string;
+}
+
 export interface PrevuLine {
     time: string;
     text: string;
@@ -10,6 +19,8 @@ export interface PrevuLine {
     how: string;
     isLate: boolean;
     isSkipped: boolean;
+    // null : ne se saute pas (minuterie, pause, réveil qui monte déjà).
+    skip: Skip | null;
 }
 
 export interface PrevuDay {
@@ -29,7 +40,8 @@ function describe(event: PrevuEvent, names: Names): { text: string; how: string 
         case 'horaire':
             return {
                 text: event.action === 'robot' ? 'Robot aspirateur' : `Ambiance «\u00a0${names.ambiance(event.ambiance)}\u00a0»`,
-                how: isLate ? 'En retard : nouvel essai toutes les 30 secondes, pendant 10 minutes.' : parseSun(event.moment) ? atText(event.moment) : ''
+                how: event.state === 'skipped' ? 'Sauté cette fois.'
+                    : isLate ? 'En retard : nouvel essai toutes les 30 secondes, pendant 10 minutes.' : parseSun(event.moment) ? atText(event.moment) : ''
             };
         case 'reveil': {
             const lamp = names.lamp(event.lamp);
@@ -52,6 +64,12 @@ function describe(event: PrevuEvent, names: Names): { text: string; how: string 
     }
 }
 
+function skipOf(event: PrevuEvent, text: string, dayName: string): Skip | null {
+    if ((event.kind !== 'horaire' && event.kind !== 'reveil') || event.state === 'rising') return null;
+    const { kind, id, on, state, time } = event;
+    return { kind, id, on, isSkipped: state === 'skipped', name: `${text}, ${dayName[0].toLowerCase()}${dayName.slice(1)} à ${time}` };
+}
+
 // Une liste par jour, dans l'ordre reçu. Le jour vient du serveur : le téléphone peut être dans un autre fuseau.
 export function groupPrevu({ today, events }: Prevu, names: Names): PrevuDay[] {
     const days: PrevuDay[] = [];
@@ -61,7 +79,9 @@ export function groupPrevu({ today, events }: Prevu, names: Names): PrevuDay[] {
             const name = event.day === today ? "Aujourd'hui" : event.day > today ? `Demain, ${dayText(event.day)}` : 'Hier';
             days.push({ day: event.day, name, lines: [] });
         }
-        days.at(-1)!.lines.push({ time: event.time, ...describe(event, names), isLate: event.state === 'late', isSkipped: event.state === 'skipped' });
+        const { name, lines } = days.at(-1)!;
+        const told = describe(event, names);
+        lines.push({ time: event.time, ...told, isLate: event.state === 'late', isSkipped: event.state === 'skipped', skip: skipOf(event, told.text, name) });
     }
     return days;
 }

@@ -34,6 +34,7 @@ li {
     }
 
     > div {
+        flex: 1;
         min-width: 0;
         overflow-wrap: anywhere;
     }
@@ -41,6 +42,15 @@ li {
 
 p {
     margin: 0;
+}
+
+// À droite, toujours au même endroit.
+button {
+    flex: none;
+    align-self: center;
+    min-height: 44px;
+    // Au téléphone, la place va au texte.
+    padding-inline: 0.875rem;
 }
 
 time {

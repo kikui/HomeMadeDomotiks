@@ -29,6 +29,11 @@ export class ReveilService {
         return this.httpClient.post<{ done: string }>(`${URL}/confirm`, proposal);
     }
 
+    // Un seul jour, « AAAA-MM-JJ » : sauté, ou rétabli.
+    setSkipped(id: string, day: string, isSkipped: boolean): Observable<Reveil> {
+        return this.httpClient.put<Reveil>(`${URL}/${id}/skipped`, { day, isSkipped });
+    }
+
     remove(id: string): Observable<void> {
         return this.httpClient.delete<void>(`${URL}/${id}`);
     }

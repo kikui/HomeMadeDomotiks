@@ -147,7 +147,7 @@
             </section>
         }
         @if (prevu(); as prevu) {
-            <app-prevu [days]="prevuDays()" [isAway]="prevu.isAway" />
+            <app-prevu [days]="prevuDays()" [isAway]="prevu.isAway" [busy]="busy()" (toggled)="toggleSkip($event)" />
         }
         @if (regles(); as regles) {
             @if (reglesRooms().length > 0) {
@@ -206,6 +206,9 @@
                         <p class="summary">{{ horaireSummary(horaire) }}</p>
                         @if (lostSun(horaire.time)) {
                             <p class="offline">Suspendu : la position de la maison n'est pas réglée sur le serveur.</p>
+                        }
+                        @if (horaire.skipped.length > 0) {
+                            <p class="summary">{{ horaireSkipped(horaire) }}</p>
                         }
                         @if (horaire.last?.problem; as problem) {
                             <p class="offline">@if (horaire.action === 'robot') {Le robot n'est pas parti. }{{ problem }}.</p>

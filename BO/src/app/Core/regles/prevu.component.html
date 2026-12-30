@@ -16,6 +16,10 @@
                             <p class="how" [class.late]="line.isLate">{{ line.how }}</p>
                         }
                     </div>
+                    @if (line.skip; as skip) {
+                        <button matButton="outlined" type="button" [attr.aria-label]="(skip.isSkipped ? 'Rétablir' : 'Sauter') + ' : ' + skip.name"
+                            [disabled]="busy()" disabledInteractive (click)="toggled.emit(skip)">{{ skip.isSkipped ? 'Rétablir' : 'Sauter' }}</button>
+                    }
                 </li>
             }
         </ol>

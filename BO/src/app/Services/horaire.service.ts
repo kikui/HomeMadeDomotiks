@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Horaire } from '../Models/horaire.model';
+import { Horaire, HoraireSettings } from '../Models/horaire.model';
 
 const URL = API_URL + '/horaires';
 
@@ -18,10 +18,15 @@ export class HoraireService {
     }
 
     // Sans id : un nouvel horaire. Avec : il est remplacé en entier.
-    save(id: string | null, horaire: Omit<Horaire, 'id' | 'last'>): Observable<Horaire> {
+    save(id: string | null, horaire: HoraireSettings): Observable<Horaire> {
         return id === null
             ? this.httpClient.post<Horaire>(URL, horaire)
             : this.httpClient.put<Horaire>(`${URL}/${id}`, horaire);
+    }
+
+    // Un seul jour, « AAAA-MM-JJ » : sauté, ou rétabli.
+    setSkipped(id: string, day: string, isSkipped: boolean): Observable<Horaire> {
+        return this.httpClient.put<Horaire>(`${URL}/${id}/skipped`, { day, isSkipped });
     }
 
     remove(id: string): Observable<void> {

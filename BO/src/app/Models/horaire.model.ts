@@ -9,6 +9,11 @@ export interface Horaire {
     // 1 : lundi … 7 : dimanche.
     days: number[];
     isEnabled: boolean;
+    // Les jours sautés à venir, « AAAA-MM-JJ » (« pas de Bonne nuit ce soir »).
+    skipped: string[];
     // Le dernier lancement ; problem : ce qui n'a pas suivi, ou null.
     last: { at: string; problem: string | null } | null;
 }
+
+// Ce qui se règle.
+export type HoraireSettings = Omit<Horaire, 'id' | 'skipped' | 'last'>;

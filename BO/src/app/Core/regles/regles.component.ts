@@ -3,7 +3,7 @@ import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@an
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
-import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, forkJoin, fromEvent, map, merge, Observable, startWith, Subject, switchMap, timeout, timer } from 'rxjs';
 import { Ambiance } from '../../Models/ambiance.model';
 import { Horaire } from '../../Models/horaire.model';
 import { Lumos } from '../../Models/lumos.model';
@@ -26,7 +26,7 @@ import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
 import { parseSun, rangeText, todayTime } from './moments';
-import { groupPrevu } from './prevu';
+import { groupPrevu, Skip } from './prevu';
 import { PrevuComponent } from './prevu.component';
 import { ReveilComponent } from './reveil.component';
 import { dayList, dayText, startOf } from './reveils';
@@ -310,6 +310,19 @@ export class ReglesComponent {
             this.done.set(`« ${this.title(saved)} » est ${isEnabled ? 'activée' : 'désactivée'}.`);
             this.refresh.next(0);
         });
+    }
+
+    // « Pas de Bonne nuit ce soir » : un seul jour, et pas les suivants.
+    toggleSkip({ kind, id, on, isSkipped, name }: Skip) {
+        const request: Observable<unknown> = (kind === 'horaire' ? this.horaireService : this.reveilService).setSkipped(id, on, !isSkipped);
+        this.action.run(request, () => {
+            this.done.set(`${isSkipped ? 'Rétabli' : 'Sauté'} : ${name}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    horaireSkipped({ skipped }: Horaire): string {
+        return `Pas de lancement ${dayList(skipped)}.`;
     }
 
     horaireTitle(horaire: Horaire): string {

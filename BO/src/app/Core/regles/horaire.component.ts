@@ -1,14 +1,14 @@
 import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { Ambiance } from '../../Models/ambiance.model';
-import { Horaire } from '../../Models/horaire.model';
+import { Horaire, HoraireSettings } from '../../Models/horaire.model';
 import { Soleil } from '../../Models/soleil.model';
 import { HoraireService } from '../../Services/horaire.service';
 import { Action } from '../action';
 import { DAYS, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
 
-type Draft = Omit<Horaire, 'id' | 'last'>;
+type Draft = HoraireSettings;
 
 const DEFAULT_TIME = '23:00';
 // La valeur du robot dans la liste ; les autres sont des identifiants d'ambiance.
