@@ -19,11 +19,11 @@ const LUMOS = 'api/v1/lumos';
 const SOLEIL = 'api/v1/soleil';
 const HIVER: Soleil = { sunrise: '08:38', sunset: '17:21' };
 const SALON: Regle = {
-    id: 'r1', sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, room: null,
+    id: 'r1', sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, room: null, brightness: null, color: null,
     offAfterMinutes: 5, from: null, to: null, isEnabled: true
 };
 const GRENIER: Regle = {
-    id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' }, room: null,
+    id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' }, room: null, brightness: null, color: null,
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
 const NUIT: Horaire = { id: 'h1', action: 'ambiance', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
@@ -32,7 +32,7 @@ const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since:
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
 const capteur = (id: string, room: string, measures: object) => ({ card: 'demo', id, room, measures, presenceAt: null, isOnline: true });
 const lampe = (id: string, name: string) =>
-    ({ card: 'demo', id, name, room: null as string | null, isActive: false, color: null, brightness: null, wanted: null, isOnline: true });
+    ({ card: 'demo', id, name, room: null as string | null, isActive: false, color: null as string | null, brightness: null as number | null, wanted: null, isOnline: true });
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Page Règles', () => {
@@ -136,7 +136,7 @@ describe('Page Règles', () => {
         await set('De', '21:30');
         await press('Enregistrer');
         const body = {
-            sensor: { card: 'demo', id: 'chambre' }, lamp: { card: 'demo', id: 'bande' }, room: null,
+            sensor: { card: 'demo', id: 'chambre' }, lamp: { card: 'demo', id: 'bande' }, room: null, brightness: null, color: null,
             offAfterMinutes: 10, from: '21:30', to: '08:00', isEnabled: true
         };
         expectCall('POST', URL, body).flush({ id: 'r3', ...body });
@@ -189,6 +189,66 @@ describe('Page Règles', () => {
         await wait();
         await answer([{ id, ...body }], MAISON, lampes);
         expect(text('[role=status]')).toBe('« Salon → toute la pièce (Chambre) » est enregistrée.');
+    });
+
+    const bande = { ...lampe('bande', 'Bande LED'), room: 'Salon', color: '#ffb066', brightness: 60 };
+    const checks = () => [...page.querySelectorAll('form .check')].map(l => l.textContent!.trim());
+
+    it('lumière douce : intensité et couleur, seulement pour une lampe qui les a', async () => {
+        const lampes = [lampe('plafond', 'Plafonnier'), bande];
+        await answer([], MAISON, lampes);
+        await press('Nouvelle règle');
+        expect(checks()).toEqual(['Seulement à certaines heures']);
+        await set('Allumer', 'demo/bande');
+        expect(checks()).toEqual(["Choisir l'intensité", 'Choisir la couleur', 'Seulement à certaines heures']);
+        expect(field('Intensité')).toBeUndefined();
+        for (const box of ["Choisir l'intensité", 'Choisir la couleur']) {
+            field(box).click();
+            await wait();
+        }
+        expect([field('Intensité').value, field('Couleur').value]).toEqual(['10', '#ff8a3d']);
+        expect(page.textContent).not.toContain('réglable');
+        await set('Intensité', '25');
+        await set('Couleur', '#ff0000');
+        expect(text('.level')).toBe('25 %');
+        await press('Enregistrer');
+        const body = {
+            sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'bande' }, room: null,
+            brightness: 25, color: '#ff0000', offAfterMinutes: 5, from: null, to: null, isEnabled: true
+        };
+        expectCall('POST', URL, body).flush({ id: 'r5', ...body });
+        await wait();
+        await answer([{ id: 'r5', ...body }, { ...SALON, color: '#00ff00' }, { ...SALON, brightness: 5 }], MAISON, lampes);
+        expect([...page.querySelectorAll('li .summary')].map(p => p.textContent!.split('.')[0])).toEqual([
+            "Quelqu'un entre : la lampe s'allume à 25 %, dans la couleur choisie",
+            "Quelqu'un entre : la lampe s'allume dans la couleur choisie",
+            "Quelqu'un entre : la lampe s'allume à 5 %"
+        ]);
+        expect(page.querySelectorAll('li .swatch').length).toBe(2);
+
+        await press('Modifier : Salon → Bande LED');
+        field('Choisir la couleur').click();
+        await wait();
+        await press('Enregistrer');
+        expectCall('PUT', `${URL}/r5`, { ...body, color: null }).flush({ id: 'r5', ...body, color: null });
+        await wait();
+        await answer([]);
+    });
+
+    it('lumière douce dans une pièce : nomme les lampes qui ne se règlent pas, et ne perd rien si la bande est débranchée', async () => {
+        const plafond = { ...lampe('plafond', 'Plafonnier'), room: 'Salon' };
+        const regle = { ...SALON, lamp: null, room: 'Salon', brightness: 10 };
+        await answer([regle], MAISON, [plafond, bande]);
+        await press('Modifier : Salon → toute la pièce');
+        expect(page.textContent).toContain('Sans intensité réglable : Plafonnier.');
+        await wait(5000);
+        await answer([regle], MAISON, [plafond]);
+        expect(checks()).toEqual(["Choisir l'intensité", 'Seulement à certaines heures']);
+        await press('Enregistrer');
+        const { id, ...body } = regle;
+        expectCall('PUT', `${URL}/${id}`, body).flush(regle);
+        await wait();
+        await answer([regle], MAISON, [plafond]);
     });
 
     it('modifie sans rien perdre : carte débranchée, délai inhabituel, règle désactivée', async () => {

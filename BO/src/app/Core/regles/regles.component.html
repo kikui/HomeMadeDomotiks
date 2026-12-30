@@ -21,6 +21,41 @@
                     }
                 </select>
             </label>
+            @if (canDim()) {
+                <label class="check">
+                    <input #dims type="checkbox" [checked]="draft.brightness !== null"
+                        (change)="change({ brightness: dims.checked ? soft.brightness : null })">
+                    Choisir l'intensité
+                </label>
+                @if (draft.brightness !== null) {
+                    <div class="setting">
+                        <input #level type="range" min="1" max="100" aria-label="Intensité" [attr.aria-valuetext]="draft.brightness + ' %'"
+                            [value]="draft.brightness" (input)="change({ brightness: level.valueAsNumber })">
+                        <span class="level">{{ draft.brightness }} %</span>
+                    </div>
+                    @if (notDimmed(); as names) {
+                        <p class="hint">Sans intensité réglable : {{ names }}.</p>
+                    }
+                }
+            }
+            @if (canColor()) {
+                <label class="check">
+                    <input #colors type="checkbox" [checked]="draft.color !== null"
+                        (change)="change({ color: colors.checked ? soft.color : null })">
+                    Choisir la couleur
+                </label>
+                @if (draft.color !== null) {
+                    <div class="setting">
+                        <input #color type="color" aria-label="Couleur" [value]="draft.color" (input)="change({ color: color.value })">
+                    </div>
+                    @if (notColored(); as names) {
+                        <p class="hint">Sans couleur réglable : {{ names }}.</p>
+                    }
+                }
+            }
+            @if (draft.brightness !== null || draft.color !== null) {
+                <p class="hint">Une fois éteinte, la lampe retrouve ses réglages d'avant.</p>
+            }
             <label>
                 <span>Éteindre</span>
                 <select #delay (change)="change({ offAfterMinutes: delay.value ? +delay.value : null })">
@@ -39,7 +74,8 @@
                 <app-moment label="À" [time]="draft.to" [fixed]="evening.to" [soleil]="soleil()" (changed)="change({ to: $event })" />
             }
             <p class="hint">Une lampe déjà allumée à la main n'est jamais éteinte par une règle. Éteinte à la main, elle ne se rallume seule
-                qu'une fois la pièce restée vide.</p>
+                qu'une fois la pièce restée vide.
+                @if (draft.hasHours) { Entre deux règles pour la même lampe, celle qui a des heures passe d'abord. }</p>
             @if (!draft.sensor || !draft.target) {
                 <p class="offline">Il faut au moins un capteur de présence et une lampe : aucune carte n'en a annoncé à l'API.</p>
             }
@@ -113,7 +149,7 @@
                 @for (regle of regles; track regle.id) {
                     <li [class.off]="!regle.isEnabled">
                         <h2>{{ title(regle) }}</h2>
-                        <p class="summary">{{ summary(regle) }}</p>
+                        <p class="summary">{{ summary(regle) }}@if (regle.color) {<span class="swatch" [style.background]="regle.color"></span>}</p>
                         @if (lostSun(regle.from, regle.to)) {
                             <p class="offline">Suspendue : la position de la maison n'est pas réglée sur le serveur.</p>
                         }

@@ -63,3 +63,30 @@ test('une lampe éteinte au doigt ne se rallume pas quand le capteur revoit quel
     await page.waitForTimeout(2500);
     expect(await maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
 });
+
+test('une règle allume la bande doucement, puis lui rend ses réglages', async ({ page, maison }) => {
+    const bande = async () => {
+        const { isActive, brightness, color } = (await maison.read('lumos')).lumos.find(({ id }) => id === 'bande');
+        return [isActive, brightness, color];
+    };
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Règles');
+    await page.getByRole('button', { name: 'Modifier : Salon → Plafonnier' }).click();
+    await page.getByLabel('Allumer').selectOption('Toute la pièce : Salon');
+    await page.getByLabel("Choisir l'intensité").check();
+    await page.getByLabel('Intensité', { exact: true }).fill('15');
+    await page.getByLabel('Choisir la couleur').check();
+    await page.getByLabel('Couleur', { exact: true }).fill('#ff5500');
+    await expect(page.getByText('Sans intensité réglable : Plafonnier.')).toBeVisible();
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByText("toutes les lampes s'allument à 15 %, dans la couleur choisie")).toBeVisible();
+    await expectToFit(page);
+
+    await maison.walks('salon');
+    await expect.poll(bande).toEqual([true, 15, '#ff5500']);
+    await open(page, 'Lumos');
+    await expect(lamp(page, 'Plafonnier')).toContainText('Allumée');
+    await lamp(page, 'Bande LED').click();
+    await expect.poll(bande).toEqual([false, 60, '#ffb066']);
+});

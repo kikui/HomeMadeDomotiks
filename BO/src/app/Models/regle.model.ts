@@ -9,6 +9,9 @@ export interface Regle {
     sensor: Target;
     lamp: Target | null;
     room: string | null;
+    // En %, de 1 à 100, et « #rrggbb » : donnés en allumant, aux lampes qui les ont. null : la lampe garde le sien.
+    brightness: number | null;
+    color: string | null;
     // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
     offAfterMinutes: number | null;
     // « HH:MM », heure de la maison, ou « sunset+15 » (Core/regles/moments.ts) ; null tous les deux : à toute heure.

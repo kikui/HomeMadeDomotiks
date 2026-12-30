@@ -74,6 +74,29 @@ form {
     }
 }
 
+// L'intensité ou la couleur, sous sa case à cocher.
+.setting {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+}
+
+.setting + .hint {
+    margin-top: 0;
+}
+
+// La couleur d'une règle, au bout de sa description.
+.swatch {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-left: 0.4em;
+    border: 1px solid var(--doux);
+    border-radius: 50%;
+    vertical-align: -0.15em;
+}
+
 .check > span:first-child,
 .check > span {
     flex: 0 1 auto;
