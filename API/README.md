@@ -46,7 +46,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
-| `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance |
+| `GET /horaires`, `POST /horaires` | compte connecté | lister, créer les horaires qui lancent une ambiance ou le robot |
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
@@ -189,20 +189,20 @@ Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles attein
 
 ## Horaires
 
-Une ambiance se lance seule, à heure fixe ou d'après le soleil, les jours choisis :
+Une ambiance ou le robot aspirateur se lance seul, à heure fixe ou d'après le soleil, les jours choisis :
 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/horaires \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"ambiance":"…","time":"23:00","days":[1,2,3,4,5]}'
-# {"id":"…","ambiance":"…","time":"23:00","days":[1,2,3,4,5],"isEnabled":true,"last":null}
+# {"id":"…","action":"ambiance","ambiance":"…","time":"23:00","days":[1,2,3,4,5],"isEnabled":true,"last":null}
 ```
 
-- `ambiance` : l'identifiant d'une ambiance ; `time` : à l'heure de la maison (`TIME_ZONE`), ou [d'après le soleil](#suivre-le-soleil) ; `days` : de 1 (lundi) à 7 (dimanche) ;
+- `action` : `ambiance` (par défaut) ou `robot` ; `ambiance` : l'identifiant d'une ambiance, `null` pour le robot ; `time` : à l'heure de la maison (`TIME_ZONE`), ou [d'après le soleil](#suivre-le-soleil) ; `days` : de 1 (lundi) à 7 (dimanche) ;
 - `isEnabled` : `true` par défaut ;
 - `last` : le dernier lancement, `{"at":"…","problem":null}` ; `problem` dit ce qui n'a pas suivi.
 
-L'ambiance part une fois par jour choisi. API arrêtée ou aucune lampe joignable à l'heure dite : elle part encore dans les
-10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
+Le lancement se fait une fois par jour choisi : un robot arrêté à la main ne repart pas. API arrêtée, aucune lampe joignable ou robot
+empêché (batterie, bloqué, muet) à l'heure dite : il se fait encore dans les 10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
 Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
 ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints ou `POSITION` pas réglée.
 
@@ -243,7 +243,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 ```
 
 Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs et robot
-lancé au départ, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
+lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;
 - `problem` : ce qui n'a pas suivi, ou `null` ; `?failed=1` ne rend que ces lignes-là ;

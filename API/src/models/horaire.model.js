@@ -1,4 +1,4 @@
-// Les horaires : une ambiance lancée seule, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
+// Les horaires : une ambiance ou le robot aspirateur, lancés seuls, à une heure fixe ou d'après le soleil, certains jours. En base, et tous en mémoire (load).
 // Pendant une absence, ils passent leur tour : rien ne se rattrape au retour.
 const mongoose = require('mongoose');
 const { momentOf } = require('../helpers/clock');
@@ -8,15 +8,19 @@ const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
 const Journal = require('./journal.model');
 const Porte = require('./porte.model');
+const Robot = require('./robot.model');
 
 const MAX_HORAIRES = 50;
-// API arrêtée ou carte débranchée à l'heure dite : l'ambiance part encore si le retard ne dépasse pas ce délai.
+// API arrêtée, carte débranchée ou robot empêché à l'heure dite : le lancement part encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 const Horaire = mongoose.model('horaires', new mongoose.Schema({
-    ambiance: { type: String, required: true },
+    // Ce qui se lance : « ambiance » ou « robot ».
+    action: { type: String, default: 'ambiance' },
+    // null : pas une ambiance.
+    ambiance: { type: String, default: null },
     // « HH:MM », heure de la maison, ou « sunset+15 » : voir helpers/soleil.js.
     time: { type: String, required: true },
     // 1 : lundi … 7 : dimanche.
@@ -32,24 +36,27 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
 const horaires = new Map();
 let isRunning = false;
 
-function keep({ _id, ambiance, time, days, isEnabled, handled, last }) {
+// Sans action : enregistré avant que le robot ait ses horaires.
+function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handled, last }) {
     const horaire = {
-        id: _id.toString(), ambiance, time, days: [...days], isEnabled, handled, nextTryAt: 0,
+        id: _id.toString(), action, ambiance, time, days: [...days], isEnabled, handled, nextTryAt: 0,
         last: last && { at: last.at, problem: last.problem ?? null },
     };
     horaires.set(horaire.id, horaire);
     return toHoraire(horaire);
 }
 
-const toHoraire = ({ id, ambiance, time, days, isEnabled, last }) =>
-    ({ id, ambiance, time, days, isEnabled, last: last && { at: last.at.toISOString(), problem: last.problem } });
+const toHoraire = ({ id, action, ambiance, time, days, isEnabled, last }) =>
+    ({ id, action, ambiance, time, days, isEnabled, last: last && { at: last.at.toISOString(), problem: last.problem } });
 
 const weekday = (day) => new Date(day).getUTCDay() || 7;
 const shiftDay = (day, days) => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
 
 async function read(source) {
-    const { ambiance, time, days, isEnabled = true } = source ?? {};
-    if (typeof ambiance !== 'string') fail(400, "ambiance : l'identifiant d'une ambiance");
+    const { action = 'ambiance', ambiance = null, time, days, isEnabled = true } = source ?? {};
+    if (action !== 'ambiance' && action !== 'robot') fail(400, 'action : ambiance ou robot');
+    if (action === 'ambiance' && typeof ambiance !== 'string') fail(400, "ambiance : l'identifiant d'une ambiance");
+    if (action === 'robot' && ambiance !== null) fail(400, 'ambiance : null pour un horaire du robot');
     if (!Soleil.isMoment(time)) fail(400, 'Heure : HH:MM, ou sunrise ou sunset, à 180 minutes près (sunset+15)');
     if (!Array.isArray(days) || days.length === 0 || new Set(days).size !== days.length
         || !days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)) {
@@ -58,9 +65,9 @@ async function read(source) {
     if (typeof isEnabled !== 'boolean') fail(400, 'isEnabled : true ou false');
     // Éteint, il s'enregistre quand même : c'est ainsi qu'on l'arrête.
     if (isEnabled) Soleil.requirePosition(time);
-    if (!await Ambiance.exists(ambiance)) fail(400, "Cette ambiance n'existe plus");
+    if (action === 'ambiance' && !await Ambiance.exists(ambiance)) fail(400, "Cette ambiance n'existe plus");
     // L'heure déjà passée aujourd'hui attend le prochain jour : enregistrer ne lance jamais rien.
-    return { ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()) };
+    return { action, ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()) };
 }
 
 const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
@@ -116,28 +123,48 @@ async function note(horaire, changes) {
         // Seulement si personne ne l'a remplacé entre-temps.
         if (horaires.get(horaire.id) === horaire) await Horaire.updateOne({ _id: horaire.id }, { $set: { handled, last } });
     } catch (err) {
-        // Gardé en mémoire : au pire, un redémarrage dans les dix minutes relance l'ambiance.
+        // Gardé en mémoire : au pire, un redémarrage dans les dix minutes relance l'ambiance ou le robot.
         console.error(err);
     }
 }
+
+const NOT_LAUNCHED = { ambiance: 'Ambiance pas lancée', robot: 'Robot aspirateur pas lancé' };
+
+// Chaque lancement réussit et rend ce qui n'a pas suivi (problem, ou null), ou lève une erreur : il sera réessayé.
+const LAUNCHES = {
+    async ambiance({ ambiance }, how, isRetry) {
+        const result = await Ambiance.launch(ambiance, { how, isRetry });
+        // Personne ne regarde : la porte continue d'essayer seule, comme au départ en mode absence.
+        return { problem: Ambiance.problemOf(result), after: () => result.isDoorLocked === false && Porte.leave(how) };
+    },
+    async robot(horaire, how, isRetry) {
+        try {
+            await Robot.start();
+        } catch (err) {
+            if (err.status && !isRetry) Journal.note({ text: NOT_LAUNCHED.robot, how, problem: err.message });
+            throw err;
+        }
+        Journal.note({ text: 'Robot aspirateur lancé', how });
+        return { problem: null };
+    },
+};
 
 async function launch(horaire, moment) {
     const at = new Date();
     const how = `Horaire : ${Soleil.textOf(horaire.time)}`;
     try {
         // Un essai toutes les 30 secondes : au journal, le premier échec et le succès, pas chaque essai.
-        const result = await Ambiance.launch(horaire.ambiance, { how, isRetry: horaire.failed === moment });
-        await note(horaire, { handled: moment, last: { at, problem: Ambiance.problemOf(result) } });
-        // Personne ne regarde : la porte continue d'essayer seule, comme au départ en mode absence.
-        if (result.isDoorLocked === false) await Porte.leave(how);
+        const { problem, after } = await LAUNCHES[horaire.action](horaire, how, horaire.failed === moment);
+        await note(horaire, { handled: moment, last: { at, problem } });
+        await after?.();
     } catch (err) {
         if (!err.status) {
             console.error(err);
-            if (horaire.failed !== moment) Journal.note({ text: 'Ambiance pas lancée', how, problem: 'Panne du serveur ou de sa base' });
+            if (horaire.failed !== moment) Journal.note({ text: NOT_LAUNCHED[horaire.action], how, problem: 'Panne du serveur ou de sa base' });
         }
         horaire.failed = moment;
         horaire.nextTryAt = Date.now() + RETRY_MS;
-        await note(horaire, { last: { at, problem: err.status ? err.message : "L'ambiance n'a pas pu être lancée" } });
+        await note(horaire, { last: { at, problem: err.status ? err.message : 'Panne du serveur ou de sa base' } });
     }
 }
 

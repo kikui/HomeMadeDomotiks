@@ -258,6 +258,22 @@ test('une lampe qui n’obéit pas à l’extinction : une seule ligne', async (
     assert.equal((await lignes()).filter(([texte]) => texte.startsWith('Éteint')).length, 1);
 });
 
+test('robot à heure fixe : son premier échec et son départ, pas chaque essai', async () => {
+    await Horaire.create({ action: 'robot', time: '12:05', days: [2] });
+    robot.block('une chaussette');
+    mock.timers.tick(5 * MINUTE);
+    for (let i = 0; i < 4; i++) {
+        await Horaire.run();
+        mock.timers.tick(30 * SECONDE);
+    }
+    robot.release();
+    await Horaire.run();
+    assert.deepEqual(await lignes(), [
+        ['Robot aspirateur pas lancé', 'Horaire : 12:05', null, 'Robot bloqué : une chaussette'],
+        ['Robot aspirateur lancé', 'Horaire : 12:05', null, null],
+    ]);
+});
+
 test('départ et retour, robot et porte compris ; changer un réglage n’est pas un départ', async () => {
     await appeler('PUT', '/absence', { isActive: true });
     await attendre(async () => (await lignes()).length === 3);

@@ -18,7 +18,9 @@ const Ambiance = require('../src/models/ambiance.model');
 const Horaire = require('../src/models/horaire.model');
 const Lumos = require('../src/models/lumos.model');
 const Porte = require('../src/models/porte.model');
+const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
+const { SimulatedRobot } = require('../src/robots/simule');
 const { SimulatedLock } = require('../src/serrures/simule');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
@@ -30,7 +32,7 @@ const JOUR = 24 * HEURE;
 const MIDI = Date.parse('2030-01-15T11:00:00Z');
 const TOUS = [1, 2, 3, 4, 5, 6, 7];
 
-let mongo, server, url, carte, serrure, nuit;
+let mongo, server, url, carte, serrure, robot, nuit;
 User.trust({ x: false, chef: true });
 
 before(async () => {
@@ -58,6 +60,8 @@ beforeEach(async () => {
     serrure = new SimulatedLock();
     serrure.unlock();
     Porte.use(serrure);
+    robot = new SimulatedRobot();
+    Robot.use(robot);
     carte = new SimulatedCard({ url, key: KEY, id: 'demo' });
     await carte.sync();
     nuit = await Ambiance.create({
@@ -79,6 +83,8 @@ async function creer(modifs) {
     assert.equal(res.status, 201);
     return res.json();
 }
+const creerRobot = (modifs) => creer({ action: 'robot', ambiance: null, time: '10:00', ...modifs });
+const nettoie = () => robot.read().status === 'cleaning';
 const fermee = () => serrure.read().isLocked;
 const allumee = () => carte.lamps.find((l) => l.id === 'plafond').isActive;
 // Quelqu'un rallume et rouvre : ce qu'un lancement de « Bonne nuit » défait.
@@ -101,7 +107,7 @@ async function aller(date, { enLigne = true } = {}) {
 
 test('horaires : créer, lister, remplacer, supprimer ; gardés après un redémarrage', async () => {
     const soir = await creer({ days: [7, 1, 3] });
-    assert.deepEqual(soir, { id: soir.id, ambiance: nuit.id, time: '23:00', days: [1, 3, 7], isEnabled: true, last: null });
+    assert.deepEqual(soir, { id: soir.id, action: 'ambiance', ambiance: nuit.id, time: '23:00', days: [1, 3, 7], isEnabled: true, last: null });
     const autre = await creer({ time: '07:05', isEnabled: false });
     assert.deepEqual(await lister(), [soir, autre]);
     const res = await appeler('PUT', `/horaires/${soir.id}`, { ambiance: nuit.id, time: '22:30', days: [5] });
@@ -119,6 +125,8 @@ test('horaire mal formé 400, inconnu 404, trop nombreux 409, sans connexion 401
     const mauvais = [
         undefined, [], {}, { ...bon, isEnabled: 'oui' },
         ...[null, 'x', '0123456789abcdef01234567', { $ne: null }].map((ambiance) => ({ ...bon, ambiance })),
+        ...['robots', null, ['robot']].map((action) => ({ ...bon, action })),
+        { ...bon, action: 'robot' }, { ...bon, action: 'ambiance', ambiance: null },
         ...[null, '24:00', '7:00', 23, ['23:00'], 'sunset+0', 'sunset+181', 'noon'].map((time) => ({ ...bon, time })),
         ...[null, [], [0], [8], [1, 1], [1.5], ['1'], 1].map((days) => ({ ...bon, days })),
     ];
@@ -301,4 +309,94 @@ test('position pas réglée : l’horaire est refusé, sauf éteint ; déjà en 
     await creer({ time: '18:00' });
     assert.equal(await aller('2030-01-15T17:00:00Z'), true);
     assert.equal((await appeler('PUT', `/horaires/${soir.id}`, { ...corps, isEnabled: false })).status, 200);
+});
+
+// Le 15 janvier 2030 est un mardi ; 10:00 à Paris, 09:00 UTC.
+test('robot : il part à l’heure dite, les jours choisis, une seule fois, même arrêté aussitôt ou API redémarrée', async () => {
+    const { id } = await creerRobot({ days: [3, 5] });
+    assert.deepEqual(await lister(), [{ id, action: 'robot', ambiance: null, time: '10:00', days: [3, 5], isEnabled: true, last: null }]);
+    await Horaire.load();
+    await aller('2030-01-16T08:59:59Z');
+    assert.equal(nettoie(), false);
+    await aller('2030-01-16T09:00:00Z');
+    assert.equal(nettoie(), true, 'mercredi');
+    assert.deepEqual((await lister())[0].last, { at: '2030-01-16T09:00:00.000Z', problem: null });
+    robot.stop();
+    await aller('2030-01-16T09:00:31Z');
+    await Horaire.load();
+    await aller('2030-01-16T09:05:00Z');
+    assert.equal(robot.read().status, 'idle', 'arrêté à la main, il ne repart pas');
+    await aller('2030-01-17T09:00:00Z');
+    assert.equal(nettoie(), false, 'jeudi');
+    await aller('2030-01-18T09:00:00Z', { enLigne: false });
+    assert.equal(nettoie(), true, 'vendredi, sans carte en ligne');
+});
+
+test('robot : muet pendant l’absence, sans rattrapage au retour', async () => {
+    await creerRobot();
+    await appeler('PUT', '/absence', { isActive: true, simulates: false, cleans: false });
+    await aller('2030-01-16T09:00:00Z');
+    assert.equal(nettoie(), false);
+    await appeler('PUT', '/absence', { isActive: false });
+    await aller('2030-01-16T09:02:00Z');
+    await Horaire.load();
+    await aller('2030-01-16T09:03:00Z');
+    assert.equal(nettoie(), false, 'de retour deux minutes après');
+    assert.equal((await lister())[0].last, null);
+    await aller('2030-01-17T09:00:00Z');
+    assert.equal(nettoie(), true, 'le lendemain, il reprend');
+});
+
+test('robot empêché : la page dit pourquoi, il réessaie toutes les 30 secondes pendant 10 minutes', async () => {
+    await creerRobot();
+    robot.block('une chaussette');
+    await aller('2030-01-16T09:00:00Z');
+    assert.deepEqual((await lister())[0].last, { at: '2030-01-16T09:00:00.000Z', problem: 'Robot bloqué : une chaussette' });
+    robot.release();
+    await aller('2030-01-16T09:00:29Z');
+    assert.equal(nettoie(), false, 'trop tôt');
+    await aller('2030-01-16T09:00:30Z');
+    assert.equal(nettoie(), true);
+    assert.deepEqual((await lister())[0].last, { at: '2030-01-16T09:00:30.000Z', problem: null });
+
+    robot.block('un câble');
+    await aller('2030-01-17T09:09:59Z');
+    robot.release();
+    await aller('2030-01-17T09:10:29Z');
+    assert.equal(nettoie(), false, 'abandonné jusqu’au lendemain');
+    assert.match((await lister())[0].last.problem, /un câble/);
+    await aller('2030-01-18T09:00:00Z');
+    assert.equal(nettoie(), true);
+});
+
+test('robot empêché puis départ : les essais s’arrêtent', async () => {
+    await creerRobot();
+    robot.block('une chaussette');
+    await aller('2030-01-16T09:00:00Z');
+    await appeler('PUT', '/absence', { isActive: true, simulates: false, cleans: false });
+    robot.release();
+    await aller('2030-01-16T09:01:00Z');
+    await appeler('PUT', '/absence', { isActive: false });
+    await aller('2030-01-16T09:02:00Z');
+    assert.equal(nettoie(), false);
+});
+
+test('un horaire passe d’une ambiance au robot ; supprimer l’ambiance ne l’emporte plus', async () => {
+    const { id, last, ...horaire } = await creer({ time: '10:00' });
+    const res = await appeler('PUT', `/horaires/${id}`, { ...horaire, action: 'robot', ambiance: null });
+    assert.deepEqual(await res.json(), { ...horaire, id, last, action: 'robot', ambiance: null });
+    await appeler('DELETE', `/ambiances/${nuit.id}`);
+    assert.equal((await lister()).length, 1);
+    await veiller();
+    assert.equal(await aller('2030-01-16T09:00:00Z'), false, 'l’ambiance ne part pas');
+    assert.equal(nettoie(), true);
+});
+
+test('un horaire enregistré avant ceux du robot lance toujours son ambiance', async () => {
+    const { id } = await creer();
+    await mongoose.model('horaires').collection.updateOne({}, { $unset: { action: '' } });
+    await Horaire.load();
+    assert.deepEqual((await lister()).map((h) => [h.id, h.action]), [[id, 'ambiance']]);
+    await veiller();
+    assert.equal(await aller('2030-01-15T22:00:00Z'), true);
 });
