@@ -357,6 +357,54 @@ test('un redémarrage pendant la montée la reprend, et l’intensité d’avant
     assert.equal(await mongoose.connection.collection('reveils').countDocuments({ borrowed: { $ne: null } }), 0);
 });
 
+test('une marche donnée juste avant l’arrêt de l’API et pas encore en base n’arrête pas le réveil', async () => {
+    await creer();
+    await jusqua('06:40');
+    const avant = lueur();
+    await Reveil.flush();
+    await Reveil.flush();
+    await mongoose.connection.collection('reveils').updateMany({}, { $set: { 'climb.given': avant - 1, 'borrowed.given': avant - 1, 'borrowed.last': avant - 2 } });
+    Lumos.clear();
+    await Reveil.load();
+    const vues = await jusqua('06:42');
+    assert.ok(vues.every((vue) => vue >= avant), vues.join(' '));
+    await jusqua('07:01');
+    assert.equal(lueur(), 80);
+    carte.press('bande');
+    await jusqua('07:02');
+    assert.equal(bande().brightness, 60);
+});
+
+test('après un redémarrage, une intensité choisie plus haut que la montée l’arrête toujours', async () => {
+    await creer();
+    await jusqua('06:40');
+    await Reveil.flush();
+    await Reveil.flush();
+    bande().brightness = 90;
+    Lumos.clear();
+    await Reveil.load();
+    assert.ok((await jusqua('07:05')).every((vue) => vue === 90));
+});
+
+test('carte débranchée avant d’avoir suivi la dernière marche : l’intensité d’avant est rendue quand même', async () => {
+    await creer();
+    await jusqua('06:59');
+    const avant = lueur();
+    // L'ordre de la marche suivante part, et la carte ne vient jamais le chercher.
+    while (!Lumos.findAll().find(({ id }) => id === 'bande').wanted) {
+        mock.timers.tick(SECONDE);
+        await carte.sync();
+        Reveil.run();
+    }
+    assert.equal(lueur(), avant);
+    await jusqua('07:15', { enLigne: false });
+    await jusqua('07:16');
+    assert.equal(lueur(), avant);
+    carte.press('bande');
+    await jusqua('07:17');
+    assert.equal(bande().brightness, 60);
+});
+
 test('éteinte pendant que l’API était arrêtée : elle le reste', async () => {
     await creer();
     await jusqua('06:40');

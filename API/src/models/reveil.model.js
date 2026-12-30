@@ -31,7 +31,8 @@ const Reveil = mongoose.model('reveils', new mongoose.Schema({
     // La montée en cours, ou null. given : la dernière intensité demandée ; color : celle de la lampe, à laquelle il ne touche pas.
     climb: part({ moment: String, startedAt: Date, endsAt: Date, given: Number, color: String }),
     // L'intensité à rendre une fois la lampe éteinte, sinon elle se rallumerait le soir comme le réveil l'a laissée. Ou null.
-    borrowed: part({ card: String, id: String, given: Number, before: Number }),
+    // last : celle qu'avait la lampe au dernier ordre ; si cet ordre s'est perdu, elle l'a encore.
+    borrowed: part({ card: String, id: String, given: Number, last: Number, before: Number }),
     // Le dernier réveil, ou null. note : pourquoi il n'est pas allé au bout, sans que ce soit une panne ; problem : une panne.
     last: part({ at: Date, note: String, problem: String }),
 }, { versionKey: false }));
@@ -183,7 +184,7 @@ function levelAt({ brightness }, { startedAt, endsAt }, now) {
 
 function give(reveil, lamp, level, settings) {
     const { before = settings.brightness } = borrowed.get(keyOf(lamp)) ?? {};
-    borrowed.set(keyOf(lamp), { card: lamp.card, id: lamp.id, given: level, before });
+    borrowed.set(keyOf(lamp), { card: lamp.card, id: lamp.id, given: level, last: lamp.brightness, before });
     change(reveil, { climb: { ...reveil.climb, given: level } });
 }
 
@@ -204,21 +205,27 @@ function start(reveil, { moment, endsAt }, lamp, now) {
 }
 
 // Autre chose que ce réveil a changé la lampe, ou l'a demandé : interrupteur, page, voix, ambiance, minuterie…
-function isTouched({ given, seen, color, isLit }, lamp) {
+function isTouched(reveil, lamp, now) {
+    const { given, seen, color, isLit } = reveil.climb;
     const wanted = lamp.wanted ?? {};
     if (wanted.isActive === false || (isLit && !lamp.isActive)) return true;
     if ((wanted.color ?? lamp.color) !== color || (wanted.brightness ?? given) !== given) return true;
-    // Après un redémarrage de l'API, seen est inconnu : la carte a pu en rester à une marche plus basse.
-    return lamp.brightness !== given && (seen === null ? lamp.brightness > given : lamp.brightness !== seen);
+    // Après un redémarrage de l'API, seen est inconnu : la carte a pu en rester à une marche plus basse, ou la base ne pas avoir noté la dernière.
+    return lamp.brightness !== given && (seen === null ? lamp.brightness > levelAt(reveil, reveil.climb, now) : lamp.brightness !== seen);
 }
 
 function rise(reveil, lamp, now) {
-    const { climb } = reveil;
+    let { climb } = reveil;
     if (now >= climb.endsAt.getTime() + LATE_MS) return giveUp(reveil, climb.moment, "Carte hors ligne ou serveur arrêté avant la fin");
     if (!lamp?.isOnline) return;
-    if (isTouched(climb, lamp)) {
+    if (isTouched(reveil, lamp, now)) {
         Journal.note({ text: `Réveil en lumière arrêté à ${climb.given} % : ${lamp.name}`, how: 'Lampe changée pendant la montée' });
         return finish(reveil, climb.moment, { note: 'Arrêté : la lampe a été changée pendant la montée' });
+    }
+    // Une marche que la base n'avait pas notée : repartir de là, sans redescendre.
+    if (climb.seen === null && lamp.brightness > climb.given) {
+        give(reveil, lamp, lamp.brightness, lamp);
+        climb = reveil.climb;
     }
     climb.isLit ||= lamp.isActive;
     climb.seen = lamp.brightness;
@@ -239,12 +246,13 @@ function rise(reveil, lamp, now) {
 // Une fois la lampe vraiment éteinte, par n'importe qui : plus tôt, elle changerait sous les yeux de quelqu'un. Redemandé tant que la
 // carte n'a pas suivi ; une intensité choisie entre-temps par quelqu'un n'est pas touchée.
 function giveBack(lamps) {
-    for (const [key, { given, before }] of borrowed) {
+    for (const [key, { given, last, before }] of borrowed) {
         const lamp = lamps.get(key);
         if (!lamp?.isOnline || lamp.isActive || lamp.wanted?.isActive) continue;
         const wanted = lamp.wanted?.brightness;
         if (wanted === before && before !== given) continue;
-        if (given !== before && (wanted ?? lamp.brightness) === given) {
+        const now = wanted ?? lamp.brightness;
+        if (now !== before && (now === given || now === last)) {
             Lumos.order(lamp.card, lamp.id, { brightness: before });
         } else {
             borrowed.delete(key);
