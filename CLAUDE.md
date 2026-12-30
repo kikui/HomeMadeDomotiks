@@ -35,7 +35,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
-  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure. Une règle de prise de plus : `AIRS_DE_BASE`.
+  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit. Une règle de prise de plus : `AIRS_DE_BASE`.
   Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.
@@ -77,6 +77,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Pour allumer, il faut `isHeard` : la mesure le dit à l'instant. Le souvenir d'avant une panne (`isCalling`) ne sert qu'à laisser tourner. Un ordre d'éteindre venu de quelqu'un peut se perdre : `lit` et `left` n'en tiennent compte
     qu'une fois la prise vraiment éteinte, sinon plus personne ne l'éteindrait. `silentSince` : un capteur muet depuis plus d'une minute, en base, sinon chaque redémarrage redonnerait dix minutes.
     `rooms` : la pièce de chaque capteur, en base aussi, pour que sa pause tienne tant qu'il n'a pas été réentendu.
+  - Pourquoi elle tourne (`explain`, le champ `running` de chaque prise) : à une règle si elle est dans `lit`, sinon à qui l'a allumée. `running` (en base) ne retient que depuis quand et `hand` ou `voice` ; la règle et sa pièce se lisent à l'instant.
+    Allumée sans que l'API l'ait vue éteinte juste avant (`resting`) : `minutes: null`, jamais une durée inventée. Une autre façon d'allumer une prise : la dire en dernier argument de `Prise.order`, puis dans `pourquoi.ts`.
 - Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
   appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
   - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.
@@ -298,7 +300,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
   `minuterie.component` : la liste « Éteindre dans… », pour une lampe allumée ou une pièce ; fermée, elle dit le temps qui reste (`minutesLeft`, compté par
   l'API : l'horloge du téléphone n'est pas celle du serveur).
-  `prises.component` : les prises, dans leur propre partie sous les pièces, en vert (`--accent`) et pas en orange.
+  `prises.component` : les prises, dans leur propre partie sous les pièces, en vert (`--accent`) et pas en orange ; `pourquoi.ts` écrit pourquoi et depuis quand elles tournent (« Trop humide, chambre, depuis 40 min »).
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
