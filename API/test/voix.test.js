@@ -499,6 +499,152 @@ test('une minuterie à la voix : gardée comme au doigt, dite, puis annulée', a
     assert.deepEqual(encours(), []);
 });
 
+// Ce que demande une phrase : « lampes », « lampes Salon on », « porte locked », « minuteries Salon » ; null : rien. Un ordre fait échouer le test.
+const demander = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'question', `${phrase} : ${ordre.type}`);
+    const cibles = ordre.targets?.map(({ lamp, room }) => room ?? lamp.id).join('+');
+    return [{ lamps: 'lampes', door: 'porte', timers: 'minuteries' }[ordre.about], cibles, ordre.asked].filter(Boolean).join(' ');
+};
+
+test('demander ce qui est allumé : partout, dans une pièce, ou une lampe', () => {
+    for (const [phrase, attendu] of [
+        ['Qu’est-ce qui est allumé ?', 'lampes'], ['Dis-moi ce qui est allumé', 'lampes'], ['Peux-tu me dire ce qui est allumé, s’il te plaît ?', 'lampes'], ['qu’est-ce qui est encore allumé en ce moment', 'lampes'],
+        ['Quelles lampes sont allumées ?', 'lampes'], ['Quelles lumières sont allumées dans la maison ?', 'lampes'], ['combien de lampes sont allumées', 'lampes'],
+        ['Qu’est-ce qui est allumé dans le salon ?', 'lampes Salon'], ['quelles lumières sont allumées dans la chambre', 'lampes Chambre'], ['qu’est-ce qui est allumé dans le salon et dans la chambre', 'lampes Salon+Chambre'],
+        ['Est-ce qu’il y a des lumières allumées ?', 'lampes on'], ['est-ce qu’il reste une lampe allumée', 'lampes on'], ['y a-t-il de la lumière dans la chambre', 'lampes Chambre on'], ['est-ce qu’il y a quelque chose d’allumé', 'lampes on'],
+        ['Est-ce que tout est éteint ?', 'lampes off'], ['est-ce que les lumières sont éteintes', 'lampes off'], ['est-ce que la lumière est allumée dans le salon', 'lampes Salon on'],
+        ['Est-ce que le salon est allumé ?', 'lampes Salon on'], ['le salon est-il éteint', 'lampes Salon off'], ['est-ce que toutes les lampes du salon sont allumées', 'lampes Salon on'], ['est-ce que la salle de bains est éteinte', 'lampes Salle de bain off'],
+        ['Est-ce que le chevet est allumé ?', 'lampes chevet on'], ['La lampe de chevet est-elle allumée ?', 'lampes chevet on'], ['dis-moi si la bande est éteinte', 'lampes bande off'], ['est-ce que le plafonnier du salon est allumé', 'lampes plafond on'],
+        ['est-ce que le cheval est allumé', 'lampes chevet on'], ['est-ce que tout est déteint', 'lampes off'],
+    ]) assert.equal(demander(phrase), attendu, phrase);
+});
+
+test('demander l’état de la porte ne la verrouille pas et ne l’ouvre pas', () => {
+    for (const [attendu, phrases] of Object.entries({
+        'porte locked': ['Est-ce que la porte est verrouillée ?', 'La porte est-elle verrouillée ?', 'est-ce que la porte est bien fermée', 'est-ce que la porte d’entrée est fermée à clé', 'dis-moi si la porte est fermée',
+            'est-ce que j’ai fermé la porte', 'est-ce que j’ai bien verrouillé la porte', 'est-ce que le verrou est fermé'],
+        'porte open': ['Est-ce que la porte est ouverte ?', 'est-ce que la porte est déverrouillée', 'est-ce que la porte est des verrouillée', 'est-ce que la porte est couverte', 'la porte est-elle ouverte'],
+        porte: ['Quel est l’état de la porte ?'],
+    })) for (const phrase of phrases) assert.equal(demander(phrase), attendu, phrase);
+});
+
+test('demander combien de temps il reste à une minuterie', () => {
+    for (const [phrase, attendu] of [
+        ['Combien de temps reste-t-il à la minuterie ?', 'minuteries'], ['Combien de temps il reste ?', 'minuteries'], ['il reste combien de temps à la minuterie', 'minuteries'], ['Il reste combien de minutes ?', 'minuteries'], ['combien de temps reste-t-il à la minterie', 'minuteries'], ['dans combien de temps le salon c’était', 'minuteries Salon'],
+        ['Combien de temps reste-t-il à la minuterie du salon ?', 'minuteries Salon'], ['combien de temps il reste pour la minuterie du chevet', 'minuteries chevet'], ['combien de temps il reste dans le salon', 'minuteries Salon'],
+        ['Dans combien de temps le salon s’éteint ?', 'minuteries Salon'], ['dans combien de temps le salon s’éteint-il', 'minuteries Salon'], ['dans combien de temps s’éteint la chambre', 'minuteries Chambre'], ['combien de temps avant que le salon s’éteigne', 'minuteries Salon'],
+        ['dans combien de temps la lumière s’éteint', 'minuteries'], ['quand s’éteint le chevet', 'minuteries chevet'], ['quand est-ce que le salon s’éteint', 'minuteries Salon'],
+        ['Où en est la minuterie ?', 'minuteries'], ['est-ce qu’il y a une minuterie en cours', 'minuteries'], ['est-ce qu’il y a une minuterie dans le salon', 'minuteries Salon'], ['quelles sont les minuteries en cours', 'minuteries'],
+    ]) assert.equal(demander(phrase), attendu, phrase);
+});
+
+test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien', () => {
+    for (const phrase of [
+        // Des constats : ni une question, ni surtout un ordre.
+        'la porte est fermée', 'la porte est verrouillée', 'la porte est déverrouillée', 'la porte fermée', 'porte fermée', 'j’ai fermé la porte', 'j’ai verrouillé la porte', 'que la porte est verrouillée', 'est-ce que la porte verrouillée',
+        'le chevet est allumé', 'le chevet allumé', 'que le chevet est allumé', 'la lampe de chevet est éteinte', 'la bande éteinte', 'les lumières sont allumées', 'les lumières sont éteintes', 'tout est éteint', 'tout est allumé', 'j’ai éteint le chevet', 'j’éteins le chevet', 'il a éteint le chevet', 'j’ai tout éteint',
+        'ce qui est allumé', 'si la porte est fermée', 'si le chevet est allumé', 'il reste dix minutes', 'la minuterie du salon', 'il y a de la lumière',
+        // Autre chose que cette maison.
+        'est-ce que la télé est allumée', 'est-ce que le four est éteint', 'est-ce que la cuisine est allumée', 'est-ce que le ballon est allumé', 'qu’est-ce qui est allumé dans la cuisine', 'est-ce que le chevet est cassé', 'est-ce que le chevet est rouge',
+        'est-ce que la porte du garage est fermée', 'est-ce que la fenêtre est ouverte', 'est-ce que le garage est fermé', 'est-ce que la banque est ouverte', 'est-ce que la chambre est fermée', 'quelle porte est ouverte',
+        'combien de temps il reste avant le film', 'combien de temps il reste à vivre', 'combien de temps reste-t-il avant mon réveil', 'combien de temps dure le film', 'combien il reste de lait', 'dans combien de temps le train part', 'dans combien de temps le four s’éteint', 'où en est le film', 'quand est-ce qu’on mange',
+        // Demain, un refus, deux choses à la fois.
+        'est-ce que le chevet sera allumé demain', 'est-ce que le chevet n’est pas allumé', 'est-ce que le chevet est allumé et éteins le salon', 'est-ce que la porte est fermée et éteins tout', 'qu’est-ce qui est allumé éteins tout', 'est-ce que le chevet est', 'est-ce que la porte est', 'est-ce que', 'est-ce que le est allumé',
+    ]) assert.equal(demander(phrase), null, phrase);
+    // Demander un ordre poliment en reste un.
+    assert.deepEqual(comprendre('Est-ce que tu peux allumer le chevet ?', CAPTEURS), allumer('chevet'));
+    assert.equal(understand('Est-ce que tu peux verrouiller la porte ?', CAPTEURS).action, 'lock');
+    const maison = { ...CAPTEURS, ambiances: [{ id: 'fete', name: 'Quand est-ce qu’on mange' }] };
+    assert.equal(comprendre('Quand est-ce qu’on mange', maison), 'fete', 'le nom d’une ambiance passe avant');
+});
+
+test('une question mal entendue ne devient jamais un ordre à la seconde écoute', async () => {
+    await apprendre(lea, LEA);
+    await serrure.unlock();
+    for (const [phrase, ensuite] of [
+        ['Est-ce que le chevet est à l’humeur', 'Allume le chevet'], ['La lampe de chevet est-elle à l’hume', 'Allume la lampe de chevet'], ['Est-ce que la porte est vers où il est', 'Verrouille la porte'],
+        ['Qu’est-ce qui est à l’humeur', 'Allume tout'], ['Combien de temps reste la mine', 'Éteins tout dans le salon dans dix minutes'],
+    ]) {
+        reentendu = ensuite;
+        assert.equal((await dire(phrase)).status, 422, phrase);
+    }
+    assert.deepEqual([await allumees(), (await serrure.read()).isLocked, Minuterie.findAll()], [[], false, []]);
+    reentendu = 'Est-ce que le chevet est allumé';
+    assert.equal((await dire('Est-ce que le chevet est à l’humeur')).done, 'Non, éteint : Lampe de chevet.');
+});
+
+test('ce qui est allumé : la réponse suit la maison, sans rien y changer', async () => {
+    await apprendre(lea, LEA);
+    const demande = async (phrase) => (await dire(phrase)).done;
+    assert.deepEqual(await dire('Qu’est-ce qui est allumé ?'),
+        { status: 202, text: 'Qu’est-ce qui est allumé ?', person: 'Léa', done: 'Tout est éteint.', missed: [], isDoorLocked: null, needsPhone: false });
+    assert.equal(await demande('Est-ce que tout est éteint ?'), 'Oui, tout est éteint.');
+    assert.equal(await demande('Est-ce que le salon est allumé ?'), 'Non, éteint : Plafonnier, Bande LED.');
+    await dire('Allume la bande et le chevet');
+    await allumees();
+    assert.equal(await demande('Qu’est-ce qui est allumé ?'), 'Allumé : Lampe de chevet (Chambre), Bande LED (Salon).');
+    assert.equal(await demande('Qu’est-ce qui est allumé dans le salon ?'), 'Allumé : Bande LED.');
+    assert.equal(await demande('Est-ce que tout est éteint ?'), 'Non, allumé : Lampe de chevet (Chambre), Bande LED (Salon).');
+    assert.equal(await demande('Est-ce que le salon est éteint ?'), 'Non, allumé : Bande LED.');
+    assert.equal(await demande('Est-ce que toutes les lampes du salon sont allumées ?'), 'Non, allumé : Bande LED ; éteint : Plafonnier.');
+    assert.equal(await demande('Est-ce que le plafonnier et la bande sont allumés ?'), 'Allumé : Bande LED ; éteint : Plafonnier.');
+    assert.equal(await demande('Est-ce que le chevet est allumé ?'), 'Oui, allumé : Lampe de chevet.');
+    assert.equal((await dire('Qu’est-ce qui est allumé ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas ce qui se passe dans la maison');
+    await carte.sync();
+    assert.deepEqual([await allumees(), Lumos.findAll().every((l) => l.wanted === null)], [['chevet', 'bande'], true]);
+});
+
+test('une carte muette : la réponse ne prétend pas que tout est éteint', async () => {
+    await apprendre(lea, LEA);
+    const entetes = jeton(lea);
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        const demande = async (phrase) => (await dire(phrase, LEA, { entetes })).done;
+        assert.equal(await demande('Est-ce que tout est éteint ?'), 'Carte hors ligne, état inconnu : Plafonnier (Salon), Lampe de chevet (Chambre), Bande LED (Salon).');
+        const autre = new SimulatedCard({ url, key: KEY, id: 'autre' });
+        await autre.sync();
+        assert.match(await demande('Est-ce que tout est éteint ?'), /^Rien d'allumé ailleurs\. Carte hors ligne, état inconnu : Plafonnier/);
+        assert.match(await demande('Est-ce que le chevet est allumé ?'), /^Éteint : Lampe de chevet\. Carte hors ligne/);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test('la porte : son état, le verrouillage à venir, et une serrure muette', async (t) => {
+    await apprendre(lea, LEA);
+    const demande = async (phrase) => (await dire(phrase)).done;
+    await serrure.lock();
+    assert.equal(await demande('Est-ce que la porte est verrouillée ?'), 'Oui, la porte est verrouillée.');
+    assert.equal(await demande('Est-ce que la porte est ouverte ?'), 'Non, la porte est verrouillée.');
+    await serrure.unlock();
+    assert.equal(await demande('Est-ce que la porte est fermée ?'), "Non, la porte n'est pas verrouillée.");
+    assert.equal(await demande('Quel est l’état de la porte ?'), "La porte n'est pas verrouillée.");
+    assert.equal((await dire('Est-ce que la porte est verrouillée ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas si la maison est ouverte');
+    assert.equal((await serrure.read()).isLocked, false, 'demander ne verrouille pas');
+    t.mock.method(console, 'error', () => {});
+    Porte.use({ name: 'Muette', isSimulated: true, read: async () => { throw new Error('muette'); } });
+    assert.match(await demande('Est-ce que la porte est verrouillée ?'), /^La serrure ne répond pas/);
+});
+
+test('le temps qui reste : la minuterie de la lampe, de sa pièce, ou toutes', async () => {
+    await apprendre(lea, LEA);
+    const demande = async (phrase) => (await dire(phrase)).done;
+    assert.equal(await demande('Combien de temps reste-t-il à la minuterie ?'), 'Aucune minuterie en cours.');
+    await dire('Allume tout');
+    await allumees();
+    await dire('Éteins le salon dans une heure et demie');
+    assert.equal(await demande('Combien de temps reste-t-il à la minuterie ?'), "Salon : s'éteint dans 1 h 30.");
+    assert.equal(await demande('Dans combien de temps la bande s’éteint ?'), "Salon : s'éteint dans 1 h 30.", 'la bande s’éteint avec sa pièce');
+    assert.equal(await demande('Dans combien de temps le chevet s’éteint ?'), "Pas de minuterie pour Lampe de chevet. En cours : Salon : s'éteint dans 1 h 30.");
+    await dire('Éteins le chevet dans cinq minutes');
+    assert.equal(await demande('Combien de temps il reste ?'), "Salon : s'éteint dans 1 h 30 ; Lampe de chevet : s'éteint dans 5 min.");
+    assert.equal(await demande('Combien de temps il reste dans la chambre ?'), "Lampe de chevet : s'éteint dans 5 min.");
+    assert.equal((await dire('Combien de temps il reste ?', INCONNU)).status, 403);
+    assert.equal(Minuterie.findAll().length, 2);
+});
+
 test('apprendre sa voix, phrase par phrase, puis l’effacer', async () => {
     const debut = await lire(lea);
     assert.deepEqual(debut, { isInstalled: true, phrases: Voix.PHRASES, learned: 0, voices: 0 });

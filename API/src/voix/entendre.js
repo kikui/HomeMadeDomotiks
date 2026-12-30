@@ -12,6 +12,9 @@ exports.hear = async function (ear, samples, house) {
     if (order.type !== 'refused' || order.isFinal) return { text, print, order };
     const again = await ear.listen(samples, { isSecond: true });
     const second = understand(again.text, house);
-    // Un temps entendu ne se perd pas non plus : « éteins le salon dans une lame » ne devient jamais « éteins le salon ».
-    return second.type === 'refused' || (order.isTimed && second.type !== 'timer') ? { text, print, order } : { text: again.text, print, order: second };
+    // Un temps entendu ne se perd pas non plus : « éteins le salon dans une lame » ne devient jamais « éteins le salon ». Une question non
+    // plus : « est-ce que le chevet est à l'humeur » ne devient jamais « allume le chevet ».
+    const isAnswer = second.type === 'question' || second.type === 'temperature';
+    const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && second.type !== 'timer');
+    return second.type === 'refused' || isLost ? { text, print, order } : { text: again.text, print, order: second };
 };

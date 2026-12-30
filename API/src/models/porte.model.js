@@ -100,14 +100,24 @@ function nextLock(isAway) {
     return minutes === null ? null : newDue(Date.now() + minutes * 60_000, AFTER_OPENING);
 }
 
-// Un compte simple ne voit que l'état de la porte et ses propres ouvertures.
-exports.get = async function ({ id: user, isAdmin }) {
-    let isOnline = true;
+async function readLock() {
     try {
         lastLocked = (await ask('read')).isLocked;
+        return true;
     } catch {
-        isOnline = false;
+        return false;
     }
+}
+
+// L'état seul : isLocked null, jamais connu ; lockMinutesLeft null, aucun verrouillage automatique prévu.
+exports.look = async function () {
+    const isOnline = await readLock();
+    return { isOnline, isLocked: lastLocked, lockMinutesLeft: due && Math.max(1, Math.ceil((due.at - Date.now()) / 60_000)) };
+};
+
+// Un compte simple ne voit que l'état de la porte et ses propres ouvertures.
+exports.get = async function ({ id: user, isAdmin }) {
+    const isOnline = await readLock();
     const phone = isAdmin ? await Telephone.findById(user).lean() : null;
     const request = isAdmin ? pending(requests, user) : null;
     const openings = await Ouverture.find(isAdmin ? {} : { user }).sort({ at: -1 }).limit(SHOWN).lean();

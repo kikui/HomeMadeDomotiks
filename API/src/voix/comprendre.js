@@ -4,6 +4,7 @@
 const { findDelays, soundsTimed, spaced } = require('./durees');
 const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE, findPhrase } = require('./phrases');
+const { findQuestion, soundsAsked } = require('./questions');
 
 // Ce qui n'ajoute rien à l'ordre.
 const FILLER = list(`le la les l un une des du de d au aux a en dans sur et ma mon mes sa ses ta ton tes notre nos ce cette cet ces s y
@@ -99,12 +100,15 @@ const OPEN = /^(ouvr(e|es|ir|ez)|deverouil(e|es|er|ez))$/;
 const LOCK = /^(ferm(e|es|er|ez)|verouil(e|es|er|ez))$/;
 
 // « Déverrouille » s'entend « je verrouille » ou « des verrouille » : le contraire de ce qui est dit, donc rien.
-const HALF_UNLOCK = list('je de des');
+// « J'ai verrouillé la porte » : c'est fait.
+const HALF_UNLOCK = list('je de des ai');
 
 function findDoor(words) {
     if (words.some((word, i) => LOCK.test(word) && HALF_UNLOCK.has(words[i - 1]))) return null;
     const isLock = words.some((word) => LOCK.test(word));
     if (isLock === words.some((word) => OPEN.test(word)) || !words.some((word) => DOOR_NAMES.has(word)) || UNFINISHED.has(words.at(-1))) return null;
+    // « La porte est fermée » : un constat, ou une question mal entendue. Un ordre dit le verbe d'abord.
+    if (words.findIndex((word) => DOOR_NAMES.has(word)) < words.findIndex((word) => OPEN.test(word) || LOCK.test(word))) return null;
     const isKnown = (word) => OPEN.test(word) || LOCK.test(word) || DOOR.has(word) || (isLock && KEY.has(word)) || (FILLER.has(word) && !REFUSED.has(word));
     return words.every(isKnown) ? { type: 'door', action: isLock ? 'lock' : 'open' } : null;
 }
@@ -327,34 +331,51 @@ function findCancel(text, { lamps }) {
     if (all) return { type: 'timer', action: 'cancel', targets: 'all' };
     if (!target) return { type: 'timer', action: 'cancel', targets: null };
 
-    const words = target.split(' ');
+    const found = readTargets(target.split(' '), lamps);
+    if (found === null) return refuse(`Quelle minuterie ? Dites la pièce ou la lampe (« ${target} » entendu).`);
+    return found.type === 'refused' ? found : { type: 'timer', action: 'cancel', targets: found.targets };
+}
+
+// Les lampes ou les pièces nommées, et rien d'autre que de quoi les relier : { targets }, un refus, ou null.
+function readTargets(words, lamps) {
     const used = new Set();
     const rooms = findRooms(words, lamps, used);
     const groups = findLamps(words, lamps, used);
-    if (rooms.length + groups.length === 0 || UNFINISHED.has(words.at(-1)) || words.some((word, i) => !used.has(i) && !TO_TARGET.has(word))) {
-        return refuse(`Quelle minuterie ? Dites la pièce ou la lampe (« ${target} » entendu).`);
-    }
-    if (groups.length === 0) return { type: 'timer', action: 'cancel', targets: roomTargets(rooms) };
+    if (rooms.length + groups.length === 0 || UNFINISHED.has(words.at(-1)) || words.some((word, i) => !used.has(i) && !TO_TARGET.has(word))) return null;
+    if (groups.length === 0) return { targets: roomTargets(rooms) };
     const missing = rooms.length > 0 && missingLamp(groups, rooms);
     if (missing) return refuse(missing);
     const named = [...new Set(groups.flat())].filter((lamp) => rooms.length === 0 || rooms.some((room) => room.lamps.includes(lamp)));
-    return { type: 'timer', action: 'cancel', targets: named.map(lampTarget) };
+    return { targets: named.map(lampTarget) };
+}
+
+// Ce sur quoi porte une question : « tout », « les lumières », « la maison », ou des lampes et des pièces nommées.
+const WHOLE_HOUSE = new Set([...LIGHTS, ...EVERYWHERE]);
+function readAsked(words, lamps) {
+    if (words.some((word) => WHOLE_HOUSE.has(word)) && !UNFINISHED.has(words.at(-1))
+        && words.every((word) => WHOLE_HOUSE.has(word) || TO_TARGET.has(word))) return { targets: null };
+    // « Toutes les lampes du salon » : le salon.
+    return readTargets(words.filter((word) => !ALL.has(word)), lamps) ?? refuse(`Je ne connais pas de lampe ni de pièce « ${words.join(' ')} ».`);
 }
 
 /**
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll().
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées)
  * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
- * ou ce que rend findPhrase (robot, absence, température), ou { type: 'refused', reason, isFinal, isTimed } (isFinal : ne pas réécouter en espérant mieux ;
- * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite).
+ * ou ce que rendent findPhrase (robot, absence, température) et findQuestion, ou { type: 'refused', reason, isFinal, isTimed, isAsked } (isFinal : ne pas réécouter en espérant mieux ;
+ * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
+ * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse).
  */
 exports.understand = function (said, house) {
     const text = spaced(said);
     const words = wordsOf(text);
     // Le nom exact d'une ambiance passe avant, comme partout.
     const isAmbiance = words.length > 0 && findAmbiance(words, house.ambiances, SAME_SOUND) !== null;
-    const order = (!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house);
-    return order.type === 'refused' && soundsTimed(words) ? { ...order, isTimed: true } : order;
+    // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
+    const question = isAmbiance ? null : findQuestion(text, (target) => readAsked(target, house.lamps));
+    const order = question ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
+    if (order.type !== 'refused') return order;
+    return { ...order, ...(soundsTimed(words) && { isTimed: true }), ...(soundsAsked(words) && { isAsked: true }) };
 };
 
 // isAllowed(phrase) : la forme que doit avoir la phrase, telle quelle ou corrigée ; null si aucune des deux ne l'a.
@@ -456,6 +477,7 @@ function read(text, { lamps, ambiances, sensors = [] }) {
     if (named.length === 0 && rooms.length === 0 && !saysLights && !saysEverywhere) return refuse('Quelle lampe ? Dites son nom, ou « toutes les lampes ».');
     if (verb === 'off' && (color || level !== null)) return refuse('Éteindre, ou régler : un seul ordre à la fois.');
     if (lamps.length === 0) return refuse("Aucune lampe ne s'est annoncée.");
+    if (isStatement(words, raw, names)) return refuse('Pour le demander, dites « est-ce que », puis la lampe : « est-ce que le chevet est allumé ? ».');
 
     if (rooms.length > 0) {
         const doubt = doubtRooms(words, { rooms, named: named.length > 0, isName: (i) => names.has(i), verbs, color, level, percent });
@@ -475,6 +497,18 @@ function read(text, { lamps, ambiances, sensors = [] }) {
 
     const targets = named.length > 0 ? named.map(lampTarget) : roomTargets(rooms);
     return { targets, ...toOrders({ verb, color, level, step, named, lamps: among }) };
+}
+
+// « Le chevet est allumé », « le chevet allumé », « j'ai éteint le chevet » (qui s'entend « j'éteins le chevet ») : un constat, ou une question
+// dont le début s'est perdu.
+const NOT_ASKED = list('j je a ai');
+function isStatement(words, raw, names) {
+    const lastObject = words.findLastIndex((word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word));
+    return words.some((word, i) => {
+        if (names.has(i) || !VERBS.slice(0, 2).some(([, pattern]) => pattern.test(word))) return false;
+        const isDone = /é(e?s?)$/.test(raw[i].normalize('NFC')) || /^eteint(e?s?)$/.test(word);
+        return NOT_ASKED.has(words[i - 1]) || (i > 1 && ['est', 'sont'].includes(words[i - 1])) || (isDone && lastObject !== -1 && i > lastObject);
+    });
 }
 
 // « Le plafonnier du salon » : chaque lampe nommée doit être dans la pièce dite. Rend la raison du refus, ou null.

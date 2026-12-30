@@ -7,6 +7,7 @@ const { tellMinutes } = require('../voix/durees');
 const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
+const { answer: answerQuestion } = require('../voix/repondre');
 const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
 const Capteur = require('./capteur.model');
@@ -205,6 +206,7 @@ exports.order = async function (wav) {
     }
     const answer = { text, person: person.pseudo, missed: [], isDoorLocked: null, needsPhone: false };
     if (order.type === 'temperature') return { ...answer, done: order.done };
+    if (order.type === 'question') return { ...answer, ...await answerQuestion(order) };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
     if (order.type === 'timer') return { ...answer, ...(order.action === 'set' ? await setTimers(order) : cancelTimers(order.targets)) };
     if (order.type === 'absence') return { ...answer, ...await setAbsence(order.isActive, person._id) };
