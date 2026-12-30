@@ -160,6 +160,26 @@ const TIMER_ORDERS = [
     ['Peux-tu éteindre le salon dans quarante-cinq minutes ?', 'pˈø ty etˈɛ̃dʁ lə salˈɔ̃ dɑ̃ kaʁɑ̃tsˈɛ̃k minˈyt?', 'minuterie:45:Salon'],
     ['Annule la minuterie de la bande.', 'anˈyl la minytʁˈi də la bˈɑ̃d.', 'annuler:bande'],
 ];
+// Demander sans rien changer. L'effet : `question:<sujet>:<lampes ou pièces>:<ce qui est demandé>`.
+const QUESTIONS = [
+    ['Qu’est-ce qui est allumé ?', 'kɛs ki ɛt alymˈe?', 'question:lamps::'],
+    ['Quelles lumières sont allumées ?', 'kˈɛl lymjˈɛʁ sɔ̃t alymˈe?', 'question:lamps::'],
+    ['Qu’est-ce qui est allumé dans le salon ?', 'kɛs ki ɛt alymˈe dɑ̃ lə salˈɔ̃?', 'question:lamps:Salon:'],
+    ['Est-ce que tout est éteint ?', 'ɛs kə tˈut ɛt etˈɛ̃?', 'question:lamps::off'],
+    ['Est-ce que le chevet est allumé ?', 'ɛs kə lə ʃəvˈɛ ɛt alymˈe?', 'question:lamps:chevet:on'],
+    ['Est-ce que la chambre est allumée ?', 'ɛs kə la ʃˈɑ̃bʁ ɛt alymˈe?', 'question:lamps:Chambre:on'],
+    ['Est-ce que la porte est verrouillée ?', 'ɛs kə la pˈɔʁt ɛ vɛʁujˈe?', 'question:door::locked'],
+    ['Est-ce que la porte est fermée ?', 'ɛs kə la pˈɔʁt ɛ fɛʁmˈe?', 'question:door::locked'],
+    ['Est-ce que la porte est ouverte ?', 'ɛs kə la pˈɔʁt ɛt uvˈɛʁt?', 'question:door::open'],
+    ['Combien de temps reste-t-il à la minuterie ?', 'kɔ̃bjˈɛ̃ də tˈɑ̃ ʁɛst tˈil a la minytʁˈi?', 'question:timers::'],
+    ['Combien de temps il reste ?', 'kɔ̃bjˈɛ̃ də tˈɑ̃ il ʁˈɛst?', 'question:timers::'],
+    ['Dans combien de temps le salon s’éteint ?', 'dɑ̃ kɔ̃bjˈɛ̃ də tˈɑ̃ lə salˈɔ̃ setˈɛ̃?', 'question:timers:Salon:'],
+    // Jamais écoutées pendant la mise au point.
+    ['La porte est-elle verrouillée ?', 'la pˈɔʁt ɛt ɛl vɛʁujˈe?', 'question:door::locked'],
+    ['Quelles lampes sont allumées dans la chambre ?', 'kˈɛl lˈɑ̃p sɔ̃t alymˈe dɑ̃ la ʃˈɑ̃bʁ?', 'question:lamps:Chambre:'],
+    ['Est-ce que la bande est éteinte ?', 'ɛs kə la bˈɑ̃d ɛt etˈɛ̃t?', 'question:lamps:bande:off'],
+    ['Il reste combien de temps à la minuterie du salon ?', 'il ʁˈɛst kɔ̃bjˈɛ̃ də tˈɑ̃ a la minytʁˈi dy salˈɔ̃?', 'question:timers:Salon:'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -194,6 +214,10 @@ const TRAPS = [
     ['Éteins la cuisine dans une heure.', 'etˈɛ̃ la kɥizˈin dɑ̃z yn ˈœʁ.'], ['Je suis dans le salon dans dix minutes.', 'ʒə sɥi dɑ̃ lə salˈɔ̃ dɑ̃ dˈi minˈyt.'],
     ['N’annule pas la minuterie.', 'nanˈyl pa la minytʁˈi.'], ['Annule l’alarme.', 'anˈyl lalˈaʁm.'], ['Lance la minuterie.', 'lˈɑ̃s la minytʁˈi.'],
     ['J’ai annulé la minuterie.', 'ʒe anylˈe la minytʁˈi.'], ['Annule le rendez-vous.', 'anˈyl lə ʁɑ̃devˈu.'], ['Encore dix minutes.', 'ɑ̃kˈɔʁ dˈi minˈyt.'],
+    ['La porte est fermée.', 'la pˈɔʁt ɛ fɛʁmˈe.'], ['La porte est verrouillée.', 'la pˈɔʁt ɛ vɛʁujˈe.'], ['J’ai fermé la porte.', 'ʒe fɛʁmˈe la pˈɔʁt.'],
+    ['Le chevet est allumé.', 'lə ʃəvˈɛ ɛt alymˈe.'], ['Les lumières sont allumées.', 'le lymjˈɛʁ sɔ̃t alymˈe.'], ['La bande est éteinte.', 'la bˈɑ̃d ɛt etˈɛ̃t.'], ['Tout est éteint.', 'tˈut ɛt etˈɛ̃.'],
+    ['J’ai éteint le chevet.', 'ʒe etˈɛ̃ lə ʃəvˈɛ.'], ['Est-ce que la télé est allumée ?', 'ɛs kə la telˈe ɛt alymˈe?'], ['Est-ce que la fenêtre est ouverte ?', 'ɛs kə la fənˈɛtʁ ɛt uvˈɛʁt?'],
+    ['Est-ce que la porte du garage est fermée ?', 'ɛs kə la pˈɔʁt dy ɡaʁˈaʒ ɛ fɛʁmˈe?'], ['Combien de temps dure le film ?', 'kɔ̃bjˈɛ̃ də tˈɑ̃ dˈyʁ lə fˈilm?'], ['Est-ce que la banque est fermée ?', 'ɛs kə la bˈɑ̃k ɛ fɛʁmˈe?'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -340,6 +364,10 @@ function effect(order) {
         const targets = Array.isArray(order.targets) ? order.targets.map(({ lamp, room }) => room ?? lamp.id).join() : order.targets ?? 'la seule';
         return order.action === 'set' ? `minuterie:${order.minutes}:${targets}` : `annuler:${targets}`;
     }
+    if (order.type === 'question') {
+        const targets = order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? '';
+        return `question:${order.about}:${targets}:${order.asked ?? ''}`;
+    }
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
 }
 const toEffect = (expected) => typeof expected === 'string' ? expected
@@ -387,8 +415,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, asked, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -407,6 +435,7 @@ async function main() {
     report('Les pièces', inRooms);
     report('Le robot, le départ, le retour et la température', inHouse);
     report('Les minuteries', timed);
+    report('Les questions', asked);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -440,4 +469,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };

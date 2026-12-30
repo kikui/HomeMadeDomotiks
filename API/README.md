@@ -397,7 +397,8 @@ Ce qui se dit :
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
 - le robot : « lance l'aspirateur », « arrête l'aspirateur », « renvoie l'aspirateur à sa base », « fais le ménage » ;
 - partir et revenir : « je m'en vais », « on s'en va », « active le mode absence » ; « je suis rentré », « désactive le mode absence », comme les boutons de la page Règles ;
-- la température : « quelle est la température du salon ? », « il fait combien dans la chambre ? », « quelle est la température de la maison ? ».
+- la température : « quelle est la température du salon ? », « il fait combien dans la chambre ? », « quelle est la température de la maison ? » ;
+- demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -410,6 +411,9 @@ allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. �
 Un temps choisi ne sert qu'à éteindre une lampe ou une pièce, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
 par le verbe, ou par la durée puis le verbe : « le salon s'éteint dans dix minutes » ne fait rien, « éteins tout dans dix minutes » demande quoi, « à dix heures » n'est pas une durée.
 Un temps mal entendu (« dans une lame ») n'éteint jamais tout de suite : la phrase est à redire. « Annule la minuterie », s'il y en a plusieurs, demande laquelle.
+
+Une question commence comme une question (« est-ce que… », « quelles lampes… », « la porte est-elle… ») : le ton ne s'entend pas dans le texte, donc « le chevet est allumé » ou « la porte est fermée » ne
+font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la carte ne répond plus est citée à part, son état inconnu. Une question mal entendue ne devient jamais un ordre.
 
 Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
 l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
@@ -426,16 +430,23 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | vraies personnes, 8 phrases d'aspirateur | 100 % (8) | 0 | 0 |
 | voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 91 % (251) | 9 % (25) | 0 |
 | dont la porte, 48 ordres | 96 % (46) | 4 % (2) | 0 |
-| voix de synthèse, 252 ordres dits autrement | 91 % (230) | 9 % (22) | 0 |
+| voix de synthèse, 252 ordres dits autrement | 87 % (218) | 13 % (34) | 0 |
 | voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 91 % (109) | 9 % (11) | 0 |
-| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
-| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 88 % (169) | 12 % (23) | 0 |
+| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 87 % (209) | 13 % (31) | 0 |
+| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
+| voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 92 % (177) | 8 % (15) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 348 phrases pièges (« éteins la radio », « il était dans le salon », « le salon s'éteint dans dix minutes ») | | 348 | 0 |
+| voix de synthèse, 400 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée ») | | 400 | 0 |
 
 Les 1 915 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
-Ces chiffres viennent de sons neufs. Les pièces donnaient 116 bons ordres avec les sons d'avant : le code d'avant refuse les mêmes 11 phrases. Aucune minuterie n'a pris une autre
+Ces chiffres viennent de sons neufs. Avant les questions, d'autres sons des mêmes ordres en donnaient 970 bons sur 1 080, ici 957 : sur ces sons-ci, le code d'avant en comprend exactement
+autant dans chaque ligne. Quatre des seize questions n'avaient jamais été écoutées pendant la mise au point : 35 bonnes réponses sur 48 (173 sur 192 en tout), avant d'accepter « mallumées » pour « allumées ».
+
+Demander ne change plus rien : « est-ce que la porte est verrouillée ? » la verrouillait, « est-ce que le chevet est allumé ? » l'allumait, et « j'ai éteint le chevet » (entendu « j'éteins le chevet »)
+l'éteignait. Ces constats sont maintenant dans les phrases pièges.
+
+Aucune minuterie n'a pris une autre
 durée que celle dite, ni éteint tout de suite, y compris sur 56 ordres aux durées voisines (six et dix minutes, deux et douze heures : 50 compris, 6 à redire). Quatre des seize phrases de minuterie
 n'avaient jamais été écoutées pendant la mise au point : 42 bons ordres sur 48.
 
