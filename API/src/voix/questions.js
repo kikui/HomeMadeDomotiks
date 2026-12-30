@@ -55,13 +55,13 @@ const DOOR_ASKED = [
 const TIMER = 'min(?:ui?)?teries?';
 const TIME = '(?:temps|minutes?)';
 const LEFT = `(?:combien(?: de ${TIME})?(?: est ce qu)? (?:il )?(?:me |nous )?reste(?:nt)?(?: t)?(?: il)?|il (?:me |nous )?reste(?: encore)? combien(?: de ${TIME})?)(?: encore)?`;
-// « S'éteint » s'entend « s'était » ou « c'était ».
-const GOES_OFF = '(?:[sc] etait|(?:ne )?s (?:eteint|eteigne|eteignent|eteins|eteindra|eteindre)|va s eteindre|soit eteinte?)(?:(?: t)? (?:il|ele))?';
+// « S'éteint » s'entend « s'était » ou « c'était ». Un appareil « s'arrête ».
+const GOES_OFF = '(?:[sc] etait|(?:ne )?s (?:eteint|eteigne|eteignent|eteins|eteindra|eteindre|arete(?:nt|ra)?)|va s (?:eteindre|areter)|soit eteinte?)(?:(?: t)? (?:il|ele))?';
 const TIMERS = [
     whole(START, LEFT, `(?: (?:a|sur|pour|avant la fin de) (?:la|ma|cete|les|mes|le) ${TIMER})?`, PLACE, NOW),
     whole(START, LEFT, `(?: (?:avant que?|pour que?)) (?<subject>.+?) ${GOES_OFF}`, NOW),
     whole(START, `(?:dans )?combien de ${TIME} (?:avant que? )?(?:est ce que? )?(?<subject>.+?) ${GOES_OFF}`, NOW),
-    whole(START, `(?:(?:dans )?combien de ${TIME}|quand) (?:est ce que? )?s etein(?:t|s|dra) (?<subject>.+?)`, NOW),
+    whole(START, `(?:(?:dans )?combien de ${TIME}|quand) (?:est ce que? )?s (?:etein(?:t|s|dra)|arete(?:ra)?) (?<subject>.+?)`, NOW),
     whole(START, `quand (?:est ce que? )?(?<subject>.+?) ${GOES_OFF}`, NOW),
     whole(START, `(?:ou en est|ou en sont) (?:la|ma|les|mes) ${TIMER}`, PLACE, NOW),
     whole(START, `(?:est ce qu il y a|y a t il) (?:encore )?(?:une|des) ${TIMER}(?: en cours)?`, PLACE, NOW),
@@ -307,7 +307,14 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null, r
     };
     // Les minuteries d'abord : « combien de temps il reste » n'est pas une lampe.
     const timers = matchOne(TIMERS, sentence);
-    if (timers) return about(timers, { about: 'timers' });
+    if (timers) {
+        const { subject, place } = timers.groups ?? {};
+        const said = [subject, place].filter(Boolean).join(' ');
+        const plugs = said ? readPlugs(said) : null;
+        if (plugs?.type === 'refused') return plugs;
+        if (plugs) return { type: 'question', about: 'timers', targets: plugs.map(({ card, id }) => ({ lamp: null, room: null, plug: { card, id } })) };
+        return about(timers, { about: 'timers' });
+    }
     const lit = matchOne(LIT, sentence);
     if (lit) return about(lit, { about: 'lamps', asked: null, isEvery: false, withPlugs: asksAll(sentence) });
     const anyLit = matchOne(ANY_LIT, sentence);

@@ -1,4 +1,4 @@
-// Les minuteries : éteindre une lampe ou une pièce au bout d'un temps choisi. Avec une base et de vraies cartes simulées ; seule l'heure est simulée.
+// Les minuteries : éteindre une lampe, une pièce ou une prise au bout d'un temps choisi. Avec une base et de vraies cartes simulées ; seule l'heure est simulée.
 const { test, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -11,17 +11,21 @@ const KEY = crypto.randomBytes(32).toString('hex');
 process.env.TOKEN_SECRET = SECRET;
 process.env.CARD_KEY = KEY;
 const app = require('../src/app');
+const Air = require('../src/models/air.model');
+const Capteur = require('../src/models/capteur.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const Minuterie = require('../src/models/minuterie.model');
+const Prise = require('../src/models/prise.model');
 const User = require('../src/models/user.model');
-const { SimulatedCard } = require('../scripts/carte-simulee');
+const { SimulatedCard, PLUGS } = require('../scripts/carte-simulee');
 
 const SECONDE = 1000;
 const MINUTE = 60 * SECONDE;
 const MIDI = Date.parse('2030-01-15T11:00:00Z');
 const PLAFOND = { card: 'demo', id: 'plafond' };
 const BANDE = { card: 'demo', id: 'bande' };
+const VENTILATEUR = { card: 'demo', id: 'ventilateur' };
 
 let mongo, server, url, carte, cartes;
 User.trust({ x: false });
@@ -45,7 +49,8 @@ after(async () => {
 beforeEach(async () => {
     mock.timers.setTime(MIDI);
     Lumos.clear();
-    await Promise.all([Minuterie.clear(), Journal.clear()]);
+    Prise.clear();
+    await Promise.all([Minuterie, Journal, Air, Capteur].map((modele) => modele.clear()));
     carte = new SimulatedCard({ url, key: KEY, id: 'demo' });
     cartes = [carte];
     for (const { id } of carte.lamps) carte.press(id);
@@ -77,14 +82,15 @@ async function passer(duree = SECONDE) {
 }
 // Le serveur redémarre : il ne garde que la base.
 async function redemarrer() {
-    await Minuterie.flush();
+    await Promise.all([Minuterie.flush(), Air.flush()]);
     Lumos.clear();
-    await Minuterie.load();
+    Prise.clear();
+    await Promise.all([Minuterie.load(), Air.load()]);
 }
 
 test('une lampe : le temps qui reste se lit avec les lampes, puis elle seule s’éteint', async () => {
     const minuterie = await creer({ lamp: PLAFOND, minutes: 30 });
-    assert.deepEqual(minuterie, { id: minuterie.id, lamp: PLAFOND, room: null, minutesLeft: 30 });
+    assert.deepEqual(minuterie, { id: minuterie.id, lamp: PLAFOND, room: null, plug: null, minutesLeft: 30 });
     assert.deepEqual(await lister(), [minuterie]);
     await passer(29 * MINUTE + SECONDE);
     assert.equal((await lister())[0].minutesLeft, 1);
@@ -260,4 +266,187 @@ test('refus : connexion, demande mal formée, lampe inconnue, éteinte ou hors l
     const res = await appeler('POST', '/minuteries', { lamp: BANDE, minutes: 5 });
     assert.deepEqual([res.status, (await res.json()).message], [409, 'Carte hors ligne']);
     assert.equal(await enBase(), 1);
+});
+
+// ---- Les prises : le ventilateur tourne, sur la même carte que les lampes ou sur la sienne.
+const enMarche = () => cartes.flatMap(({ plugs }) => plugs).filter((p) => p.isActive).map(({ id }) => id);
+const basculer = (isActive) => appeler('PUT', '/prises/demo/ventilateur', { isActive });
+// Comme passer(), avec les règles d'air qui tournent juste après, comme dans horloge.js.
+async function vivre(duree = SECONDE, estBranchee = true) {
+    mock.timers.tick(duree);
+    if (estBranchee) await carte.sync();
+    Minuterie.run();
+    await Air.run(false);
+    for (let i = 0; estBranchee && i < 2; i++) await carte.sync();
+}
+async function ventiler({ sensors } = {}) {
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS, sensors });
+    cartes = [carte];
+    for (const { id } of carte.lamps) carte.press(id);
+    carte.press('ventilateur');
+    await carte.sync();
+    await vivre();
+}
+
+test('une prise : elle seule s’arrête, à l’heure dite, et une seule ligne au journal', async () => {
+    await ventiler();
+    carte.press('deshumidificateur');
+    const minuterie = await creer({ plug: VENTILATEUR, minutes: 30 });
+    assert.deepEqual(minuterie, { id: minuterie.id, lamp: null, room: null, plug: VENTILATEUR, minutesLeft: 30 });
+    assert.deepEqual(await lister(), [minuterie]);
+    await vivre(29 * MINUTE);
+    assert.deepEqual(enMarche(), ['ventilateur', 'deshumidificateur']);
+    for (let i = 0; i < 65; i++) await vivre();
+    assert.deepEqual(enMarche(), ['deshumidificateur']);
+    assert.equal(allumees().length, 3);
+    assert.deepEqual(await lister(), []);
+    await Minuterie.flush();
+    assert.equal(await enBase(), 0);
+    assert.deepEqual(await lignes(), [['Éteint : Ventilateur', 'Minuterie de 30 min', null]]);
+    // Rallumé ensuite, il le reste.
+    carte.press('ventilateur');
+    for (let i = 0; i < 5; i++) await vivre(MINUTE);
+    assert.ok(enMarche().includes('ventilateur'));
+});
+
+test('la minuterie d’une pièce ne touche pas à ses prises, et celle d’une prise ne se confond pas avec une lampe du même identifiant', async () => {
+    await ventiler();
+    carte.lamps.push({ id: 'ventilateur', name: 'Lampe du ventilateur', room: 'Salon', isActive: true });
+    await vivre();
+    await creer({ plug: VENTILATEUR, minutes: 60 });
+    await creer({ lamp: VENTILATEUR, minutes: 90 });
+    await creer({ room: 'Salon', minutes: 1 });
+    assert.equal((await lister()).length, 3);
+    await creer({ plug: VENTILATEUR, minutes: 40 });
+    assert.deepEqual((await lister()).map(({ minutesLeft }) => minutesLeft), [90, 1, 40], 'la dernière remplace celle de la prise');
+    await vivre(MINUTE);
+    await vivre();
+    assert.deepEqual([allumees(), enMarche()], [['chevet'], ['ventilateur']]);
+    assert.deepEqual((await lister()).map(({ plug }) => plug), [VENTILATEUR]);
+});
+
+test('prise arrêtée ou annulée avant l’heure : rien ne l’arrête plus ensuite', async () => {
+    await ventiler();
+    await creer({ plug: VENTILATEUR, minutes: 10 });
+    carte.press('ventilateur');
+    await vivre();
+    assert.deepEqual(await lister(), []);
+    carte.press('ventilateur');
+    await vivre();
+    const { id } = await creer({ plug: VENTILATEUR, minutes: 5 });
+    assert.equal((await appeler('DELETE', `/minuteries/${id}`)).status, 204);
+    await redemarrer();
+    for (let i = 0; i < 12; i++) await vivre(MINUTE);
+    assert.deepEqual(enMarche(), ['ventilateur']);
+    assert.deepEqual(await lignes(), []);
+});
+
+test('un arrêt demandé à la main mais perdu en route ne fait pas partir la minuterie de la prise', async () => {
+    await ventiler();
+    await creer({ plug: VENTILATEUR, minutes: 5 });
+    assert.equal((await basculer(false)).status, 202);
+    // La carte se tait avant d'avoir pris l'ordre, qui expire.
+    for (let i = 0; i < 10; i++) await vivre(SECONDE, false);
+    await vivre();
+    assert.deepEqual([enMarche(), (await lister()).length], [['ventilateur'], 1]);
+    await vivre(5 * MINUTE);
+    assert.deepEqual(enMarche(), []);
+});
+
+test('prise : l’ordre d’arrêt se perd avec la carte, il repart à son retour, sans autre ligne au journal', async () => {
+    await ventiler();
+    await creer({ plug: VENTILATEUR, minutes: 5 });
+    await vivre(5 * MINUTE - 2 * SECONDE);
+    // La carte vient de parler ; l'ordre part, elle ne le prend jamais.
+    await vivre(2 * SECONDE, false);
+    assert.deepEqual(Prise.findAll()[0].wanted, { isActive: false });
+    for (let i = 0; i < 60; i++) await vivre(SECONDE, false);
+    assert.deepEqual(enMarche(), ['ventilateur']);
+    assert.equal((await lister())[0].minutesLeft, 0);
+    await vivre();
+    assert.deepEqual(enMarche(), []);
+    await vivre();
+    assert.deepEqual(await lister(), []);
+    assert.deepEqual(await lignes(), [['Éteint : Ventilateur', 'Minuterie de 5 min', null]]);
+});
+
+test('prise rallumée pendant l’arrêt : elle est à qui l’a demandée', async () => {
+    await ventiler();
+    await creer({ plug: VENTILATEUR, minutes: 1 });
+    await vivre(MINUTE, false);
+    await carte.sync();
+    Minuterie.run();
+    assert.equal((await basculer(true)).status, 202);
+    for (let i = 0; i < 10; i++) await vivre();
+    assert.deepEqual([enMarche(), await lister()], [['ventilateur'], []]);
+});
+
+test('prise, redémarrage : le temps continue, et elle s’arrête même si l’API était arrêtée à l’heure dite', async () => {
+    await ventiler();
+    await creer({ plug: VENTILATEUR, minutes: 30 });
+    await redemarrer();
+    assert.deepEqual((await lister()).map(({ plug, minutesLeft }) => [plug, minutesLeft]), [[VENTILATEUR, 30]]);
+    mock.timers.tick(38 * MINUTE);
+    await redemarrer();
+    // La carte ne revient qu'une minute après.
+    for (let i = 0; i < 60; i++) await vivre(SECONDE, false);
+    assert.equal((await lister()).length, 1);
+    await vivre();
+    await vivre();
+    assert.deepEqual([enMarche(), await lister()], [[], []]);
+});
+
+test('prise, carte muette plus de dix minutes : elle tourne encore, et le journal le dit une fois', async () => {
+    await ventiler();
+    await creer({ plug: VENTILATEUR, minutes: 1 });
+    for (let i = 0; i < 12; i++) await vivre(MINUTE, false);
+    for (let i = 0; i < 5; i++) await vivre();
+    assert.deepEqual([enMarche(), await lister()], [['ventilateur'], []]);
+    assert.deepEqual(await lignes(), [['Pas éteint : Ventilateur', 'Minuterie de 1 min', "Carte hors ligne ou serveur arrêté à l'heure dite"]]);
+});
+
+test('prise lancée par une règle : arrêtée à l’heure, la règle ne la relance pas tant que la pièce n’est pas redescendue', async () => {
+    let temperature = 28;
+    await ventiler({ sensors: [{ id: 'salon', room: 'Salon', read: () => ({ temperature }) }] });
+    carte.press('ventilateur');
+    await vivre();
+    await Air.create({ sensor: { card: 'demo', id: 'salon' }, plug: VENTILATEUR, measure: 'temperature', above: 26 });
+    const passerMinutes = async (minutes) => { for (let i = 0; i < 20 * minutes; i++) await vivre(3 * SECONDE); };
+    await passerMinutes(2);
+    assert.deepEqual(enMarche(), ['ventilateur']);
+    await creer({ plug: VENTILATEUR, minutes: 5 });
+    await passerMinutes(6);
+    assert.deepEqual([enMarche(), await lister()], [[], []]);
+    await redemarrer();
+    await passerMinutes(10);
+    assert.deepEqual(enMarche(), []);
+    temperature = 22;
+    await passerMinutes(3);
+    temperature = 28;
+    await passerMinutes(3);
+    assert.deepEqual(enMarche(), ['ventilateur']);
+});
+
+test('prise, refus : mal formée, inconnue, à l’arrêt, hors ligne, ou deux cibles', async () => {
+    await ventiler();
+    const refus = async (corps) => {
+        const res = await appeler('POST', '/minuteries', { minutes: 5, ...corps });
+        return [res.status, (await res.json()).message];
+    };
+    for (const corps of [{ plug: 'ventilateur' }, { plug: { card: 'demo' } }, { plug: { card: 'demo', id: { $ne: 1 } } }, { plug: VENTILATEUR, room: 'Salon' }, { plug: VENTILATEUR, lamp: PLAFOND }]) {
+        assert.equal((await refus(corps))[0], 400, JSON.stringify(corps));
+    }
+    assert.deepEqual(await refus({ plug: PLAFOND }), [404, 'Prise inconnue']);
+    assert.deepEqual(await refus({ plug: { card: 'demo', id: 'deshumidificateur' } }), [409, 'Déjà éteint']);
+    mock.timers.tick(MINUTE);
+    assert.deepEqual(await refus({ plug: VENTILATEUR }), [409, 'Carte hors ligne']);
+    assert.equal(await enBase(), 0);
+});
+
+test('une minuterie écrite par la version d’avant, sans prise, est relue et suivie', async () => {
+    await mongoose.connection.collection('minuteries').insertOne({ lamp: PLAFOND, room: null, minutes: 5, at: new Date(MIDI + 5 * MINUTE) });
+    await redemarrer();
+    assert.deepEqual((await lister()).map(({ lamp, plug }) => [lamp, plug]), [[PLAFOND, null]]);
+    await passer(5 * MINUTE);
+    assert.deepEqual(allumees(), ['chevet', 'bande']);
 });

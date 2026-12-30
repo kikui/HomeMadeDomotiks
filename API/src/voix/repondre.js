@@ -11,7 +11,7 @@ const { tellAlerts, tellDevice } = require('./signaler');
 // Une lampe ou une prise.
 const isOn = ({ wanted, isActive }) => wanted?.isActive ?? isActive;
 const isSame = (lamp, target) => (target.room === null ? lamp.card === target.lamp.card && lamp.id === target.lamp.id : Lumos.isInRoom(lamp, target.room));
-const nameOf = ({ lamp, room }) => room ?? Lumos.nameOf(lamp);
+const { nameOf } = Minuterie;
 const namesOf = (targets) => [...new Set(targets.map(nameOf))].join(', ');
 // Pour toute la maison (targets null), la pièce aide à trouver l'appareil.
 const tellDevices = (list, targets) => list.map(({ name, room }) => (targets === null && room ? `${name} (${room})` : name)).join(', ');
@@ -85,9 +85,11 @@ async function tellDoor({ asked }) {
 function tellTimers({ targets }) {
     const running = Minuterie.findAll();
     if (running.length === 0) return 'Aucune minuterie en cours.';
-    // Une lampe s'éteint aussi avec sa pièce, et une pièce contient ses lampes.
+    // Une lampe s'éteint aussi avec sa pièce, et une pièce contient ses lampes. Une prise s'arrête seule, mais la pièce demandée la contient aussi.
     const lamps = Lumos.findAll();
-    const touches = (timer, target) => Minuterie.isSameTarget(timer, target) || lamps.some((lamp) => isSame(lamp, timer) && isSame(lamp, target));
+    const isPlugIn = ({ plug }, { room }) => Boolean(plug && room) && Prise.findAll().some((known) => known.card === plug.card && known.id === plug.id && Lumos.isInRoom(known, room));
+    const touches = (timer, target) => Minuterie.isSameTarget(timer, target) || isPlugIn(timer, target)
+        || (!timer.plug && !target.plug && lamps.some((lamp) => isSame(lamp, timer) && isSame(lamp, target)));
     const chosen = running.filter((timer) => targets === null || targets.some((target) => touches(timer, target)));
     const tell = (timers) => timers.map((timer) =>
         `${nameOf(timer)} : ${timer.minutesLeft > 0 ? `s'éteint dans ${tellMinutes(timer.minutesLeft)}` : "l'heure est passée, la carte ne répond pas"}`).join(' ; ');

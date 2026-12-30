@@ -5,7 +5,7 @@ const Lumos = require('./lumos.model');
 
 const MAX_PLUGS = 16;
 // Comme pour une lampe : un ordre jamais confirmé est oublié, un appareil ne démarre pas seul au retour d'une carte.
-const ORDER_LIFETIME_MS = 5000;
+const ORDER_LIFETIME_MS = exports.ORDER_LIFETIME_MS = 5000;
 // Ce qu'une prise peut porter, et les mesures qui peuvent la lancer. Jamais un chauffage : allumé sans personne, il peut mettre le feu.
 // Un déshumidificateur réchauffe la pièce : une pièce trop chaude ne le lance pas.
 const KINDS = exports.KINDS = {
@@ -58,6 +58,9 @@ exports.record = function (card, plugs) {
 };
 
 exports.findAll = () => [...cards].flatMap(([card, plugs]) => [...plugs].map(([id, plug]) => toPrise(card, id, plug)));
+
+// Son nom, même si sa carte ne l'annonce plus.
+exports.nameOf = ({ card, id }) => cards.get(card)?.get(id)?.name ?? `${id} (carte ${card})`;
 
 exports.howOf = ({ card, id }) => cards.get(card)?.get(id)?.how ?? null;
 

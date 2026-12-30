@@ -143,10 +143,10 @@ async function setAbsence(isActive, user) {
     return { done: 'Mode absence activé : tout s’éteint et la porte se verrouille.', missed, isDoorLocked: doorProblem ? false : null };
 }
 
-const nameOf = ({ lamp, room }) => room ?? Lumos.nameOf(lamp);
+const { nameOf } = Minuterie;
 const namesOf = (targets) => [...new Set(targets.map(nameOf))].join(', ');
 
-// Une minuterie par lampe ou pièce dite ; celle qui ne peut pas (déjà éteinte, hors ligne) n'empêche pas les autres.
+// Une minuterie par lampe, pièce ou prise dite ; celle qui ne peut pas (déjà éteinte, hors ligne) n'empêche pas les autres.
 async function setTimers({ minutes, targets }) {
     if (minutes > Minuterie.MAX_MINUTES) fail(422, `${tellMinutes(minutes)} : une minuterie va jusqu'à ${tellMinutes(Minuterie.MAX_MINUTES)}.`);
     const kept = [];

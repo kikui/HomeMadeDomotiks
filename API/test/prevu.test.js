@@ -102,7 +102,7 @@ test('horaires, réveils, minuteries et pauses, dans l’ordre, avec de quoi les
     await Minuterie.create({ lamp: PLAFOND, minutes: 90 });
     await Pause.start('Salon', 180, {});
     assert.deepEqual(await lire(), { today: '2030-01-15', isAway: false, events: [
-        { kind: 'minuterie', day: '2030-01-15', time: '13:30', state: 'planned', lamp: PLAFOND, room: null },
+        { kind: 'minuterie', day: '2030-01-15', time: '13:30', state: 'planned', lamp: PLAFOND, room: null, plug: null },
         { kind: 'pause', day: '2030-01-15', time: '15:00', state: 'planned', room: 'Salon' },
         { ...bonneNuit, day: '2030-01-15', on: '2030-01-15' },
         { kind: 'reveil', day: '2030-01-16', time: '06:30', state: 'planned', id: reveil, on: '2030-01-16', lamp: BANDE, brightness: 80, until: '07:00' },

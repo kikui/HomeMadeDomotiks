@@ -303,8 +303,9 @@ function doubtRooms(words, { rooms, named, isName, verbs, color, level, percent 
     return null;
 }
 
-// Ce que la minuterie éteint, comme Minuterie.create() l'attend : { lamp, room }, l'un des deux null.
+// Ce que la minuterie éteint, comme Minuterie.create() l'attend : { lamp, room }, l'un des deux null, ou { lamp: null, room: null, plug }.
 const lampTarget = ({ card, id }) => ({ lamp: { card, id }, room: null });
+const plugTarget = ({ card, id }) => ({ lamp: null, room: null, plug: { card, id } });
 // Une pièce que deux cartes écrivent autrement (« Chambre », « chambres ») : une cible par écriture.
 const roomTargets = (rooms) => rooms.flatMap(({ lamps }) => [...new Map(lamps.map(({ room }) => [room.trim().toLocaleLowerCase('fr'), room])).values()])
     .map((room) => ({ lamp: null, room }));
@@ -313,7 +314,9 @@ const TIMER_EXAMPLE = '« éteins le salon dans 30 minutes »';
 // Après les politesses, le verbe d'abord : « le salon s'éteint dans dix minutes » ou « j'éteins… » n'est pas un ordre.
 const POLITE = new RegExp(`^${BEFORE}(?:l )?`);
 const POLITE_END = new RegExp(`${AFTER}$`);
-const startsWithOff = (sentence) => VERBS[0][1].test(sentence.replace(POLITE, '').split(' ')[0]);
+// « Arrête » ne vaut que pour une prise ; pour une lampe, read() refuse ce mot.
+const isOff = (word) => VERBS[0][1].test(word) || /^(?:arete[rsz]?|stope[rsz]?|stop)$/.test(word);
+const startsWithOff = (sentence) => isOff(sentence.replace(POLITE, '').split(' ')[0]);
 
 // « Éteins le salon dans 30 minutes » : l'ordre sans sa durée, compris comme les autres. Rend null si aucune durée n'est dite.
 function findDelayedOff(text, house) {
@@ -325,17 +328,18 @@ function findDelayedOff(text, house) {
     const [before, after] = [words.slice(0, at).join(' '), words.slice(end).join(' ')];
     // Au début, à la fin, ou juste après le verbe ; ailleurs, on ne sait pas ce qui attend (« éteins le salon dans dix minutes et la chambre »).
     const isWellPlaced = ` ${after}`.replace(POLITE_END, '').trim() === '' || `${before} `.replace(POLITE, '').trim() === ''
-        || VERBS[0][1].test(before.replace(POLITE, ''));
+        || isOff(before.replace(POLITE, ''));
     const raw = rawWordsOf(text);
     const sentence = [...raw.slice(0, at), ...raw.slice(end)].join(' ');
     const order = readCorrected(sentence, house, startsWithOff);
     // Un « n'éteins pas » entendu ne se perd pas en réécoutant.
     const plain = order ?? read(sentence, house);
     if (plain.isFinal) return plain;
-    if (!isWellPlaced || !order || (order.type !== 'refused' && order.type !== 'lamps')) {
-        return refuse(`Au bout d'un temps choisi, je ne sais qu'éteindre une lampe ou une pièce : ${TIMER_EXAMPLE}.`);
+    if (!isWellPlaced || !order || !['refused', 'lamps', 'plugs'].includes(order.type)) {
+        return refuse(`Au bout d'un temps choisi, je ne sais qu'éteindre une lampe, une pièce ou une prise : ${TIMER_EXAMPLE}.`);
     }
     if (order.type === 'refused') return order;
+    if (order.type === 'plugs') return { type: 'timer', action: 'set', minutes, targets: order.orders.map(plugTarget) };
     if (order.targets.length === 0) return refuse(`Éteindre quoi ? Une minuterie veut une lampe ou une pièce : ${TIMER_EXAMPLE}.`);
     return { type: 'timer', action: 'set', minutes, targets: order.targets };
 }
@@ -345,7 +349,7 @@ const CANCEL = new RegExp(`^${BEFORE}(?:anule[rsz]?|anul?|a nu|arete[rsz]?|stope
     + `(?:(?:la|ma|cete) minui?terie(?: (?<target>.+))?|(?<all>(?:toutes )?(?:les|mes) minui?teries?))$`);
 const TO_TARGET = list('de du d des la le les l et dans sur pour lampe lampes lumiere lumieres');
 
-function findCancel(text, { lamps }) {
+function findCancel(text, { lamps, plugs }) {
     const said = CANCEL.exec(wordsOf(text).join(' ').replace(POLITE_END, ''));
     // « Annulé la minuterie » : c'est fait, pas à faire.
     if (!said || rawWordsOf(text).some((word) => /é(e?s?)$/.test(word.normalize('NFC')))) return null;
@@ -353,8 +357,11 @@ function findCancel(text, { lamps }) {
     if (all) return { type: 'timer', action: 'cancel', targets: 'all' };
     if (!target) return { type: 'timer', action: 'cancel', targets: null };
 
+    const named = readPlugs(target, { plugs, lamps }, { isOrder: true });
+    if (named?.type === 'refused') return named;
+    if (named) return { type: 'timer', action: 'cancel', targets: named.map(plugTarget) };
     const found = readTargets(target.split(' '), lamps);
-    if (found === null) return refuse(`Quelle minuterie ? Dites la pièce ou la lampe (« ${target} » entendu).`);
+    if (found === null) return refuse(`Quelle minuterie ? Dites la pièce, la lampe ou la prise (« ${target} » entendu).`);
     return found.type === 'refused' ? found : { type: 'timer', action: 'cancel', targets: found.targets };
 }
 
@@ -384,7 +391,7 @@ function readAsked(words, lamps) {
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
- * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
+ * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room, plug }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
  * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence, température), findQuestion, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;

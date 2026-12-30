@@ -31,7 +31,7 @@ exports.get = function () {
             ({ at, kind: 'horaire', state: stateOf(at, state), id, on, action, ambiance, moment: time }))),
         ...(isAway ? [] : Reveil.findUntil(end).map(({ at, id, on, lamp, brightness, time, state }) =>
             ({ at, kind: 'reveil', state: state === 'rising' ? stateOf(at, state) : state, id, on, lamp, brightness, until: time }))),
-        ...Minuterie.findUntil(end).map(({ at, lamp, room, isLate }) => ({ at, kind: 'minuterie', state: stateOf(at, isLate ? 'late' : 'planned'), lamp, room })),
+        ...Minuterie.findUntil(end).map(({ at, lamp, room, plug, isLate }) => ({ at, kind: 'minuterie', state: stateOf(at, isLate ? 'late' : 'planned'), lamp, room, plug })),
         ...Pause.findUntil(end).map(({ at, room }) => ({ at, kind: 'pause', state: 'planned', room })),
     ];
     return {

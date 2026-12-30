@@ -56,9 +56,14 @@ function readAll(target, house, options) {
     return found.find(({ type }) => type === 'refused') ?? [...new Set(found.flat())];
 }
 
-// Les prises dont parle une question : [{ card, id }], un refus, ou null.
-exports.readPlugs = function (target, { plugs = [], lamps }) {
-    const found = readAll(target, { plugs, lamps }, { isOrder: false });
+// « La minuterie du ventilateur », « … pour le ventilateur » : ce qui relie le nom au reste.
+const LINK = /(^| et )(?:pour|du|des|de(?= (?:la|l) )|d) /g;
+/**
+ * Les prises dont parle une question, ou une minuterie : [{ card, id }], un refus, ou null.
+ * isOrder : une seule par nom, sinon demander laquelle.
+ */
+exports.readPlugs = function (target, { plugs = [], lamps }, { isOrder = false } = {}) {
+    const found = readAll(target.replace(LINK, '$1'), { plugs, lamps }, { isOrder });
     return Array.isArray(found) ? found.map(({ card, id }) => ({ card, id })) : found;
 };
 
