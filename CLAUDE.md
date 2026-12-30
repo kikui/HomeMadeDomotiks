@@ -163,6 +163,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     (la réponse dit si la maison est vide ou ouverte). Une lampe dont la carte est muette : dire qu'on ne sait pas, jamais « tout est éteint ».
   - Prochain réveil, prochain horaire (« à quelle heure est mon réveil ? ») : les formes sont dans `questions.js` (`findPlanned`), la réponse dans `src/voix/prevoir.js`, d'après `Reveil.findNext` et `Horaire.findNext`, qui
     ne changent rien. Les confusions (« mon rêve », « et je réveille demain ») n'y sont admises que parce qu'une question ne fait rien : ne pas les reprendre dans `reveils.js`. Une question refusée est toujours réécoutée, même `isFinal`.
+  - Alertes (« est-ce que tout va bien ? », « y a-t-il un capteur muet ? ») : les formes sont dans `questions.js` (`ALERTS`, `PARTS` pour un seul genre d'alerte), la réponse dans `src/voix/signaler.js`, d'après `Carte.findAll` et `Alerte.findAll`, comme les pages.
+    « Oui » seulement si tout répond à l'instant : `look()` des deux modèles donne ce qui se tait depuis trop peu pour une alerte. Demander un genre dit aussi les autres alertes. Toute la maison seulement ; une pièce dite est refusée, pas ignorée.
+    « Tout va bien » est un constat, refusé en disant comment le demander. Un genre d'alerte de plus : une ligne dans `PARTS` et dans `NONE`.
   - Réveils (« réveille-moi à 7 heures ») : `src/voix/reveils.js` lit la phrase, l'heure et le jour, sans connaître l'heure qu'il est ; `src/voix/reveiller.js` choisit le jour et la lampe. Une heure mal entendue l'est
     aussi à la seconde écoute (mesuré, quatre écoutes) : régler ou couper n'est donc jamais fait par la voix, seulement proposé (`proposal`), et fait par `confirm` quand la page le rend. Ne pas sauter cette étape.
     Seul « arrête le réveil » agit tout de suite. `isAlarm`, `isNoAlarm` : la seconde écoute ne peut alors donner qu'un réveil, ou que l'annuler.

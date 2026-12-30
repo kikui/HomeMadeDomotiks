@@ -458,7 +458,8 @@ Ce qui se dit :
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? » ;
-- demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? ».
+- demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
+- demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop humide »).
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -489,6 +490,9 @@ font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la ca
 Le prochain réveil et le prochain horaire se disent avec leur jour, leur heure et ce qui se lance : « Prochain réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED. » Un jour mal entendu se voit donc dans la réponse.
 Un réveil coupé ce jour-là est cité comme coupé, avec le suivant ; le mode absence et une carte hors ligne sont dits aussi. « Demain » vaut comme pour régler un réveil : jusqu'à 4 h, c'est le matin qui vient. « J'ai un réveil
 demain » ou « mon réveil est à sept heures » ne demandent rien. Les horaires sont ceux de la maison, pas ceux d'un agenda.
+
+« Est-ce que tout va bien ? » et « y a-t-il une alerte ? » lisent les alertes de `GET /alertes` : « Non, 2 alertes. Carte « haut » : ne répond plus depuis 12 h 01 (Applique). Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). » Une carte ou
+un capteur qui se tait depuis moins de dix minutes n'est pas encore une alerte : la réponse le nomme, au lieu de « oui ». Au-delà de cinq, elle dit combien il en reste. « Tout va bien », sans « est-ce que », ne demande rien, et une pièce dite (« est-ce que tout va bien dans le salon ? ») est refusée : la réponse vaut pour toute la maison.
 
 Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
 l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
