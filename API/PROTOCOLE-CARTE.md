@@ -19,9 +19,9 @@ X-Card-Key: <la clé CARD_KEY de l'API>
   "protocol": 1,
   "card": "salon",
   "lamps": [
-    { "id": "plafond", "name": "Plafonnier", "isActive": false },
-    { "id": "chevet", "name": "Lampe de chevet", "isActive": true },
-    { "id": "bande", "name": "Bande LED", "isActive": true, "color": "#ffb066", "brightness": 60 }
+    { "id": "plafond", "name": "Plafonnier", "room": "Salon", "isActive": false },
+    { "id": "chevet", "name": "Lampe de chevet", "room": "Chambre", "isActive": true },
+    { "id": "bande", "name": "Bande LED", "room": "Salon", "isActive": true, "color": "#ffb066", "brightness": 60 }
   ],
   "sensors": [
     { "id": "salon", "room": "Salon", "presence": true, "temperature": 20.4, "humidity": 45 }
@@ -43,6 +43,7 @@ X-Card-Key: <la clé CARD_KEY de l'API>
 | `lamps` | toutes les lampes de la carte, 16 au plus, `[]` si elle n'en a pas ; une lampe absente du message disparaît de l'API |
 | `lamps[].id` | unique sur la carte, mêmes caractères que `card` |
 | `lamps[].name` | nom montré aux personnes, 1 à 40 caractères, en UTF-8 |
+| `lamps[].room` | facultatif : pièce de la lampe, 1 à 40 caractères, en UTF-8. Les lampes d'une même pièce, même sur deux cartes, se commandent ensemble : écrire son nom partout pareil |
 | `lamps[].isActive` | état réel : `true` allumée, `false` éteinte |
 | `lamps[].color` | seulement si la couleur se règle : `#rrggbb`, en minuscules |
 | `lamps[].brightness` | seulement si l'intensité se règle : entier de 1 à 100, en % ; éteindre, c'est `isActive` |

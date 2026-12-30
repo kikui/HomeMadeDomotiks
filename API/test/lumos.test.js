@@ -64,10 +64,18 @@ test('une carte annonce ses lampes : tout compte connecté les voit', async () =
         assert.equal(res.status, 200);
         assert.equal(res.headers.get('cache-control'), 'no-store');
         assert.deepEqual((await res.json()).lumos, [
-            { card: 'salon', id: 'plafond', name: 'Plafonnier', isActive: false, color: null, brightness: null, wanted: null, isOnline: true },
-            { card: 'salon', id: 'chevet', name: 'Lampe de chevet', isActive: false, color: null, brightness: null, wanted: null, isOnline: true },
-            { card: 'salon', id: 'bande', name: 'Bande LED', isActive: false, color: '#ffb066', brightness: 60, wanted: null, isOnline: true },
+            { card: 'salon', id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false, color: null, brightness: null, wanted: null, isOnline: true },
+            { card: 'salon', id: 'chevet', name: 'Lampe de chevet', room: 'Chambre', isActive: false, color: null, brightness: null, wanted: null, isOnline: true },
+            { card: 'salon', id: 'bande', name: 'Bande LED', room: 'Salon', isActive: false, color: '#ffb066', brightness: 60, wanted: null, isOnline: true },
         ]);
+    }
+});
+
+test('la pièce d’une lampe est facultative, et suit ce que dit la carte', async () => {
+    const bonne = { id: 'plafond', name: 'Plafonnier', isActive: false };
+    for (const [room, attendue] of [[undefined, null], [' Salon ', 'Salon'], ['Cuisine', 'Cuisine'], [null, null]]) {
+        assert.equal((await synchroniser(message({ lamps: [{ ...bonne, room }] }))).status, 200);
+        assert.equal((await lampe('plafond')).room, attendue);
     }
 });
 
@@ -112,7 +120,7 @@ test('bande LED : couleur et intensité, ensemble ou seules, sans l’allumer', 
     assert.equal(await carte.sync(), 0, 'confirmation immédiate');
     await carte.sync();
     assert.deepEqual(await lampe('bande'), {
-        card: 'salon', id: 'bande', name: 'Bande LED', isActive: false, color: '#0040ff', brightness: 25, wanted: null, isOnline: true,
+        card: 'salon', id: 'bande', name: 'Bande LED', room: 'Salon', isActive: false, color: '#0040ff', brightness: 25, wanted: null, isOnline: true,
     });
 
     await regler('salon/bande', { brightness: 100 });
@@ -130,7 +138,7 @@ test('des ordres sur des réglages différents s’ajoutent, chacun confirmé s�
     assert.deepEqual((await lampe('bande')).wanted, { isActive: true, brightness: 80, color: '#00ff00' });
 
     // Une carte qui n'a encore exécuté que l'allumage.
-    const bande = { id: 'bande', name: 'Bande LED', isActive: true, color: '#ffb066', brightness: 60 };
+    const bande = { id: 'bande', name: 'Bande LED', room: 'Salon', isActive: true, color: '#ffb066', brightness: 60 };
     const { orders } = await (await synchroniser(message({ lamps: [bande] }))).json();
     assert.deepEqual(orders, [{ id: 'bande', color: '#00ff00', brightness: 80 }]);
 });
@@ -281,6 +289,7 @@ test('message de carte mal formé : 400, et l’état connu ne change pas', asyn
         message({ lamps: [null] }),
         message({ lamps: [{ ...bonne, id: '../x' }] }),
         message({ lamps: [{ ...bonne, name: ' ' }] }),
+        ...[' ', 3, 'x'.repeat(41)].map((room) => message({ lamps: [{ ...bonne, room }] })),
         message({ lamps: [{ ...bonne, isActive: 'false' }] }),
         message({ lamps: [{ ...bonne, color: 'rouge' }] }),
         message({ lamps: [{ ...bonne, color: '#FF0000' }] }),

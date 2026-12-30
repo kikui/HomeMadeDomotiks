@@ -5,9 +5,9 @@ const REQUEST_TIMEOUT_MS = 3000;
 const RETRY_MS = 5000;
 
 const LAMPS = [
-    { id: 'plafond', name: 'Plafonnier', isActive: false },
-    { id: 'chevet', name: 'Lampe de chevet', isActive: false },
-    { id: 'bande', name: 'Bande LED', isActive: false, color: '#ffb066', brightness: 60 },
+    { id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false },
+    { id: 'chevet', name: 'Lampe de chevet', room: 'Chambre', isActive: false },
+    { id: 'bande', name: 'Bande LED', room: 'Salon', isActive: false, color: '#ffb066', brightness: 60 },
 ];
 
 // Des mesures inventées mais plausibles, calculées depuis l'heure : la démo en tire aussi son historique.

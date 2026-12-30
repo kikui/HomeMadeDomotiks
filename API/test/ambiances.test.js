@@ -59,7 +59,7 @@ const appeler = (method, chemin = '', corps, headers = connexion()) => fetch(`${
 const lister = async () => (await (await appeler('GET')).json()).ambiances;
 const creer = async (corps) => (await appeler('POST', '', corps)).json();
 const etat = (carte, id) => {
-    const { name, id: _, ...reste } = carte.lamps.find((l) => l.id === id);
+    const { name, room, id: _, ...reste } = carte.lamps.find((l) => l.id === id);
     return reste;
 };
 const FILM = {

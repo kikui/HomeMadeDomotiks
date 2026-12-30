@@ -19,7 +19,7 @@ const SETTINGS = {
 };
 const SETTING_NAMES = Object.keys(SETTINGS);
 
-// card id → { lastSeen, lamps: Map(lamp id → { name, state: { isActive, color?, brightness? }, orders }) }
+// card id → { lastSeen, lamps: Map(lamp id → { name, room, state: { isActive, color?, brightness? }, orders }) }
 // orders : réglage → { value, expiresAt }, chacun confirmé ou oublié séparément.
 const cards = new Map();
 
@@ -48,6 +48,7 @@ const toLumos = (cardId, card, lampId, lamp) => ({
     card: cardId,
     id: lampId,
     name: lamp.name,
+    room: lamp.room,
     isActive: lamp.state.isActive,
     color: lamp.state.color ?? null,
     brightness: lamp.state.brightness ?? null,
@@ -67,6 +68,10 @@ function checkSync({ protocol, card, lamps }) {
         if (typeof lamp.name !== 'string' || lamp.name.trim() === '' || lamp.name.length > 40) {
             fail(400, 'lamps.name : 1 à 40 caractères');
         }
+        const { room = null } = lamp;
+        if (room !== null && (typeof room !== 'string' || room.trim() === '' || room.length > 40)) {
+            fail(400, 'lamps.room : 1 à 40 caractères, ou rien');
+        }
         if (readSettings(lamp, 'lamps.').isActive === undefined) fail(400, 'lamps.isActive : true ou false');
     }
 }
@@ -79,12 +84,12 @@ exports.sync = function (message) {
 
     const orders = [];
     const lamps = new Map();
-    for (const { id, name, ...rest } of message.lamps) {
+    for (const { id, name, room, ...rest } of message.lamps) {
         const state = readSettings(rest);
         // Reste à faire : ni oublié, ni exécuté, ni sur un réglage que la lampe n'a plus.
         const left = Object.entries(known?.lamps.get(id)?.orders ?? {}).filter(([setting, { value, expiresAt }]) =>
             Date.now() < expiresAt && setting in state && state[setting] !== value);
-        const lamp = { name, state, orders: Object.fromEntries(left) };
+        const lamp = { name, room: room?.trim() ?? null, state, orders: Object.fromEntries(left) };
         if (left.length > 0) orders.push({ id, ...wanted(lamp) });
         lamps.set(id, lamp);
     }
