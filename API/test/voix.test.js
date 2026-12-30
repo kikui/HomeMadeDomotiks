@@ -665,6 +665,17 @@ test('demander ce qui est allumé : partout, dans une pièce, ou une lampe', () 
     ]) assert.equal(demander(phrase), attendu, phrase);
 });
 
+test('« tout » et « ce qui est allumé » comptent aussi les prises ; « les lampes », ou une pièce, non', () => {
+    const avecPrises = (phrase) => {
+        assert.notEqual(demander(phrase, PRISES), null, phrase);
+        return understand(phrase, PRISES).withPlugs;
+    };
+    for (const phrase of ['Qu’est-ce qui est allumé ?', 'dis-moi ce qui est allumé', 'qu’est-ce qui est allumé dans le salon', 'Est-ce que tout est éteint ?', 'tout est-il éteint', 'dis-moi si tout est éteint', 'est-ce que tout est éteint dans le salon',
+        'est-ce qu’il y a quelque chose d’allumé', 'reste-t-il quelque chose d’allumé dans la chambre', 'est-ce que toute la maison est éteinte', 'est-ce que la maison est éteinte', 'est-ce que tout est allumé']) assert.equal(avecPrises(phrase), true, phrase);
+    for (const phrase of ['Quelles lampes sont allumées ?', 'quelles lumières sont allumées dans la maison', 'est-ce que les lumières sont éteintes', 'est-ce que toutes les lampes sont éteintes', 'est-ce que toute la lumière est éteinte', 'est-ce qu’il y a des lumières allumées',
+        'y a-t-il de la lumière dans la chambre', 'est-ce que le salon est allumé', 'le salon est-il éteint', 'est-ce que le chevet est allumé']) assert.equal(avecPrises(phrase), false, phrase);
+});
+
 test('demander l’état de la porte ne la verrouille pas et ne l’ouvre pas', () => {
     for (const [attendu, phrases] of Object.entries({
         'porte locked': ['Est-ce que la porte est verrouillée ?', 'La porte est-elle verrouillée ?', 'est-ce que la porte est bien fermée', 'est-ce que la porte d’entrée est fermée à clé', 'dis-moi si la porte est fermée',
@@ -1552,6 +1563,80 @@ test('une carte muette : la réponse ne prétend pas que tout est éteint', asyn
         await autre.sync();
         assert.match(await demande('Est-ce que tout est éteint ?'), /^Rien d'allumé ailleurs\. Carte hors ligne, état inconnu : Plafonnier/);
         assert.match(await demande('Est-ce que le chevet est allumé ?'), /^Éteint : Lampe de chevet\. Carte hors ligne/);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test('ce qui est allumé : les prises en marche aussi, sans rien allumer ni éteindre', async () => {
+    await apprendre(lea, LEA);
+    const entetes = jeton(lea);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    await carte.sync();
+    const etat = () => JSON.stringify([carte.lamps, carte.plugs].map((liste) => liste.map(({ id, isActive }) => [id, isActive])));
+    const verifier = async (attendus) => {
+        const avant = etat();
+        for (const [phrase, attendu] of attendus) {
+            const { status, done } = await dire(phrase, LEA, { entetes });
+            assert.deepEqual([status, done], [202, attendu], phrase);
+            assert.ok([...Prise.findAll(), ...Lumos.findAll()].every(({ wanted }) => wanted === null), `« ${phrase} » a donné un ordre`);
+        }
+        await carte.sync();
+        assert.equal(etat(), avant);
+    };
+    // Un ordre fait et confirmé.
+    const faire = async (phrase) => {
+        assert.equal((await dire(phrase, LEA, { entetes })).status, 202, phrase);
+        await carte.sync();
+        await carte.sync();
+    };
+
+    await verifier([['Qu’est-ce qui est allumé ?', 'Tout est éteint.'], ['Est-ce que tout est éteint ?', 'Oui, tout est éteint.'], ['Est-ce que les lumières sont éteintes ?', 'Oui, aucune lampe allumée.'],
+        ['Qu’est-ce qui est allumé dans le salon ?', 'Éteint : Plafonnier, Bande LED, Ventilateur.']]);
+
+    // Demandé, pas encore confirmé par la carte : déjà en marche, comme pour une lampe.
+    assert.equal((await dire('Allume le ventilateur', LEA, { entetes })).status, 202);
+    assert.equal((await dire('Est-ce que tout est éteint ?', LEA, { entetes })).done, 'Non, aucune lampe allumée, mais en marche : Ventilateur (Salon).');
+    await carte.sync();
+    await carte.sync();
+    await verifier([
+        ['Qu’est-ce qui est allumé ?', 'Aucune lampe allumée, mais en marche : Ventilateur (Salon).'],
+        ['Est-ce que tout est éteint ?', 'Non, aucune lampe allumée, mais en marche : Ventilateur (Salon).'],
+        ['Est-ce qu’il y a quelque chose d’allumé ?', 'Oui, aucune lampe allumée, mais en marche : Ventilateur (Salon).'],
+        ['Est-ce que tout est allumé ?', 'Non, aucune lampe allumée, mais en marche : Ventilateur (Salon).'],
+        ['Qu’est-ce qui est allumé dans le salon ?', 'Aucune lampe allumée, mais en marche : Ventilateur.'],
+        ['Est-ce que tout est éteint dans la chambre ?', 'Oui, éteint : Lampe de chevet.'],
+        ['Est-ce que les lumières sont éteintes ?', 'Oui, aucune lampe allumée.'],
+        ['Est-ce que le salon est éteint ?', 'Oui, éteint : Plafonnier, Bande LED.'],
+    ]);
+
+    await faire('Allume le chevet');
+    await verifier([
+        ['Qu’est-ce qui est allumé ?', 'Allumé : Lampe de chevet (Chambre) ; en marche : Ventilateur (Salon).'],
+        ['Est-ce que tout est éteint ?', 'Non, allumé : Lampe de chevet (Chambre) ; en marche : Ventilateur (Salon).'],
+        ['Quelles lampes sont allumées ?', 'Allumé : Lampe de chevet (Chambre).'],
+        ['Qu’est-ce qui est allumé dans le salon et dans la chambre ?', 'Allumé : Lampe de chevet ; en marche : Ventilateur ; éteint : Plafonnier, Bande LED.'],
+    ]);
+    // « Tout est allumé » parle des lampes, comme « allume tout » : une prise à l'arrêt n'y change rien.
+    await faire('Allume tout');
+    await faire('Éteins le ventilateur');
+    await verifier([['Est-ce que tout est allumé ?', 'Oui, allumé : Plafonnier (Salon), Lampe de chevet (Chambre), Bande LED (Salon).']]);
+
+    // Sa carte muette : ni « tout est éteint », ni oui ou non.
+    await faire('Éteins tout');
+    await faire('Allume le ventilateur');
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        const perdu = 'Carte hors ligne, état inconnu : Plafonnier (Salon), Lampe de chevet (Chambre), Bande LED (Salon), Ventilateur (Salon), Déshumidificateur (Salle de bain).';
+        const demande = async (phrase) => (await dire(phrase, LEA, { entetes })).done;
+        assert.equal(await demande('Est-ce que tout est éteint ?'), perdu);
+        await new SimulatedCard({ url, key: KEY, id: 'autre' }).sync();
+        assert.equal(await demande('Est-ce que tout est éteint ?'), `Rien d'allumé ailleurs. ${perdu}`);
+        // Seules les prises se taisent.
+        Lumos.clear();
+        await new SimulatedCard({ url, key: KEY, id: 'autre' }).sync();
+        assert.equal(await demande('Est-ce que tout est éteint ?'), "Rien d'allumé ailleurs. Carte hors ligne, état inconnu : Ventilateur (Salon), Déshumidificateur (Salle de bain).");
+        assert.equal(await demande('Est-ce que les lumières sont éteintes ?'), 'Oui, aucune lampe allumée.');
     } finally {
         mock.timers.reset();
     }

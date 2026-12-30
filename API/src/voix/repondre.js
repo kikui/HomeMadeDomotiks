@@ -2,38 +2,57 @@
 const Lumos = require('../models/lumos.model');
 const Minuterie = require('../models/minuterie.model');
 const Porte = require('../models/porte.model');
+const Prise = require('../models/prise.model');
 const { tellMinutes } = require('./durees');
 const { tellPlugs } = require('./expliquer');
 const { tellAlarms, tellSchedules } = require('./prevoir');
 const { tellAlerts, tellDevice } = require('./signaler');
 
-const isOn = (lamp) => lamp.wanted?.isActive ?? lamp.isActive;
+// Une lampe ou une prise.
+const isOn = ({ wanted, isActive }) => wanted?.isActive ?? isActive;
 const isSame = (lamp, target) => (target.room === null ? lamp.card === target.lamp.card && lamp.id === target.lamp.id : Lumos.isInRoom(lamp, target.room));
 const nameOf = ({ lamp, room }) => room ?? Lumos.nameOf(lamp);
 const namesOf = (targets) => [...new Set(targets.map(nameOf))].join(', ');
 
-function tellLamps({ targets, asked, isEvery }) {
+// withPlugs : la question porte sur « tout » ou « ce qui », pas sur les lampes seulement ; un ventilateur qui tourne compte alors aussi.
+function tellLamps({ targets, asked, isEvery, withPlugs = false }) {
     const lamps = Lumos.findAll().filter((lamp) => targets === null || targets.some((target) => isSame(lamp, target)));
-    if (lamps.length === 0) return "Aucune lampe ne s'est annoncée.";
+    const plugs = withPlugs ? Prise.findAll().filter((plug) => targets === null || targets.some(({ room }) => room !== null && Lumos.isInRoom(plug, room))) : [];
+    if (lamps.length + plugs.length === 0) return "Aucune lampe ne s'est annoncée.";
     // Pour toute la maison, la pièce aide à trouver la lampe.
     const tell = (list) => list.map(({ name, room }) => (targets === null && room ? `${name} (${room})` : name)).join(', ');
-    const known = lamps.filter((lamp) => lamp.isOnline);
-    const lost = lamps.filter((lamp) => !lamp.isOnline);
-    const lit = known.filter(isOn);
-    const dark = known.filter((lamp) => !isOn(lamp));
+    const isOnline = (device) => device.isOnline;
+    const lit = lamps.filter((lamp) => lamp.isOnline && isOn(lamp));
+    const dark = lamps.filter((lamp) => lamp.isOnline && !isOn(lamp));
+    const running = plugs.filter((plug) => plug.isOnline && isOn(plug));
+    const stopped = plugs.filter((plug) => plug.isOnline && !isOn(plug));
+    const lost = [...lamps, ...plugs].filter((device) => !isOnline(device));
+    const isLampLost = !lamps.every(isOnline);
     const unknown = lost.length > 0 ? ` Carte hors ligne, état inconnu : ${tell(lost)}.` : '';
-    if (known.length === 0) return unknown.trim();
+    if (![...lamps, ...plugs].some(isOnline)) return unknown.trim();
 
-    const facts = lit.length > 0 ? `allumé : ${tell(lit)}` : `éteint : ${tell(dark)}`;
-    // Toutes éteintes : inutile de les nommer toutes. Une seule sans nouvelles, et « tout » serait de trop.
-    const state = lit.length === 0 && targets === null && lost.length === 0 ? 'tout est éteint' : lit.length === 0 && targets === null ? "rien d'allumé ailleurs" : facts;
     // « Le salon et la chambre sont-ils allumés ? » : ni oui ni non si l'un l'est et pas l'autre.
     const isMixed = targets?.length > 1 && lit.length > 0 && dark.length > 0;
     let yes = null;
-    if (asked === 'on') yes = isEvery ? (dark.length > 0 ? false : lost.length > 0 ? null : true) : lit.length > 0 ? true : lost.length > 0 ? null : false;
-    if (asked === 'off') yes = lit.length > 0 ? false : lost.length > 0 ? null : true;
+    // « Tout est allumé ? » ne demande pas que les appareils tournent, comme « allume tout » ne les lance pas.
+    if (asked === 'on' && isEvery) yes = dark.length > 0 ? false : isLampLost || lit.length === 0 ? null : true;
+    else if (asked === 'on') yes = lit.length + running.length > 0 ? true : lost.length > 0 ? null : false;
+    if (asked === 'off') yes = lit.length + running.length > 0 ? false : lost.length > 0 ? null : true;
     if (isMixed) yes = null;
-    const told = (asked === 'on' && isEvery && dark.length > 0 && lit.length > 0) || isMixed ? `allumé : ${tell(lit)} ; éteint : ${tell(dark)}` : state;
+
+    const tellsDark = isMixed || (asked === 'on' && isEvery && dark.length > 0);
+    let told;
+    if (lit.length > 0) {
+        told = [`allumé : ${tell(lit)}`, running.length > 0 && `en marche : ${tell(running)}`, tellsDark && `éteint : ${tell(dark)}`].filter(Boolean).join(' ; ');
+    } else if (running.length > 0) {
+        told = `${dark.length > 0 ? `aucune lampe allumée${isLampLost ? ' ailleurs' : ''}, mais ` : ''}en marche : ${tell(running)}`;
+    } else if (targets !== null) {
+        told = `éteint : ${tell([...dark, ...stopped])}`;
+    } else {
+        // Toutes éteintes : inutile de les nommer toutes. Une seule sans nouvelles, et « tout » serait de trop. Les lampes seules demandées : un appareil peut tourner.
+        const nothing = withPlugs ? "rien d'allumé" : 'aucune lampe allumée';
+        told = lost.length > 0 ? `${nothing} ailleurs` : withPlugs ? 'tout est éteint' : nothing;
+    }
     const sentence = yes === null ? told[0].toUpperCase() + told.slice(1) : `${yes ? 'Oui' : 'Non'}, ${told}`;
     return `${sentence}.${unknown}`;
 }

@@ -36,6 +36,12 @@ const IS_LIT = [
     whole(START, `(?<subject>.+?) ${IS} (?:t )?(?:il|ele)s? ${STILL}(?:(?<on>${ON})|${OFF})`, PLACE, NOW),
 ];
 
+// Pas seulement les lampes : « ce qui est allumé », « quelque chose d'allumé », « tout », « toute la maison ». Dès que les lampes sont nommées, elles seules.
+const NAMES_LAMPS = new RegExp(`\\b${LAMPS}\\b`);
+// « Est-ce que le salon… » : pas de « ce qui ».
+const NAMES_ALL = /\bqu est ce qu|(?<!\best )\bce qu|\bquelque chose\b|\btoute?\b|\b(?:maison|apartement)\b/;
+const asksAll = (sentence) => NAMES_ALL.test(sentence) && !NAMES_LAMPS.test(sentence);
+
 const DOOR = '(?:(?:la|le|ma|notre) )?(?:porte|serure|verou)(?: d entre| de (?:la maison|l apartement))?';
 // « Déverrouillée » s'entend « des verrouillée » ; « est ouverte », « est couverte ».
 const DOOR_STATE = '(?:(?<open>c?ouverte?s?|(?:des? ?)verouile[srz]?)|(?:verouile[srz]?|ferme[srz]?)(?: a (?:cle|clef))?)';
@@ -266,7 +272,7 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
  * readTargets(words) : { targets, isWhole } pour les lampes et les pièces dites (targets null, isWhole : toute la maison), ou un refus.
  * readAmbiance(words) : l'ambiance que nomment ces mots ({ id, name }), un refus, ou null.
  * readPlugs(target) : les prises que nomme ce texte ([{ card, id }]), un refus, ou null.
- * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, targets }, { type: 'question', about: 'door', asked: 'open',
+ * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, withPlugs (les prises aussi), targets }, { type: 'question', about: 'door', asked: 'open',
  * 'locked' ou null }, { type: 'question', about: 'timers', targets }, { type: 'question', about: 'alarms' ou 'schedules', asked: 'any' (y en a-t-il ?) ou null (à
  * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, { type: 'question', about: 'alerts',
  * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'hot', 'humid' ou null (toutes) },
@@ -303,13 +309,13 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null, r
     const timers = matchOne(TIMERS, sentence);
     if (timers) return about(timers, { about: 'timers' });
     const lit = matchOne(LIT, sentence);
-    if (lit) return about(lit, { about: 'lamps', asked: null, isEvery: false });
+    if (lit) return about(lit, { about: 'lamps', asked: null, isEvery: false, withPlugs: asksAll(sentence) });
     const anyLit = matchOne(ANY_LIT, sentence);
-    if (anyLit) return about(anyLit, { about: 'lamps', asked: 'on', isEvery: false });
+    if (anyLit) return about(anyLit, { about: 'lamps', asked: 'on', isEvery: false, withPlugs: asksAll(sentence) });
     const isLit = matchOne(IS_LIT, sentence);
     if (!isLit) return null;
     const isEvery = /^(?:tout|toutes|tous)\b/.test(isLit.groups.subject);
-    return about(isLit, { about: 'lamps', asked: isLit.groups.on ? 'on' : 'off', isEvery });
+    return about(isLit, { about: 'lamps', asked: isLit.groups.on ? 'on' : 'off', isEvery, withPlugs: asksAll(sentence) });
 };
 
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
