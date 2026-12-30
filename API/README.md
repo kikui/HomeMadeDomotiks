@@ -544,6 +544,8 @@ proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refu
 Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
 « dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
 
+Le trop chaud a été mesuré à part, hors du tableau : trois questions (« est-ce qu'une pièce est trop chaude ? »…), deux fois par quatre voix de synthèse, donnent 22 bonnes réponses sur 24 et 2 à redire ; trois constats (« il fait trop chaud »…), 24 enregistrements, ne déclenchent rien.
+
 Pour les horaires sautés, « remets bonne nuit ce soir » est la phrase la plus souvent à redire (5 fois sur 12). Une première version laissait passer quatre pièges sur 72, qui lançaient l'ambiance aussitôt : « pas de bonne nuit » entendu « de bonne nuit », « remets bonne nuit » entendu « mais bonne nuit », et deux
 « passe une bonne nuit » ; les trois tournures sont maintenant refusées. Les seize phrases de cette ligne ont servi à la mise au point. Les autres lignes, réécoutées ce jour-là sur les mêmes sons, ont donné de 81 à 94 % de bons ordres pour les voix de synthèse, et aucun mauvais.
 
