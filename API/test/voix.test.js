@@ -21,6 +21,7 @@ const Absence = require('../src/models/absence.model');
 const Ambiance = require('../src/models/ambiance.model');
 const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
+const Minuterie = require('../src/models/minuterie.model');
 const Porte = require('../src/models/porte.model');
 const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
@@ -70,7 +71,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Ambiance, Capteur, Porte, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Ambiance, Capteur, Minuterie, Porte, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -183,7 +184,7 @@ test('des mots mal entendus, qui ne peuvent vouloir dire autre chose', () => {
 test('dans le doute, ne fait rien', () => {
     for (const phrase of [
         '', '...', 'éteins', 'allume', 'la bande', 'en rouge', 'rouge', 'n’éteins pas la lumière', 'éteins tout sauf le plafonnier',
-        'éteins la bande dans dix minutes', 'éteins le plafonnier et allume la bande', 'éteins la bande en rouge', 'mets la bande en rouge et bleu',
+        'éteins le plafonnier et allume la bande', 'éteins la bande en rouge', 'mets la bande en rouge et bleu',
         'éteins la lumière du salon', 'allume la lumière de la cuisine', 'éteins le ventilateur', 'allume la radio', 'ouvre la porte du garage', 'ouvre la porte et éteins tout',
         'allume la lampe de', 'éteins les', 'mets le plafonnier en bleu', 'mets la bande et le plafonnier en bleu', 'baisse le plafonnier',
         'mets la bande à deux cents pour cent', 'baisse les lumières à sept', 'quelle heure est-il', 'il fait nuit', 'une bonne nuit de sommeil',
@@ -297,7 +298,7 @@ test('une pièce dite ne suffit pas à faire un ordre', () => {
         'la chambre est éteinte', 'la lumière du salon est éteinte', 'la lumière est allumée dans le salon', 'le salon est vert', 'la chambre rouge', 'la lumière du salon allumée',
         'j’ai éteint le salon', 'j’éteins le salon', 'il a allumé la chambre', 'a éteint le salon', 'il y a moins de lumière dans le salon',
         // Une condition, un mot perdu, deux choses à la fois.
-        'n’éteins pas le salon', 'éteins tout sauf le salon', 'éteins le salon dans dix minutes', 'éteins le salon et', 'éteins dans le salon',
+        'n’éteins pas le salon', 'éteins tout sauf le salon', 'éteins le salon et', 'éteins dans le salon',
         'le salon', 'éteins et le salon', 'éteins le salon et le chevet', 'éteins toute la maison et le salon', 'éteins le salon en rouge', 'allume le salon et éteins la chambre',
         'éteins le salon de la chambre', 'éteins le plafonnier du salon et le chevet de la chambre', 'éteins le plafonnier du salon et la chambre',
     ]) assert.equal(comprendre(phrase, PIECES), null, phrase);
@@ -375,6 +376,127 @@ test('les noms de la maison passent d’abord : une ambiance ou une lampe qui s�
     assert.deepEqual(comprendre('allume l’aspirateur', maison), { prise: ON });
     assert.equal(faire('lance l’aspirateur', maison), 'start');
     assert.equal(faire('mode absence', maison), 'départ');
+});
+
+// Ce que fait une phrase de minuterie : « 30 Salon », « annule toutes » ; null : rien.
+const minuter = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'timer', `${phrase} : ${ordre.type}`);
+    const cibles = Array.isArray(ordre.targets) ? ordre.targets.map(({ lamp, room }) => room ?? lamp.id).join('+') : ordre.targets ?? 'la seule';
+    return `${ordre.action === 'set' ? ordre.minutes : 'annule'} ${cibles}`;
+};
+
+test('éteindre au bout d’un temps choisi : une lampe ou une pièce', () => {
+    for (const [phrase, attendu] of [
+        ['Éteins le salon dans 30 minutes.', '30 Salon'], ['Éteint le salon dans trente minutes', '30 Salon'], ['était le salon dans dix minutes', '10 Salon'],
+        ['Peux-tu éteindre le salon dans quarante-cinq minutes, s’il te plaît ?', '45 Salon'], ['Peux-tu l’éteindre le salon dans dix minutes', '10 Salon'],
+        ['éteins la lumière du salon dans vingt minutes', '20 Salon'], ['éteins la lumière dans le salon dans vingt minutes', '20 Salon'], ['éteins tout dans le salon dans dix minutes', '10 Salon'],
+        ['Dans dix minutes, éteins la chambre', '10 Chambre'], ['s’il te plaît, dans dix minutes, éteins la chambre', '10 Chambre'], ['éteins dans dix minutes la chambre', '10 Chambre'],
+        ['éteins le salon et la chambre dans une heure', '60 Salon+Chambre'], ['éteins la bande et le chevet dans une heure', '60 bande+chevet'],
+        ['éteins le chevet au bout de cinq minutes', '5 chevet'], ['éteins le chevet au bout d’une heure', '60 chevet'], ['éteins la bande dans dix minutes', '10 bande'],
+        ['éteins le plafonnier du salon dans dix minutes', '10 plafond'], ['éteins le cheval dans dix minutes', '10 chevet'], ['Et steint le chevet dans dix minutes', '10 chevet'],
+        ['éteins la salle de bains dans dix minutes', '10 Salle de bain'],
+    ]) assert.equal(minuter(phrase), attendu, phrase);
+});
+
+test('la durée : dite ou écrite de bien des façons, entière ou refusée', () => {
+    for (const [duree, minutes] of Object.entries({
+        'une minute': 1, 'dix-sept minutes': 17, 'vingt et une minutes': 21, 'soixante et onze minutes': 71, 'quatre-vingts minutes': 80, 'quatre-vingt-dix minutes': 90, 'cent vingt minutes': 120,
+        '5 min': 5, '30min': 30, '1h30': 90, '1 h': 60, '2h': 120, '1 heure 30': 90, 'une heure': 60, 'une demi-heure': 30, 'un quart d’heure': 15, 'trois quarts d’heure': 45, 'deux heures': 120,
+        'douze heures': 720, 'une heure et demie': 90, 'deux heures et quart': 135, 'une heure trente': 90, 'une heure et dix minutes': 70, 'une heure cinq': 65,
+    })) assert.equal(minuter(`éteins le salon dans ${duree}`), `${minutes} Salon`, duree);
+    for (const duree of [
+        '', 'dix', 'une', 'zéro minute', 'quelques minutes', 'dix secondes', 'une heure et', 'une heure et demie minutes', 'une heure soixante-dix', 'le mille huit cent trente minutes', 'dix vingt minutes', '1,5 heure', 'une minute ou deux',
+        'une lame', 'deux jours', 'pas longtemps', 'dix minutes trente', 'moins de dix minutes', 'dix minutes demain', 'dix minutes si je dors', 'dix minutes et la chambre', 'dix minutes et dans une heure', 'dix minutes en rouge',
+    ]) assert.equal(minuter(`éteins le salon dans ${duree}`), null, duree);
+});
+
+test('un temps dit sans ordre clair d’éteindre ne fait rien', () => {
+    for (const phrase of [
+        // Un constat, un récit, un refus.
+        'le salon s’éteint dans dix minutes', 'le chevet s’éteint dans dix minutes', 'la lumière s’éteint dans une heure', 'j’éteins le chevet dans dix minutes', 'il éteint le chevet dans dix minutes', 'on éteint le salon dans dix minutes',
+        'il était dans le salon dans dix minutes', 'dans dix minutes j’éteins le chevet', 'dans dix minutes le chevet est éteint', 'je suis dans le salon dans dix minutes', 'n’éteins pas le salon dans dix minutes', 'dans dix minutes n’éteins pas le salon',
+        'éteins tout sauf le salon dans dix minutes', 'le chevet dans dix minutes', 'dix minutes', 'dans dix minutes', 'encore dix minutes',
+        // Autre chose qu'éteindre une lampe ou une pièce.
+        'allume le salon dans dix minutes', 'baisse la bande dans dix minutes', 'mets la bande en bleu dans dix minutes', 'éteins la radio dans dix minutes', 'éteins la cuisine dans dix minutes', 'éteins le ballon dans dix minutes',
+        'éteins tout dans dix minutes', 'éteins la lumière dans dix minutes', 'éteins toute la maison dans une heure', 'éteins dans dix minutes', 'bonne nuit dans dix minutes', 'lance l’aspirateur dans dix minutes', 'éteins l’aspirateur dans dix minutes',
+        'je m’en vais dans dix minutes', 'ouvre la porte dans dix minutes', 'ferme la porte dans dix minutes', 'ferme la chambre dans dix minutes', 'quelle est la température du salon dans dix minutes', 'éteins le salon et allume la chambre dans dix minutes',
+        // Une heure, ou une durée d'une autre sorte.
+        'éteins le salon à dix heures', 'éteins le salon pendant dix minutes', 'éteins le salon depuis dix minutes', 'éteins le salon après dix minutes', 'éteins le salon toutes les dix minutes', 'éteins le salon en dix minutes',
+    ]) assert.equal(minuter(phrase), null, phrase);
+    const raison = (phrase) => understand(phrase, CAPTEURS).reason;
+    assert.match(raison('éteins la radio dans dix minutes'), /Je ne connais pas « radio »/);
+    assert.match(raison('allume le salon dans dix minutes'), /je ne sais qu'éteindre/);
+    assert.match(raison('éteins tout dans dix minutes'), /une lampe ou une pièce/);
+    const maison = { ...CAPTEURS, ambiances: [{ id: 'sieste', name: 'Sieste dans une heure' }] };
+    assert.equal(comprendre('Sieste dans une heure', maison), 'sieste', 'le nom d’une ambiance passe avant');
+});
+
+test('annuler une minuterie : la seule, celle d’une pièce ou d’une lampe, ou toutes', () => {
+    for (const [phrase, attendu] of [
+        ['Annule la minuterie.', 'annule la seule'], ['Peux-tu annuler la minuterie, s’il te plaît ?', 'annule la seule'], ['arrête la minuterie', 'annule la seule'], ['Arrête la minuitterie', 'annule la seule'],
+        ['Annu la minuterie du salon', 'annule Salon'], ['Annul la minuterie de la bande', 'annule bande'], ['À nu la minuterie de la bande', 'annule bande'], ['supprime la minuterie de la chambre', 'annule Chambre'], ['annule la minuterie du plafonnier du salon', 'annule plafond'],
+        ['annule la minuterie de la lampe de chevet', 'annule chevet'], ['annule la minuterie du salon et de la chambre', 'annule Salon+Chambre'], ['annule la minuterie de la lumière du salon', 'annule Salon'],
+        ['annule toutes les minuteries', 'annule all'], ['annule les minuteries', 'annule all'],
+    ]) assert.equal(minuter(phrase), attendu, phrase);
+    for (const phrase of [
+        'la minuterie', 'n’annule pas la minuterie', 'j’ai annulé la minuterie', 'annulé la minuterie', 'lance la minuterie', 'annule', 'annule l’alarme', 'annule le rendez-vous', 'annule la minuterie du four', 'annule la minuterie du ballon',
+        'annule la minuterie du', 'annule la minuterie et éteins le salon', 'annule la minuterie dans dix minutes', 'annule la minuterie du salon sauf la bande', 'annule la minuterie du chevet du salon', 'arrête la minuterie du robot', 'si tu annules la minuterie', 'annule le salon',
+    ]) assert.equal(minuter(phrase), null, phrase);
+});
+
+test('un temps mal entendu ne devient jamais un ordre immédiat à la seconde écoute', async () => {
+    await apprendre(lea, LEA);
+    await dire('Allume tout');
+    await allumees();
+    reentendu = 'Éteins le salon';
+    for (const phrase of ['Éteins le salon dans une lame', 'Éteins le salon dans', 'Éteins le salon dans dix', 'Éteins le salon dans B minutes']) {
+        assert.equal((await dire(phrase)).status, 422, phrase);
+    }
+    assert.deepEqual([await allumees(), Minuterie.findAll()], [['plafond', 'chevet', 'bande'], []]);
+    reentendu = 'Éteins le salon dans une heure';
+    assert.equal((await dire('Éteins le salon dans une lame')).done, "S'éteint dans 1 h : Salon.");
+    ecoutes = 0;
+    for (const phrase of ['N’éteins pas le salon dans dix minutes', 'N’éteins pas le salon dans', 'Dans dix minutes n’éteins pas le salon', 'N’annule pas la minuterie']) {
+        assert.equal((await dire(phrase)).status, 422, phrase);
+    }
+    assert.equal(ecoutes, 4, 'un « pas » entendu ne se perd pas en réécoutant');
+});
+
+test('une minuterie à la voix : gardée comme au doigt, dite, puis annulée', async () => {
+    await apprendre(lea, LEA);
+    const encours = () => Minuterie.findAll().map(({ lamp, room, minutesLeft }) => [room ?? lamp.id, minutesLeft]);
+    assert.equal((await dire('Annule la minuterie')).done, 'Aucune minuterie en cours.');
+    const eteint = await dire('Éteins le salon dans dix minutes');
+    assert.deepEqual([eteint.status, eteint.message], [409, 'Salon : déjà éteint.']);
+    await dire('Allume le salon');
+    await allumees();
+    assert.equal((await dire('Éteins le salon dans dix minutes', INCONNU)).status, 403);
+    assert.deepEqual(encours(), []);
+
+    assert.deepEqual(await dire('Éteins le salon dans une heure et demie.'),
+        { status: 202, text: 'Éteins le salon dans une heure et demie.', person: 'Léa', done: "S'éteint dans 1 h 30 : Salon.", missed: [], isDoorLocked: null, needsPhone: false });
+    assert.deepEqual(encours(), [['Salon', 90]]);
+    assert.deepEqual(await allumees(), ['plafond', 'bande'], 'rien ne s’éteint tout de suite');
+    await dire('Éteins le salon dans vingt minutes');
+    assert.deepEqual(encours(), [['Salon', 20]], 'la dernière demandée remplace');
+    assert.equal((await dire('Éteins la bande et le chevet dans cinq minutes')).done, "S'éteint dans 5 min : Bande LED. Lampe de chevet : déjà éteint.");
+    assert.deepEqual(encours(), [['Salon', 20], ['bande', 5]]);
+    const long = await dire('Éteins le salon dans treize heures');
+    assert.deepEqual([long.status, long.message], [422, "13 h : une minuterie va jusqu'à 12 h."]);
+
+    const laquelle = await dire('Annule la minuterie');
+    assert.equal(laquelle.status, 409);
+    assert.match(laquelle.message, /Plusieurs minuteries : Salon, Bande LED/);
+    assert.match((await dire('Annule la minuterie du chevet')).message, /Pas de minuterie pour Lampe de chevet. En cours : Salon, Bande LED/);
+    assert.equal((await dire('Annule la minuterie du salon', INCONNU)).status, 403);
+    assert.equal((await dire('Annule la minuterie du salon')).done, 'Minuterie annulée : Salon.');
+    assert.deepEqual(encours(), [['bande', 5]]);
+    assert.equal((await dire('Annule la minuterie')).done, 'Minuterie annulée : Bande LED.');
+    await dire('Éteins le plafonnier et la bande dans cinq minutes');
+    assert.equal((await dire('Annule toutes les minuteries')).done, 'Minuteries annulées : Plafonnier, Bande LED.');
+    assert.deepEqual(encours(), []);
 });
 
 test('apprendre sa voix, phrase par phrase, puis l’effacer', async () => {

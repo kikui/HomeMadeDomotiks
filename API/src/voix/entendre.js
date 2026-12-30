@@ -12,5 +12,6 @@ exports.hear = async function (ear, samples, house) {
     if (order.type !== 'refused' || order.isFinal) return { text, print, order };
     const again = await ear.listen(samples, { isSecond: true });
     const second = understand(again.text, house);
-    return second.type === 'refused' ? { text, print, order } : { text: again.text, print, order: second };
+    // Un temps entendu ne se perd pas non plus : « éteins le salon dans une lame » ne devient jamais « éteins le salon ».
+    return second.type === 'refused' || (order.isTimed && second.type !== 'timer') ? { text, print, order } : { text: again.text, print, order: second };
 };

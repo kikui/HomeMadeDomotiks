@@ -4,7 +4,7 @@ const fail = require('../helpers/fail');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 
-const MAX_MINUTES = 12 * 60;
+const MAX_MINUTES = exports.MAX_MINUTES = 12 * 60;
 // API arrêtée ou carte débranchée à l'heure dite : elle éteint encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * 60_000;
 // Au démarrage, le temps que toutes les cartes annoncent leurs lampes : une pièce peut en avoir deux.
@@ -34,7 +34,8 @@ const namesOf = (lamps) => lamps.map(({ name }) => name).join(', ');
 const lampsOf = ({ lamp, room }) =>
     Lumos.findAll().filter((known) => (room === null ? keyOf(known) === keyOf(lamp) : Lumos.isInRoom(known, room)));
 
-const isSameTarget = (a, b) =>
+// a et b : { lamp, room }, comme les rend findAll().
+const isSameTarget = exports.isSameTarget = (a, b) =>
     (a.room === null || b.room === null ? a.room === b.room && keyOf(a.lamp) === keyOf(b.lamp) : Lumos.isInRoom(a, b.room));
 
 // minutesLeft, et pas une heure : l'horloge du téléphone n'est pas celle du serveur. 0 : l'heure est passée, la carte ne répond pas.

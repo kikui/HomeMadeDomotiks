@@ -6,6 +6,8 @@ const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const PLEASE = 's il (?:te|vous) plait|stp';
 const BEFORE = `(?:(?:${PLEASE}|bonjour|salut|veuilez|(?:est ce que )?(?:tu peux|vous pouvez)|(?:peux|veux|pourais) tu|(?:pouvez|pouriez) vous|je (?:veux|voudrais) que tu) )*`;
 const AFTER = `(?: (?:${PLEASE}|merci|maintenant|tout de suite))*`;
+exports.BEFORE = BEFORE;
+exports.AFTER = AFTER;
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const ROBOT_WORDS = list('robot aspirateur');

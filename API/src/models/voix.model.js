@@ -3,6 +3,7 @@
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const { readWav, soundSeconds } = require('../helpers/wav');
+const { tellMinutes } = require('../voix/durees');
 const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
@@ -11,6 +12,7 @@ const Ambiance = require('./ambiance.model');
 const Capteur = require('./capteur.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
+const Minuterie = require('./minuterie.model');
 const Porte = require('./porte.model');
 const Robot = require('./robot.model');
 const User = require('./user.model');
@@ -135,6 +137,40 @@ async function setAbsence(isActive, user) {
     return { done: 'Mode absence activé : tout s’éteint et la porte se verrouille.', missed, isDoorLocked: doorProblem ? false : null };
 }
 
+const nameOf = ({ lamp, room }) => room ?? Lumos.nameOf(lamp);
+const namesOf = (targets) => [...new Set(targets.map(nameOf))].join(', ');
+
+// Une minuterie par lampe ou pièce dite ; celle qui ne peut pas (déjà éteinte, hors ligne) n'empêche pas les autres.
+async function setTimers({ minutes, targets }) {
+    if (minutes > Minuterie.MAX_MINUTES) fail(422, `${tellMinutes(minutes)} : une minuterie va jusqu'à ${tellMinutes(Minuterie.MAX_MINUTES)}.`);
+    const kept = [];
+    const refused = [];
+    for (const target of targets) {
+        try {
+            await Minuterie.create({ ...target, minutes });
+            kept.push(target);
+        } catch (err) {
+            if (!err.status) throw err;
+            refused.push({ status: err.status, text: `${nameOf(target)} : ${err.message.toLowerCase()}.` });
+        }
+    }
+    const problems = refused.map(({ text }) => text).join(' ');
+    if (kept.length === 0) fail(refused[0].status, problems);
+    return { done: `S'éteint dans ${tellMinutes(minutes)} : ${namesOf(kept)}.${problems && ` ${problems}`}` };
+}
+
+function cancelTimers(targets) {
+    const running = Minuterie.findAll();
+    if (running.length === 0) return { done: 'Aucune minuterie en cours.' };
+    if (targets === null && running.length > 1) {
+        fail(409, `Plusieurs minuteries : ${namesOf(running)}. Dites laquelle, ou « annule toutes les minuteries ».`);
+    }
+    const chosen = Array.isArray(targets) ? running.filter((timer) => targets.some((target) => Minuterie.isSameTarget(timer, target))) : running;
+    if (chosen.length === 0) fail(409, `Pas de minuterie pour ${namesOf(targets)}. En cours : ${namesOf(running)}.`);
+    chosen.forEach(({ id }) => Minuterie.remove(id));
+    return { done: `${chosen.length > 1 ? 'Minuteries annulées' : 'Minuterie annulée'} : ${namesOf(chosen)}.` };
+}
+
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
@@ -170,6 +206,7 @@ exports.order = async function (wav) {
     const answer = { text, person: person.pseudo, missed: [], isDoorLocked: null, needsPhone: false };
     if (order.type === 'temperature') return { ...answer, done: order.done };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
+    if (order.type === 'timer') return { ...answer, ...(order.action === 'set' ? await setTimers(order) : cancelTimers(order.targets)) };
     if (order.type === 'absence') return { ...answer, ...await setAbsence(order.isActive, person._id) };
     const { ordered, missed } = Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);
