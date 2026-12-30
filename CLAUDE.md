@@ -65,7 +65,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
   carte annonce l'état voulu. Réglages (`isActive`, `color`, `brightness`) : tous décrits dans `SETTINGS`, chacun confirmé ou
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
-- Prises (ventilateur, déshumidificateur) : `src/models/prise.model.js`, en mémoire comme les lampes, mais à part, exprès : tout ce qui commande des lampes (« tout allumer », ambiances, minuteries, voix,
+- Prises (ventilateur, déshumidificateur) : `src/models/prise.model.js`, en mémoire comme les lampes, mais à part, exprès : tout ce qui commande des lampes (« tout allumer », ambiances, minuteries,
   présence simulée) lancerait sinon un appareil. `plugs` et `plugOrders` dans l'échange, `prises` dans `GET /lumos`. `KINDS` : ce qu'une prise peut porter et les mesures qui la lancent ; **jamais un chauffage**.
   Une carte qui n'a que des prises prévient aussi quand elle se tait (`carte.model.js` les range à la suite des lampes).
 - Règles des prises : `src/models/air.model.js` (`/air`, lues dans `GET /regles`), en base, `Air.run(absence)` chaque seconde par `horloge.js`, pas par les échanges : le capteur peut se taire et la prise tourner. `calls` : la
@@ -169,6 +169,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     accents, ni lettres doublées, donc « pase », « comence »). Rien ne peut suivre : « je m'en vais me coucher » n'est pas un départ. Le nom exact d'une
     ambiance passe avant. Une façon de dire de plus : une forme ici, et la phrase normale qui lui ressemble dans les refus de `test/voix.test.js` et dans `TRAPS`.
     « Quelle est la température ? » sans pièce est refusé exprès : ce peut être le temps dehors.
+  - Prises (« allume le ventilateur ») : `src/voix/prises.js`, des phrases entières et des noms exacts (`KIND_NAMES`, ou le nom donné par la carte), jamais à peu près : « l'humidificateur » vaut presque « le déshumidificateur ». Lu par `read` après une ambiance exacte et le robot, avant tout nom approchant,
+    jamais avec un mot de `REFUSED`. Les ordres sont d'un type à part (`plugs`, `Prise.order`) : une prise n'entre jamais dans `lamps`, donc « allume tout » ne peut pas y toucher. « Mais » (« mets ») ne vaut que devant « … en marche », « était » (« éteins ») qu'au tout début ; « active » et « mets le ventilateur » seul sont hors des formes, exprès. Un genre de prise de plus dans `KINDS` : son nom dans `KIND_NAMES`.
   - Minuteries (« éteins le salon dans 30 minutes ») : `src/voix/durees.js` lit la durée, entière ou rien ; `findDelayedOff` la retire et comprend le reste comme un ordre
     d'éteindre, verbe en tête (« le salon s'éteint dans… » est un constat), avec une lampe ou une pièce nommée. Le risque est d'éteindre tout de suite : `isTimed`
     marque un refus où un temps a été dit, et la seconde écoute (`entendre.js`) ne peut alors donner qu'une minuterie. `findCancel` : « annule la minuterie ».

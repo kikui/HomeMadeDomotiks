@@ -253,7 +253,7 @@ une prise : elle tourne tant que l'une la demande. Sans mesure depuis 10 minutes
 au départ, même allumées à la main, et les règles se taisent jusqu'au retour. La pause d'une pièce vaut aussi pour ces règles. Tout cela tient à un redémarrage de l'API ; après une coupure de courant, la prise repart si la
 pièce est toujours au-dessus. Un ventilateur ne refroidit pas l'air : il peut tourner jusqu'à la fraîcheur du soir. Dans la démo, une minute passe en une seconde. Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
 
-Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni les minuteries, ni la voix, ni la présence simulée n'y touchent. Jamais de chauffage
+Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni les minuteries, ni la présence simulée n'y touchent ; à la voix, il faut dire son nom. Jamais de chauffage
 sur une prise commandée : l'API refuse ce genre d'appareil. Refus d'un ordre : `400` ordre mal formé, `404` prise inconnue, `409` carte hors ligne.
 
 ### Mettre une pièce en pause
@@ -500,6 +500,7 @@ Ce qui se dit :
 
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
+- une prise, par son nom : « allume le ventilateur », « éteins le déshumidificateur », « mets le ventilateur du salon en marche » ;
 - éteindre plus tard : « éteins le salon dans 30 minutes », « dans une heure et demie, éteins le chevet » ; « annule la minuterie », « annule la minuterie du salon », « annule toutes les minuteries » ;
 - une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle verrouille aussi la porte si elle le prévoit ;
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
@@ -521,6 +522,10 @@ apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compr
 Une pièce se dit comme la carte l'écrit, au pluriel près : « éteins le salon », « baisse la lumière du salon », « éteins le salon et la chambre »,
 « allume le plafonnier de la chambre ». Dès qu'une pièce est dite, la phrase doit avoir la forme d'un ordre : « il était dans le salon », « le salon est
 allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. « La lampe du salon », s'il y en a plusieurs : la réponse demande laquelle.
+
+Une prise ne part que si elle est nommée, dans une phrase entière : son nom exact, ou « ventilateur », « ventilo », « déshumidificateur » selon ce qu'elle porte. « Allume tout », « éteins tout » et « allume le salon » n'y touchent pas,
+et « allume l'humidificateur » n'est pas « allume le déshumidificateur ». Deux prises du même nom : la réponse demande la pièce ; une pièce où elle n'est pas : refus. « Mets le ventilateur » seul, « active » (la fin de « désactive »), une durée, « demain » ou « s'il fait chaud » ne lancent
+rien ; « le ventilateur est allumé » et « est-ce que le ventilateur est allumé ? » non plus.
 
 Un temps choisi ne sert qu'à éteindre une lampe ou une pièce, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
 par le verbe, ou par la durée puis le verbe : « le salon s'éteint dans dix minutes » ne fait rien, « éteins tout dans dix minutes » demande quoi, « à dix heures » n'est pas une durée.
@@ -576,6 +581,7 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | voix de synthèse, 252 ordres dits autrement | 89 % (225) | 11 % (27) | 0 |
 | voix de synthèse, 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 73 % (70) | 27 % (26) | 0 |
 | voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 92 % (111) | 8 % (9) | 0 |
+| voix de synthèse, 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur »), mesurés à part | 91 % (175) | 9 % (17) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 87 % (167) | 13 % (25) | 0 |
@@ -596,7 +602,11 @@ Les trois pièges qui passent (« bonne nuit est… » deux fois, « remets bonn
 Pour les ambiances, l'ancien et le nouveau code ont écouté les mêmes sons, trois fois par quatre voix. Sur 372 enregistrements de questions, de constats et de bouts de phrase, 145 faisaient partir quelque chose, 8 maintenant. Sur 168 ordres d'ambiance, 128 passent au lieu de
 135 : les sept perdus s'entendent « notre soirée film », « dans l'ambiance bonne nuit »… « Mets bonne nuit » s'entend le plus souvent « mais bonne nuit », refusé (8 fois sur 12) : « bonne nuit » ou « lance l'ambiance bonne nuit » passent mieux.
 
-Toutes les lignes du tableau viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
+Pour les prises, trente phrases proches (« allume l'humidificateur », « éteins le radiateur », « j'ai allumé le ventilateur », « le ventilateur est en marche », « n'allume pas le ventilateur »), 360 enregistrements neufs, n'ont rien déclenché. Les autres phrases pièges, dites une fois par quatre voix, et 2 033 phrases écrites de vraies
+personnes donnent exactement ce que donnait le code d'avant. « Lance le déshumidificateur » s'entend souvent « l'un se déshumidificateur » : « allume » passe mieux. Une première version refusait « mais le ventilateur en marche » (« mets ») et « était le ventilateur » (« éteins ») : sur les mêmes sons, les accepter
+a fait passer les bons ordres de 160 à 183 sur 192, sans un mauvais. Les seize phrases de cette ligne ont servi à la mise au point.
+
+Toutes les lignes du tableau, sauf celle des prises, viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
 
 Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : trois fois sur 192, six à la mesure d'avant, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
 proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refusées (« p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).

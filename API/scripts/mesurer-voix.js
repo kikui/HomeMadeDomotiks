@@ -143,7 +143,6 @@ const PLUG_ORDERS = [
     ['Peux-tu allumer le ventilateur ?', 'pˈø ty alymˈe lə vɑ̃tilatˈœʁ?', 'prise:ventilateur:on'],
     ['Peux-tu éteindre le déshumidificateur ?', 'pˈø ty etˈɛ̃dʁ lə dezymidifikatˈœʁ?', 'prise:deshumidificateur:off'],
     ['Éteins le ventilateur et le déshumidificateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ e lə dezymidifikatˈœʁ.', 'prise:deshumidificateur,ventilateur:off'],
-    // Jamais écoutées pendant la mise au point.
     ['Coupe le ventilateur.', 'kˈup lə vɑ̃tilatˈœʁ.', 'prise:ventilateur:off'],
     ['Éteins le ventilateur, s’il te plaît.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ, sil tə plˈɛ.', 'prise:ventilateur:off'],
     ['Allume le déshumidificateur de la salle de bain.', 'alˈym lə dezymidifikatˈœʁ də la sˈal də bˈɛ̃.', 'prise:deshumidificateur:on'],
