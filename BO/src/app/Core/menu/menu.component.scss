@@ -146,7 +146,7 @@ svg {
             display: block;
         }
 
-        span {
+        > span:not(.badge) {
             @include only-read;
         }
     }

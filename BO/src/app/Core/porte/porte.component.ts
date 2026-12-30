@@ -7,6 +7,7 @@ import { Porte } from '../../Models/porte.model';
 import { PHONE_TIMEOUT_MS, PorteService } from '../../Services/porte.service';
 import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
+import { AlertesComponent } from '../capteurs/alertes.component';
 import { LienVoixComponent } from '../voix/lien-voix.component';
 
 // Une demande faite à voix haute sur un autre appareil doit vite apparaître ici.
@@ -16,7 +17,7 @@ const DELAYS = [1, 2, 5, 10, 30];
 
 @Component({
     selector: 'app-porte',
-    imports: [LienVoixComponent, MatButtonModule],
+    imports: [AlertesComponent, LienVoixComponent, MatButtonModule],
     templateUrl: './porte.component.html',
     styleUrl: './porte.component.scss'
 })

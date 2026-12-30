@@ -1,15 +1,16 @@
 import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { Alerte } from '../../Models/alerte.model';
+import { Alerte, AlerteCapteur, AlerteCarte } from '../../Models/alerte.model';
 import { AlerteService } from '../../Services/alerte.service';
 import { Action } from '../action';
 import { formatSince } from './mesures';
 
 // Un nom ne se coupe pas entre deux guillemets.
-const nameOf = ({ card, room }: Alerte) => room ?? `Carte «\u00a0${card}\u00a0»`;
+const nameOf = (alerte: Alerte) => 'name' in alerte ? alerte.name : alerte.room ?? `Carte «\u00a0${alerte.card}\u00a0»`;
 const keyOf = ({ card, id, kind }: Alerte) => `${card}/${id}/${kind}`;
 
-// Ce qui sort de l'ordinaire dans la maison : les cartes de lampes en haut de la page Lumos, le reste en haut de la page Capteurs.
+// Ce qui sort de l'ordinaire dans la maison : les cartes de lampes en haut de la page Lumos, le robot et la serrure en haut
+// de la leur, le reste en haut de la page Capteurs.
 @Component({
     selector: 'app-alertes',
     imports: [MatButtonModule],
@@ -21,7 +22,7 @@ export class AlertesComponent {
     private alerteService = inject(AlerteService);
     readonly action = new Action(inject(DestroyRef), () => this.alerteService.reload());
 
-    readonly about = input.required<'cards' | 'sensors'>();
+    readonly about = input.required<'cards' | 'sensors' | 'robot' | 'door'>();
     readonly alertes = computed((): Alerte[] => this.alerteService[this.about()]());
     readonly keyOf = keyOf;
     readonly nameOf = nameOf;
@@ -45,7 +46,7 @@ export class AlertesComponent {
         this.confirming.set(keyOf(alerte));
     }
 
-    forget(alerte: Alerte) {
+    forget(alerte: AlerteCapteur | AlerteCarte) {
         this.action.run(this.alerteService.forget(alerte), () => {
             this.confirming.set('');
             this.action.done.set(alerte.kind === 'card' ? `${nameOf(alerte)} oubliée.` : `« ${alerte.room} » est oublié.`);

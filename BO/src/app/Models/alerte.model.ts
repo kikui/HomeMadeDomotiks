@@ -1,5 +1,6 @@
-// Ce qui sort de l'ordinaire, tel que le donne l'API : une mesure ou un capteur (AlerteCapteur), ou une carte de lampes (AlerteCarte).
-export type Alerte = AlerteCapteur | AlerteCarte;
+// Ce qui sort de l'ordinaire, tel que le donne l'API : une mesure ou un capteur (AlerteCapteur), une carte de lampes (AlerteCarte), le robot
+// ou la serrure (AlerteAppareil).
+export type Alerte = AlerteCapteur | AlerteCarte | AlerteAppareil;
 
 export interface AlerteCapteur {
     card: string;
@@ -27,6 +28,22 @@ export interface AlerteCarte {
     since: string;
     canForget: boolean;
     lamps: { id: string, name: string, room: string | null }[];
+}
+
+// Le robot bloqué ou muet, la serrure muette. Il n'y en a qu'un de chaque : rien à oublier.
+export interface AlerteAppareil {
+    card: null;
+    id: string;
+    room: null;
+    kind: 'robot' | 'lock';
+    // « Robot aspirateur »
+    name: string;
+    // « bloqué », « ne répond plus »
+    label: string;
+    // « brosse coincée », ou null.
+    detail: string | null;
+    since: string;
+    canForget: false;
 }
 
 // Les seuils d'un capteur ; null : ne pas prévenir.

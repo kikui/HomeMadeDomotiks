@@ -7,6 +7,7 @@ import { Robot, RobotOrder, RobotStatus } from '../../Models/robot.model';
 import { RobotService } from '../../Services/robot.service';
 import { VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
+import { AlertesComponent } from '../capteurs/alertes.component';
 
 const REFRESH_MS = 5000;
 const STATUS: Record<RobotStatus, string> = {
@@ -33,7 +34,7 @@ const LOW_BATTERY = 20;
 
 @Component({
     selector: 'app-robot',
-    imports: [MatButtonModule],
+    imports: [AlertesComponent, MatButtonModule],
     templateUrl: './robot.component.html',
     styleUrl: './robot.component.scss'
 })

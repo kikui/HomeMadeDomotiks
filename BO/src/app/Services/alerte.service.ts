@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, EMPTY, exhaustMap, finalize, fromEvent, map, merge, Observable, startWith, Subject, switchMap, tap, timeout, timer } from 'rxjs';
 import { API_URL } from '../api';
-import { Alerte, AlerteCapteur, AlerteCarte, Alertes, Seuils } from '../Models/alerte.model';
+import { AlerteAppareil, AlerteCapteur, AlerteCarte, Alertes, Seuils } from '../Models/alerte.model';
 
 const REFRESH_MS = 10_000;
 const TIMEOUT_MS = 5000;
@@ -22,9 +22,15 @@ export class AlerteService {
 
     // Relu par le menu, pour toutes les pages. null : pas encore lu.
     readonly state = signal<Alertes | null>(null);
-    // Les lampes injoignables se disent dans Lumos, le reste dans Capteurs.
+    // Chacune dans la page qui la concerne : les lampes injoignables dans Lumos, le robot dans Robot, la serrure dans Porte, le reste dans Capteurs.
     readonly cards = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCarte => alerte.kind === 'card'));
-    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur => alerte.kind !== 'card'));
+    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur => ['silent', 'cold', 'humid'].includes(alerte.kind)));
+    readonly robot = computed(() => this.about('robot'));
+    readonly door = computed(() => this.about('lock'));
+
+    private about(kind: AlerteAppareil['kind']): AlerteAppareil[] {
+        return (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteAppareil => alerte.kind === kind);
+    }
 
     // Relit sans arrêt, sauf page cachée. Une panne garde les dernières alertes : chaque page dit déjà que l'API ne répond pas.
     watch(): Observable<Alertes> {
@@ -47,7 +53,7 @@ export class AlerteService {
         return this.httpClient.put<Seuils>(pathOf({ card, id }), seuils);
     }
 
-    forget(alerte: Alerte): Observable<void> {
+    forget(alerte: AlerteCapteur | AlerteCarte): Observable<void> {
         return this.httpClient.delete(pathOf(alerte)).pipe(map(() => undefined));
     }
 }

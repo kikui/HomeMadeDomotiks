@@ -6,7 +6,7 @@ import { fakeToken } from '../../../testing/fake-token';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Alerte, AlerteCapteur, AlerteCarte, Seuils } from '../../Models/alerte.model';
+import { Alerte, AlerteAppareil, AlerteCapteur, AlerteCarte, Seuils } from '../../Models/alerte.model';
 import { Capteur } from '../../Models/capteur.model';
 import { AlerteService } from '../../Services/alerte.service';
 
@@ -24,6 +24,10 @@ const CARTE: AlerteCarte = {
     card: 'entree', id: null, room: null, kind: 'card', label: 'ne répond plus', detail: null, since: HUMIDE.since, canForget: true,
     lamps: [{ id: 'plafond', name: 'Plafonnier', room: 'Entrée' }, { id: 'applique', name: 'Applique', room: null }]
 };
+const ROBOT: AlerteAppareil = {
+    card: null, id: 'robot', room: null, kind: 'robot', name: 'Robot aspirateur', label: 'bloqué', detail: 'brosse coincée', since: HUMIDE.since, canForget: false
+};
+const SERRURE: AlerteAppareil = { ...ROBOT, id: 'serrure', kind: 'lock', name: 'Serrure', label: 'ne répond plus', detail: null };
 const SEUILS: Seuils[] = [
     { card: 'demo', id: 'salon', minTemperature: 15, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxHumidity: 65 }
 ];
@@ -216,6 +220,24 @@ describe('Alertes', () => {
         await answerPage(SALON);
         expect(text('app-alertes li p')).toEqual(['Salon : trop humide (78 %, 70 % au plus), depuis 45 min.']);
         await answerLamps();
+    });
+
+    it('le robot bloqué se dit dans Robot, la serrure muette dans Porte, sans rien à oublier', async () => {
+        await open('/robot');
+        await answer([SERRURE, ROBOT, HUMIDE]);
+        const badges = () => Object.fromEntries([...page.querySelectorAll('header a')].filter(a => a.querySelector('.badge'))
+            .map(a => [a.getAttribute('href'), a.querySelector('.badge')!.textContent!.trim()]));
+        expect(badges()).toEqual({ '/capteurs': '1 alerte', '/robot': '1 alerte', '/porte': '1 alerte' });
+        expect(text('app-alertes li')).toEqual(['Robot aspirateur : bloqué (brosse coincée), depuis 45 min.']);
+        await open('/porte');
+        expect(text('app-alertes li')).toEqual(['Serrure : ne répond plus, depuis 45 min.']);
+        expect(page.querySelector('app-alertes button')).toBeNull();
+        // De retour : l'alerte s'en va seule.
+        await wait(9_980);
+        await answer([HUMIDE]);
+        expect([badges(), text('app-alertes li')]).toEqual([{ '/capteurs': '1 alerte' }, []]);
+        // Les pages Robot et Porte ne sont pas le sujet.
+        api.match(({ url }) => url.endsWith('/robot') || url.endsWith('/porte'));
     });
 
     it('oublie une carte retirée, après confirmation ; un refus se lit', async () => {

@@ -24,7 +24,8 @@ export class MenuComponent {
 
     // Sur l'onglet de la page qui les explique, quelle que soit la page ouverte.
     readonly alertCounts = computed((): Record<string, number> => ({
-        '/lumos': this.alerteService.cards().length, '/capteurs': this.alerteService.sensors().length
+        '/lumos': this.alerteService.cards().length, '/capteurs': this.alerteService.sensors().length,
+        '/robot': this.alerteService.robot().length, '/porte': this.alerteService.door().length
     }));
 
     // Connecté sans mot de passe : se déconnecter reconnecterait aussitôt.
