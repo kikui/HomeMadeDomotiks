@@ -345,6 +345,7 @@ Ce qui se dit :
 
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
+- éteindre plus tard : « éteins le salon dans 30 minutes », « dans une heure et demie, éteins le chevet » ; « annule la minuterie », « annule la minuterie du salon », « annule toutes les minuteries » ;
 - une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle verrouille aussi la porte si elle le prévoit ;
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
 - le robot : « lance l'aspirateur », « arrête l'aspirateur », « renvoie l'aspirateur à sa base », « fais le ménage » ;
@@ -359,6 +360,10 @@ Une pièce se dit comme la carte l'écrit, au pluriel près : « éteins le salo
 « allume le plafonnier de la chambre ». Dès qu'une pièce est dite, la phrase doit avoir la forme d'un ordre : « il était dans le salon », « le salon est
 allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. « La lampe du salon », s'il y en a plusieurs : la réponse demande laquelle.
 
+Un temps choisi ne sert qu'à éteindre une lampe ou une pièce, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
+par le verbe, ou par la durée puis le verbe : « le salon s'éteint dans dix minutes » ne fait rien, « éteins tout dans dix minutes » demande quoi, « à dix heures » n'est pas une durée.
+Un temps mal entendu (« dans une lame ») n'éteint jamais tout de suite : la phrase est à redire. « Annule la minuterie », s'il y en a plusieurs, demande laquelle.
+
 Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
 l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
 « Je pars » est refusé : « je parle » s'entend pareil.
@@ -372,17 +377,22 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 |---|---|---|---|
 | vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
 | vraies personnes, 8 phrases d'aspirateur | 100 % (8) | 0 | 0 |
-| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 90 % (249) | 10 % (27) | 0 |
-| dont la porte, 48 ordres | 94 % (45) | 6 % (3) | 0 |
-| voix de synthèse, 252 ordres dits autrement | 86 % (217) | 14 % (35) | 0 |
-| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 97 % (116) | 3 % (4) | 0 |
-| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 87 % (209) | 13 % (31) | 0 |
+| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 91 % (251) | 9 % (25) | 0 |
+| dont la porte, 48 ordres | 96 % (46) | 4 % (2) | 0 |
+| voix de synthèse, 252 ordres dits autrement | 91 % (230) | 9 % (22) | 0 |
+| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 91 % (109) | 9 % (11) | 0 |
+| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
+| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 88 % (169) | 12 % (23) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 276 phrases pièges (« éteins la radio », « il était dans le salon », « je m'en vais me coucher ») | | 276 | 0 |
+| voix de synthèse, 348 phrases pièges (« éteins la radio », « il était dans le salon », « le salon s'éteint dans dix minutes ») | | 348 | 0 |
 
 Les 1 915 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
-Pour lancer le robot, « fais le ménage » et « mets l'aspirateur en marche » passent le mieux (11 fois sur 12), puis « lance l'aspirateur » (10) ; « passe l'aspirateur »,
+Ces chiffres viennent de sons neufs. Les pièces donnaient 116 bons ordres avec les sons d'avant : le code d'avant refuse les mêmes 11 phrases. Aucune minuterie n'a pris une autre
+durée que celle dite, ni éteint tout de suite, y compris sur 56 ordres aux durées voisines (six et dix minutes, deux et douze heures : 50 compris, 6 à redire). Quatre des seize phrases de minuterie
+n'avaient jamais été écoutées pendant la mise au point : 42 bons ordres sur 48.
+
+Pour lancer le robot, mesuré auparavant, « fais le ménage » et « mets l'aspirateur en marche » passent le mieux (11 fois sur 12), puis « lance l'aspirateur » (10) ; « passe l'aspirateur »,
 « démarre l'aspirateur » et « lance le robot » sont à redire plus souvent (7). Quatre des vingt phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point : 46 bons ordres sur 48. Une première version acceptait
 « je pars » : 5 « je parle » activaient le mode absence, d'où son refus. Les nouvelles phrases pièges, dites trois fois (396 enregistrements), n'ont ensuite rien déclenché.
 

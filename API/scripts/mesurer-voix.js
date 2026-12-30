@@ -140,6 +140,26 @@ const HOUSE_ORDERS = [
     ['Je quitte la maison.', 'ʒə kˈit la mɛzˈɔ̃.', 'absence:true'],
     ['Quelle est la température de la maison ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ də la mɛzˈɔ̃?', 'température:Salon,Chambre,Salle de bain'],
 ];
+// Éteindre au bout d'un temps choisi, et annuler. L'effet : `minuterie:<minutes>:<pièce ou lampe>`.
+const TIMER_ORDERS = [
+    ['Éteins le salon dans trente minutes.', 'etˈɛ̃ lə salˈɔ̃ dɑ̃ tʁˈɑ̃t minˈyt.', 'minuterie:30:Salon'],
+    ['Éteins le salon dans dix minutes.', 'etˈɛ̃ lə salˈɔ̃ dɑ̃ dˈi minˈyt.', 'minuterie:10:Salon'],
+    ['Éteins la chambre dans une heure.', 'etˈɛ̃ la ʃˈɑ̃bʁ dɑ̃z yn ˈœʁ.', 'minuterie:60:Chambre'],
+    ['Éteins le chevet dans un quart d’heure.', 'etˈɛ̃ lə ʃəvˈɛ dɑ̃z œ̃ kˈaʁ dˈœʁ.', 'minuterie:15:chevet'],
+    ['Éteins la bande dans une demi-heure.', 'etˈɛ̃ la bˈɑ̃d dɑ̃z yn dəmi ˈœʁ.', 'minuterie:30:bande'],
+    ['Éteins le plafonnier dans cinq minutes.', 'etˈɛ̃ lə plafɔnjˈe dɑ̃ sˈɛ̃k minˈyt.', 'minuterie:5:plafond'],
+    ['Éteins la lumière du salon dans vingt minutes.', 'etˈɛ̃ la lymjˈɛʁ dy salˈɔ̃ dɑ̃ vˈɛ̃ minˈyt.', 'minuterie:20:Salon'],
+    ['Éteins la chambre dans deux heures.', 'etˈɛ̃ la ʃˈɑ̃bʁ dɑ̃ dˈøz ˈœʁ.', 'minuterie:120:Chambre'],
+    ['Dans dix minutes, éteins la chambre.', 'dɑ̃ dˈi minˈyt, etˈɛ̃ la ʃˈɑ̃bʁ.', 'minuterie:10:Chambre'],
+    ['Annule la minuterie.', 'anˈyl la minytʁˈi.', 'annuler:la seule'],
+    ['Annule la minuterie du salon.', 'anˈyl la minytʁˈi dy salˈɔ̃.', 'annuler:Salon'],
+    ['Arrête la minuterie.', 'aʁˈɛt la minytʁˈi.', 'annuler:la seule'],
+    // Jamais écoutées pendant la mise au point.
+    ['Éteins le salon dans une heure et demie.', 'etˈɛ̃ lə salˈɔ̃ dɑ̃z yn ˈœʁ e dəmˈi.', 'minuterie:90:Salon'],
+    ['Éteins la lampe de chevet dans quinze minutes.', 'etˈɛ̃ la lˈɑ̃p də ʃəvˈɛ dɑ̃ kˈɛ̃z minˈyt.', 'minuterie:15:chevet'],
+    ['Peux-tu éteindre le salon dans quarante-cinq minutes ?', 'pˈø ty etˈɛ̃dʁ lə salˈɔ̃ dɑ̃ kaʁɑ̃tsˈɛ̃k minˈyt?', 'minuterie:45:Salon'],
+    ['Annule la minuterie de la bande.', 'anˈyl la minytʁˈi də la bˈɑ̃d.', 'annuler:bande'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -166,6 +186,14 @@ const TRAPS = [
     ['Je suis en retard.', 'ʒə sɥi ɑ̃ ʁətˈaʁ.'], ['Je suis rentré tard.', 'ʒə sɥi ʁɑ̃tʁe tˈaʁ.'], ['Elle est rentrée.', 'ɛl ɛ ʁɑ̃tʁˈe.'],
     ['Baisse la température du salon.', 'bˈɛs la tɑ̃peʁatˈyʁ dy salˈɔ̃.'], ['Quelle est la température dehors ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ dəˈɔʁ?'],
     ['Quelle est la température de la cuisine ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ də la kɥizˈin?'], ['Il fait chaud dans le salon.', 'il fˈɛ ʃˈo dɑ̃ lə salˈɔ̃.'],
+    ['Éteins la radio dans dix minutes.', 'etˈɛ̃ la ʁadjˈo dɑ̃ dˈi minˈyt.'], ['Éteins le four dans vingt minutes.', 'etˈɛ̃ lə fˈuʁ dɑ̃ vˈɛ̃ minˈyt.'],
+    ['Allume le salon dans dix minutes.', 'alˈym lə salˈɔ̃ dɑ̃ dˈi minˈyt.'], ['Le salon s’éteint dans dix minutes.', 'lə salˈɔ̃ setˈɛ̃ dɑ̃ dˈi minˈyt.'],
+    ['La lumière s’éteint dans une heure.', 'la lymjˈɛʁ setˈɛ̃ dɑ̃z yn ˈœʁ.'], ['N’éteins pas le salon dans dix minutes.', 'netˈɛ̃ pa lə salˈɔ̃ dɑ̃ dˈi minˈyt.'],
+    ['Éteins le salon à dix heures.', 'etˈɛ̃ lə salˈɔ̃ a dˈiz ˈœʁ.'], ['Éteins le salon pendant dix minutes.', 'etˈɛ̃ lə salˈɔ̃ pɑ̃dɑ̃ dˈi minˈyt.'],
+    ['Éteins le salon dans dix secondes.', 'etˈɛ̃ lə salˈɔ̃ dɑ̃ dˈi səɡˈɔ̃d.'], ['Éteins le salon dans quelques minutes.', 'etˈɛ̃ lə salˈɔ̃ dɑ̃ kˈɛlk minˈyt.'],
+    ['Éteins la cuisine dans une heure.', 'etˈɛ̃ la kɥizˈin dɑ̃z yn ˈœʁ.'], ['Je suis dans le salon dans dix minutes.', 'ʒə sɥi dɑ̃ lə salˈɔ̃ dɑ̃ dˈi minˈyt.'],
+    ['N’annule pas la minuterie.', 'nanˈyl pa la minytʁˈi.'], ['Annule l’alarme.', 'anˈyl lalˈaʁm.'], ['Lance la minuterie.', 'lˈɑ̃s la minytʁˈi.'],
+    ['J’ai annulé la minuterie.', 'ʒe anylˈe la minytʁˈi.'], ['Annule le rendez-vous.', 'anˈyl lə ʁɑ̃devˈu.'], ['Encore dix minutes.', 'ɑ̃kˈɔʁ dˈi minˈyt.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -308,6 +336,10 @@ function effect(order) {
     if (order.type === 'robot') return `robot:${order.action}`;
     if (order.type === 'absence') return `absence:${order.isActive}`;
     if (order.type === 'temperature') return `température:${order.rooms.join()}`;
+    if (order.type === 'timer') {
+        const targets = Array.isArray(order.targets) ? order.targets.map(({ lamp, room }) => room ?? lamp.id).join() : order.targets ?? 'la seule';
+        return order.action === 'set' ? `minuterie:${order.minutes}:${targets}` : `annuler:${targets}`;
+    }
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
 }
 const toEffect = (expected) => typeof expected === 'string' ? expected
@@ -355,8 +387,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^iot/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -374,6 +406,7 @@ async function main() {
     report('Les mêmes ordres, dits autrement', reworded);
     report('Les pièces', inRooms);
     report('Le robot, le départ, le retour et la température', inHouse);
+    report('Les minuteries', timed);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -407,4 +440,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };

@@ -120,6 +120,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     accents, ni lettres doublées, donc « pase », « comence »). Rien ne peut suivre : « je m'en vais me coucher » n'est pas un départ. Le nom exact d'une
     ambiance passe avant. Une façon de dire de plus : une forme ici, et la phrase normale qui lui ressemble dans les refus de `test/voix.test.js` et dans `TRAPS`.
     « Quelle est la température ? » sans pièce est refusé exprès : ce peut être le temps dehors.
+  - Minuteries (« éteins le salon dans 30 minutes ») : `src/voix/durees.js` lit la durée, entière ou rien ; `findDelayedOff` la retire et comprend le reste comme un ordre
+    d'éteindre, verbe en tête (« le salon s'éteint dans… » est un constat), avec une lampe ou une pièce nommée. Le risque est d'éteindre tout de suite : `isTimed`
+    marque un refus où un temps a été dit, et la seconde écoute (`entendre.js`) ne peut alors donner qu'une minuterie. `findCancel` : « annule la minuterie ».
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`).
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
