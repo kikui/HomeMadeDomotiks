@@ -111,3 +111,44 @@ test('le robot bloqué et la serrure muette préviennent sur toutes les pages, e
     const lignes = (await maison.read('journal')).events.map(({ text }) => text).filter((text) => /^(?:Robot aspirateur|Serrure) : /.test(text));
     expect(lignes).toEqual(['Robot aspirateur : débloqué', 'Serrure : répond à nouveau', 'Serrure : ne répond plus', 'Robot aspirateur : bloqué']);
 });
+
+// Une heure de prise en une minute.
+test('une prise oubliée prévient sur toutes les pages au bout de la durée réglée, et à la voix, sans s’arrêter', async ({ page, maison }) => {
+    test.setTimeout(180_000);
+    const ventilateur = async () => (await maison.read('lumos')).prises.find(({ id }) => id === 'ventilateur').isActive;
+    await login(page, 'membre@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    await lamp(page, 'Ventilateur').click();
+    await expect(lamp(page, 'Ventilateur')).toContainText('En marche');
+    await page.getByText(/^Prises oubliées/).click();
+    await expect(page.getByText('prévenir après 6 h')).toBeVisible();
+    const heures = page.getByRole('spinbutton', { name: /Prévenir après/ });
+    await heures.fill('0');
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+    await heures.fill('1');
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByText('Durée enregistrée.')).toBeVisible();
+    await expect(page.getByText('prévenir après 1 h')).toBeVisible();
+    expect((await maison.read('alertes')).prises).toEqual({ hours: 1 });
+    await expectToFit(page);
+
+    await open(page, 'Robot');
+    const onglet = page.getByRole('banner').getByRole('link', { name: /^Lumos/ });
+    await expect(onglet).toContainText('1 alerte', { timeout: 100_000 });
+    expect(await ventilateur()).toBe(true);
+    await maison.hears('Est-ce que tout va bien ?');
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Non, 1 alerte\. Ventilateur \(Salon\) : toujours en marche depuis \d+ h[^(]* \(à la main\)\.$/)).toBeVisible();
+    await onglet.click();
+    const alertes = page.getByRole('list', { name: 'Alertes' });
+    await expect(alertes).toContainText('Ventilateur (Salon) : toujours en marche (à la main), depuis');
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('oubli.png'), fullPage: true });
+
+    await lamp(page, 'Ventilateur').click();
+    await expect(alertes).toHaveCount(0, { timeout: 30_000 });
+    expect(await ventilateur()).toBe(false);
+    const lignes = (await maison.read('journal')).events.map(({ text }) => text);
+    expect(lignes).toEqual(["Ventilateur (Salon) : à l'arrêt", 'Ventilateur (Salon) : toujours en marche']);
+});

@@ -35,7 +35,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
-  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit. Une règle de prise de plus : `AIRS_DE_BASE`.
+  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit, `ligneOubli` et `verifierOubli` les prises oubliées (2 h dans la semaine, `PRISE_OUBLIEE`). Une règle de prise de plus : `AIRS_DE_BASE`.
   Une semaine sur deux, l'applique du couloir n'a pas de règle (`sansRegle`) : c'est là que se juge la lampe simulée au retour (`aRendre`). Les sorties du soir, carte muette au retour, ont leur tirage (`soirees`).
   Les réglages remis d'un fichier (`remises`) : `remettre` suit chaque `create`, `replace` et `remove` à l'instant où il se fait (`SUIVRE`), et la maison vit une seconde au milieu (`apres`). `REGLES`, `HORAIRES`, `REVEILS`,
   `AMBIANCES` et `airs` sont donc ce qui est réglé en ce moment, par identifiant. `autreFichier` tire un fichier différent ; `viser` retire la règle ou le réveil qui vient d'allumer une lampe. Une sorte de réglage de plus : une ligne dans `SUIVRE`.
@@ -110,6 +110,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Robot et serrure en alerte : `src/models/appareil.model.js` (`appareils`, en base et recopiés en mémoire par `load`). Ici c'est l'API qui interroge (`Robot.get`, `Porte.look`), toutes les 30 s seulement (`READ_MINUTES`) :
   un vrai appareil peut passer par Internet. `GET /alertes` les joint aux autres (`card: null`, `kind: 'robot'` ou `'lock'`, `name`). `FAULTS` : `silent` (10 min) et `stuck` (2 min), comptés à part ; muet, un robot n'est plus dit bloqué, mais
   l'alerte reste ouverte et reprend ou finit au retour. `look()` interroge à l'instant, pour la voix. Un appareil de plus (arrosage…) : une ligne dans `DEVICES`, sa page et son compte dans le menu.
+- Prises oubliées : `src/models/oubli.model.js` (`oublis`, en base et recopié en mémoire par `load`), une prise allumée par quelqu'un et qui tourne depuis `hours` heures (`PUT /alertes/prises`). Il ne donne jamais d'ordre.
+  `Oubli.run()` tourne juste après `Air.run()`, qui sait qui l'a allumée et depuis quand (`findByHand`) : `from`, dans `running`, est l'instant d'où compter, jamais `null`, et repart quand quelqu'un reprend une prise à une règle.
+  Elle ne s'annonce que carte en ligne ; l'alerte en cours se cache dans `findAll` quand `Carte.findAll()` a sa carte. Elle finit par « à l'arrêt » au journal, sauf durée changée, carte oubliée ou prise que la carte n'annonce plus.
 - Règles et absence : `src/models/regle.model.js`, `src/models/absence.model.js`, en base et recopiées en mémoire (`load`, appelé par
   `server.js`). Aucune horloge à elles : `automate` de `card.controller.js` les fait avancer à chaque échange, les ordres partent
   au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle allume une lampe (`lamp`) ou toute une pièce (`room`, comparée par `Lumos.isInRoom` ; l'une des deux est `null`),
@@ -195,7 +198,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     Même partage pour l'ordre « éteins tout » (`withPlugs`, `comprendre.js`) : `tellStillRunning` (`repondre.js`) ajoute « Toujours en marche : … » à la réponse, sans jamais commander une prise ; `orders` ne contient que des lampes.
   - Prochain réveil, prochain horaire (« à quelle heure est mon réveil ? ») : les formes sont dans `questions.js` (`findPlanned`), la réponse dans `src/voix/prevoir.js`, d'après `Reveil.findNext` et `Horaire.findNext`, qui
     ne changent rien. Les confusions (« mon rêve », « et je réveille demain ») n'y sont admises que parce qu'une question ne fait rien : ne pas les reprendre dans `reveils.js`. Une question refusée est toujours réécoutée, même `isFinal`.
-  - Alertes (« est-ce que tout va bien ? », « y a-t-il un capteur muet ? ») : les formes sont dans `questions.js` (`ALERTS`, `PARTS` pour un seul genre d'alerte), la réponse dans `src/voix/signaler.js`, d'après `Appareil.findAll`, `Carte.findAll` et `Alerte.findAll`, comme les pages.
+  - Alertes (« est-ce que tout va bien ? », « y a-t-il un capteur muet ? ») : les formes sont dans `questions.js` (`ALERTS`, `PARTS` pour un seul genre d'alerte), la réponse dans `src/voix/signaler.js`, d'après `Appareil.findAll`, `Carte.findAll`, `Oubli.findAll` et `Alerte.findAll`, comme les pages.
     « Oui » seulement si tout répond à l'instant : `look()` des trois modèles donne ce qui se tait depuis trop peu pour une alerte. Demander un genre dit aussi les autres alertes. Toute la maison seulement ; une pièce dite est refusée, pas ignorée.
     « Tout va bien » est un constat, refusé en disant comment le demander. Un genre d'alerte de plus : une ligne dans `PARTS` et dans `NONE`.
   - Un seul appareil (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») : les formes sont dans `questions.js` (`DEVICES`), la réponse dans `signaler.js` (`tellDevice`), d'après `Appareil.lookAt`, qui interroge à l'instant.
@@ -249,7 +252,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
 - `test/capteurs.test.js` : capteurs et historique, avec une base ; l'heure est simulée, `Capteur.flush()` attend l'écriture.
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un, `feel(id, mesures)` impose des mesures.
-- `test/prises.test.js` : prises et leurs règles, avec une base ; `air` est le temps qu'il fait, `passer(minutes)` échange et appelle `Air.run()` toutes les 10 s ; un ordre expire en 5 s, donc `basculer` échange aussitôt.
+- `test/prises.test.js` : prises, leurs règles et les prises oubliées, avec une base ; `air` est le temps qu'il fait, `passer(minutes)` échange et appelle `Air.run()`, `Carte.run()` et `Oubli.run()` toutes les 10 s ; un ordre expire en 5 s, donc `basculer` échange aussitôt.
 - `test/alertes.test.js` : alertes, avec une base ; l'heure est simulée, `passer(minutes)` fait échanger la carte et appelle `Alerte.run()` chaque minute.
 - `test/cartes.test.js` : cartes de lampes muettes, sur le même modèle ; `passer(minutes, ...cartes)` ne fait échanger que les cartes données.
 - `test/appareils.test.js` : robot bloqué ou muet, serrure muette, avec une base ; `passer(minutes)` avance de 30 s en 30 s, `muets` dit qui se tait.
@@ -315,13 +318,14 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `minuterie.component` : la liste « Éteindre dans… », pour une lampe allumée ou une pièce ; fermée, elle dit le temps qui reste (`minutesLeft`, compté par
   l'API : l'horloge du téléphone n'est pas celle du serveur).
   `prises.component` : les prises, dans leur propre partie sous les pièces, en vert (`--accent`) et pas en orange ; `pourquoi.ts` écrit pourquoi et depuis quand elles tournent (« Trop humide, chambre, depuis 40 min »).
+  `oubli.component` : la durée au bout de laquelle une prise est oubliée, sous les prises ; reprend la feuille de style de `seuils.component`.
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
   Seuils sur les courbes : `overruns` (`mesures.ts`) calcule les moments dépassés d'après les points montrés et les seuils d'aujourd'hui, pas d'après les alertes : une douche de 10 min s'y voit sans avoir
   prévenu, et une semaine (moyennes de 30 min) peut en lisser de courts. Un seuil loin des mesures (`reach`) et jamais dépassé se dit sous la courbe sans y être tracé, sinon elle s'aplatirait.
 - Alertes : `Services/alerte.service.ts`, relu toutes les 10 s par le menu (`watch`) pour toutes les pages ; les autres lisent son signal `state` et
-  appellent `reload()` après un geste. `cards` (cartes de lampes) se montre dans Lumos, `sensors` dans Capteurs, `robot` dans Robot, `door` dans Porte, chacun avec son nombre dans le menu (`alertCounts`).
+  appellent `reload()` après un geste. `lumos` (cartes de lampes et prises oubliées) se montre dans Lumos, `sensors` dans Capteurs, `robot` dans Robot, `door` dans Porte, chacun avec son nombre dans le menu (`alertCounts`).
   `Core/capteurs/alertes.component` (la liste, `about` : laquelle des quatre ; oublier un capteur ou une carte) et `seuils.component` (« Prévenir », pour la pièce choisie).
   Dans les tests, `src/testing/providers.ts` (`providersFile` d'`angular.json`) le remplace par un service muet, sinon chaque test d'une page aurait à
   répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
