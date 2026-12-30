@@ -3,3 +3,8 @@ li.on {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 8%, var(--carte));
 }
+
+// Plus larges que les lampes : « Déshumidificateur » et la raison y tiennent.
+ul {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}

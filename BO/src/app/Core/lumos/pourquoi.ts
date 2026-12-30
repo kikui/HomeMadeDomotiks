@@ -5,7 +5,8 @@ import { MEASURES } from '../regles/airs';
 // « 40 min », « 3 jours » : au-delà de deux jours, les minutes n'apprennent plus rien.
 function sinceText(minutes: number): string {
     if (minutes < 1) return "moins d'une minute";
-    return minutes < 2 * 1440 ? durationText(minutes) : `${Math.floor(minutes / 1440)} jours`;
+    // Espaces insécables : le nombre et son unité ne se séparent pas en fin de ligne.
+    return (minutes < 2 * 1440 ? durationText(minutes) : `${Math.floor(minutes / 1440)} jours`).replaceAll(' ', '\u00a0');
 }
 
 // « Chambre » devient « chambre » au milieu d'une phrase, mais « WC » reste « WC ».

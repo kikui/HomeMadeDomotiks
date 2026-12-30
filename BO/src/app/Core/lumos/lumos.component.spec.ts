@@ -478,7 +478,7 @@ describe('Page Lumos', () => {
         const enMarche: Prise = { ...VENTILATEUR, isActive: true, running: { by: 'rule', measure: 'humidity', room: 'Chambre', isPaused: false, minutes: 40 } };
         await answerPrises(enMarche);
         expect(shown('Ventilateur')).toEqual(['true', 'En marche (Salon)']);
-        expect(why()).toBe('Trop humide, chambre, depuis 40 min');
+        expect(why()).toBe('Trop humide, chambre, depuis 40\u00a0min');
         // Lu aussi par un lecteur d'écran, avec l'interrupteur.
         expect(page.querySelector('#' + lamp('Ventilateur').getAttribute('aria-describedby'))!.textContent).toBe(why());
 

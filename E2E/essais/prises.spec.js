@@ -61,7 +61,7 @@ test('Lumos dit pourquoi une prise tourne : trop humide, dans quelle pièce et d
     await expect(deshumidificateur).not.toContainText('depuis');
     await maison.feels('salle-de-bain', { humidity: 85 });
     // Dans la démo, une minute passe en une seconde.
-    await expect(deshumidificateur).toContainText(/Trop humide, salle de bain, depuis \d+ min/, { timeout: 15_000 });
+    await expect(deshumidificateur).toContainText(/Trop humide, salle de bain, depuis \d+\smin/, { timeout: 15_000 });
     await expect(deshumidificateur).toHaveAccessibleDescription(/^Trop humide, salle de bain, depuis/);
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('pourquoi.png'), fullPage: true });
