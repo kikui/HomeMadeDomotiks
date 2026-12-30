@@ -127,4 +127,14 @@ async function speak(page, label) {
     await stop.click();
 }
 
-module.exports = { test, expect, expectToFit, login, open, lamp, speak };
+// Depuis Lumos, les cinq phrases ; finit sur la page de la voix.
+async function learnVoice(page) {
+    await page.getByRole('link', { name: 'Apprendre ma voix' }).click();
+    for (let i = 1; i <= 5; i++) {
+        await expect(page.getByRole('heading', { name: `Phrase ${i} sur 5` })).toBeVisible();
+        await speak(page, 'Lire la phrase');
+    }
+    await expect(page.getByRole('heading', { name: 'Votre voix est apprise' })).toBeVisible();
+}
+
+module.exports = { test, expect, expectToFit, learnVoice, login, open, lamp, speak };

@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, open, speak } = require('../essai');
+const { test, expect, expectToFit, learnVoice, login, open, speak } = require('../essai');
 
 // Un téléphone virtuel : sa clé, et si son propriétaire est reconnu (empreinte, visage ou code).
 async function addPhone(page) {
@@ -8,15 +8,6 @@ async function addPhone(page) {
         options: { protocol: 'ctap2', transport: 'internal', hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
     });
     return { recognize: (isUserVerified) => cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified }) };
-}
-
-async function learnVoice(page) {
-    await page.getByRole('link', { name: 'Apprendre ma voix' }).click();
-    for (let i = 1; i <= 5; i++) {
-        await expect(page.getByRole('heading', { name: `Phrase ${i} sur 5` })).toBeVisible();
-        await speak(page, 'Lire la phrase');
-    }
-    await expect(page.getByRole('heading', { name: 'Votre voix est apprise' })).toBeVisible();
 }
 
 test('ouvrir la porte : la voix reconnue, puis le téléphone', async ({ page, maison }) => {

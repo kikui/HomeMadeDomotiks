@@ -61,6 +61,13 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
   seconde par `server.js`, comme `Porte.run()`, et pas par les échanges des cartes. `handled` (« AAAA-MM-JJ HH:MM », heure de la maison) : tout ce
   qui était prévu jusque-là est réglé ; il avance au lancement, au tour passé pendant une absence et à chaque enregistrement. Un retard de
   10 min au plus se rattrape (`LATE_MS`). `ambiance.model.js` ne connaît pas les horaires : c'est son contrôleur qui les supprime avec elle.
+- Journal : `src/models/journal.model.js` (`evenements`, effacés après 8 jours). `Journal.note({ text, how, user, problem, isPrivate })` ne s'attend
+  pas et ne lève rien ; base arrêtée, les lignes attendent en mémoire. C'est le modèle qui agit qui note (ambiances, règles, absence, porte), avec ce
+  que l'appelant sait du comment (`by`, `Journal.touchedBy(req.user)` pour un geste). Une chose nouvelle qui se fait seule ou peut échouer : y ajouter sa ligne.
+  - Ce qui réessaie tout seul note son premier échec et son succès, jamais chaque essai. Une lampe commandée à la main n'est pas notée.
+  - `isPrivate` : ce qui touche à l'ouverture de la porte, vu des administrateurs et du compte concerné seulement. Le nom d'un autre compte n'est
+    donné qu'aux administrateurs ; il est lu à l'affichage, jamais écrit dans la ligne. Ne jamais y mettre ce qui a été dit à voix haute.
+  - « Lancée » ou « Allumé » veut dire que l'ordre est parti vers une carte en ligne, pas que la carte l'a confirmé.
 - Robot aspirateur : `src/robots/index.js` décrit l'interface (`read`, `start`, `stop`, `dock`) et choisit d'après `ROBOT`
   (`simule`, seule valeur et valeur par défaut) ; `src/robots/simule.js` calcule tout depuis l'heure, sans minuterie ni base.
   Un vrai robot (Dreame D10 Plus Gen 2) : une classe et une ligne là, rien d'autre à changer. `src/models/robot.model.js` borne
@@ -102,6 +109,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte.
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`.
 - `test/soleil.test.js` : le calcul (heures publiées de quatre villes et de Paris), les plages et la route, sans base. Un autre fuseau y demande un autre processus.
+- `test/journal.test.js` : journal, avec une base, une carte, une serrure, une oreille et un téléphone simulés ; `lignes()` rend tout ce qui est noté.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
 - `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies) ; `figer(t)` fige l'heure et rend `avancer(durée)`, qui appelle `Porte.run()`.
 - `test/connexion.test.js` : la connexion et les comptes (la voix et le téléphone d'un compte supprimé : `test/porte.test.js`) ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
@@ -163,6 +171,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
 - `Core/porte/` : l'état de la porte, son verrouillage automatique, la demande à confirmer, le téléphone et les dernières ouvertures, relus toutes les 2 s. Le bouton
   « Parler » y est ; depuis Lumos, un lien y mène. `Services/telephone.service.ts` parle à WebAuthn (HTTPS ou `localhost`, pas `127.0.0.1`) ;
   les tests le remplacent. Essai réel : Chromium, `WebAuthn.addVirtualAuthenticator` (CDP), et le faux micro ci-dessus.
+- `Core/journal/` : les lignes rangées par jour (`jours.ts`), relues toutes les 5 s ; « Voir plus » en demande cent de plus. Ouverte depuis Règles et Infos : ni onglet, ni place dans l'en-tête.
 - `Core/action.ts` : un geste envoyé à l'API (un seul à la fois, délai, message de refus ou de panne ; `Refusal` : un refus de l'appareil lui-même), pour toute page qui en envoie.
 
 ## Essais de bout en bout (`E2E/`)
@@ -171,7 +180,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
   `read(route)`, `lamps()` et `hears(texte, voix)` ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
-  communs : `login`, `open` (par le menu), `lamp`, `speak`.
+  communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak`.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les
   changer ensemble. L'heure y est fixée à 14 h par le fuseau (`TZ`, `TIME_ZONE`), sinon la règle du salon allumerait une lampe selon l'heure ; `POSITION` suit ce fuseau, le soleil s'y couche vers 18 h.

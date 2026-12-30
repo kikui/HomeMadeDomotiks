@@ -46,6 +46,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
+| `GET /journal` | compte connecté | ce qui s'est passé ces 8 derniers jours ; pour un compte simple, sans les ouvertures de la porte ni le nom des autres |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |
 | `GET /porte` | compte connecté | porte : état ; pour un administrateur, demande en attente, téléphone et toutes les ouvertures ; sinon les siennes |
@@ -206,6 +207,22 @@ Avec `cleans` (`true` par défaut, gardé d'une fois sur l'autre), le robot aspi
 S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.
 
 La porte se verrouille au départ. Si la serrure ne répond pas, `doorProblem` le dit et l'API réessaie toutes les 10 secondes.
+
+## Journal
+
+```sh
+curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer …'
+# {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire de 23:00","person":null,"problem":null}, …],"hasMore":true}
+```
+
+Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée) et robot
+lancé au départ, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
+
+- `how` : « Au doigt », « À la voix », « Horaire de 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;
+- `problem` : ce qui n'a pas suivi, ou `null` ; `?failed=1` ne rend que ces lignes-là ;
+- `limit` : 100 par défaut, 2 000 au plus ; `hasMore` : il y en a de plus anciennes.
+
+Les lignes sont en base et s'effacent au bout de 8 jours. Refus : `400` paramètre mal formé.
 
 ## Robot aspirateur
 
