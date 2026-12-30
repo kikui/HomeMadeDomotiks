@@ -21,7 +21,8 @@ export const MEASURES: Record<AirMeasure, Measure> = {
 };
 export const MEASURE_NAMES = Object.keys(MEASURES) as AirMeasure[];
 
-const valueText = (value: number, measure: AirMeasure) => `${value.toLocaleString('fr-FR')} ${MEASURES[measure].unit}`;
+// Espace insécable : l'unité ne passe pas seule à la ligne.
+const valueText = (value: number, measure: AirMeasure) => `${value.toLocaleString('fr-FR')}\u00a0${MEASURES[measure].unit}`;
 
 export function airSummary({ measure, above }: Pick<RegleAir, 'measure' | 'above'>): string {
     return `S'allume au-dessus de ${valueText(above, measure)}, s'éteint à ${valueText(Math.round((above - MEASURES[measure].back) * 10) / 10, measure)}.`;

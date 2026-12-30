@@ -868,7 +868,7 @@ describe('Page Règles', () => {
     it('règle de prise : lue, en pause avec sa pièce, désactivée', async () => {
         await answerAir([CHAUD], undefined, [{ room: 'Cave', minutesLeft: 90, regles: ['p1'] }]);
         expect(text('li h3')).toBe('Cave : trop chaud → Ventilateur');
-        expect(text('li .summary')).toBe("S'allume au-dessus de 26 °C, s'éteint à 25 °C.");
+        expect(text('li .summary')).toBe("S'allume au-dessus de 26\u00a0°C, s'éteint à 25\u00a0°C.");
         expect(text('li .offline')).toBe('En pause encore 1 h 30.');
         field('Active : Cave : trop chaud → Ventilateur').click();
         const { id, ...regle } = CHAUD;
@@ -893,7 +893,7 @@ describe('Page Règles', () => {
         await set('Au-dessus de', '');
         expect(button('Enregistrer').disabled).toBe(true);
         await set('Au-dessus de', '70');
-        expect(text('.hint')).toContain("S'allume au-dessus de 70 %, s'éteint à 65 %.");
+        expect(text('.hint')).toContain("S'allume au-dessus de 70\u00a0%, s'éteint à 65\u00a0%.");
         await set('Allumer', 'demo/sec');
         await press('Enregistrer');
         const regle = { sensor: { card: 'demo', id: 'grenier' }, plug: { card: 'demo', id: 'sec' }, measure: 'humidity', above: 70, isEnabled: true };
