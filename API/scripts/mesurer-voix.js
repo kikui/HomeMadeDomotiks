@@ -239,6 +239,26 @@ const PLAN_QUESTIONS = [
     ['À quelle heure est le prochain horaire ?', 'a kˈɛl ˈœʁ ɛ lə pʁoʃˈɛn oʁˈɛʁ?', 'question:schedules:::'],
     ['Quand se lance l’ambiance bonne nuit ?', 'kˈɑ̃ sə lˈɑ̃s lɑ̃bjˈɑ̃s bˈɔn nyˈi?', 'question:schedules:::nuit'],
 ];
+// Demander si tout va bien. L'effet : `question:alerts::<well, any ou rien>:<genre d'alerte ou rien>`.
+const ALERT_QUESTIONS = [
+    ['Est-ce que tout va bien ?', 'ɛs kə tˈu va bjˈɛ̃?', 'question:alerts::well:'],
+    ['Est-ce que tout va bien à la maison ?', 'ɛs kə tˈu va bjˈɛ̃ a la mɛzˈɔ̃?', 'question:alerts::well:'],
+    ['Y a-t-il une alerte ?', 'i atˈil yn alˈɛʁt?', 'question:alerts::any:'],
+    ['Est-ce qu’il y a une alerte ?', 'ɛs kil i a yn alˈɛʁt?', 'question:alerts::any:'],
+    ['Est-ce qu’il y a un problème ?', 'ɛs kil i a œ̃ pʁoblˈɛm?', 'question:alerts::any:'],
+    ['Quelles sont les alertes ?', 'kˈɛl sɔ̃ lez alˈɛʁt?', 'question:alerts:::'],
+    ['Est-ce que les lampes répondent ?', 'ɛs kə le lˈɑ̃p ʁepˈɔ̃d?', 'question:alerts::well:card'],
+    ['Est-ce que les capteurs répondent ?', 'ɛs kə le kaptˈœʁ ʁepˈɔ̃d?', 'question:alerts::well:silent'],
+    ['Est-ce qu’une pièce est trop froide ?', 'ɛs kyn pjˈɛs ɛ tʁo fʁwˈad?', 'question:alerts::any:cold'],
+    ['Est-ce qu’une pièce est trop humide ?', 'ɛs kyn pjˈɛs ɛ tʁop ymˈid?', 'question:alerts::any:humid'],
+    ['Qu’est-ce qui ne va pas ?', 'kɛs ki nə va pˈa?', 'question:alerts:::'],
+    ['Dis-moi si tout va bien.', 'di mwˈa si tˈu va bjˈɛ̃.', 'question:alerts::well:'],
+    // Jamais écoutées pendant la mise au point.
+    ['Est-ce que tout va bien chez moi ?', 'ɛs kə tˈu va bjˈɛ̃ ʃe mwˈa?', 'question:alerts::well:'],
+    ['Est-ce qu’il y a des alertes en cours ?', 'ɛs kil i a dez alˈɛʁt ɑ̃ kˈuʁ?', 'question:alerts::any:'],
+    ['Y a-t-il un problème à la maison ?', 'i atˈil œ̃ pʁoblˈɛm a la mɛzˈɔ̃?', 'question:alerts::any:'],
+    ['Y a-t-il un capteur en panne ?', 'i atˈil œ̃ kaptˈœʁ ɑ̃ pˈan?', 'question:alerts::any:silent'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -293,6 +313,8 @@ const TRAPS = [
     ['Quelle heure est-il ?', 'kˈɛl ˈœʁ ɛtˈil?'], ['J’ai un réveil demain.', 'ʒe œ̃ ʁevˈɛj dəmˈɛ̃.'], ['Mon réveil est réglé.', 'mɔ̃ ʁevˈɛj ɛ ʁeɡlˈe.'], ['À quelle heure est le train ?', 'a kˈɛl ˈœʁ ɛ lə tʁˈɛ̃?'],
     ['À quelle heure on mange ?', 'a kˈɛl ˈœʁ ɔ̃ mˈɑ̃ʒ?'], ['À quelle heure passe le bus ?', 'a kˈɛl ˈœʁ pˈas lə bˈys?'], ['Ai-je un rendez-vous demain ?', 'ɛʒ œ̃ ʁɑ̃devˈu dəmˈɛ̃?'], ['L’aspirateur passe à dix heures.', 'laspiʁatˈœʁ pˈas a dˈiz ˈœʁ.'],
     ['À quelle heure ferme la porte ?', 'a kˈɛl ˈœʁ fˈɛʁm la pˈɔʁt?'], ['À quelle heure ferme la banque ?', 'a kˈɛl ˈœʁ fˈɛʁm la bˈɑ̃k?'], ['À quelle heure est le film ?', 'a kˈɛl ˈœʁ ɛ lə fˈilm?'], ['Bonne nuit est à dix heures.', 'bˈɔn nyˈi ɛt a dˈiz ˈœʁ.'],
+    ['Tout va bien.', 'tˈu va bjˈɛ̃.'], ['Ça va bien.', 'sa va bjˈɛ̃.'], ['Il y a une alerte.', 'il i a yn alˈɛʁt.'], ['J’ai un problème.', 'ʒe œ̃ pʁoblˈɛm.'], ['Est-ce que tu vas bien ?', 'ɛs kə ty va bjˈɛ̃?'],
+    ['Est-ce que maman va bien ?', 'ɛs kə mamˈɑ̃ va bjˈɛ̃?'], ['Y a-t-il une lettre ?', 'i atˈil yn lˈɛtʁ?'], ['Il fait trop froid.', 'il fˈɛ tʁo fʁwˈa.'], ['La chambre est trop humide.', 'la ʃˈɑ̃bʁ ɛ tʁop ymˈid.'], ['Arrête l’alerte.', 'aʁˈɛt lalˈɛʁt.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -451,7 +473,7 @@ function effect(order) {
     }
     if (order.type === 'question') {
         const targets = order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? '';
-        const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : '';
+        const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : '';
         return `question:${order.about}:${order.day ?? targets}:${order.asked ?? ''}${plan}`;
     }
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
@@ -505,8 +527,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, alarms, pauses, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...alarms, ...pauses, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, watched, alarms, pauses, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...alarms, ...pauses, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -529,6 +551,7 @@ async function main() {
     report('Les minuteries', timed);
     report('Les questions', asked);
     report('Le prochain réveil et le prochain horaire', planned);
+    report('Les alertes', watched);
     report('Les réveils', alarms);
     report('Les pauses des règles', pauses);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
@@ -564,4 +587,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
