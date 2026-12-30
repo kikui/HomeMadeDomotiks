@@ -53,6 +53,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /horaires/:id`, `DELETE /horaires/:id` | compte connecté | remplacer en entier, supprimer |
 | `GET /reveils`, `POST /reveils` | compte connecté | lister, créer les réveils en lumière |
 | `PUT /reveils/:id`, `DELETE /reveils/:id` | compte connecté | remplacer en entier, supprimer |
+| `POST /regles/pause/confirm` | compte connecté | confirmer la pause proposée par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /reveils/confirm` | compte connecté | confirmer le réveil proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
@@ -403,6 +404,7 @@ Ce qui se dit :
 - partir et revenir : « je m'en vais », « on s'en va », « active le mode absence » ; « je suis rentré », « désactive le mode absence », comme les boutons de la page Règles ;
 - la température : « quelle est la température du salon ? », « il fait combien dans la chambre ? », « quelle est la température de la maison ? » ;
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
+- les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
@@ -423,6 +425,11 @@ La lampe est celle qui est dite, sinon celle des réveils déjà réglés, la se
 qui vient. L'après-midi, « à 2 heures » demande matin ou après-midi. « Annule le réveil » vise le jour du prochain, et est refusé dans l'heure qui suit la fin d'un réveil : on parle sans doute de celui-là.
 « Alarme » vaut « réveil » (« mets une alarme demain à huit heures »), sauf pour couper : « annule l'alarme » doit dire le jour. « Je me réveille à 7 heures » ou « le réveil est à 7 heures » ne proposent rien.
 
+Mettre en pause demande une pièce et une durée, jusqu'à un jour : c'est la même pause que `PUT /regles/pause`. Elle n'est que proposée : la réponse dit la durée et la pièce (`proposal`), et « Confirmer » la lance (`POST /regles/pause/confirm`), car « huit heures » s'entend
+parfois « dix heures ». Sans pièce ou sans durée (« pas d'automatismes au salon ce soir »), la
+réponse demande ce qui manque ; « jusqu'à 22 heures » n'est pas une durée. Au-delà de 99 minutes, dire des heures : « trente minutes » s'entend parfois « huit cent trente minutes ». Reprendre se fait tout de suite ;
+« reprends les règles », si plusieurs pièces sont en pause, demande laquelle. « Active les règles du salon » est refusé : ce peut être la fin de « désactive ». Mal entendue, une phrase sur les règles ne devient aucun autre ordre, et une pause jamais une reprise.
+
 Une question commence comme une question (« est-ce que… », « quelles lampes… », « la porte est-elle… ») : le ton ne s'entend pas dans le texte, donc « le chevet est allumé » ou « la porte est fermée » ne
 font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la carte ne répond plus est citée à part, son état inconnu. Une question mal entendue ou coupée (« est-ce que la bande était… ») ne devient jamais un ordre.
 
@@ -439,25 +446,28 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 |---|---|---|---|
 | vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
 | vraies personnes, 8 phrases d'aspirateur | 100 % (8) | 0 | 0 |
-| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 92 % (254) | 8 % (22) | 0 |
+| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 91 % (251) | 9 % (25) | 0 |
 | dont la porte, 48 ordres | 98 % (47) | 2 % (1) | 0 |
-| voix de synthèse, 252 ordres dits autrement | 90 % (227) | 10 % (25) | 0 |
-| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 88 % (106) | 12 % (14) | 0 |
-| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 85 % (205) | 15 % (35) | 0 |
-| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 88 % (169) | 12 % (23) | 0 |
-| voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 85 % (164) | 15 % (28) | 0 |
+| voix de synthèse, 252 ordres dits autrement | 90 % (226) | 10 % (26) | 0 |
+| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 90 % (108) | 10 % (12) | 0 |
+| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
+| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 91 % (174) | 9 % (18) | 0 |
+| voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 88 % (169) | 12 % (23) | 0 |
 | vraies personnes, 11 phrases de réveil (« régler une alarme pour six heures du matin »), proposées | 100 % (11) | 0 | 0 |
-| voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 85 % (163) | 12 % (23) | 3 % (6) proposés, 0 réglé |
+| voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 82 % (157) | 15 % (29) | 3 % (6) proposés, 0 réglé |
+| voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 87 % (167) | 12 % (24) | 0,5 % (1) proposé, 0 fait |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 480 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée ») | | 480 | 0 |
+| voix de synthèse, 560 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée ») | | 560 | 0 |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
 Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : six fois sur 192, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
 proposent quelque chose ; les autres sont refusées (questions, « p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).
 
-Ces chiffres viennent de sons neufs. La ligne des questions donnait 177 bonnes réponses sur d'autres sons : les textes à redire de celle-ci, relus par le code d'avant les réveils, sont refusés aussi.
-Ces sons ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
+Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
+« dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
+
+Ces chiffres viennent de sons neufs, et bougent de quelques points d'un tirage à l'autre : la ligne des questions a donné 177, 164 puis 169 bonnes réponses. Des sons d'avant ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
 « est-ce que la bande était ») l'éteignait.
 
 Demander ne change plus rien : « est-ce que la porte est verrouillée ? » la verrouillait, « est-ce que le chevet est allumé ? » l'allumait, et « j'ai éteint le chevet » (entendu « j'éteins le chevet »)

@@ -200,6 +200,25 @@ const ALARM_ORDERS = [
     ['Règle le réveil à huit heures demain.', 'ʁˈɛɡl lə ʁevˈɛj a ɥˈit ˈœʁ dəmˈɛ̃.', 'réveil:08:00:tomorrow:'],
     ['Coupe le réveil de demain.', 'kˈup lə ʁevˈɛj də dəmˈɛ̃.', 'pas de réveil:tomorrow'],
 ];
+// Mettre en pause ou reprendre les règles d'une pièce. L'effet : `pause:<minutes>:<pièces>` ou `reprise:<pièces>`.
+const PAUSE_ORDERS = [
+    ['Pas d’automatismes au salon pendant deux heures.', 'pˈa dotomatˈism o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.', 'pause:120:Salon'],
+    ['Pas d’automatismes dans la chambre pendant une heure.', 'pˈa dotomatˈism dɑ̃ la ʃˈɑ̃bʁ pɑ̃dɑ̃t yn ˈœʁ.', 'pause:60:Chambre'],
+    ['Coupe les automatismes du salon pendant trente minutes.', 'kˈup lez otomatˈism dy salˈɔ̃ pɑ̃dɑ̃ tʁˈɑ̃t minˈyt.', 'pause:30:Salon'],
+    ['Mets les règles du salon en pause pendant deux heures.', 'mˈɛ le ʁˈɛɡl dy salˈɔ̃ ɑ̃ pˈoz pɑ̃dɑ̃ dˈøz ˈœʁ.', 'pause:120:Salon'],
+    ['Mets en pause les règles de la chambre pendant une heure.', 'mˈɛ ɑ̃ pˈoz le ʁˈɛɡl də la ʃˈɑ̃bʁ pɑ̃dɑ̃t yn ˈœʁ.', 'pause:60:Chambre'],
+    ['Arrête les règles du salon pendant trois heures.', 'aʁˈɛt le ʁˈɛɡl dy salˈɔ̃ pɑ̃dɑ̃ tʁwˈaz ˈœʁ.', 'pause:180:Salon'],
+    ['Reprends les règles du salon.', 'ʁəpʁˈɑ̃ le ʁˈɛɡl dy salˈɔ̃.', 'reprise:Salon'],
+    ['Reprends les règles.', 'ʁəpʁˈɑ̃ le ʁˈɛɡl.', 'reprise:la seule'],
+    ['Reprends les automatismes de la chambre.', 'ʁəpʁˈɑ̃ lez otomatˈism də la ʃˈɑ̃bʁ.', 'reprise:Chambre'],
+    ['Annule la pause du salon.', 'anˈyl la pˈoz dy salˈɔ̃.', 'reprise:Salon'],
+    ['Désactive les règles du salon pendant une heure et demie.', 'dezaktˈiv le ʁˈɛɡl dy salˈɔ̃ pɑ̃dɑ̃t yn ˈœʁ e dəmˈi.', 'pause:90:Salon'],
+    ['Pas de règles dans la chambre pendant dix minutes.', 'pˈa də ʁˈɛɡl dɑ̃ la ʃˈɑ̃bʁ pɑ̃dɑ̃ dˈi minˈyt.', 'pause:10:Chambre'],
+    ['Peux-tu couper les automatismes de la chambre pendant quatre heures ?', 'pˈø ty kupˈe lez otomatˈism də la ʃˈɑ̃bʁ pɑ̃dɑ̃ kˈatʁ ˈœʁ?', 'pause:240:Chambre'],
+    ['Réactive les règles du salon.', 'ʁeaktˈiv le ʁˈɛɡl dy salˈɔ̃.', 'reprise:Salon'],
+    ['Reprends toutes les règles.', 'ʁəpʁˈɑ̃ tˈut le ʁˈɛɡl.', 'reprise:all'],
+    ['Relance les règles de la chambre.', 'ʁəlˈɑ̃s le ʁˈɛɡl də la ʃˈɑ̃bʁ.', 'reprise:Chambre'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -244,6 +263,13 @@ const TRAPS = [
     ['Réveille-moi dans dix minutes.', 'ʁevˈɛj mwˈa dɑ̃ dˈi minˈyt.'], ['Réveille-moi demain.', 'ʁevˈɛj mwˈa dəmˈɛ̃.'], ['Ne me réveille pas à sept heures.', 'nə mə ʁevˈɛj pˈa a sˈɛt ˈœʁ.'], ['N’annule pas le réveil.', 'nanˈyl pˈa lə ʁevˈɛj.'],
     ['J’ai annulé le réveil.', 'ʒe anylˈe lə ʁevˈɛj.'], ['Je n’ai pas de réveil demain.', 'ʒə ne pˈa də ʁevˈɛj dəmˈɛ̃.'], ['Le réveil n’a pas sonné.', 'lə ʁevˈɛj na pˈa sɔnˈe.'], ['Pas de réveil ce week-end.', 'pˈa də ʁevˈɛj sə wikˈɛnd.'],
     ['Révise à sept heures.', 'ʁevˈiz a sˈɛt ˈœʁ.'], ['Pas de réunion demain.', 'pˈa də ʁeynjˈɔ̃ dəmˈɛ̃.'], ['Rappelle-moi à sept heures.', 'ʁapˈɛl mwˈa a sˈɛt ˈœʁ.'],
+    ['Il n’y a pas d’automatismes au salon pendant deux heures.', 'il nj a pˈa dotomatˈism o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.'], ['N’arrête pas les règles du salon pendant deux heures.', 'naʁˈɛt pˈa le ʁˈɛɡl dy salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.'],
+    ['Pas d’automatismes au salon.', 'pˈa dotomatˈism o salˈɔ̃.'], ['Pas d’automatismes au salon ce soir.', 'pˈa dotomatˈism o salˈɔ̃ sə swˈaʁ.'], ['Pas d’automatismes au salon dans deux heures.', 'pˈa dotomatˈism o salˈɔ̃ dɑ̃ dˈøz ˈœʁ.'],
+    ['Pas d’automatismes à la cuisine pendant deux heures.', 'pˈa dotomatˈism a la kɥizˈin pɑ̃dɑ̃ dˈøz ˈœʁ.'], ['Pas de bruit au salon pendant deux heures.', 'pˈa də bʁɥˈi o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.'], ['Pas de télé au salon pendant deux heures.', 'pˈa də telˈe o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.'],
+    ['Désactive les règles du salon.', 'dezaktˈiv le ʁˈɛɡl dy salˈɔ̃.'], ['Ne reprends pas les règles du salon.', 'nə ʁəpʁˈɑ̃ pˈa le ʁˈɛɡl dy salˈɔ̃.'], ['Je reprends les règles du salon.', 'ʒə ʁəpʁˈɑ̃ le ʁˈɛɡl dy salˈɔ̃.'],
+    ['Les règles du salon sont en pause.', 'le ʁˈɛɡl dy salˈɔ̃ sɔ̃t ɑ̃ pˈoz.'], ['J’ai coupé les règles du salon pendant deux heures.', 'ʒe kupˈe le ʁˈɛɡl dy salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.'], ['Reprends les règles du jeu.', 'ʁəpʁˈɑ̃ le ʁˈɛɡl dy ʒˈø.'],
+    ['Reprends les règles du salon dans dix minutes.', 'ʁəpʁˈɑ̃ le ʁˈɛɡl dy salˈɔ̃ dɑ̃ dˈi minˈyt.'], ['Reprends les verres du salon.', 'ʁəpʁˈɑ̃ le vˈɛʁ dy salˈɔ̃.'], ['N’annule pas la pause du salon.', 'nanˈyl pˈa la pˈoz dy salˈɔ̃.'],
+    ['Mets la musique du salon en pause.', 'mˈɛ la myzˈik dy salˈɔ̃ ɑ̃ pˈoz.'], ['Mets le film en pause.', 'mˈɛ lə fˈilm ɑ̃ pˈoz.'], ['On fait une pause.', 'ɔ̃ fˈɛ yn pˈoz.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -396,6 +422,10 @@ function effect(order) {
         const time = [Math.floor(order.minute / 60), order.minute % 60].map((part) => String(part).padStart(2, '0')).join(':');
         return `réveil:${time}:${order.day ?? ''}:${order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? ''}`;
     }
+    if (order.type === 'pause') {
+        const rooms = Array.isArray(order.rooms) ? order.rooms.join() : order.rooms ?? 'la seule';
+        return order.action === 'set' ? `pause:${order.minutes}:${rooms}` : `reprise:${rooms}`;
+    }
     if (order.type === 'question') {
         const targets = order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? '';
         return `question:${order.about}:${targets}:${order.asked ?? ''}`;
@@ -423,8 +453,8 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-// Un réveil n'est ni réglé ni coupé avant d'avoir été lu et confirmé dans la page.
-const isProposal = ({ type, action }) => type === 'alarm' && action !== 'stop';
+// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, avant d'avoir été lu et confirmé dans la page.
+const isProposal = ({ type, action }) => (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set');
 
 function report(title, phrases) {
     const results = phrases.map((phrase) => {
@@ -451,8 +481,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, asked, alarms, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(ALARM_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...alarms, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, asked, alarms, pauses, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...alarms, ...pauses, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -475,6 +505,7 @@ async function main() {
     report('Les minuteries', timed);
     report('Les questions', asked);
     report('Les réveils', alarms);
+    report('Les pauses des règles', pauses);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -508,4 +539,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, ALARM_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
