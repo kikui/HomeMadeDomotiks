@@ -553,6 +553,24 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         dire(minutes === null ? `règles reprises : ${id}` : `règles en pause : ${id}, ${minutes} min`);
         pauses[id].jusqua = minutes === null ? t : t + minutes * MIN;
     });
+    // « Réveille-moi demain à… », « pas de réveil demain » : ce qui était prévu ce jour-là ne l'est plus. time null : aucun réveil.
+    const dicterReveil = (jour, cle, time) => demander(async () => {
+        const by = { how: 'À la voix' };
+        if (time) await api.Reveil.setOnce({ lamp: lampe(cle), moment: `${jour} ${time}` }, by);
+        else api.Reveil.skipDay(jour, by);
+        compter(time ? 'réveil dicté' : 'réveil coupé');
+        dire(time ? `à la voix : réveil ${cle} ${jour} ${time}` : `à la voix : pas de réveil ${jour}`);
+        for (let i = echeances.length - 1; i >= 0; i--) {
+            const { reveil, at } = echeances[i];
+            if (reveil && api.Clock.momentOf(at).startsWith(jour) && (!time || `${reveil.lamp.card}/${reveil.lamp.id}` === cle)) echeances.splice(i, 1);
+        }
+        const at = time && api.Clock.dateOf(`${jour} ${time}`);
+        if (!time || at > fin - 15 * MIN) return;
+        const { brightness, minutes } = api.Reveil.findAll().find((reveil) => reveil.date === jour && reveil.time === time);
+        const e = { reveil: { lamp: lampe(cle), time, brightness, minutes }, at, debut: at - minutes * MIN, lancements: 0 };
+        echeances.push(e);
+        for (const quand of [e.debut, e.at]) prevoir(quand, () => {});
+    });
     async function absenter(isActive) {
         if (!api) return prevoir(t + MIN, () => absenter(isActive));
         if (absence.active === isActive) return undefined;
@@ -667,6 +685,17 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         }
         if (de.chance(0.6)) { const nom = de.parmi(Object.keys(AMBIANCES)); chezLui(eveille(), () => lancer(nom)); }
         if (de.chance(0.6)) chezLui(eveille(), () => { if (!serrure.isLocked) return; serrure.isLocked = false; serrure.ouverteA = t; dire('porte ouverte à la clé'); });
+    }
+
+    // À la voix, pour le lendemain, avant que la montée de minuit commence. Un tirage à part.
+    const voix = hasard(graine + 7919);
+    for (let n = 0; n < jours; n++) {
+        const [soir, coupe, cle] = [a(n, voix.entre(17, 22)), voix.chance(0.3), voix.parmi(['haut/chevet', 'haut/chevet', 'bas/bande'])];
+        const heures = [1, 2].map((i) => `0${6 + (voix.nombre() * 3 | 0)}:${10 + n * 2 + i}`);
+        if (voix.chance(0.3)) continue;
+        chezLui(soir, () => dicterReveil(jourA(n + 1), cle, coupe ? null : heures[0]));
+        // Il change d'avis.
+        if (voix.chance(0.3)) chezLui(soir + voix.entre(0.1, 10) * MIN, () => dicterReveil(jourA(n + 1), cle, heures[1]));
     }
 
     // Les pannes : la moitié au pire moment, autour d'une échéance.

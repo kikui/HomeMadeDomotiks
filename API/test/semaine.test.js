@@ -26,7 +26,7 @@ test('deux jours de vie en accéléré : règles, horaires, réveils, minuteries
     const { contradictions, vecu } = await vivre({ graine: 9, lundi: '2030-10-26', jours: 2 });
     assert.deepEqual(contradictions.map(({ quand, promesse, detail }) => `${quand} ${promesse} : ${detail}`), []);
     // Sans quoi il ne prouverait rien.
-    for (const quoi of ['redémarrage', 'carte débranchée', 'coupure de courant', 'horaire lancé', 'réveil jugé', 'départ', 'retour', 'minuterie', 'pause',
+    for (const quoi of ['redémarrage', 'carte débranchée', 'coupure de courant', 'horaire lancé', 'réveil jugé', 'réveil dicté', 'départ', 'retour', 'minuterie', 'pause',
         'allumée : règle', 'éteinte : règle', 'éteinte : minuterie', 'éteinte : absence', 'allumée : absence']) {
         assert.ok(vecu[quoi] > 0, `${quoi} : jamais arrivé`);
     }
