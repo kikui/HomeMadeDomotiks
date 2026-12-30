@@ -219,6 +219,26 @@ const PAUSE_ORDERS = [
     ['Reprends toutes les règles.', 'ʁəpʁˈɑ̃ tˈut le ʁˈɛɡl.', 'reprise:all'],
     ['Relance les règles de la chambre.', 'ʁəlˈɑ̃s le ʁˈɛɡl də la ʃˈɑ̃bʁ.', 'reprise:Chambre'],
 ];
+// Sauter un horaire une seule fois, ou le rétablir. L'effet : `sauter:<ambiance ou robot>:<jour>:<moment du jour>` ou `rétablir:…`.
+const SKIP_ORDERS = [
+    ['Pas de bonne nuit ce soir.', 'pˈa də bˈɔn nyˈi sə swˈaʁ.', 'sauter:nuit:today:evening'],
+    ['Pas d’aspirateur demain.', 'pˈa daspiʁatˈœʁ dəmˈɛ̃.', 'sauter:robot:tomorrow:'],
+    ['Pas d’aspirateur samedi.', 'pˈa daspiʁatˈœʁ samdˈi.', 'sauter:robot:6:'],
+    ['Saute bonne nuit ce soir.', 'sˈot bˈɔn nyˈi sə swˈaʁ.', 'sauter:nuit:today:evening'],
+    ['Saute l’aspirateur demain.', 'sˈot laspiʁatˈœʁ dəmˈɛ̃.', 'sauter:robot:tomorrow:'],
+    ['Annule l’aspirateur demain.', 'anˈyl laspiʁatˈœʁ dəmˈɛ̃.', 'sauter:robot:tomorrow:'],
+    ['Ne lance pas bonne nuit ce soir.', 'nə lˈɑ̃s pa bˈɔn nyˈi sə swˈaʁ.', 'sauter:nuit:today:evening'],
+    ['Pas de soirée film demain.', 'pˈa də swaʁˈe fˈilm dəmˈɛ̃.', 'sauter:film:tomorrow:'],
+    ['Rétablis bonne nuit ce soir.', 'ʁetablˈi bˈɔn nyˈi sə swˈaʁ.', 'rétablir:nuit:today:evening'],
+    ['Rétablis l’aspirateur demain.', 'ʁetablˈi laspiʁatˈœʁ dəmˈɛ̃.', 'rétablir:robot:tomorrow:'],
+    ['Remets l’aspirateur demain.', 'ʁəmˈɛ laspiʁatˈœʁ dəmˈɛ̃.', 'rétablir:robot:tomorrow:'],
+    ['Saute le prochain horaire.', 'sˈot lə pʁoʃˈɛn oʁˈɛʁ.', 'sauter:::'],
+    // Jamais écoutées pendant la mise au point.
+    ['Ce soir, pas de bonne nuit.', 'sə swˈaʁ, pˈa də bˈɔn nyˈi.', 'sauter:nuit:today:evening'],
+    ['Pas de ménage lundi.', 'pˈa də menˈaʒ lœ̃dˈi.', 'sauter:robot:1:'],
+    ['Ne passe pas l’aspirateur demain matin.', 'nə pˈas pa laspiʁatˈœʁ dəmˈɛ̃ matˈɛ̃.', 'sauter:robot:tomorrow:morning'],
+    ['Remets bonne nuit ce soir.', 'ʁəmˈɛ bˈɔn nyˈi sə swˈaʁ.', 'rétablir:nuit:today:evening'],
+];
 // Demander le prochain réveil ou le prochain horaire. L'effet : `question:alarms:<jour>:<any ou rien>` ou `question:schedules:<jour>:<any ou rien>:<ambiance ou robot>`.
 const PLAN_QUESTIONS = [
     ['À quelle heure est mon réveil ?', 'a kˈɛl ˈœʁ ɛ mɔ̃ ʁevˈɛj?', 'question:alarms::'],
@@ -314,6 +334,10 @@ const TRAPS = [
     ['À quelle heure ferme la porte ?', 'a kˈɛl ˈœʁ fˈɛʁm la pˈɔʁt?'], ['À quelle heure ferme la banque ?', 'a kˈɛl ˈœʁ fˈɛʁm la bˈɑ̃k?'], ['À quelle heure est le film ?', 'a kˈɛl ˈœʁ ɛ lə fˈilm?'], ['Bonne nuit est à dix heures.', 'bˈɔn nyˈi ɛt a dˈiz ˈœʁ.'],
     ['Tout va bien.', 'tˈu va bjˈɛ̃.'], ['Ça va bien.', 'sa va bjˈɛ̃.'], ['Il y a une alerte.', 'il i a yn alˈɛʁt.'], ['J’ai un problème.', 'ʒe œ̃ pʁoblˈɛm.'], ['Est-ce que tu vas bien ?', 'ɛs kə ty va bjˈɛ̃?'],
     ['Est-ce que maman va bien ?', 'ɛs kə mamˈɑ̃ va bjˈɛ̃?'], ['Y a-t-il une lettre ?', 'i atˈil yn lˈɛtʁ?'], ['Il fait trop froid.', 'il fˈɛ tʁo fʁwˈa.'], ['La chambre est trop humide.', 'la ʃˈɑ̃bʁ ɛ tʁop ymˈid.'], ['Arrête l’alerte.', 'aʁˈɛt lalˈɛʁt.'],
+    ['Pas de bonne nuit.', 'pˈa də bˈɔn nyˈi.'], ['Pas d’aspirateur.', 'pˈa daspiʁatˈœʁ.'], ['Saute bonne nuit.', 'sˈot bˈɔn nyˈi.'], ['Remets bonne nuit.', 'ʁəmˈɛ bˈɔn nyˈi.'], ['Rétablis bonne nuit.', 'ʁetablˈi bˈɔn nyˈi.'],
+    ['Remets l’aspirateur.', 'ʁəmˈɛ laspiʁatˈœʁ.'], ['Pas de pain demain.', 'pˈa də pˈɛ̃ dəmˈɛ̃.'], ['Pas de film ce soir.', 'pˈa də fˈilm sə swˈaʁ.'], ['Pas de lumière ce soir.', 'pˈa də lymjˈɛʁ sə swˈaʁ.'], ['Passe une bonne nuit.', 'pˈas yn bˈɔn nyˈi.'],
+    ['Bonne nuit, à demain.', 'bˈɔn nyˈi, a dəmˈɛ̃.'], ['Bonne nuit et à ce soir.', 'bˈɔn nyˈi e a sə swˈaʁ.'], ['Je n’ai pas passé l’aspirateur ce matin.', 'ʒə ne pˈa pasˈe laspiʁatˈœʁ sə matˈɛ̃.'], ['Ne saute pas bonne nuit ce soir.', 'nə sˈot pa bˈɔn nyˈi sə swˈaʁ.'],
+    ['N’annule pas l’aspirateur demain.', 'nanˈyl pa laspiʁatˈœʁ dəmˈɛ̃.'], ['Annule le rendez-vous de demain.', 'anˈyl lə ʁɑ̃devˈu də dəmˈɛ̃.'], ['Lance l’aspirateur demain.', 'lˈɑ̃s laspiʁatˈœʁ dəmˈɛ̃.'], ['Pas d’aspirateur le lundi.', 'pˈa daspiʁatˈœʁ lə lœ̃dˈi.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -470,6 +494,7 @@ function effect(order) {
         const rooms = Array.isArray(order.rooms) ? order.rooms.join() : order.rooms ?? 'la seule';
         return order.action === 'set' ? `pause:${order.minutes}:${rooms}` : `reprise:${rooms}`;
     }
+    if (order.type === 'skip') return `${order.action === 'skip' ? 'sauter' : 'rétablir'}:${order.what?.id ?? order.what?.action ?? ''}:${order.day ?? ''}:${order.part ?? ''}`;
     if (order.type === 'question') {
         const targets = order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? '';
         const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : '';
@@ -498,8 +523,8 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, avant d'avoir été lu et confirmé dans la page.
-const isProposal = ({ type, action }) => (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set');
+// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, avant d'avoir été lu et confirmé dans la page.
+const isProposal = ({ type, action }) => (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip';
 
 function report(title, phrases) {
     const results = phrases.map((phrase) => {
@@ -526,8 +551,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, watched, alarms, pauses, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...alarms, ...pauses, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, watched, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -553,6 +578,7 @@ async function main() {
     report('Les alertes', watched);
     report('Les réveils', alarms);
     report('Les pauses des règles', pauses);
+    report('Les horaires sautés ou rétablis', skips);
     for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
         const wrong = phrases.filter(({ order }) => order.type !== 'refused');
         print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
@@ -586,4 +612,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
