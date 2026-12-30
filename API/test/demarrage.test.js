@@ -23,9 +23,9 @@ before(async () => {
 });
 after(() => mongo?.stop());
 
-// Attend la fin du processus, ou le texte `jusqua` s'il est donné.
-function lancer(script, { args = [], variables = {}, jusqua } = {}) {
-    const enfant = spawn(process.execPath, [path.join(__dirname, '..', script), ...args], { env: { ...env, ...variables } });
+// Attend la fin du processus, ou le texte `jusqua` s'il est donné. `seulement` : ces variables-là, et aucune autre.
+function lancer(script, { args = [], variables = {}, seulement, jusqua } = {}) {
+    const enfant = spawn(process.execPath, [path.join(__dirname, '..', script), ...args], { env: seulement ?? { ...env, ...variables } });
     let sortie = '';
     const fini = new Promise((resolve) => {
         const lire = (bout) => {
@@ -62,6 +62,42 @@ test('creer-admin puis server.js : le premier administrateur se connecte', async
         assert.equal((await res.json()).user.isAdmin, true);
     } finally {
         enfant.kill();
+    }
+});
+
+// Les mêmes gestes, avec les mêmes variables : un échec ici est une version que la maison ne recevra pas (CLAUDE.md, « Mise en service »).
+test('mise en service : compte créé, API et carte simulée lancées, connexion et lampes en ligne', async () => {
+    const base = { PATH: process.env.PATH, NODE_ENV: 'production', MONGO_URL: mongo.getUri('service') };
+    const CARD_KEY = crypto.randomBytes(32).toString('hex');
+    const email = 'service@exemple.test';
+    const compte = await lancer('scripts/creer-admin.js', { args: [email, 'Service'], seulement: { ...base, MOT_DE_PASSE: 'mdp-service' } });
+    assert.equal(compte.code, 0, compte.sortie);
+
+    const enfants = [];
+    try {
+        const { sortie, enfant } = await lancer('server.js', {
+            jusqua: DEMARRE,
+            seulement: { ...base, TOKEN_SECRET: env.TOKEN_SECRET, CARD_KEY, PORT: '0', HOST: '127.0.0.1', MAISON_CONNEXION_AUTO: '1' },
+        });
+        enfants.push(enfant);
+        assert.match(sortie, DEMARRE);
+        const url = `http://127.0.0.1:${sortie.match(DEMARRE)[1]}`;
+        const carte = await lancer('scripts/carte-simulee.js', { jusqua: /Carte simulée/, seulement: { ...base, CARD_KEY, CARD_ID: 'simulee', API_URL: url } });
+        enfants.push(carte.enfant);
+
+        assert.equal((await connecter(sortie, email, 'un autre')).status, 400);
+        const connexion = await connecter(sortie, email, 'mdp-service');
+        assert.equal(connexion.status, 200);
+        const { token } = await connexion.json();
+        assert.ok(token);
+        let lumos = [];
+        for (let i = 0; i < 100 && !lumos.some((l) => l.isOnline); i++) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            ({ lumos } = await (await fetch(`${url}/api/v1/lumos`, { headers: { Authorization: `Bearer ${token}` } })).json());
+        }
+        assert.ok(lumos.some((l) => l.isOnline), 'aucune lampe en ligne');
+    } finally {
+        for (const enfant of enfants) enfant.kill();
     }
 });
 

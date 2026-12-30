@@ -7,6 +7,23 @@ Dépôt public : aucun secret, aucune donnée personnelle ; comptes d'exemple en
 Vrai matériel : rien n'est branché. `MATERIEL.md` dit quoi brancher d'abord (bande LED sur une ESP32, liste de commande avec prix), comment une carte joint l'API (HTTPS, une
 porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le robot. Ne pas élargir cette porte : la connexion automatique est derrière.
 
+## Mise en service : ce qu'il ne faut pas renommer
+L'application en service suit `master` toute seule : chaque version est construite, essayée sur une base vide, puis mise en place. Elle
+s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser une de ces règles, bloque les mises à jour (l'ancienne version reste).
+- Construction : `npm ci --omit=dev` dans `API/` ; `npm ci`, puis `npm run build -- --base-href=/` dans `BO/`, qui doit donner
+  `BO/dist/BO/browser/index.html`. Ce qui sert à l'API en marche va donc dans `dependencies`, jamais dans `devDependencies`.
+- Lancement, depuis `API/` : `node scripts/creer-admin.js <email> <pseudo>` (à chaque démarrage : compte déjà là, il sort en erreur sans rien
+  changer), `node server.js`, `node scripts/carte-simulee.js`.
+- Variables données, et aucune autre : `MONGO_URL` (base `api`, la seule sauvegardée), `NODE_ENV`, puis `MOT_DE_PASSE` pour le compte ;
+  `TOKEN_SECRET`, `CARD_KEY`, `PORT`, `HOST`, `MAISON_CONNEXION_AUTO` pour l'API ; `CARD_KEY`, `CARD_ID`, `API_URL` pour la carte. Une
+  nouvelle variable a donc toujours une valeur par défaut : obligatoire, elle empêcherait l'API de démarrer.
+- Essai de chaque version : la page et ses scripts se chargent ; `POST /api/v1/user/login` (`email`, `password`) rend `token` (mauvais mot
+  de passe : 400) ; `GET /api/v1/lumos` rend `lumos`, dont une lampe `isOnline` en moins de 10 s.
+- En marche : aucun accès à Internet, disque en lecture seule sauf MongoDB et `/tmp`, 1 Go de mémoire en tout. Ce qui doit durer va en base,
+  et une nouvelle version doit démarrer sur la base de la précédente.
+- Gardé par l'essai « mise en service » de `API/test/demarrage.test.js` ; le dossier du back-office, par `E2E/`. Renommer quand même :
+  ne pas adapter l'essai seul, la mise en service est à changer d'abord.
+
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
   mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
