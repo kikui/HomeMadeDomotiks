@@ -160,6 +160,17 @@ exports.look = async function () {
     };
 };
 
+// Un seul appareil, interrogé à l'instant : { isOnline, silent, stuck }, silent et stuck à null ou { since, detail, isAlert }. Muet, stuck date du dernier contact.
+exports.lookAt = async function (id) {
+    await readAll();
+    const { isOnline, faults } = watched.get(id);
+    const tell = (fault) => {
+        const known = faults.get(fault);
+        return known ? { ...known, since: new Date(known.since).toISOString() } : null;
+    };
+    return { isOnline, silent: tell('silent'), stuck: tell('stuck') };
+};
+
 exports.init = () => Watch.init();
 exports.clear = async function () {
     await reading;

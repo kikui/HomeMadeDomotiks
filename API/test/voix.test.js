@@ -638,6 +638,46 @@ test('dire que tout va bien, parler d’un problème ou demander autre chose ave
     assert.equal(demander('Est-ce que toutes les lampes sont allumées'), 'lampes on');
 });
 
+// « robot stuck », « serrure answers » ; null : rien. Un ordre fait échouer le test.
+const interroger = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.deepEqual([ordre.type, ordre.about], ['question', 'device'], `${phrase} : ${ordre.type} ${ordre.about}`);
+    return `${ordre.device} ${ordre.asked}`;
+};
+
+test('demander si le robot est bloqué, ou si la serrure répond', () => {
+    for (const [attendu, phrases] of Object.entries({
+        'robot stuck': ['Est-ce que le robot est bloqué ?', 'est-ce que l’aspirateur est coincé', 'est-ce que le robot aspirateur est encore bloqué', 'est-ce que le robot s’est bloqué', 'le robot est-il bloqué', 'l’aspirateur est-il coincé quelque part', 'dis-moi si le robot est bloqué', 'peux-tu me dire si l’aspirateur est bloqué, s’il te plaît'],
+        'robot answers': ['Est-ce que le robot répond ?', 'est-ce que l’aspirateur répond toujours', 'le robot répond-il'], 'robot silent': ['est-ce que le robot ne répond plus', 'est-ce que l’aspirateur est hors ligne'],
+        'robot trouble': ['est-ce que l’aspirateur est en panne', 'y a-t-il un problème avec le robot', 'le robot est-il en panne'], 'robot well': ['est-ce que le robot va bien', 'est-ce que l’aspirateur fonctionne', 'est-ce que tout va bien avec le robot'],
+        'serrure answers': ['Est-ce que la serrure répond ?', 'est-ce que la serrure répond bien en ce moment', 'est-ce que le verrou répond', 'la serrure répond-elle', 'la serrure répond-elle toujours', 'dis-moi si la serrure répond', 'est-ce que la serrure de la porte d’entrée répond'],
+        'serrure silent': ['est-ce que la serrure est muette', 'est-ce que la serrure ne répond plus', 'est-ce que la serrure est déconnectée'], 'serrure trouble': ['est-ce que la serrure est en panne', 'est-ce qu’il y a un problème avec la serrure'], 'serrure well': ['est-ce que la serrure marche', 'est-ce que la serrure fonctionne bien'],
+    })) for (const phrase of phrases) assert.equal(interroger(phrase), attendu, phrase);
+    assert.equal(comprendre('Est-ce que le robot est bloqué', { ...CAPTEURS, ambiances: [{ id: 'panne', name: 'Est-ce que le robot est bloqué' }] }), 'panne', 'le nom d’une ambiance passe avant');
+});
+
+test('dire que le robot est bloqué, ou demander autre chose avec : rien', () => {
+    for (const phrase of [
+        // Des constats.
+        'le robot est bloqué', 'l’aspirateur est coincé', 'le robot s’est bloqué', 'le robot répond', 'la serrure répond', 'la serrure ne répond plus', 'la serrure est muette', 'si le robot est bloqué', 'que le robot est bloqué', 'il est bloqué', 'le robot bloqué', 'il y a un problème avec le robot',
+        // Autre chose, ou ce que la serrure et le robot ne disent pas.
+        'est-ce que la voiture est bloquée', 'est-ce que la porte est bloquée', 'est-ce que la serrure est bloquée', 'est-ce que maman répond', 'est-ce que le téléphone répond', 'est-ce que l’aspirateur marche', 'est-ce que l’aspirateur est cassé', 'est-ce que le robot de cuisine est bloqué', 'est-ce que la serrure du garage répond',
+        'est-ce que le robot est bloqué dans le salon', 'est-ce que le robot n’est pas bloqué', 'est-ce que le robot sera bloqué demain', 'pourquoi le robot est bloqué',
+        // Coupées, ou avec un ordre au bout.
+        'est-ce que le robot', 'est-ce que le robot est', 'est-ce que la serrure', 'est-ce que le robot est bloqué arrête le robot', 'est-ce que le robot est bloqué et éteins tout', 'est-ce que la serrure répond ouvre la porte', 'est-ce que la serrure répond et verrouille la porte',
+        // Des ordres qui y ressemblent.
+        'débloque le robot', 'bloque le robot', 'débloque la serrure', 'bloque la serrure', 'réponds',
+    ]) assert.equal(interroger(phrase), null, phrase);
+    assert.match(understand('Le robot est bloqué', CAPTEURS).reason, /est-ce que le robot est bloqué/);
+    assert.match(understand('La serrure ne répond plus', CAPTEURS).reason, /est-ce que la serrure répond/);
+    // Ce qui se demandait ou se commandait déjà ne change pas.
+    assert.equal(understand('Est-ce que la serrure est verrouillée', CAPTEURS).about, 'door');
+    assert.equal(understand('Verrouille la serrure', CAPTEURS).action, 'lock');
+    assert.equal(faire('arrête le robot'), 'stop');
+    assert.equal(understand('Est-ce que tu peux arrêter le robot ?', CAPTEURS).action, 'stop');
+});
+
 test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien', () => {
     for (const phrase of [
         // Des constats : ni une question, ni surtout un ordre.
@@ -664,12 +704,16 @@ test('une question mal entendue ne devient jamais un ordre à la seconde écoute
     for (const [phrase, ensuite] of [
         ['Est-ce que le chevet est à l’humeur', 'Allume le chevet'], ['La lampe de chevet est-elle à l’hume', 'Allume la lampe de chevet'], ['Est-ce que la porte est vers où il est', 'Verrouille la porte'],
         ['Qu’est-ce qui est à l’humeur', 'Allume tout'], ['Est-ce que tout va bientôt', 'Éteins tout'], ['Et a-t-il une lampe alerte', 'Allume la lampe de chevet'], ['Tout va bien', 'Allume tout'],
+        ['Est-ce que le robot est bloc', 'Lance le robot'], ['Est-ce que la serrure est pont', 'Verrouille la serrure'], ['La serrure répond-elle à l’humeur', 'Verrouille la serrure'], ['Le robot est bloqué', 'Lance le robot'],
         ['Combien de temps reste la mine', 'Éteins tout dans le salon dans dix minutes'],
     ]) {
         reentendu = ensuite;
         assert.equal((await dire(phrase)).status, 422, phrase);
     }
     assert.deepEqual([await allumees(), (await serrure.read()).isLocked, Minuterie.findAll()], [[], false, []]);
+    assert.equal(robot.read().status, 'docked');
+    reentendu = 'Est-ce que le robot est bloqué';
+    assert.match((await dire('Est-ce que le robot est bloc')).done, /^Non, le robot aspirateur n'est pas bloqué\./);
     reentendu = 'Est-ce que le chevet est allumé';
     assert.equal((await dire('Est-ce que le chevet est à l’humeur')).done, 'Non, éteint : Lampe de chevet.');
     // « Éteins tout », mal entendu, n'est pas une question.
@@ -1417,6 +1461,53 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
     await Journal.flush();
     const { events } = await Journal.read({ id: String(lea._id), isAdmin: true });
     assert.equal(events.some(({ text }) => /tout va bien/i.test(text)), false);
+});
+
+test('« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? » : l’appareil demandé, tout de suite puis en alerte', async (t) => {
+    alHeure(t, '2030-01-15T11:00:00Z');
+    await apprendre(lea, LEA);
+    const demande = async (phrase) => (await dire(phrase)).done;
+    const [BLOQUE, REPOND] = ['Est-ce que le robot est bloqué ?', 'Est-ce que la serrure répond ?'];
+    const passer = async (minutes) => {
+        for (let i = 0; i < minutes; i++) {
+            mock.timers.tick(60_000);
+            await carte.sync();
+            await Promise.all([Alerte.run(), Appareil.run(), Carte.run()]);
+        }
+    };
+    const muets = new Set();
+    const parler = (qui, faire) => () => { if (muets.has(qui)) throw new Error('muet'); return faire(); };
+    Porte.use({ name: 'Essai', isSimulated: true, read: parler('serrure', () => ({ isLocked: true })) });
+    Robot.use({ name: 'Essai', isSimulated: true, read: parler('robot', () => robot.read()) });
+    await passer(1);
+    assert.equal(await demande(BLOQUE), "Non, le robot aspirateur n'est pas bloqué.");
+    assert.equal(await demande(REPOND), 'Oui, la serrure répond.');
+    assert.equal(await demande('Est-ce que le robot va bien ?'), "Oui, le robot aspirateur répond et n'est pas bloqué.");
+    assert.equal(await demande('Est-ce que la serrure est en panne ?'), 'Non, la serrure répond.');
+
+    robot.block('brosse coincée');
+    muets.add('serrure');
+    assert.equal(await demande(BLOQUE), 'Oui, le robot aspirateur est bloqué en ce moment (brosse coincée).');
+    assert.equal(await demande(REPOND), 'Non, la serrure ne répond pas en ce moment.');
+    await passer(10);
+    // Une alerte de l'autre appareil se dit aussi, et chacun la sienne une seule fois.
+    assert.equal(await demande(BLOQUE), 'Oui, le robot aspirateur est bloqué depuis 12 h 01 (brosse coincée). Et 1 autre alerte : Serrure : ne répond plus depuis 12 h 01.');
+    assert.equal(await demande(REPOND), 'Non, la serrure ne répond plus depuis 12 h 01. Et 1 autre alerte : Robot aspirateur : bloqué depuis 12 h 01 (brosse coincée).');
+    assert.match(await demande('Est-ce que la serrure est muette ?'), /^Oui, la serrure ne répond plus depuis 12 h 01\./);
+    assert.match(await demande('Est-ce que le robot répond ?'), /^Oui, le robot aspirateur répond, mais il est bloqué depuis 12 h 01 \(brosse coincée\)\./);
+    assert.match(await demande('Est-ce que le robot va bien ?'), /^Non, le robot aspirateur est bloqué/);
+    assert.equal(robot.read().status, 'error', 'demander ne commande rien');
+
+    // Muet après avoir été bloqué : on ne sait plus.
+    muets.add('robot');
+    muets.delete('serrure');
+    assert.equal(await demande(BLOQUE), 'Je ne sais pas : le robot aspirateur ne répond pas en ce moment. Au dernier contact, il était bloqué (brosse coincée).');
+    assert.match(await demande(REPOND), /^Oui, la serrure répond\. Mais 1 autre alerte : Robot aspirateur : bloqué/);
+    // Dégagé entre-temps : la réponse le sait dès son retour.
+    robot.release();
+    muets.clear();
+    assert.equal(await demande(BLOQUE), "Non, le robot aspirateur n'est pas bloqué.");
+    assert.equal((await dire(BLOQUE, INCONNU)).status, 403, 'une voix inconnue n’en sait rien');
 });
 
 test('« est-ce que tout va bien ? » dit aussi le robot bloqué et la serrure muette, tout de suite puis en alerte', async (t) => {

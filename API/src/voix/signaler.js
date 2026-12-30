@@ -1,4 +1,4 @@
-// La réponse à « est-ce que tout va bien ? » et « y a-t-il une alerte ? » : les alertes des pages Lumos, Capteurs, Robot et Porte, telles
+// La réponse à « est-ce que tout va bien ? », « y a-t-il une alerte ? » et « est-ce que le robot est bloqué ? » : les alertes des pages Lumos, Capteurs, Robot et Porte, telles
 // quelles. Rien ici ne donne d'ordre.
 const { dayText, momentOf } = require('../helpers/clock');
 const Alerte = require('../models/alerte.model');
@@ -38,6 +38,9 @@ function tellEach(alerts) {
 const capital = (sentence) => sentence[0].toUpperCase() + sentence.slice(1);
 const count = (alerts, other = '') => `${alerts.length} ${other}alerte${alerts.length > 1 ? 's' : ''}`;
 
+// Une alerte d'un autre genre se dit aussi : « non » tout court rassurerait à tort.
+const tellOthers = (others, isMore) => others.length > 0 && `${isMore ? 'Et' : 'Mais'} ${count(others, others.length > 1 ? 'autres ' : 'autre ')} : ${tellEach(others)}`;
+
 // Muets depuis trop peu de temps pour une alerte : ne pas prétendre que tout répond.
 async function tellQuiet(only) {
     const devices = only === null ? await Appareil.look() : { quiet: [], stuck: [] };
@@ -63,8 +66,7 @@ exports.tellAlerts = async function ({ asked, only }) {
     }
     const chosen = all.filter(({ kind }) => only === null || kind === only);
     const others = all.filter((alert) => !chosen.includes(alert));
-    // Une alerte d'un autre genre se dit aussi : « non » tout court rassurerait à tort.
-    const rest = [others.length > 0 && `${chosen.length > 0 ? 'Et' : 'Mais'} ${count(others, others.length > 1 ? 'autres ' : 'autre ')} : ${tellEach(others)}`, quiet].filter(Boolean).join(' ');
+    const rest = [tellOthers(others, chosen.length > 0), quiet].filter(Boolean).join(' ');
     if (chosen.length > 0) {
         const start = { well: 'Non, ', any: 'Oui, ' }[asked] ?? '';
         return [`${start}${count(chosen)}. ${tellEach(chosen)}`, rest].filter(Boolean).join(' ');
@@ -73,4 +75,30 @@ exports.tellAlerts = async function ({ asked, only }) {
     // « Oui, tout va bien » seulement si tout répond.
     const yes = asked === 'any' ? 'Non, ' : asked === 'well' && !quiet ? 'Oui, ' : '';
     return [capital(`${yes}${none}.`), rest].filter(Boolean).join(' ');
+};
+
+const THE = { robot: 'le robot aspirateur', serrure: 'la serrure' };
+
+// « Est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? » : asked, comme dans questions.js.
+exports.tellDevice = async function ({ device, asked }) {
+    // D'abord : une alerte finie à l'instant n'est plus dite.
+    const { isOnline, silent, stuck } = await Appareil.lookAt(device);
+    const the = THE[device];
+    const when = ({ since, isAlert }) => (isAlert ? tellSince(since) : 'en ce moment');
+    const why = stuck?.detail ? ` (${stuck.detail})` : '';
+    const say = (isYes, fact) => `${isYes ? 'Oui' : 'Non'}, ${the} ${fact}.`;
+    let told;
+    if (!isOnline) {
+        const fact = silent?.isAlert ? `ne répond plus ${when(silent)}` : 'ne répond pas en ce moment';
+        // Quelqu'un a pu le dégager depuis.
+        const before = stuck ? ` Au dernier contact, il était bloqué${why}.` : '';
+        told = (asked === 'stuck' ? `Je ne sais pas : ${the} ${fact}.` : say(asked === 'silent' || asked === 'trouble', fact)) + before;
+    } else if (stuck) {
+        const fact = `est bloqué ${when(stuck)}${why}`;
+        told = asked === 'answers' || asked === 'silent' ? say(asked === 'answers', `répond, mais il ${fact}`) : say(asked !== 'well', fact);
+    } else if (asked === 'stuck') told = say(false, "n'est pas bloqué");
+    else told = say(asked === 'answers' || asked === 'well', device === 'robot' && (asked === 'trouble' || asked === 'well') ? "répond et n'est pas bloqué" : 'répond');
+
+    const others = [...Appareil.findAll(), ...Carte.findAll(), ...Alerte.findAll()].filter(({ card, id }) => card !== null || id !== device);
+    return [told, tellOthers(others, !isOnline || stuck !== null)].filter(Boolean).join(' ');
 };
