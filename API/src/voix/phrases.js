@@ -11,8 +11,8 @@ exports.AFTER = AFTER;
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const ROBOT_WORDS = list('robot aspirateur');
-const ROBOT = '(?:(?:l|la|le|mon|notre) )?(?:robot aspirateur|aspirateur robot|aspirateurs?|robot)';
-const CLEANING = '(?:le )?(?:menage|netoyage)(?: (?:de|dans) (?:la maison|l apartement))?';
+const ROBOT = exports.ROBOT = '(?:(?:l|la|le|mon|notre) )?(?:robot aspirateur|aspirateur robot|aspirateurs?|robot)';
+const CLEANING = exports.CLEANING = '(?:le )?(?:menage|netoyage)(?: (?:de|dans) (?:la maison|l apartement))?';
 // « Mais », « met » : « mets », tel qu'il s'entend.
 const PUT = '(?:mets?|mais|metez|metre)';
 const ROBOT_ORDERS = [

@@ -3,6 +3,7 @@ const Lumos = require('../models/lumos.model');
 const Minuterie = require('../models/minuterie.model');
 const Porte = require('../models/porte.model');
 const { tellMinutes } = require('./durees');
+const { tellAlarms, tellSchedules } = require('./prevoir');
 
 const isOn = (lamp) => lamp.wanted?.isActive ?? lamp.isActive;
 const isSame = (lamp, target) => (target.room === null ? lamp.card === target.lamp.card && lamp.id === target.lamp.id : Lumos.isInRoom(lamp, target.room));
@@ -60,5 +61,5 @@ function tellTimers({ targets }) {
     return `${tell(chosen)}.`;
 }
 
-const TELL = { lamps: tellLamps, door: tellDoor, timers: tellTimers };
+const TELL = { lamps: tellLamps, door: tellDoor, timers: tellTimers, alarms: tellAlarms, schedules: tellSchedules };
 exports.answer = async (question) => ({ done: await TELL[question.about](question) });

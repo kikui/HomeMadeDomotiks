@@ -19,22 +19,22 @@ const keyOf = ({ card, id }) => `${card}/${id}`;
 const pad = (number) => String(number).padStart(2, '0');
 const timeOf = (minute) => `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
 // « 7 h », « 6 h 45 »
-const tellTime = (time) => `${Number(time.slice(0, 2))} h${time.endsWith(':00') ? '' : ` ${time.slice(3)}`}`;
+const tellTime = exports.tellTime = (time) => `${Number(time.slice(0, 2))} h${time.endsWith(':00') ? '' : ` ${time.slice(3)}`}`;
 const tellTimes = (times) => times.map(tellTime).join(', ');
 const minuteOf = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
-function tellDay(day) {
+const tellDay = exports.tellDay = function (day) {
     const today = momentOf(Date.now()).slice(0, 10);
     const near = day === today ? "aujourd'hui, " : day === shiftDay(today, 1) ? 'demain, ' : '';
     return near + dayText(day);
-}
+};
 
 // Le jour dit, « AAAA-MM-JJ » ; 1 : le prochain lundi, jamais aujourd'hui.
-function dayOf(said) {
+const dayOf = exports.dayOf = function (said) {
     const evening = momentOf(Date.now() - NIGHT_MS).slice(0, 10);
     if (said === 'tomorrow' || said === 'after') return shiftDay(evening, said === 'tomorrow' ? 1 : 2);
     return shiftDay(evening, (said - weekday(evening) + 6) % 7 + 1);
-}
+};
 
 // Le prochain moment qui répond à la demande, toujours à venir.
 function momentFor({ minute, isExact, day }) {

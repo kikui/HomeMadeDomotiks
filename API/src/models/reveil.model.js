@@ -272,6 +272,28 @@ exports.setOnce = async function ({ lamp, moment }, by) {
     exports.flush();
 };
 
+// Les prochains réveils, celui qui monte compris, sans les jours sautés : [{ moment, lamp, isRising }], dans l'ordre. day null : la prochaine
+// fois de chacun ; sinon, ceux de ce jour-là. Ne change rien.
+exports.findNext = function (day = null) {
+    const now = momentOf(Date.now());
+    const first = today();
+    return [...reveils.values()].flatMap((reveil) => {
+        const { lamp, time, date, skipped, climb, handled } = reveil;
+        const rising = climb && (day === null || climb.moment.startsWith(day)) ? [{ moment: climb.moment, lamp, isRising: true }] : [];
+        if (day === null && climb) return rising;
+        // Autant de semaines que de jours sautés, au pire, et une de plus.
+        const candidates = day ? [day] : date ? [date] : Array.from({ length: 7 * (skipped.length + 1) + 1 }, (_, i) => shiftDay(first, i));
+        const next = candidates.find((one) => {
+            const moment = `${one} ${time}`;
+            return isPlanned(reveil, one) && !skipped.includes(one) && moment > now && moment > handled && moment !== climb?.moment;
+        });
+        return next ? [...rising, { moment: `${next} ${time}`, lamp, isRising: false }] : rising;
+    }).sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
+};
+// Les heures encore à venir ce jour-là, mais sautées.
+exports.findSkipped = (day) => [...new Set([...reveils.values()].filter((reveil) => reveil.skipped.includes(day) && !reveil.climb && isAhead(reveil, day))
+    .map(({ time }) => time))].sort();
+
 const plannedOn = (day) => [...reveils.values()].filter((reveil) => isAhead(reveil, day) && !reveil.skipped.includes(day));
 // Ce que sauterait skipDay : { day, times }. asked null : le jour du prochain réveil ; day null : aucun n'est prévu. Ne change rien.
 exports.lookSkip = function (asked) {

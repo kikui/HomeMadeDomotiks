@@ -118,6 +118,19 @@ function dueMoment({ time, days, isEnabled, handled }, from, now) {
     return due && due > handled ? due : null;
 }
 
+// Les prochains lancements, dans l'ordre : [{ moment, time, action, ambiance }]. day null : le prochain de chaque horaire ; sinon, ceux qui
+// tombent ce jour-là, « 3 h après le coucher » de la veille compris.
+exports.findNext = function (day = null) {
+    const now = momentOf(Date.now());
+    const from = shiftDay(day ?? now.slice(0, 10), -1);
+    const around = Array.from({ length: day ? 3 : 10 }, (_, i) => shiftDay(from, i));
+    return [...horaires.values()].filter(({ isEnabled }) => isEnabled).flatMap(({ time, days, action, ambiance, handled }) => {
+        const moments = around.filter((one) => days.includes(weekday(one))).map((one) => Soleil.momentOn(one, time))
+            .filter((moment) => moment && moment > now && moment > handled && (!day || moment.startsWith(day)));
+        return moments.slice(0, 1).map((moment) => ({ moment, time, action, ambiance }));
+    }).sort((a, b) => (a.moment < b.moment ? -1 : a.moment > b.moment ? 1 : 0));
+};
+
 async function note(horaire, changes) {
     Object.assign(horaire, changes);
     const { handled, last, late } = horaire;

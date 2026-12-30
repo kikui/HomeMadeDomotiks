@@ -378,7 +378,7 @@ exports.understand = function (said, house) {
     const isAmbiance = words.length > 0 && findAmbiance(words, house.ambiances, SAME_SOUND) !== null;
     // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
     const readPlace = (target) => readAsked(target, house.lamps);
-    const question = isAmbiance ? null : findQuestion(text, readPlace);
+    const question = isAmbiance ? null : findQuestion(text, readPlace, (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE));
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
     const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));

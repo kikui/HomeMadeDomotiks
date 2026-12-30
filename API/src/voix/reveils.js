@@ -8,9 +8,9 @@ const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 // Pas « le lundi » : ce serait chaque lundi.
-const DAY = `(?:demain|apres demain|${DAYS.join('|')})(?: matin)?`;
-const NOUN = 'reveil(?:es?|s)?';
-const WAKE = 'reveil(?:es?|e[rz]|s)?';
+const DAY = exports.DAY = `(?:demain|apres demain|${DAYS.join('|')})(?: matin)?`;
+const NOUN = exports.NOUN = 'reveil(?:es?|s)?';
+const WAKE = exports.WAKE = 'reveil(?:es?|e[rz]|s)?';
 // Tel qu'il s'entend : « éveille-moi », « veille-moi », « réveille-moire », « annule leur réveil », « arrête lui réveille ». Une erreur se lit
 // dans la réponse, à confirmer.
 const WAKE_ME = `(?:(?:${WAKE}|r?evile?|eveile?|veile) (?:moi|nous)|${WAKE} moi(?:s|re))`;
@@ -86,11 +86,11 @@ exports.readTime = function (sentence) {
 };
 
 // 'tomorrow', 'after' (après-demain), 1 (lundi) à 7, ou null.
-function readDay(words) {
+const readDay = exports.readDay = function (words) {
     if (!words) return null;
     const day = words.replace(/ matin$/, '');
     return day === 'demain' ? 'tomorrow' : day === 'apres demain' ? 'after' : DAYS.indexOf(day) + 1;
-}
+};
 
 function findSet(sentence, readTargets) {
     const said = SET.exec(sentence)?.groups;

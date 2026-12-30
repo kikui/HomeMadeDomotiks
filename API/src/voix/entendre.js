@@ -9,17 +9,18 @@ exports.hear = async function (ear, samples, house) {
     const { text, print } = await ear.listen(samples);
     const order = understand(text, house);
     // Un ordre compris n'est jamais rediscuté, un « pas » ou un « sauf » entendu non plus.
-    if (order.type !== 'refused' || order.isFinal) return { text, print, order };
+    // Sauf dans une question (« et je réveille demain ? ») : la seconde écoute n'y donne qu'une réponse, qui ne change rien.
+    if (order.type !== 'refused' || (order.isFinal && !order.isAsked)) return { text, print, order };
     const again = await ear.listen(samples, { isSecond: true });
     const second = understand(again.text, house);
     // Un temps entendu ne se perd pas non plus : « éteins le salon dans une lame » ne devient jamais « éteins le salon ». Une question non
     // plus : « est-ce que le chevet est à l'humeur » ne devient jamais « allume le chevet ».
     const isAnswer = second.type === 'question' || second.type === 'temperature';
-    // Ni un réveil : « réveille-moi à guitare » n'allume rien, et un « pas de réveil » ne peut pas en régler un.
+    // Ni un réveil : « réveille-moi à guitare » n'allume rien, et un « pas de réveil » ne peut pas en régler un ; mais on en demandait peut-être l'heure.
     const isAlarm = second.type === 'alarm' && !(order.isNoAlarm && second.action === 'set');
     // Pareil pour les règles d'une pièce : un temps entendu les met en pause, il ne les reprend pas.
     const isPause = second.type === 'pause' && !((order.isNoResume || order.isTimed) && second.action === 'resume');
     const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && !isPause && second.type !== 'timer')
-        || (order.isAlarm && !isAlarm) || (order.isPause && !isPause);
+        || (order.isAlarm && !isAnswer && !isAlarm) || (order.isPause && !isPause);
     return second.type === 'refused' || isLost ? { text, print, order } : { text: again.text, print, order: second };
 };

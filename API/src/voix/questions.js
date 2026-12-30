@@ -1,8 +1,9 @@
-// Les questions sur la maison : ce qui est allumé, l'état de la porte, le temps qui reste à une minuterie. Elles ne changent rien. Des
+// Les questions sur la maison : ce qui est allumé, l'état de la porte, le temps qui reste à une minuterie, le prochain réveil, le prochain horaire. Elles ne changent rien. Des
 // phrases entières, comme dans phrases.js, et qui demandent vraiment (« est-ce que… », « … est-elle… ») : le ton ne s'écrit pas, « la
 // porte est fermée » peut être un constat. Écrites comme les rend wordsOf : sans accents ni lettres doublées (« fermée » : « ferme »).
 const { wordsOf } = require('./mots');
-const { AFTER, BEFORE } = require('./phrases');
+const { AFTER, BEFORE, CLEANING, ROBOT } = require('./phrases');
+const { DAY, NOUN, WAKE, readDay } = require('./reveils');
 
 const NOW = `(?: (?:en ce moment|actuelement|la))?${AFTER}`;
 const TELL = '(?:(?:me |nous )?(?:dis|dites|dire|montre[rz]?)(?: moi| nous)? )';
@@ -61,6 +62,79 @@ const TIMERS = [
     whole(START, `(?:queles sont les|queles) ${TIMER}(?: (?:sont )?en cours)?`, NOW),
 ];
 
+// Le prochain réveil et le prochain horaire. « J'ai un réveil demain » et « mon réveil est à sept heures » sont des constats.
+const AT = '(?:(?:a |pour )?quele? heures?|quand)';
+const WHEN = `${AT}(?: est ce que?)?`;
+const onDay = (name = 'day') => `(?: (?:(?:de|du|d|pour) )?(?<${name}>${DAY}|aujourd hui|ce soir|ce matin))?`;
+const ON_DAY = onDay();
+const PLANNED = '(?:(?:bien |deja )?(?:regle|programe|active|enregistre|prevu|mis)[ersz]*)';
+// « Mon réveil » s'entend aussi « mon éveil », « mon rêve » ; « sonne », « somme ». Se tromper ne change rien, et la réponse dit de quoi elle parle.
+const BELL = `(?:${NOUN}|p?r?eveil|reve)`;
+const ALARM = `(?:(?:le|mon|notre|ce) (?:prochain )?${BELL}|(?:l|mon|ma|la) (?:prochaine )?alarme)`;
+const RINGS = `(?:(?:est|et|sera)(?: ${PLANNED})?|so[nm]e(?:ra|s)?|va soner)`;
+const WAKES_ME = `(?:(?:je (?:dois |vais )?me|(?:tu|vous) (?:me|nous)|on se) ${WAKE}|(?:me|nous) ${WAKE} tu)`;
+const ALARM_WHEN = [
+    whole(START, `${WHEN}(?: ${RINGS})? ${ALARM}`, ON_DAY, NOW),
+    whole(START, `${WHEN} ${ALARM}`, ON_DAY, ` ${RINGS}(?: t il)?`, onDay('later'), NOW),
+    whole(START, ALARM, ON_DAY, ` ${RINGS} ${AT}`, onDay('later'), NOW),
+    whole(START, `(?:c est|ce sera) ${AT} ${ALARM}`, ON_DAY, NOW),
+    whole(`(?:${START}(?:quele? est|c est quoi) |${BEFORE}${TELL})l heure (?:de ${ALARM}|du (?:prochain )?${NOUN})`, ON_DAY, NOW),
+    whole(START, `(?:(?:quele?s? (?:est|sont)|tel est|c est quoi) (?:(?:mon|le|mes|les) (?:prochains? )?${BELL}|(?:ma|la|mes|les) (?:prochaines? )?alarmes?)|quels ${NOUN} sont ${PLANNED})`, ON_DAY, NOW),
+    whole(START, `${WHEN} ${WAKES_ME}`, ON_DAY, NOW),
+];
+const HAVE = `(?:${WHETHER}(?:j ai|tu as|on a|il y a)|${START}(?:ai je|as tu|a t on|y a t il))(?: (?:bien|encore|deja))?`;
+const ALARM_ANY = [
+    whole(HAVE, `(?: ${PLANNED})? (?:un|une|des|le|mon|d autres)(?: autre| prochain)? (?:${BELL}|alarmes?)(?: (?:de )?${PLANNED})?`, ON_DAY, NOW),
+    // « Ai-je un réveil demain » s'entend « et je réveille demain ».
+    whole(START, `(?:ai|et) je ${NOUN}(?= )`, ON_DAY, NOW),
+    whole(WHETHER, `(?:le|mon) (?:prochain )?${BELL}`, ON_DAY, ` (?:(?:(?:est|et) )?${STILL}${PLANNED}|sone)`, onDay('later'), NOW),
+    whole(START, `(?:le|mon) (?:prochain )?${NOUN} est il ${PLANNED}`, ON_DAY, NOW),
+    whole(`(?:${WHETHER}tu (?:me|nous) ${WAKE}|${START}(?:me|nous) ${WAKE} tu)`, ON_DAY, NOW),
+];
+
+const SCHEDULE = '(?:le|mon|les|mes) (?:prochains? )?horaires?';
+const STARTS = `(?:(?:est|et|sont|sera)(?: ${PLANNED})?|(?:se |s )?(?:lance|declenche|demare|active|part|pase|comence)(?:ra|nt)?|va (?:se )?(?:lancer|declencher|demarer|partir|paser|comencer))`;
+const SCHEDULE_WHEN = [
+    whole(START, `${WHEN} (?:${STARTS} ${SCHEDULE}|${SCHEDULE} ${STARTS})`, ON_DAY, NOW),
+    whole(START, `(?:c est|ce sera) ${AT} ${SCHEDULE}`, ON_DAY, NOW),
+    whole(START, `(?:quele?s? (?:est|sont)|tel est|c est quoi) ${SCHEDULE}(?: ${PLANNED})?`, ON_DAY, NOW),
+    whole(START, `quele?s? horaires? (?:est|sont) ${PLANNED}`, ON_DAY, NOW),
+    whole(`(?:${START}qu est |${BEFORE}${TELL})ce (?:qui est|qu il est|qu il y a de) (?:prevu|programe)`, ON_DAY, NOW),
+];
+const SCHEDULE_ANY = [
+    whole(HAVE, ` (?:un|des|d autres)(?: autre)? horaires?(?: (?:de )?${PLANNED})?`, ON_DAY, NOW),
+    whole(HAVE, ` quelque chose (?:de |d )?${PLANNED}`, ON_DAY, NOW),
+];
+// Une ambiance ou le robot : « à quelle heure se lance bonne nuit », « quand passe l'aspirateur ».
+const LAUNCH_WHEN = [
+    whole(START, `${WHEN} ${STARTS} (?<subject>.+?)`, ON_DAY, NOW),
+    whole(START, `${WHEN} (?<subject>.+?) ${STARTS}(?: t? ?(?:il|ele))?`, ON_DAY, NOW),
+    whole(START, `(?:c est|ce sera) ${AT} (?<subject>.+?)`, ON_DAY, NOW),
+];
+const THE_ROBOT = whole(`(?:${ROBOT}|${CLEANING})`);
+
+// Le jour dit, comme dans reveils.js, ou 'today'.
+function dayAsked({ day, later }) {
+    const said = day ?? later;
+    return said && /^(?:aujourd hui|ce (?:soir|matin))$/.test(said) ? 'today' : readDay(said);
+}
+
+function findPlanned(sentence, readAmbiance) {
+    for (const [about, asked, patterns] of [['alarms', null, ALARM_WHEN], ['alarms', 'any', ALARM_ANY], ['schedules', null, SCHEDULE_WHEN], ['schedules', 'any', SCHEDULE_ANY]]) {
+        const found = matchOne(patterns, sentence);
+        if (found) return { type: 'question', about, asked, day: dayAsked(found.groups), ...(about === 'schedules' && { what: null }) };
+    }
+    for (const pattern of LAUNCH_WHEN) {
+        const said = pattern.exec(sentence)?.groups;
+        const ambiance = said && readAmbiance(said.subject.split(' '));
+        // Plusieurs lui ressemblent : dire lesquelles.
+        if (ambiance?.type === 'refused') return ambiance;
+        const what = ambiance ? { action: 'ambiance', id: ambiance.id, name: ambiance.name } : said && THE_ROBOT.test(said.subject) ? { action: 'robot' } : null;
+        if (what) return { type: 'question', about: 'schedules', asked: null, day: dayAsked(said), what };
+    }
+    return null;
+}
+
 // Le nom d'une lampe, tel qu'il s'entend. Se tromper de lampe ne change rien dans la maison, et la réponse la nomme.
 const MISHEARD = [[/\bcheval\b/, 'chevet'], [/\bbanque\b/, 'bande']];
 
@@ -68,13 +142,18 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
 
 /**
  * readTargets(words) : { targets, isWhole } pour les lampes et les pièces dites (targets null, isWhole : toute la maison), ou un refus.
+ * readAmbiance(words) : l'ambiance que nomment ces mots ({ id, name }), un refus, ou null.
  * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, targets }, { type: 'question', about: 'door', asked: 'open',
- * 'locked' ou null }, { type: 'question', about: 'timers', targets }, un refus, ou null si la phrase ne demande rien de tout cela.
+ * 'locked' ou null }, { type: 'question', about: 'timers', targets }, { type: 'question', about: 'alarms' ou 'schedules', asked: 'any' (y en a-t-il ?) ou null (à
+ * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, un refus, ou null si la phrase ne demande rien de tout cela.
  */
-exports.findQuestion = function (text, readTargets) {
+exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
     const sentence = wordsOf(text).join(' ');
     const door = matchOne(DOOR_ASKED, sentence);
     if (door) return { type: 'question', about: 'door', asked: / etat de /.test(` ${sentence}`) ? null : door.groups?.open ? 'open' : 'locked' };
+
+    const planned = findPlanned(sentence, readAmbiance);
+    if (planned) return planned;
 
     const about = (found, question) => {
         const { subject, place } = found.groups ?? {};
@@ -101,5 +180,5 @@ exports.findQuestion = function (text, readTargets) {
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
 const POLITE = new RegExp(`^${START}`);
 // « Est-il tout », au début, est « éteins tout » mal entendu, pas une question.
-const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|y a t il|reste t il|il reste|quand|ou en )|. (?:est|sont) (?:t )?(?:il|ele)s?\b/;
+const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|y a t il|reste t il|il reste|quand|ou en |(?:a|pour) quel|(?:ai|et) je |as tu |a t on |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont) (?:t )?(?:il|ele)s?\b/;
 exports.soundsAsked = (words) => ASKS.test(words.join(' ').replace(POLITE, ''));

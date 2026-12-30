@@ -16,10 +16,12 @@ process.env.TOKEN_SECRET = SECRET;
 process.env.CARD_KEY = KEY;
 // Un dossier vide : le test ne dépend pas de modèles installés ou non.
 process.env.VOIX_MODELES = fs.mkdtempSync(path.join(os.tmpdir(), 'voix-'));
+const config = require('../config');
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Ambiance = require('../src/models/ambiance.model');
 const Capteur = require('../src/models/capteur.model');
+const Horaire = require('../src/models/horaire.model');
 const Lumos = require('../src/models/lumos.model');
 const Minuterie = require('../src/models/minuterie.model');
 const Journal = require('../src/models/journal.model');
@@ -75,7 +77,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Ambiance, Capteur, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Ambiance, Capteur, Horaire, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -544,6 +546,53 @@ test('demander combien de temps il reste à une minuterie', () => {
     ]) assert.equal(demander(phrase), attendu, phrase);
 });
 
+// Ce que demande une phrase sur l'avenir : « réveils any demain », « horaires robot » ; null : rien. Un ordre fait échouer le test.
+const prevoir = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'question', `${phrase} : ${ordre.type}`);
+    const { about, asked, day, what } = ordre;
+    return [{ alarms: 'réveils', schedules: 'horaires' }[about] ?? about, what?.id ?? what?.action, asked, { today: 'aujourd’hui', ...JOURS }[day]].filter(Boolean).join(' ');
+};
+
+test('demander le prochain réveil : à quelle heure, ou s’il y en a un', () => {
+    for (const [attendu, phrases] of Object.entries({
+        réveils: ['À quelle heure est mon réveil ?', 'à quelle heure est réglé mon réveil', 'quelle heure est mon réveil', 'à quelle heure et mon réveil', 'à quelle heure est le prochain réveil', 'À quelle heure sonne mon réveil ?', 'à quelle heure mon réveil sonne-t-il', 'à quelle heure est-ce que mon réveil est réglé',
+            'à quelle heure mon réveil', 'à quelle heure sommes mon réveil', 'tel est mon prochain réveil', 'quel est mon prochain éveil', 'mon réveil est à quelle heure', 'le réveil est réglé à quelle heure', 'mon réveil sonne quand', 'c’est à quelle heure le réveil', 'c’est quand mon prochain réveil', 'quand est mon prochain réveil', 'Quand sonne le réveil ?', 'quelle est l’heure de mon réveil', 'dis-moi l’heure du réveil',
+            'Quel est mon prochain réveil ?', 'quels sont mes réveils', 'quels réveils sont réglés', 'à quelle heure tu me réveilles', 'à quelle heure est-ce que tu me réveilles', 'à quelle heure me réveilles-tu', 'à quelle heure je me réveille', 'à quelle heure est mon alarme', 'peux-tu me dire à quelle heure est mon réveil, s’il te plaît'],
+        'réveils demain': ['À quelle heure est mon réveil demain ?', 'à quelle heure est mon réveil de demain', 'à quelle heure est le réveil demain matin', 'à quelle heure mon réveil sonne demain', 'à quelle heure je me réveille demain', 'mon réveil de demain est à quelle heure', 'mon réveil est à quelle heure demain'],
+        'réveils lundi': ['à quelle heure est mon réveil lundi', 'à quelle heure est le réveil de lundi'],
+        'réveils any': ['Ai-je un réveil ?', 'est-ce que mon réveil est réglé', 'est-ce que mon réveil est bien programmé', 'est-ce que mon rêvé est réglé', 'est-ce que mon réveil réglé', 'est-ce que j’ai mis le réveil', 'est-ce que j’ai un réveil de prévu', 'mon réveil est-il réglé'],
+        'réveils any demain': ['Ai-je un réveil demain ?', 'est-ce que j’ai un réveil demain', 'est-ce qu’il y a un réveil demain matin', 'y a-t-il un réveil demain', 'est-ce que j’ai bien mis un réveil pour demain', 'est-ce que le réveil est réglé pour demain', 'est-ce que le réveil de demain est activé', 'dis-moi si j’ai un réveil demain', 'est-ce que tu me réveilles demain', 'est-ce que j’ai une alarme demain', 'a-t-on un réveil demain', 'et je réveille demain'],
+        'réveils any samedi': ['ai-je un réveil samedi'], 'réveils any après-demain': ['est-ce que j’ai un réveil après-demain'], 'réveils any aujourd’hui': ['ai-je un réveil aujourd’hui'],
+    })) for (const phrase of phrases) assert.equal(prevoir(phrase), attendu, phrase);
+});
+
+test('demander le prochain horaire : tous, une ambiance, ou le robot', () => {
+    for (const [attendu, phrases] of Object.entries({
+        horaires: ['À quelle heure est le prochain horaire ?', 'quel est le prochain horaire', 'quand est le prochain horaire', 'c’est quand le prochain horaire', 'quels sont les prochains horaires', 'quels sont les horaires prévus', 'quels horaires sont programmés', 'qu’est-ce qui est prévu', 'dis-moi ce qui est programmé'],
+        'horaires demain': ['quels sont les horaires de demain', 'qu’est-ce qui est prévu demain', 'qu’est-ce qu’il est prévu demain'], 'horaires aujourd’hui': ['qu’est-ce qui est programmé ce soir', 'qu’est-ce qu’il y a de prévu aujourd’hui'],
+        'horaires any demain': ['est-ce qu’il y a un horaire demain', 'y a-t-il un horaire prévu demain', 'est-ce qu’il y a quelque chose de prévu demain'],
+        'horaires nuit': ['À quelle heure est bonne nuit ?', 'à quelle heure se lance bonne nuit', 'à quelle heure se lance l’ambiance bonne nuit', 'quand est-ce que l’ambiance bonne nuit se lance', 'à quelle heure bonne nuit est prévu', 'c’est à quelle heure bonne nuit'],
+        'horaires nuit aujourd’hui': ['à quelle heure est bonne nuit ce soir'],
+        'horaires robot': ['À quelle heure passe l’aspirateur ?', 'quand passe le robot', 'à quelle heure est-ce que l’aspirateur démarre', 'à quelle heure est le ménage', 'à quelle heure l’aspirateur part-il'], 'horaires robot samedi': ['à quelle heure passe l’aspirateur samedi'],
+    })) for (const phrase of phrases) assert.equal(prevoir(phrase), attendu, phrase);
+});
+
+test('parler de l’heure, d’un réveil ou d’un horaire sans le demander à la maison : rien', () => {
+    for (const phrase of [
+        // Des constats.
+        'j’ai un réveil demain', 'mon réveil est à sept heures', 'mon réveil est réglé', 'le réveil est demain', 'il y a un réveil demain', 'tu me réveilles demain', 'bonne nuit est à vingt-trois heures', 'l’aspirateur passe à dix heures', 'le prochain horaire', 'si j’ai un réveil demain', 'l’heure du réveil',
+        // Autre chose que cette maison.
+        'quelle heure est-il', 'à quelle heure on mange', 'à quelle heure est le train', 'à quelle heure est le film', 'à quelle heure passe le bus', 'à quelle heure passe la radio', 'quand passe le facteur', 'ai-je un rendez-vous demain', 'est-ce que j’ai un message', 'à quelle heure est mon rendez-vous', 'à quelle heure tu manges', 'à quelle heure ouvre la porte', 'à quelle heure je me lève', 'c’est quand Noël', 'quels sont les horaires du train',
+        // Coupées, ou avec autre chose au bout.
+        'à quelle heure', 'à quelle heure est', 'à quelle heure est mon', 'ai-je un', 'et je réveille', 'je réveille demain', 'ai-je un réveil de', 'à quelle heure est mon réveil et éteins tout', 'à quelle heure est mon réveil annule le réveil', 'ai-je un réveil demain à sept heures', 'est-ce que mon réveil n’est pas réglé', 'à quelle heure est bonne nuit et éteins tout', 'ai-je un réveil ce week-end', 'à quelle heure éteins le salon', 'quand allume le chevet', 'ai-je éteint le salon', 'à quelle heure lance l’aspirateur maintenant et demain',
+    ]) assert.equal(prevoir(phrase), null, phrase);
+    // Les noms de la maison passent d'abord, et une ambiance du même nom que le robot aussi.
+    assert.equal(comprendre('Quand sonne le réveil', { ...CAPTEURS, ambiances: [{ id: 'aube', name: 'Quand sonne le réveil' }] }), 'aube');
+    assert.equal(prevoir('À quelle heure est le ménage', { ...CAPTEURS, ambiances: [{ id: 'menage', name: 'Ménage' }] }), 'horaires menage');
+});
+
 test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien', () => {
     for (const phrase of [
         // Des constats : ni une question, ni surtout un ordre.
@@ -652,6 +701,12 @@ test('un réveil mal entendu ne devient rien d’autre à la seconde écoute, et
         assert.equal((await dire(phrase)).status, 422, phrase);
     }
     assert.deepEqual([await allumees(), Reveil.findAll(), Minuterie.findAll()], [[], [], []]);
+    // Demander l'heure, mal entendu, ne règle, ne coupe ni n'arrête rien ; bien entendu ensuite, la réponse.
+    for (const phrase of ['À quelle heure est mon réveil mal', 'Ai-je un réveil de main', 'Est-ce que j’ai rêvé demain', 'Quelle heure est mon rive']) {
+        for (reentendu of ['Arrête le réveil', 'Annule le réveil', 'Réveille-moi à sept heures', 'Bonne nuit', 'Éteins tout']) assert.equal((await dire(phrase)).status, 422, `${phrase}, ${reentendu}`);
+        reentendu = 'À quelle heure est mon réveil';
+        assert.equal((await dire(phrase)).done, 'Aucun réveil prévu.');
+    }
     reentendu = 'Réveille-moi demain à sept heures avec la bande';
     assert.match((await dire('Réveille-moi à guitare')).done, /^Réveil .* à 7 h : Bande LED\. À confirmer\.$/);
 });
@@ -927,6 +982,89 @@ test('mettre en pause puis reprendre à la voix : comme dans la page Règles, et
     ]) assert.equal((await confirmerPause(corps)).status, statut, JSON.stringify(corps));
     assert.equal((await confirmerPause(bonne, {})).status, 401);
     assert.deepEqual(enPause(), []);
+});
+
+test('le prochain réveil : son jour, son heure, sa lampe, et les jours où il n’y en a pas', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await carte.sync();
+    const demande = async (phrase) => { const { status, done, proposal } = await dire(phrase); assert.deepEqual([status, proposal], [202, undefined], phrase); return done; };
+    assert.equal(await demande('À quelle heure est mon réveil ?'), 'Aucun réveil prévu.');
+    assert.equal(await demande('Ai-je un réveil demain ?'), 'Non, aucun réveil prévu demain, mercredi 16 janvier.');
+    await Reveil.create(HABITUEL);
+    assert.equal((await dire('À quelle heure est mon réveil ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas quand la maison se lève');
+    assert.equal(await demande('À quelle heure est mon réveil ?'), 'Prochain réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED.');
+    assert.equal(await demande('Est-ce que mon réveil est réglé ?'), 'Oui, prochain réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED.');
+    assert.equal(await demande('Ai-je un réveil demain ?'), 'Oui, réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED.');
+    assert.equal(await demande('À quelle heure est mon réveil vendredi ?'), 'Réveil vendredi 18 janvier, à 6 h 45 : Bande LED.');
+    assert.equal(await demande('Ai-je un réveil samedi ?'), 'Non, aucun réveil prévu samedi 19 janvier. Prochain réveil demain, mercredi 16 janvier, à 6 h 45 : Bande LED.');
+    assert.match(await demande('Ai-je un réveil aujourd’hui ?'), /^Non, aucun réveil prévu aujourd'hui, mardi 15 janvier\. Prochain/);
+
+    // Coupé demain : le dire, et donner le suivant.
+    Reveil.skipDay('2030-01-16', { how: 'À la voix' });
+    assert.equal(await demande('À quelle heure est mon réveil demain ?'), 'Aucun réveil prévu demain, mercredi 16 janvier. Coupé ce jour-là : 6 h 45. Prochain réveil jeudi 17 janvier, à 6 h 45 : Bande LED.');
+    assert.equal(await demande('À quelle heure est mon réveil ?'), 'Prochain réveil jeudi 17 janvier, à 6 h 45 : Bande LED.');
+    await Reveil.setOnce({ lamp: { card: 'demo', id: 'bande' }, moment: '2030-01-16 07:30' }, { how: 'À la voix' });
+    assert.equal(await demande('Ai-je un réveil demain ?'), 'Oui, réveil demain, mercredi 16 janvier, à 7 h 30 : Bande LED.');
+    await Reveil.create({ ...HABITUEL, time: '08:00' });
+    assert.equal(await demande('À quelle heure est mon réveil ?'), 'Prochains réveils demain, mercredi 16 janvier : 7 h 30 (Bande LED), 8 h (Bande LED).');
+    assert.equal(await demande('Ai-je un réveil demain ?'), 'Oui, réveils demain, mercredi 16 janvier : 7 h 30 (Bande LED), 8 h (Bande LED).');
+
+    // Une fois par semaine, et les deux prochaines sautées : trois semaines plus tard.
+    await Reveil.clear();
+    await Reveil.create({ ...HABITUEL, days: [3], skipped: ['2030-01-16', '2030-01-23'] });
+    assert.match(await demande('À quelle heure est mon réveil ?'), /^Prochain réveil mercredi 30 janvier, à 6 h 45/);
+    await Reveil.replace(Reveil.findAll()[0].id, { ...HABITUEL, isEnabled: false });
+    assert.equal(await demande('Ai-je un réveil ?'), 'Non, aucun réveil prévu.');
+});
+
+test('demander l’heure du réveil pendant qu’il monte, en absence, ou sa carte débranchée', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await Reveil.create(HABITUEL);
+    mock.timers.setTime(Date.parse('2030-01-16T05:35:00Z'));
+    await carte.sync();
+    Reveil.run();
+    assert.equal((await dire('À quelle heure est mon réveil ?')).done, 'Prochain réveil aujourd\'hui, mercredi 16 janvier, à 6 h 45 : Bande LED, la lumière monte.');
+    // À 5 h 35 UTC, il est 6 h 35 : « demain » est jeudi.
+    assert.equal((await dire('Ai-je un réveil demain ?')).done, 'Oui, réveil demain, jeudi 17 janvier, à 6 h 45 : Bande LED.');
+    assert.equal(Reveil.findAll()[0].isRising, true, 'demander ne l’arrête pas');
+    await Reveil.flush();
+    await Reveil.clear();
+    await Reveil.create(HABITUEL);
+    await Absence.set({ isActive: true, simulates: false, cleans: false });
+    mock.timers.tick(60_000);
+    assert.equal((await dire('Ai-je un réveil demain ?')).done,
+        'Oui, réveil demain, jeudi 17 janvier, à 6 h 45 : Bande LED. Le mode absence est activé : tant qu’il dure, aucun réveil ne se lance. Carte hors ligne en ce moment : Bande LED.');
+});
+
+test('le prochain horaire : une ambiance, le robot, le soleil, et ceux qu’on demande', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    t.mock.property(config, 'POSITION', { latitude: 48.85, longitude: 2.35 });
+    await apprendre(lea, LEA);
+    await carte.sync();
+    const demande = async (phrase) => (await dire(phrase)).done;
+    assert.equal(await demande('Quel est le prochain horaire ?'), 'Aucun horaire prévu.');
+    const lampes = [{ card: 'demo', id: 'plafond', isActive: false }];
+    const { id: nuit } = await Ambiance.create({ name: 'Bonne nuit', lamps: lampes });
+    const { id: soir } = await Ambiance.create({ name: 'Soir', lamps: lampes });
+    const TOUS = [1, 2, 3, 4, 5, 6, 7];
+    await Horaire.create({ ambiance: nuit, time: '23:00', days: TOUS });
+    await Horaire.create({ action: 'robot', time: '10:00', days: [6] });
+    assert.equal(await demande('Quel est le prochain horaire ?'), "Prochain horaire aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit.");
+    assert.equal(await demande('À quelle heure passe l’aspirateur ?'), 'Prochain horaire samedi 19 janvier, à 10 h : robot aspirateur.');
+    assert.equal(await demande('À quelle heure passe l’aspirateur demain ?'), 'Aucun horaire prévu pour le robot aspirateur demain, mercredi 16 janvier. Prochain horaire samedi 19 janvier, à 10 h : robot aspirateur.');
+    assert.equal(await demande('À quelle heure se lance soir ?'), 'Aucun horaire prévu pour Soir.');
+    await Horaire.create({ ambiance: soir, time: 'sunset+15', days: TOUS });
+    assert.match(await demande('Qu’est-ce qui est prévu demain ?'), /^Horaires demain, mercredi 16 janvier : 17 h \d\d \(Soir, 15 min après le coucher du soleil\), 23 h \(Bonne nuit\)\.$/);
+    assert.match(await demande('À quelle heure est bonne nuit demain ?'), /^Horaire demain, mercredi 16 janvier, à 23 h : Bonne nuit\.$/);
+    // Lancé : le suivant est celui de demain.
+    mock.timers.setTime(Date.parse('2030-01-15T22:00:30Z'));
+    assert.match(await demande('À quelle heure est bonne nuit ?'), /demain, mercredi 16 janvier, à 23 h/);
+    await Absence.set({ isActive: true, simulates: false, cleans: false });
+    assert.match(await demande('À quelle heure est bonne nuit ?'), /aucun horaire ne se lance\.$/);
+    assert.equal((await dire('Quel est le prochain horaire ?', INCONNU)).status, 403);
+    assert.equal(Horaire.findAll().length, 3);
 });
 
 test('ce qui est allumé : la réponse suit la maison, sans rien y changer', async () => {
