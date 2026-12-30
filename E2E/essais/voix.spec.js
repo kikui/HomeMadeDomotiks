@@ -222,3 +222,33 @@ test('« réveille-moi » et « pas de réveil » : réglé ou sauté pour un se
     await expect(page.getByText('ne saute plus aucun jour')).toBeVisible();
     expect(await alarms()).toEqual([['bande', '07:00', false, 0]]);
 });
+
+// Dans la démo, dix minutes de silence passent en dix secondes.
+test('à la voix : « est-ce que tout va bien ? » suit les alertes, sans rien y changer', async ({ page, maison }) => {
+    test.setTimeout(120_000);
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    await say('Est-ce que tout va bien ?');
+    await expect(page.getByText('Oui, aucune alerte.')).toBeVisible();
+    // Un constat n'est pas une question.
+    await say('Tout va bien');
+    await expect(page.getByRole('alert')).toContainText('est-ce que tout va bien');
+
+    await maison.plugs(false);
+    await expect.poll(async () => (await maison.read('alertes')).alertes.length, { timeout: 60_000 }).toBe(4);
+    const before = await maison.read('alertes');
+    await say('Y a-t-il une alerte ?');
+    // Les trois capteurs se taisent avec leur carte : une seule phrase pour eux.
+    await expect(page.getByText(/^Oui, 4 alertes\. Carte « demo » : ne répond plus depuis \d+ h.* \(Plafonnier, Lampe de chevet, Bande LED\)\. Salon, Chambre, Salle de bain : capteur muet depuis \d+ h[^.]*\.$/)).toBeVisible();
+    await expectToFit(page);
+    expect((await maison.read('alertes')).alertes).toEqual(before.alertes);
+
+    await maison.plugs(true);
+    await expect.poll(async () => (await maison.read('alertes')).alertes.length, { timeout: 30_000 }).toBe(0);
+    await say('Est-ce que les lampes répondent ?');
+    await expect(page.getByText('Oui, aucune carte de lampes muette.')).toBeVisible();
+});
