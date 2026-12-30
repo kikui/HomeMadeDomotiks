@@ -1,6 +1,7 @@
 // Une maison jetable pour un essai : l'API de démo et le back-office construit, à la même adresse, comme en vrai. Lancée par essai.js
 // (fork), qui reçoit { url } et envoie { heard: { text, voice } }, ce que l'oreille simulée entendra et de quelle voix, ou { walk: 'salon' } :
-// quelqu'un y entre, ou en sort ; { plugged: false } : la carte est débranchée, puis rebranchée (true).
+// quelqu'un y entre, ou en sort ; { plugged: false } : la carte est débranchée, puis rebranchée (true) ; { stuck: 'brosse coincée' } : le robot se
+// bloque, puis est dégagé (null) ; { mute: true } : la serrure se tait, puis répond (false).
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -25,11 +26,16 @@ for (const name of ['MAISON_CONNEXION_AUTO', 'ROBOT', 'TOKEN_SECRET', 'CARD_KEY'
 
 let heard = { text: '', voice: 'admin' };
 let card;
+let robot;
+let isMute = false;
 process.on('message', (message) => {
     if (message.heard) heard = message.heard;
     if (message.walk) card.walk(message.walk);
     if (message.plugged === false) card.stop();
     if (message.plugged === true) card.start();
+    if (message.stuck) robot.block(message.stuck);
+    if (message.stuck === null) robot.release();
+    if (message.mute !== undefined) isMute = message.mute;
     process.send({ isReady: true });
 });
 // L'essai a été coupé net : SIGTERM arrête aussi la base (demo.js).
@@ -54,6 +60,19 @@ async function main() {
         isInstalled: () => true,
         wake: () => {},
         listen: async () => ({ text: heard.text, print: VOICES[heard.voice] }),
+    });
+    // Comme ceux de la démo, mais on peut les empêcher de marcher.
+    const { SimulatedRobot } = require('../API/src/robots/simule');
+    const { SimulatedLock } = require('../API/src/serrures/simule');
+    robot = new SimulatedRobot({ minuteMs: 1000 });
+    require('../API/src/models/robot.model').use(robot);
+    const lock = new SimulatedLock();
+    const unlessMute = (method) => () => {
+        if (isMute) throw new Error('serrure muette, voulu par l’essai');
+        return lock[method]();
+    };
+    require('../API/src/models/porte.model').use({
+        name: lock.name, isSimulated: true, read: unlessMute('read'), lock: unlessMute('lock'), unlock: unlessMute('unlock'),
     });
     const server = http.createServer((req, res) => (req.url.startsWith('/api/') ? app : site)(req, res));
     // localhost et pas 127.0.0.1 : le navigateur y permet le micro et la clé du téléphone sans HTTPS.

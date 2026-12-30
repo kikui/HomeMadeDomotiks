@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, lamp, login, open } = require('../essai');
+const { test, expect, expectToFit, lamp, learnVoice, login, open, speak } = require('../essai');
 
 // Dans la démo, une minute d'alerte passe en une seconde : 30 secondes d'attente au lieu de 30 minutes.
 test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, puis l’alerte s’en va avec lui', async ({ page, maison }) => {
@@ -51,4 +51,36 @@ test('une carte débranchée prévient sur toutes les pages, avec ses lampes, ju
     await expect(lamp(page, 'Plafonnier')).toBeEnabled();
     const lignes = (await maison.read('journal')).events.map(({ text }) => text).filter((text) => text.startsWith('Carte'));
     expect(lignes).toEqual(['Carte « demo » : répond à nouveau', 'Carte « demo » : ne répond plus']);
+});
+
+// Deux secondes pour un robot bloqué, dix pour une serrure muette.
+test('le robot bloqué et la serrure muette préviennent sur toutes les pages, et à la voix, jusqu’à leur retour', async ({ page, maison }) => {
+    test.setTimeout(120_000);
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    await maison.blocks('brosse coincée');
+    await maison.mutes(true);
+    const onglet = (name) => page.getByRole('banner').getByRole('link', { name });
+    await expect(onglet(/^Robot/)).toContainText('1 alerte', { timeout: 60_000 });
+    await expect(onglet(/^Porte/)).toContainText('1 alerte', { timeout: 60_000 });
+    await expectToFit(page);
+    await maison.hears('Est-ce que tout va bien ?');
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Non, 2 alertes\. Serrure : ne répond plus depuis \d+ h[^.]*\. Robot aspirateur : bloqué depuis \d+ h[^.]* \(brosse coincée\)\.$/)).toBeVisible();
+
+    const alertes = page.getByRole('list', { name: 'Alertes' });
+    await onglet(/^Porte/).click();
+    await expect(alertes).toContainText(/Serrure : ne répond plus, depuis/);
+    await expectToFit(page);
+    await maison.mutes(false);
+    await expect(alertes).toHaveCount(0, { timeout: 30_000 });
+    await onglet(/^Robot/).click();
+    await expect(alertes).toContainText(/Robot aspirateur : bloqué \(brosse coincée\), depuis/);
+    await expectToFit(page);
+    await maison.blocks(null);
+    await expect(alertes).toHaveCount(0, { timeout: 30_000 });
+    for (const name of ['Robot', 'Porte']) await expect(page.getByRole('banner').getByRole('link', { name, exact: true })).toBeVisible();
+    const lignes = (await maison.read('journal')).events.map(({ text }) => text).filter((text) => /^(?:Robot aspirateur|Serrure) : /.test(text));
+    expect(lignes).toEqual(['Robot aspirateur : débloqué', 'Serrure : répond à nouveau', 'Serrure : ne répond plus', 'Robot aspirateur : bloqué']);
 });

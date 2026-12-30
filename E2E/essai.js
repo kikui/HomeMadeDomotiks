@@ -43,6 +43,16 @@ class Maison {
         return this.#tell({ plugged: isPlugged });
     }
 
+    // Le robot se bloque (« brosse coincée »), ou est dégagé (null).
+    blocks(problem) {
+        return this.#tell({ stuck: problem });
+    }
+
+    // La serrure ne répond plus (true), ou répond à nouveau (false).
+    mutes(isMute) {
+        return this.#tell({ mute: isMute });
+    }
+
     // L'état tel que l'API le donne, sans passer par la page.
     async read(route) {
         const res = await fetch(`${this.url}/api/v1/${route}`, { headers: { Authorization: `Bearer ${this.token}` } });
