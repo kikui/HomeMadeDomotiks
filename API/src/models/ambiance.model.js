@@ -116,16 +116,19 @@ exports.problemOf = ({ missed, isDoorLocked }) =>
 
 // Donne l'ordre à chaque lampe, puis verrouille la porte si l'ambiance le veut. `missed` : les lampes qui n'ont pas suivi ;
 // `isDoorLocked` : null si l'ambiance ne touche pas à la porte. by : comment et par qui, pour le journal ;
-// isRetry : un échec y est déjà.
-exports.launch = async function (id, { isRetry = false, ...by } = {}) {
+// isRetry : un échec y est déjà. follow : reçoit { name, lamps, missed } dès les ordres donnés ; celui qui le donne s'occupera des lampes
+// injoignables, et le lancement n'échoue plus parce qu'aucune ne l'est.
+exports.launch = async function (id, { isRetry = false, follow, ...by } = {}) {
     const { name, lamps, locksDoor } = toAmbiance(found(await Ambiance.findOne(byId(id)).lean()));
     const { ordered, missed } = Lumos.orderAll(lamps);
+    follow?.({ name, lamps, missed });
     const isDoorLocked = locksDoor ? await lockDoor() : null;
     if (ordered === 0 && !isDoorLocked) {
         const problem = [lamps.length > 0 && "Aucune lampe de l'ambiance n'est joignable", locksDoor && "La porte n'est pas verrouillée : la serrure ne répond pas"]
             .filter(Boolean).join('. ');
         if (!isRetry) Journal.note({ ...by, text: `Ambiance « ${name} » pas lancée`, problem });
-        fail(409, problem);
+        if (!follow || lamps.length === 0) fail(409, problem);
+        return { ordered, missed, isDoorLocked, problem };
     }
     const result = { ordered, missed, isDoorLocked };
     Journal.note({ ...by, text: `Ambiance « ${name} » lancée${isDoorLocked ? ', porte verrouillée' : ''}`, problem: exports.problemOf(result) });

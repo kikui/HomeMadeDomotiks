@@ -9,10 +9,11 @@ const Ambiance = require('./ambiance.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
+const Rattrapage = require('./rattrapage');
 const Robot = require('./robot.model');
 
 const MAX_HORAIRES = 50;
-// API arrêtée, carte débranchée ou robot empêché à l'heure dite : le lancement part encore si le retard ne dépasse pas ce délai.
+// API arrêtée ou robot empêché à l'heure dite : le lancement part encore si le retard ne dépasse pas ce délai. De même pour les lampes dont la carte ne répondait pas.
 const LATE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
 
@@ -30,19 +31,23 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
     handled: { type: String, required: true },
     // Le dernier lancement, ou null. problem : ce qui n'a pas suivi, ou null.
     last: { type: new mongoose.Schema({ at: Date, problem: String }, { _id: false }), default: null },
+    // Les lampes que le dernier lancement n'a pas encore réglées, ou null : { name, moment, isDoorLocked, missed, lamps }. name : l'ambiance ;
+    // missed : celles que problem nomme ; lamps : celles à suivre (rattrapage.js).
+    late: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { versionKey: false }));
 
 // id → horaire, avec nextTryAt et failed, le dernier moment dont l'échec est au journal (en mémoire seulement).
 const horaires = new Map();
 let isRunning = false;
-// Au démarrage, attendre les cartes : l'ambiance ne réglerait que les lampes déjà annoncées, et ne se relance pas pour les autres.
+// Au démarrage, attendre les cartes : l'ambiance ne réglerait que les lampes déjà annoncées.
 let startsAt = 0;
 
 // Sans action : enregistré avant que le robot ait ses horaires.
-function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handled, last }) {
+function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handled, last, late }) {
     const horaire = {
         id: _id.toString(), action, ambiance, time, days: [...days], isEnabled, handled, nextTryAt: 0,
         last: last && { at: last.at, problem: last.problem ?? null },
+        late: late ? { ...late, lamps: Rattrapage.recall(late.lamps) } : null,
     };
     horaires.set(horaire.id, horaire);
     return toHoraire(horaire);
@@ -62,8 +67,8 @@ async function read(source) {
     // Éteint, il s'enregistre quand même : c'est ainsi qu'on l'arrête.
     if (isEnabled) Soleil.requirePosition(time);
     if (action === 'ambiance' && !await Ambiance.exists(ambiance)) fail(400, "Cette ambiance n'existe plus");
-    // L'heure déjà passée aujourd'hui attend le prochain jour : enregistrer ne lance jamais rien.
-    return { action, ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()) };
+    // L'heure déjà passée aujourd'hui attend le prochain jour : enregistrer ne lance jamais rien, et arrête ce qui restait à rattraper.
+    return { action, ambiance, time, days: days.toSorted(), isEnabled, handled: momentOf(Date.now()), late: null };
 }
 
 const byId = (id) => ({ _id: mongoose.isObjectIdOrHexString(id) ? id : null });
@@ -115,10 +120,10 @@ function dueMoment({ time, days, isEnabled, handled }, from, now) {
 
 async function note(horaire, changes) {
     Object.assign(horaire, changes);
-    const { handled, last } = horaire;
+    const { handled, last, late } = horaire;
     try {
         // Seulement si personne ne l'a remplacé entre-temps.
-        if (horaires.get(horaire.id) === horaire) await Horaire.updateOne({ _id: horaire.id }, { $set: { handled, last } });
+        if (horaires.get(horaire.id) === horaire) await Horaire.updateOne({ _id: horaire.id }, { $set: { handled, last, late } });
     } catch (err) {
         // Gardé en mémoire : au pire, un redémarrage dans les dix minutes relance l'ambiance ou le robot.
         console.error(err);
@@ -129,10 +134,18 @@ const NOT_LAUNCHED = { ambiance: 'Ambiance pas lancée', robot: 'Robot aspirateu
 
 // Chaque lancement réussit et rend ce qui n'a pas suivi (problem, ou null), ou lève une erreur : il sera réessayé.
 const LAUNCHES = {
-    async ambiance({ ambiance }, how, isRetry) {
-        const result = await Ambiance.launch(ambiance, { how, isRetry });
+    async ambiance(horaire, how, isRetry, moment) {
+        let late = null;
+        const result = await Ambiance.launch(horaire.ambiance, {
+            how, isRetry,
+            follow({ name, lamps, missed }) {
+                late = { name, moment, missed: missed.map(({ card, id }) => ({ card, id })), lamps: Rattrapage.follow(lamps, missed) };
+                leaveTo(horaire, lamps);
+            },
+        });
+        const { isDoorLocked, problem = Ambiance.problemOf(result) } = result;
         // Personne ne regarde : la porte continue d'essayer seule, comme au départ en mode absence.
-        return { problem: Ambiance.problemOf(result), after: () => result.isDoorLocked === false && Porte.leave(how) };
+        return { problem, late: late && { ...late, isDoorLocked }, after: () => isDoorLocked === false && Porte.leave(how) };
     },
     async robot(horaire, how, isRetry) {
         try {
@@ -146,13 +159,43 @@ const LAUNCHES = {
     },
 };
 
+// Une ambiance lancée depuis règle ces lampes autrement : les horaires d'avant ne s'en occupent plus.
+function leaveTo(newest, lamps) {
+    for (const horaire of horaires.values()) {
+        if (horaire === newest || !horaire.late) continue;
+        horaire.late = { ...horaire.late, lamps: Rattrapage.without(horaire.late.lamps, lamps), isUnsaved: true };
+    }
+}
+
+const howOf = ({ time }) => `Horaire : ${Soleil.textOf(time)}`;
+
+// Règle les lampes dont la carte est revenue. Rend true s'il y a de quoi écrire en base.
+function catchUp(horaire, from) {
+    const { late: { isUnsaved = false, ...late }, last } = horaire;
+    // last.at aussi : à l'heure d'hiver, la même heure passe deux fois.
+    if (Absence.isActive() || late.moment <= from || Date.now() - last.at >= LATE_MS || late.lamps.length === 0) {
+        horaire.late = null;
+        return true;
+    }
+    const { left, ordered, settled } = Rattrapage.run(late.lamps);
+    if (ordered.length > 0) {
+        Journal.note({ text: `Ambiance « ${late.name} » rattrapée au retour de la carte : ${ordered.map(Lumos.nameOf).join(', ')}`, how: howOf(horaire) });
+    }
+    const missed = Rattrapage.without(late.missed, settled);
+    if (missed.length < late.missed.length) {
+        horaire.last = { ...last, problem: Ambiance.problemOf({ missed, isDoorLocked: late.isDoorLocked }) };
+    }
+    horaire.late = left.length > 0 ? { ...late, missed, lamps: left } : null;
+    return isUnsaved || left.length < late.lamps.length || missed.length < late.missed.length;
+}
+
 async function launch(horaire, moment) {
     const at = new Date();
-    const how = `Horaire : ${Soleil.textOf(horaire.time)}`;
+    const how = howOf(horaire);
     try {
         // Un essai toutes les 30 secondes : au journal, le premier échec et le succès, pas chaque essai.
-        const { problem, after } = await LAUNCHES[horaire.action](horaire, how, horaire.failed === moment);
-        await note(horaire, { handled: moment, last: { at, problem } });
+        const { problem, late = null, after } = await LAUNCHES[horaire.action](horaire, how, horaire.failed === moment, moment);
+        await note(horaire, { handled: moment, last: { at, problem }, late });
         await after?.();
     } catch (err) {
         if (!err.status) {
@@ -173,6 +216,9 @@ exports.run = async function () {
     try {
         const now = momentOf(Date.now());
         const from = momentOf(Date.now() - LATE_MS);
+        // Avant les lancements : ce qui part maintenant l'emporte sur ce qui restait à rattraper.
+        const changed = [...horaires.values()].filter((horaire) => horaire.late && catchUp(horaire, from));
+        for (const horaire of changed) await note(horaire, {});
         for (const horaire of [...horaires.values()]) {
             const moment = dueMoment(horaire, from, now);
             // Supprimé ou remplacé pendant le lancement d'un autre.

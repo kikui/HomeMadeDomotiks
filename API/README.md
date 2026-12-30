@@ -249,8 +249,14 @@ curl -X POST http://127.0.0.1:7000/api/v1/horaires \
 - `isEnabled` : `true` par défaut ;
 - `last` : le dernier lancement, `{"at":"…","problem":null}` ; `problem` dit ce qui n'a pas suivi.
 
-Le lancement se fait une fois par jour choisi : un robot arrêté à la main ne repart pas. API arrêtée, aucune lampe joignable ou robot
+Le lancement se fait une fois par jour choisi : un robot arrêté à la main ne repart pas. API arrêtée ou robot
 empêché (batterie, bloqué, muet) à l'heure dite : il se fait encore dans les 10 minutes, avec un essai toutes les 30 secondes, puis attend le prochain jour. Après un redémarrage, l'API laisse 7 secondes aux cartes pour revenir avant de lancer quoi que ce soit. Enregistrer un horaire dont l'heure vient de passer ne lance rien.
+
+Une carte débranchée à l'heure dite n'empêche pas l'ambiance de partir. Ses lampes sont réglées dès son retour, jusqu'à 10 minutes après l'heure prévue, redémarrage de
+l'API compris ; d'ici là, `problem` les nomme. Une lampe à laquelle on a touché entre-temps reste comme elle est : interrupteur, page, voix, autre ambiance, même si l'ordre
+n'a pas pu lui parvenir. Un interrupteur se devine en comparant la lampe à ce que l'API en savait à l'heure dite : appuyer deux fois ne se voit pas, et une lampe revenue
+éteinte d'une coupure de courant n'est pas rallumée. Enregistrer ou supprimer l'horaire, ou partir en mode absence, arrête ce rattrapage. Une ambiance lancée à la main n'est jamais rattrapée.
+
 Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
 ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints ou `POSITION` pas réglée.
 
@@ -561,5 +567,5 @@ npm run semaine
 
 fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
-raison, horaire parti deux fois, réveil manqué, intensité pas rendue…). Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
+raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…). Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.

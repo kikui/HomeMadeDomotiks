@@ -176,7 +176,7 @@ test('une ambiance qui échoue, en partie ou tout à fait', async (t) => {
     ]);
 });
 
-test('un horaire qui réessaie : le premier échec, puis le succès ; et de même le lendemain', async () => {
+test('un horaire dont la carte est débranchée : l’échec une fois, puis le rattrapage ; et de même le lendemain', async () => {
     const film = await Ambiance.create({ name: 'Film', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
     await Horaire.create({ ambiance: film.id, time: '12:05', days: [2, 3] });
     for (const jour of [0, 1]) {
@@ -189,7 +189,7 @@ test('un horaire qui réessaie : le premier échec, puis le succès ; et de mêm
         await Horaire.run();
     }
     const echec = ['Ambiance « Film » pas lancée', 'Horaire : 12:05', null, "Aucune lampe de l'ambiance n'est joignable"];
-    const succes = ['Ambiance « Film » lancée', 'Horaire : 12:05', null, null];
+    const succes = ['Ambiance « Film » rattrapée au retour de la carte : Plafonnier', 'Horaire : 12:05', null, null];
     assert.deepEqual(await lignes(), [echec, succes, echec, succes]);
 });
 

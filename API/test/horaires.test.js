@@ -237,15 +237,14 @@ test('absence : l’horaire passe son tour, et rien ne se rattrape au retour', a
     assert.equal(await aller('2030-01-16T22:00:00Z'), true, 'le lendemain, il reprend');
 });
 
-test('aucune lampe joignable : nouvel essai toutes les 30 secondes, pendant 10 minutes', async () => {
+test('aucune lampe joignable : réglée dès le retour de sa carte, pendant 10 minutes', async () => {
     const lecture = await Ambiance.create({ name: 'Lecture', lamps: [{ card: 'demo', id: 'plafond', isActive: false }] });
     await creer({ ambiance: lecture.id });
     await veiller();
     await aller('2030-01-15T22:00:00Z', { enLigne: false });
     const { last } = (await lister())[0];
     assert.deepEqual(last, { at: '2030-01-15T22:00:00.000Z', problem: "Aucune lampe de l'ambiance n'est joignable" });
-    assert.equal(await aller('2030-01-15T22:00:29Z'), false, 'trop tôt');
-    assert.equal(await aller('2030-01-15T22:00:30Z'), true);
+    assert.equal(await aller('2030-01-15T22:00:20Z'), true);
     assert.equal((await lister())[0].last.problem, null);
 
     await veiller();
@@ -423,4 +422,215 @@ test('un horaire enregistré avant ceux du robot lance toujours son ambiance', a
     assert.deepEqual((await lister()).map((h) => [h.id, h.action]), [[id, 'ambiance']]);
     await veiller();
     assert.equal(await aller('2030-01-15T22:00:00Z'), true);
+});
+
+// ---- Les lampes dont la carte ne répondait pas à l'heure dite
+
+const interrupteur = () => carte.press('plafond');
+const probleme = async () => (await lister())[0].last.problem;
+// « Bonne nuit » à 23:00, plafonnier allumé, carte débranchée une minute avant : la porte se verrouille, la lampe reste allumée.
+async function manquer(modifs) {
+    // Un horaire enregistré après son heure attendrait le lendemain.
+    mock.timers.setTime(MIDI);
+    const horaire = await creer(modifs);
+    mock.timers.setTime(Date.parse('2030-01-15T21:59:00Z'));
+    await veiller();
+    assert.equal(await aller('2030-01-15T22:00:00Z', { enLigne: false }), false);
+    assert.equal(fermee(), true);
+    assert.equal(await probleme(), 'Pas réglé : Plafonnier, Bande LED');
+    return horaire;
+}
+
+test('carte débranchée cinq minutes : la lampe s’éteint au retour, une seule fois, et la page ne dit plus « pas réglé »', async () => {
+    await manquer();
+    await aller('2030-01-15T22:04:59Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:05:00Z'), true);
+    await aller('2030-01-15T22:05:01Z');
+    assert.deepEqual((await lister())[0].last, { at: '2030-01-15T22:00:00.000Z', problem: null });
+    // Qui se relève rallume.
+    await veiller();
+    assert.equal(await aller('2030-01-15T22:05:03Z'), false);
+    await Horaire.load();
+    assert.equal(await aller('2030-01-15T22:05:20Z'), false, 'redémarrage compris');
+    assert.equal(fermee(), false, 'la porte n’est pas reverrouillée');
+});
+
+test('retour après dix minutes : la lampe reste comme elle est', async () => {
+    await manquer();
+    await aller('2030-01-15T22:09:59Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:10:00Z'), false);
+    assert.equal(await probleme(), 'Pas réglé : Plafonnier, Bande LED');
+    await Horaire.load();
+    assert.equal(await aller('2030-01-15T22:10:10Z'), false);
+});
+
+test('API redémarrée pendant l’attente : la lampe est encore éteinte au retour de sa carte', async () => {
+    await manquer();
+    Lumos.clear();
+    await Horaire.load();
+    await aller('2030-01-15T22:02:00Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:03:00Z'), true);
+    assert.equal(await probleme(), null);
+});
+
+test('API démarrée à l’instant, carte jamais entendue : ses lampes sont réglées aussi', async () => {
+    await creer();
+    await veiller();
+    Lumos.clear();
+    await aller('2030-01-15T22:00:00Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:01:00Z'), true);
+});
+
+test('interrupteur touché pendant la panne : la lampe garde ce que la main a choisi', async () => {
+    const soir = await Ambiance.create({ name: 'Soir', lamps: [{ card: 'demo', id: 'plafond', isActive: true }], locksDoor: true });
+    await creer({ ambiance: soir.id });
+    await veiller();
+    await aller('2030-01-15T22:00:00Z', { enLigne: false });
+    interrupteur();
+    assert.equal(await aller('2030-01-15T22:03:00Z'), true, 'éteinte à la main, pas rallumée');
+    assert.equal(await aller('2030-01-15T22:03:02Z'), true);
+    assert.equal(await probleme(), null);
+});
+
+test('allumée à la main pendant la panne : elle reste allumée, API redémarrée comprise', async () => {
+    for (const redemarre of [false, true]) {
+        await Horaire.clear();
+        mock.timers.setTime(MIDI);
+        await creer();
+        mock.timers.setTime(Date.parse('2030-01-15T21:59:00Z'));
+        await veiller();
+        interrupteur();
+        await carte.sync();
+        await aller('2030-01-15T22:00:00Z', { enLigne: false });
+        assert.equal(fermee(), true);
+        interrupteur();
+        if (redemarre) {
+            Lumos.clear();
+            await Horaire.load();
+        }
+        assert.equal(await aller('2030-01-15T22:03:00Z'), false);
+        assert.equal(await aller('2030-01-15T22:03:02Z'), false);
+    }
+});
+
+test('ordre donné au retour de la carte, avant le rattrapage : il l’emporte', async () => {
+    await manquer();
+    mock.timers.setTime(Date.parse('2030-01-15T22:03:00Z'));
+    await carte.sync();
+    assert.equal((await appeler('PUT', '/lumos/demo/plafond', { isActive: true })).status, 202);
+    await Horaire.run();
+    await carte.sync();
+    assert.equal(await aller('2030-01-15T22:03:02Z'), false);
+});
+
+test('une autre ambiance demandée pendant la panne, même manquée, ou un ordre refusé : « Bonne nuit » n’est plus rattrapée', async () => {
+    const film = await Ambiance.create({ name: 'Film', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    const gestes = [
+        () => appeler('POST', `/ambiances/${film.id}/launch`),
+        () => appeler('PUT', '/lumos/demo/plafond', { isActive: true }),
+    ];
+    for (const geste of gestes) {
+        await Horaire.clear();
+        await manquer();
+        assert.equal((await geste()).status, 409);
+        // Juste avant un redémarrage : retenu aussi.
+        await aller('2030-01-15T22:01:00Z', { enLigne: false });
+        await Horaire.load();
+        assert.equal(await aller('2030-01-15T22:03:00Z'), false);
+    }
+});
+
+test('un second horaire pour la même lampe l’emporte sur le premier, dans la base aussi', async () => {
+    const film = await Ambiance.create({ name: 'Film', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    await manquer();
+    const second = await Horaire.create({ ambiance: film.id, time: '23:02', days: TOUS });
+    await aller('2030-01-15T22:02:00Z', { enLigne: false });
+    await aller('2030-01-15T22:02:01Z', { enLigne: false });
+    await Horaire.remove(second.id);
+    await Horaire.load();
+    assert.equal(await aller('2030-01-15T22:03:00Z'), false);
+});
+
+test('horaire supprimé, éteint ou changé, ou départ : plus rien à rattraper', async () => {
+    const corps = { ambiance: nuit.id, time: '23:00', days: TOUS };
+    const gestes = [
+        ({ id }) => appeler('DELETE', `/horaires/${id}`),
+        ({ id }) => appeler('PUT', `/horaires/${id}`, { ...corps, isEnabled: false }),
+        async () => {
+            await appeler('PUT', '/absence', { isActive: true, simulates: false, cleans: false });
+            await aller('2030-01-15T22:01:00Z', { enLigne: false });
+            await appeler('PUT', '/absence', { isActive: false });
+        },
+    ];
+    for (const geste of gestes) {
+        await Horaire.clear();
+        const horaire = await manquer();
+        await geste(horaire);
+        assert.equal(await aller('2030-01-15T22:03:00Z'), false);
+        await Horaire.load();
+        assert.equal(await aller('2030-01-15T22:04:00Z'), false);
+    }
+});
+
+test('carte débranchée à l’instant : l’ordre parti dans le vide est redonné au retour', async () => {
+    await creer();
+    mock.timers.setTime(Date.parse('2030-01-15T21:59:58Z'));
+    await veiller();
+    await aller('2030-01-15T22:00:00Z', { enLigne: false });
+    assert.equal(await probleme(), null, 'la carte paraissait encore en ligne');
+    await aller('2030-01-15T22:00:10Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:02:00Z'), true);
+});
+
+test('rallumée aussitôt après avoir été éteinte à l’heure dite : elle le reste, même si la carte se débranche ensuite', async () => {
+    await creer();
+    mock.timers.setTime(Date.parse('2030-01-15T21:59:59Z'));
+    await veiller();
+    assert.equal(await aller('2030-01-15T22:00:00Z'), true);
+    interrupteur();
+    assert.equal(await aller('2030-01-15T22:00:01Z'), false);
+    await aller('2030-01-15T22:00:10Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:02:00Z'), false);
+});
+
+test('deux cartes : celle qui répond suit à l’heure, l’autre à son retour, avec son intensité', async () => {
+    const autre = new SimulatedCard({ url, key: KEY, id: 'autre', lamps: [{ id: 'spot', name: 'Spot', room: 'Chambre', isActive: false, brightness: 60 }] });
+    await autre.sync();
+    const soir = await Ambiance.create({
+        name: 'Soir', lamps: [{ card: 'demo', id: 'plafond', isActive: false }, { card: 'autre', id: 'spot', isActive: true, brightness: 20 }],
+    });
+    await creer({ ambiance: soir.id });
+    await veiller();
+    assert.equal(await aller('2030-01-15T22:00:00Z'), true);
+    assert.equal(await probleme(), 'Pas réglé : Spot');
+    interrupteur();
+    mock.timers.setTime(Date.parse('2030-01-15T22:04:00Z'));
+    await autre.sync();
+    assert.equal(await aller('2030-01-15T22:04:00Z'), false, 'la première, rallumée depuis, ne bouge pas');
+    await autre.sync();
+    assert.deepEqual([autre.lamps[0].isActive, autre.lamps[0].brightness, await probleme()], [true, 20, null]);
+});
+
+test('une lampe sans le réglage voulu reste nommée, sans être redemandée', async () => {
+    const soir = await Ambiance.create({ name: 'Soir', lamps: [{ card: 'demo', id: 'plafond', isActive: false, brightness: 20 }], locksDoor: true });
+    await creer({ ambiance: soir.id });
+    await veiller();
+    await aller('2030-01-15T22:00:00Z', { enLigne: false });
+    assert.equal(await aller('2030-01-15T22:01:00Z'), false);
+    assert.equal(await probleme(), 'Pas réglé : Plafonnier');
+});
+
+test('aucune lampe joignable et serrure muette : la porte continue d’essayer seule, les lampes suivent au retour', async () => {
+    await creer();
+    await veiller();
+    const lock = mock.method(serrure, 'lock', () => { throw new Error('muette'); });
+    mock.method(console, 'error', () => {});
+    await aller('2030-01-15T22:00:00Z', { enLigne: false });
+    assert.match(await probleme(), /joignable.*serrure/);
+    lock.mock.restore();
+    assert.equal(await aller('2030-01-15T22:00:20Z'), true);
+    await Porte.run();
+    assert.equal(fermee(), true);
+    assert.equal(await probleme(), 'La serrure ne répondait pas');
+    console.error.mock.restore();
 });
