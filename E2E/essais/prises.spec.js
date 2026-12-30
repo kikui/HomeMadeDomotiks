@@ -91,6 +91,13 @@ test('à la voix : pourquoi une prise tourne, comme dans Lumos, sans rien allume
     await say('Est-ce que le déshumidificateur est éteint ?');
     await expect(page.getByText(/Non, en marche\. Déshumidificateur : trop humide, salle de bain, depuis/)).toBeVisible();
     expect(await isOn(maison, 'deshumidificateur')).toBe(true);
+    // Aucune lampe allumée, mais tout n'est pas éteint.
+    await say('Est-ce que tout est éteint ?');
+    await expect(page.getByText('Non, aucune lampe allumée, mais en marche : Déshumidificateur (Salle de bain).')).toBeVisible();
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('tout-eteint.png') });
+    expect(await maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
+    expect(await isOn(maison, 'deshumidificateur')).toBe(true);
     // Un constat n'est pas une question.
     await say('Le ventilateur tourne');
     await expect(page.getByRole('alert')).toContainText('est-ce que le ventilateur est allumé');
