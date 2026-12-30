@@ -101,6 +101,12 @@ exports.findAll = () => [...watched.values()].filter(({ since }) => since !== nu
     lamps: lamps.map((lamp) => ({ ...lamp })),
 }));
 
+// Les cartes surveillées, et celles qui se taisent depuis trop peu de temps pour prévenir : dire « tout va bien » les oublierait.
+exports.look = () => {
+    const withLamps = [...watched.values()].filter(({ lamps }) => lamps.length > 0);
+    return { count: withLamps.length, quiet: withLamps.filter(({ card, since }) => since === null && !Lumos.isCardOnline(card)).map(({ card }) => card) };
+};
+
 // Une carte retirée de la maison : plus d'alerte, et ses lampes quittent la page. Si elle revient, elle est neuve.
 exports.forget = async function (card) {
     const watch = watched.get(card) ?? fail(404, 'Carte inconnue');

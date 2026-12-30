@@ -183,6 +183,13 @@ exports.findAll = () => [...watched.values()].flatMap(({ card, id, room, alerts,
     };
 }));
 
+// Les capteurs surveillés, et ceux qui se taisent depuis trop peu de temps pour prévenir, comme Carte.look().
+exports.look = () => ({
+    count: watched.size,
+    quiet: [...watched.values()].filter(({ isHeard, measures, alerts }) => !alerts.has('silent') && (!isHeard || Object.values(measures).includes(null)))
+        .map(({ card, room }) => ({ card, room })),
+});
+
 const toThresholds = ({ card, id, minTemperature, maxHumidity }) => ({ card, id, minTemperature, maxHumidity });
 exports.thresholds = () => [...watched.values()].map(toThresholds);
 

@@ -1,4 +1,4 @@
-// Les questions sur la maison : ce qui est allumé, l'état de la porte, le temps qui reste à une minuterie, le prochain réveil, le prochain horaire. Elles ne changent rien. Des
+// Les questions sur la maison : ce qui est allumé, l'état de la porte, le temps qui reste à une minuterie, le prochain réveil, le prochain horaire, les alertes. Elles ne changent rien. Des
 // phrases entières, comme dans phrases.js, et qui demandent vraiment (« est-ce que… », « … est-elle… ») : le ton ne s'écrit pas, « la
 // porte est fermée » peut être un constat. Écrites comme les rend wordsOf : sans accents ni lettres doublées (« fermée » : « ferme »).
 const { wordsOf } = require('./mots');
@@ -136,6 +136,49 @@ function findPlanned(sentence, readAmbiance) {
     return null;
 }
 
+// Les alertes, celles des pages Lumos et Capteurs : « est-ce que tout va bien ? », « y a-t-il une alerte ? ». Toute la maison seulement : une pièce dite ne serait pas écoutée.
+const HOME = '(?: (?:(?:a|dans|de|pour) (?:toute )?(?:(?:la|ma|notre) maison|l apartement)|chez (?:moi|nous)|ici|partout|quelque part))?';
+const ALL_WELL = '(?:(?:va|vas|marche|fonctione|se pase) (?:tres )?bien|(?:est|et) (?:normal|en ordre|ok|sous controle))';
+const THERE_IS = `(?:${WHETHER}(?:il y a|j ai|on a)|${START}(?:est ce qu il y a|y a t il|ai je|a t on))(?: encore)?`;
+const TROUBLE = '(?:alertes?|problemes?|soucis?|panes?|anomalies?)';
+const SILENT = '(?:muet(?:e?s?)|hors ligne|en pane|injoignables?|debranche[srz]?|deconecte[srz]?|(?:qui )?(?:ne )?repond(?:ent)? (?:pas|plus))';
+const ANSWERS = '(?:(?:repond|marche|fonctione)(?:nt|ent)?(?: (?:bien|toutes|tous))*|(?:est|sont) (?:bien |toutes |tous )*(?:en ligne|conecte[srz]?|branche[srz]?))';
+// Ce qui se demande à part : le genre d'alerte (alerte.model.js, carte.model.js), et comment il se dit.
+const PARTS = [
+    ['card', '(?:cartes?|lampes?|lumieres?)', SILENT],
+    ['silent', 'capteurs?', SILENT],
+    ['cold', 'pieces?', '(?:trop )?froide?s?'],
+    ['humid', 'pieces?', '(?:trop )?humides?'],
+];
+const ALERTS = [
+    ['well', null, whole(WHETHER, `(?:tout|ca|(?:la|ma) maison) ${ALL_WELL}`, HOME, NOW)],
+    ['well', null, whole(START, `tout (?:va|se pase|marche|fonctione) (?:t )?il bien`, HOME, NOW)],
+    ['any', null, whole(THERE_IS, ` (?:une?|des|d|d autres|la moindre|le moindre) ${TROUBLE}(?: en cours)?`, HOME, NOW)],
+    ['any', null, whole(THERE_IS, ' quelque chose (?:d anormal|qui (?:ne )?va pas|qui cloche)', HOME, NOW)],
+    ['any', null, whole(WHETHER, 'quelque chose (?:ne )?va pas', HOME, NOW)],
+    [null, null, whole(START, `(?:(?:queles|quels) sont les|combien (?:il y a )?d|combien y a t il d) ${TROUBLE}(?: en cours| y a t il| il y a)?`, HOME, NOW)],
+    [null, null, whole(`(?:${START}qu est |${BEFORE}${TELL})ce qui (?:ne )?va pas`, HOME, NOW)],
+    [null, null, whole(BEFORE, TELL, '(?:les|mes) alertes(?: en cours)?', HOME, NOW)],
+    [null, null, whole(START, 'coment va (?:la|ma|notre) maison', NOW)],
+    ...PARTS.flatMap(([only, noun, state]) => [
+        ['any', only, whole(THERE_IS, ` (?:une?|des|d autres) ${noun} ${state}`, HOME, NOW)],
+        ['any', only, whole(WHETHER, `(?:une|un|des|certaines|certains) ${noun} (?:est|sont) ${state}`, HOME, NOW)],
+        [null, only, whole(START, `(?:quele?s?) ${noun} (?:(?:est|sont) )?${state}`, HOME, NOW)],
+    ]),
+    ['well', 'card', whole(WHETHER, `(?:toutes )?les (?:cartes|lampes|lumieres) ${ANSWERS}`, HOME, NOW)],
+    ['well', 'silent', whole(WHETHER, `(?:tous )?les capteurs ${ANSWERS}`, HOME, NOW)],
+    // « Est-ce qu'il fait trop froid ? », sans lieu, ce peut être dehors.
+    ['any', 'cold', whole(WHETHER, `il fait trop froid(?= )`, HOME, NOW)],
+];
+// « Tout va bien » : un constat, comme « la porte est fermée ». Le ton ne s'écrit pas.
+const SAID_WELL = whole(`(?:tout|ca) ${ALL_WELL}`, HOME, NOW);
+
+function findAlerts(sentence) {
+    const found = ALERTS.find(([, , pattern]) => pattern.test(sentence));
+    if (found) return { type: 'question', about: 'alerts', asked: found[0], only: found[1] };
+    return SAID_WELL.test(sentence) ? { type: 'refused', reason: 'Pour le savoir, demandez « est-ce que tout va bien ? ».', isAsked: true } : null;
+}
+
 // Le nom d'une lampe, tel qu'il s'entend. Se tromper de lampe ne change rien dans la maison, et la réponse la nomme.
 const MISHEARD = [[/\bcheval\b/, 'chevet'], [/\bbanque\b/, 'bande']];
 
@@ -146,7 +189,8 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
  * readAmbiance(words) : l'ambiance que nomment ces mots ({ id, name }), un refus, ou null.
  * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, targets }, { type: 'question', about: 'door', asked: 'open',
  * 'locked' ou null }, { type: 'question', about: 'timers', targets }, { type: 'question', about: 'alarms' ou 'schedules', asked: 'any' (y en a-t-il ?) ou null (à
- * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, un refus, ou null si la phrase ne demande rien de tout cela.
+ * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, { type: 'question', about: 'alerts',
+ * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'humid' ou null (toutes) }, un refus, ou null si la phrase ne demande rien de tout cela.
  */
 exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
     const sentence = wordsOf(text).join(' ');
@@ -155,6 +199,9 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null) {
 
     const planned = findPlanned(sentence, readAmbiance);
     if (planned) return planned;
+
+    const alerts = findAlerts(sentence);
+    if (alerts) return alerts;
 
     const about = (found, question) => {
         const { subject, place } = found.groups ?? {};

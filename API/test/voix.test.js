@@ -19,8 +19,10 @@ process.env.VOIX_MODELES = fs.mkdtempSync(path.join(os.tmpdir(), 'voix-'));
 const config = require('../config');
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
+const Alerte = require('../src/models/alerte.model');
 const Ambiance = require('../src/models/ambiance.model');
 const Capteur = require('../src/models/capteur.model');
+const Carte = require('../src/models/carte.model');
 const Horaire = require('../src/models/horaire.model');
 const Lumos = require('../src/models/lumos.model');
 const Minuterie = require('../src/models/minuterie.model');
@@ -77,7 +79,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Ambiance, Capteur, Horaire, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Alerte, Ambiance, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -593,6 +595,47 @@ test('parler de l’heure, d’un réveil ou d’un horaire sans le demander à 
     assert.equal(prevoir('À quelle heure est le ménage', { ...CAPTEURS, ambiances: [{ id: 'menage', name: 'Ménage' }] }), 'horaires menage');
 });
 
+// « alertes well », « alertes any cold » ; null : rien. Un ordre, ou une autre question, fait échouer le test.
+const signaler = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.deepEqual([ordre.type, ordre.about], ['question', 'alerts'], `${phrase} : ${ordre.type}`);
+    return ['alertes', ordre.asked, ordre.only].filter(Boolean).join(' ');
+};
+
+test('demander si tout va bien, ou s’il y a une alerte', () => {
+    for (const [attendu, phrases] of Object.entries({
+        'alertes well': ['Est-ce que tout va bien ?', 'est-ce que tout va bien à la maison', 'est-ce que tout va bien dans la maison en ce moment', 'est-ce que tout va bien chez moi', 'est-ce que ça va bien', 'est-ce que la maison va bien', 'est-ce que tout fonctionne bien', 'est-ce que tout est normal', 'est-ce que tout est en ordre',
+            'tout va-t-il bien', 'dis-moi si tout va bien', 'peux-tu me dire si tout va bien, s’il te plaît'],
+        'alertes any': ['Y a-t-il une alerte ?', 'y a-t-il des alertes', 'est-ce qu’il y a une alerte', 'est-ce qu’il y a des alertes en cours', 'est-ce qu’il y a un problème', 'y a-t-il un problème à la maison', 'est-ce que j’ai une alerte', 'ai-je une alerte', 'y a-t-il d’autres alertes', 'est-ce qu’il y a encore une alerte',
+            'est-ce qu’il y a un souci', 'est-ce qu’il y a quelque chose d’anormal', 'est-ce que quelque chose ne va pas', 'est-ce qu’il y a quelque chose qui ne va pas'],
+        alertes: ['Quelles sont les alertes ?', 'quelles sont les alertes en cours', 'combien y a-t-il d’alertes', 'qu’est-ce qui ne va pas', 'dis-moi ce qui ne va pas', 'dis-moi les alertes', 'comment va la maison'],
+        'alertes well card': ['Est-ce que les cartes répondent ?', 'est-ce que toutes les lampes répondent', 'est-ce que les lampes sont en ligne', 'est-ce que les cartes sont connectées'], 'alertes any card': ['Y a-t-il une lampe qui ne répond plus ?', 'est-ce qu’il y a une carte muette', 'est-ce qu’une carte est hors ligne'], 'alertes card': ['quelles lampes ne répondent plus', 'quelles cartes sont hors ligne'],
+        'alertes well silent': ['Est-ce que les capteurs répondent ?', 'est-ce que tous les capteurs fonctionnent'], 'alertes any silent': ['Y a-t-il un capteur muet ?', 'est-ce qu’il y a des capteurs en panne', 'est-ce qu’un capteur est débranché'], 'alertes silent': ['quels capteurs sont muets', 'quel capteur ne répond pas'],
+        'alertes any cold': ['Est-ce qu’une pièce est trop froide ?', 'y a-t-il une pièce trop froide', 'est-ce qu’il fait trop froid quelque part', 'est-ce qu’il fait trop froid dans la maison'], 'alertes cold': ['quelles pièces sont trop froides'],
+        'alertes any humid': ['Est-ce qu’une pièce est trop humide ?', 'y a-t-il des pièces trop humides'], 'alertes humid': ['quelle pièce est trop humide'],
+    })) for (const phrase of phrases) assert.equal(signaler(phrase), attendu, phrase);
+    assert.equal(comprendre('Est-ce que tout va bien', { ...CAPTEURS, ambiances: [{ id: 'zen', name: 'Est-ce que tout va bien' }] }), 'zen', 'le nom d’une ambiance passe avant');
+});
+
+test('dire que tout va bien, parler d’un problème ou demander autre chose avec : rien', () => {
+    for (const phrase of [
+        // Des constats.
+        'tout va bien', 'tout va bien à la maison', 'ça va bien', 'ça va', 'il y a une alerte', 'il y a un problème', 'j’ai un problème', 'une alerte', 'alerte', 'les alertes', 'quelque chose ne va pas', 'ça ne va pas', 'tout ne va pas bien', 'si tout va bien', 'il fait trop froid', 'la chambre est trop humide', 'un capteur est muet', 'les lampes répondent', 'ce qui ne va pas',
+        // Autre chose que cette maison, ou une pièce : la réponse ne parle que de toute la maison.
+        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il y a un problème avec la voiture',
+        'y a-t-il une lettre', 'y a-t-il un message', 'y a-t-il du lait', 'est-ce qu’il y a une alerte météo', 'quels sont les problèmes de maths', 'est-ce que le train est en panne', 'est-ce que la radio marche',
+        // Coupées, ou avec un ordre au bout.
+        'est-ce que tout', 'est-ce que tout va', 'y a-t-il', 'y a-t-il une', 'est-ce que tout va bien éteins tout', 'est-ce que tout va bien et éteins le salon', 'y a-t-il une alerte éteins le chevet', 'est-ce que tout va bien demain', 'éteins tout est-ce que tout va bien', 'est-ce que tout ne va pas bien',
+        // Des ordres qui y ressemblent, mal dits.
+        'alerte la maison', 'arrête les alertes', 'coupe l’alerte', 'oublie la carte',
+    ]) assert.equal(signaler(phrase), null, phrase);
+    assert.match(understand('Tout va bien', CAPTEURS).reason, /est-ce que tout va bien/);
+    // Ce qui se demandait déjà ne change pas.
+    assert.equal(demander('Est-ce que tout est éteint'), 'lampes off');
+    assert.equal(demander('Est-ce que toutes les lampes sont allumées'), 'lampes on');
+});
+
 test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien', () => {
     for (const phrase of [
         // Des constats : ni une question, ni surtout un ordre.
@@ -618,7 +661,8 @@ test('une question mal entendue ne devient jamais un ordre à la seconde écoute
     await serrure.unlock();
     for (const [phrase, ensuite] of [
         ['Est-ce que le chevet est à l’humeur', 'Allume le chevet'], ['La lampe de chevet est-elle à l’hume', 'Allume la lampe de chevet'], ['Est-ce que la porte est vers où il est', 'Verrouille la porte'],
-        ['Qu’est-ce qui est à l’humeur', 'Allume tout'], ['Combien de temps reste la mine', 'Éteins tout dans le salon dans dix minutes'],
+        ['Qu’est-ce qui est à l’humeur', 'Allume tout'], ['Est-ce que tout va bientôt', 'Éteins tout'], ['Y a-t-il une lampe alerte', 'Allume une lampe'], ['Tout va bien', 'Allume tout'],
+        ['Combien de temps reste la mine', 'Éteins tout dans le salon dans dix minutes'],
     ]) {
         reentendu = ensuite;
         assert.equal((await dire(phrase)).status, 422, phrase);
@@ -1124,6 +1168,86 @@ test('la porte : son état, le verrouillage à venir, et une serrure muette', as
     t.mock.method(console, 'error', () => {});
     Porte.use({ name: 'Muette', isSimulated: true, read: async () => { throw new Error('muette'); } });
     assert.match(await demande('Est-ce que la porte est verrouillée ?'), /^La serrure ne répond pas/);
+});
+
+test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces, à mesure que ça change', async (t) => {
+    const DEBUT = '2030-01-15T11:00:00Z';
+    alHeure(t, DEBUT);
+    await apprendre(lea, LEA);
+    const demande = async (phrase = 'Est-ce que tout va bien ?') => {
+        const { status, done, missed, proposal } = await dire(phrase);
+        assert.deepEqual([status, missed, proposal], [202, [], undefined], phrase);
+        return done;
+    };
+    const mesures = (id, temperature, humidity) => ({ id, room: id[0].toUpperCase() + id.slice(1), presence: false, temperature, humidity });
+    const haut = new SimulatedCard({ url, key: KEY, id: 'haut', lamps: [{ id: 'applique', name: 'Applique', isActive: true }], sensors: [] });
+    // Une carte sans lampe : ses capteurs seuls préviennent.
+    const cave = { sync: async () => fetch(`${url}/api/v1/card/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Card-Key': KEY }, body: JSON.stringify({ protocol: 1, card: 'cave', lamps: [], sensors: climat }) }) };
+    let climat = [mesures('cave', 18, 50), mesures('cellier', 18, 50)];
+    const passer = async (minutes, ...cartes) => {
+        for (let i = 0; i < minutes; i++) {
+            mock.timers.tick(60_000);
+            for (const une of cartes) await une.sync();
+            await Promise.all([Alerte.run(), Carte.run()]);
+        }
+    };
+    Lumos.clear();
+    Capteur.clear();
+    assert.equal(await demande(), "Je ne sais pas : aucune carte ni aucun capteur ne s'est encore annoncé.");
+
+    assert.equal((await cave.sync()).status, 200);
+    await passer(1, haut, cave);
+    assert.equal(await demande(), 'Oui, aucune alerte.');
+    assert.equal(await demande('Y a-t-il une alerte ?'), 'Non, aucune alerte.');
+    assert.equal(await demande('Quelles sont les alertes ?'), 'Aucune alerte.');
+    assert.equal(await demande('Est-ce que les cartes répondent ?'), 'Oui, aucune carte de lampes muette.');
+    assert.equal(await demande('Est-ce qu’une pièce est trop froide ?'), 'Non, aucune pièce signalée trop froide.');
+
+    // Deux minutes de silence : pas encore une alerte, mais plus « oui ».
+    await passer(2, cave);
+    assert.equal(await demande(), 'Aucune alerte. Sans nouvelles en ce moment : carte « haut ».');
+    await passer(8, cave);
+    assert.equal(await demande(), 'Non, 1 alerte. Carte « haut » : ne répond plus depuis 12 h 01 (Applique).');
+    assert.equal(await demande('Est-ce qu’il y a un capteur muet ?'), 'Non, aucun capteur muet. Mais 1 autre alerte : Carte « haut » : ne répond plus depuis 12 h 01 (Applique).');
+
+    climat = [mesures('cave', 12.5, 80), mesures('cellier', null, 50)];
+    await passer(31, haut, cave);
+    assert.equal(await demande('Y a-t-il une alerte ?'),
+        'Oui, 3 alertes. Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
+    assert.equal(await demande('Quelles pièces sont trop humides ?'),
+        '1 alerte. Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Et 2 autres alertes : Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
+    assert.equal((await dire('Est-ce que tout va bien ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas ce qui se passe dans la maison');
+
+    // Débranchée jusqu'au lendemain : une phrase pour ses deux capteurs, avec le jour.
+    climat = [mesures('cave', 18, 50), mesures('cellier', 18, 50)];
+    await passer(1, haut, cave);
+    assert.equal(await demande(), 'Oui, aucune alerte.');
+    await passer(5, haut);
+    assert.equal(await demande(), 'Aucune alerte. Capteur sans réponse en ce moment : Cave, Cellier.');
+    await passer(10, haut);
+    mock.timers.setTime(Date.parse(DEBUT) + 24 * 60 * 60_000);
+    await passer(1, haut);
+    assert.equal(await demande(), 'Non, 2 alertes. Cave, Cellier : capteur muet depuis mardi 15 janvier, 12 h 43.');
+    assert.equal(Alerte.findAll().length + Carte.findAll().length, 2, 'demander ne ferme aucune alerte');
+    assert.equal(Lumos.findAll().find(({ id }) => id === 'applique').isActive, true, 'ni n’éteint une lampe');
+    // Aucune phrase entendue, aucune question au journal.
+    await Journal.flush();
+    const { events } = await Journal.read({ id: String(lea._id), isAdmin: true });
+    assert.equal(events.some(({ text }) => /tout va bien/i.test(text)), false);
+});
+
+test('beaucoup d’alertes : les premières, puis combien il en reste', async (t) => {
+    alHeure(t, '2030-01-15T11:00:00Z');
+    await apprendre(lea, LEA);
+    Lumos.clear();
+    const cartes = Array.from({ length: 7 }, (_, i) => new SimulatedCard({ url, key: KEY, id: `carte-${i}`, lamps: [{ id: 'une', name: `Lampe ${i}`, isActive: false }], sensors: [] }));
+    for (const une of cartes) await une.sync();
+    await Carte.run();
+    mock.timers.tick(10 * 60_000);
+    await Carte.run();
+    const { done } = await dire('Est-ce que tout va bien ?');
+    assert.match(done, /^Non, 7 alertes\. Carte « carte-0 » : ne répond plus depuis 12 h \(Lampe 0\)\. .*Et 2 de plus dans les pages Lumos et Capteurs\.$/);
+    assert.equal(done.match(/ne répond plus/g).length, 5);
 });
 
 test('le temps qui reste : la minuterie de la lampe, de sa pièce, ou toutes', async () => {
