@@ -22,8 +22,10 @@ export class MenuComponent {
 
     readonly canSpeak = inject(VoixService).canSpeak;
 
-    // Sur l'onglet Capteurs, quelle que soit la page ouverte.
-    readonly alertCount = computed(() => this.alerteService.state()?.alertes.length ?? 0);
+    // Sur l'onglet de la page qui les explique, quelle que soit la page ouverte.
+    readonly alertCounts = computed((): Record<string, number> => ({
+        '/lumos': this.alerteService.cards().length, '/capteurs': this.alerteService.sensors().length
+    }));
 
     // Connecté sans mot de passe : se déconnecter reconnecterait aussitôt.
     readonly canLogout = computed(() => !this.authService.allowed() && !this.authService.isAuto());

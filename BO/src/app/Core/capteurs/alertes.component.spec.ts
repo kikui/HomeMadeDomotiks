@@ -6,7 +6,7 @@ import { fakeToken } from '../../../testing/fake-token';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Alerte, Seuils } from '../../Models/alerte.model';
+import { Alerte, AlerteCapteur, AlerteCarte, Seuils } from '../../Models/alerte.model';
 import { Capteur } from '../../Models/capteur.model';
 import { AlerteService } from '../../Services/alerte.service';
 
@@ -15,11 +15,15 @@ const SALON: Capteur = {
     card: 'demo', id: 'salon', room: 'Salon', measures: { temperature: 20, humidity: 78 }, presenceAt: null, isOnline: true
 };
 const CAVE: Capteur = { ...SALON, id: 'cave', room: 'Cave', measures: { temperature: 12 } };
-const HUMIDE: Alerte = {
+const HUMIDE: AlerteCapteur = {
     card: 'demo', id: 'salon', room: 'Salon', kind: 'humid', label: 'trop humide', detail: '78 %, 70 % au plus',
     since: new Date(Date.now() - 45 * 60_000).toISOString(), canForget: false
 };
-const MUET: Alerte = { ...HUMIDE, id: 'grenier', room: 'Grenier', kind: 'silent', label: 'capteur muet', detail: null, canForget: true };
+const MUET: AlerteCapteur = { ...HUMIDE, id: 'grenier', room: 'Grenier', kind: 'silent', label: 'capteur muet', detail: null, canForget: true };
+const CARTE: AlerteCarte = {
+    card: 'entree', id: null, room: null, kind: 'card', label: 'ne répond plus', detail: null, since: HUMIDE.since, canForget: true,
+    lamps: [{ id: 'plafond', name: 'Plafonnier', room: 'Entrée' }, { id: 'applique', name: 'Applique', room: null }]
+};
 const SEUILS: Seuils[] = [
     { card: 'demo', id: 'salon', minTemperature: 15, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxHumidity: 65 }
 ];
@@ -53,6 +57,12 @@ describe('Alertes', () => {
         for (const request of api.match(({ url }) => url.endsWith('/history'))) {
             request.flush({ from: '2030-01-01T00:00:00Z', to: '2030-01-02T00:00:00Z', stepMinutes: 5, points: [] });
         }
+        await wait(1);
+    }
+
+    // Ni la page Lumos : elle relit ses lampes chaque seconde.
+    async function answerLamps() {
+        for (const request of api.match('api/v1/lumos').filter(({ cancelled }) => !cancelled)) request.flush({ lumos: [] });
         await wait(1);
     }
 
@@ -184,6 +194,49 @@ describe('Alertes', () => {
         await wait(1);
         expect(text('app-seuils [role=alert]')).toEqual(['Seuil refusé']);
         expect(inputs('number')[0].value).toBe('8.5');
+    });
+
+    it('une carte de lampes muette se dit dans Lumos, avec ses lampes, et pas dans Capteurs', async () => {
+        await open('/lumos');
+        await answer([CARTE, HUMIDE]);
+        await answerLamps();
+        expect(text('nav a[href$=lumos] .badge')).toEqual(['1 alerte']);
+        expect(text('nav a[href$=capteurs] .badge')).toEqual(['1 alerte']);
+        expect(text('app-alertes li p')).toEqual([
+            'Carte « entree » : ne répond plus, depuis 45 min.', 'Lampes injoignables : Plafonnier (Entrée), Applique.'
+        ]);
+        // De retour : l'alerte s'en va seule.
+        await wait(9_990);
+        await answerLamps();
+        await answer([HUMIDE]);
+        expect(text('app-alertes li')).toEqual([]);
+        expect(page.querySelector('nav a[href$=lumos] .badge')).toBeNull();
+
+        await open('/capteurs');
+        await answerPage(SALON);
+        expect(text('app-alertes li p')).toEqual(['Salon : trop humide (78 %, 70 % au plus), depuis 45 min.']);
+        await answerLamps();
+    });
+
+    it('oublie une carte retirée, après confirmation ; un refus se lit', async () => {
+        await open('/lumos');
+        await answer([CARTE]);
+        await answerLamps();
+        button('Oublier cette carte').click();
+        await wait(1);
+        api.expectNone({ method: 'DELETE' });
+        expect(text('app-alertes .hint')[0]).toContain('ses lampes quitteront cette page');
+        button("Confirmer l'oubli").click();
+        api.expectOne({ method: 'DELETE', url: `${URL}/entree` }).flush({ message: 'Cette carte répond' }, { status: 409, statusText: 'Conflict' });
+        await wait(1);
+        expect(text('app-alertes [role=alert]')).toEqual(['Cette carte répond']);
+        button("Confirmer l'oubli").click();
+        api.expectOne({ method: 'DELETE', url: `${URL}/entree` }).flush(null);
+        await wait(1);
+        await answer();
+        expect(text('app-alertes li')).toEqual([]);
+        expect(text('app-alertes [role=status]')).toEqual(['Carte « entree » oubliée.']);
+        await answerLamps();
     });
 
     it('oublie un capteur muet, après confirmation', async () => {

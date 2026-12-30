@@ -1,14 +1,15 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, EMPTY, exhaustMap, finalize, fromEvent, map, merge, Observable, startWith, Subject, switchMap, tap, timeout, timer } from 'rxjs';
 import { API_URL } from '../api';
-import { Alerte, Alertes, Seuils } from '../Models/alerte.model';
+import { Alerte, AlerteCapteur, AlerteCarte, Alertes, Seuils } from '../Models/alerte.model';
 
 const REFRESH_MS = 10_000;
 const TIMEOUT_MS = 5000;
 
-const pathOf = ({ card, id }: { card: string; id: string }) => `${API_URL}/alertes/${card}/${id}`;
+// Sans id : la carte entière.
+const pathOf = ({ card, id }: { card: string; id: string | null }) => `${API_URL}/alertes/${card}${id === null ? '' : '/' + id}`;
 
 @Injectable({
     providedIn: 'root'
@@ -21,6 +22,9 @@ export class AlerteService {
 
     // Relu par le menu, pour toutes les pages. null : pas encore lu.
     readonly state = signal<Alertes | null>(null);
+    // Les lampes injoignables se disent dans Lumos, le reste dans Capteurs.
+    readonly cards = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCarte => alerte.kind === 'card'));
+    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur => alerte.kind !== 'card'));
 
     // Relit sans arrêt, sauf page cachée. Une panne garde les dernières alertes : chaque page dit déjà que l'API ne répond pas.
     watch(): Observable<Alertes> {

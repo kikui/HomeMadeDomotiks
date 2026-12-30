@@ -6,7 +6,7 @@
                 <a [routerLink]="link.path" routerLinkActive="active" ariaCurrentWhenActive="page">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="link.icon" /></svg>
                     <span>{{ link.label }}</span>
-                    @if (link.path === '/capteurs' && alertCount(); as count) {
+                    @if (alertCounts()[link.path]; as count) {
                         <span class="badge">{{ count }}<span> {{ count > 1 ? 'alertes' : 'alerte' }}</span></span>
                     }
                 </a>

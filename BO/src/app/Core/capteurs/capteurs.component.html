@@ -3,7 +3,7 @@
     @if (failed()) {
         <p class="error" role="alert">L'API ne répond pas. Nouvel essai toutes les 5 secondes.</p>
     }
-    <app-alertes />
+    <app-alertes about="sensors" />
     @if (capteurs(); as capteurs) {
         @if (selected(); as selected) {
             <ul class="rooms" [class.old]="failed()">

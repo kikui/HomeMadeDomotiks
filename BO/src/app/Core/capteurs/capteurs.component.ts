@@ -122,7 +122,7 @@ export class CapteursComponent {
 
     // « trop humide » ; « capteur muet » se lit déjà dans la case d'une carte hors ligne.
     warnings({ card, id, isOnline }: Capteur): string[] {
-        return (this.alerteService.state()?.alertes ?? [])
+        return this.alerteService.sensors()
             .filter(alerte => alerte.card === card && alerte.id === id && (isOnline || alerte.kind !== 'silent')).map(({ label }) => label);
     }
 

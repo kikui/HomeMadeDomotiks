@@ -9,6 +9,7 @@ import { Lumos, LumosSettings } from '../../Models/lumos.model';
 import { Minuterie, MinuterieTarget } from '../../Models/minuterie.model';
 import { LumosService } from '../../Services/lumos.service';
 import { VoixService } from '../../Services/voix.service';
+import { AlertesComponent } from '../capteurs/alertes.component';
 import { LienVoixComponent } from '../voix/lien-voix.component';
 import { MinuterieComponent } from './minuterie.component';
 
@@ -25,7 +26,7 @@ const keyOf = ({ card, id }: { card: string, id: string }) => `${card}/${id}`;
 
 @Component({
     selector: 'app-lumos',
-    imports: [LienVoixComponent, MinuterieComponent],
+    imports: [AlertesComponent, LienVoixComponent, MinuterieComponent],
     templateUrl: './lumos.component.html',
     styleUrl: './lumos.component.scss'
 })

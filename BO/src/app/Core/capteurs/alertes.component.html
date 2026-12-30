@@ -7,11 +7,20 @@
         @for (alerte of alertes(); track keyOf(alerte)) {
             <li class="offline">
                 <p>{{ text(alerte) }}</p>
+                @if (lamps(alerte); as lamps) {
+                    <p>Lampes injoignables : {{ lamps }}.</p>
+                }
                 @if (alerte.canForget) {
                     @if (confirming() !== keyOf(alerte)) {
-                        <button matButton="outlined" type="button" [attr.aria-label]="'Oublier : ' + alerte.room" (click)="ask(alerte)">Oublier ce capteur</button>
+                        <button matButton="outlined" type="button" [attr.aria-label]="'Oublier : ' + nameOf(alerte)" (click)="ask(alerte)">{{ alerte.kind === 'card' ? 'Oublier cette carte' : 'Oublier ce capteur' }}</button>
                     } @else {
-                        <p class="hint">Ses seuils seront perdus. S'il répond un jour, il reviendra comme un capteur neuf.</p>
+                        <p class="hint">
+                            @if (alerte.kind === 'card') {
+                                Pour une carte retirée de la maison : ses lampes quitteront cette page. Si elle répond un jour, elles reviendront.
+                            } @else {
+                                Ses seuils seront perdus. S'il répond un jour, il reviendra comme un capteur neuf.
+                            }
+                        </p>
                         <div class="actions">
                             <button matButton="outlined" type="button" (click)="confirming.set('')">Annuler</button>
                             <button class="remove" matButton="outlined" type="button" [disabled]="action.busy()" (click)="forget(alerte)">Confirmer l'oubli</button>
