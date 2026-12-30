@@ -91,7 +91,10 @@ test('à la voix : une prise se nomme, « allume tout » n’y touche pas', asyn
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('lumos.png') });
     await say('Éteins tout');
+    await expect(page.getByText('Éteint : Plafonnier, Lampe de chevet, Bande LED. Toujours en marche : Ventilateur (Salon).')).toBeVisible();
     await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('eteins-tout.png') });
     expect(await ventilateur()).toBe(true);
 
     await say('N’éteins pas le ventilateur');
