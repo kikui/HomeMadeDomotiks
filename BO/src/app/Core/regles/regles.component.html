@@ -232,14 +232,27 @@
                         @if (reveil.last?.problem; as problem) {
                             <p class="offline">Dernier réveil raté. {{ problem }}.</p>
                         }
+                        @if (skippedText(reveil); as skipped) {
+                            <p class="summary">{{ skipped }}</p>
+                        }
                         <div class="actions">
-                            <label class="check">
-                                <input #enabled type="checkbox" [attr.aria-label]="'Actif : ' + reveilTitle(reveil)" [checked]="reveil.isEnabled"
-                                    [disabled]="busy()" (change)="enableReveil(reveil, enabled.checked); enabled.checked = reveil.isEnabled">
-                                Actif
-                            </label>
-                            <button matButton="outlined" type="button" [attr.aria-label]="'Modifier : ' + reveilTitle(reveil)"
-                                (click)="openReveil(reveil)">Modifier</button>
+                            @if (reveil.date) {
+                                <!-- Demandé à la voix pour un seul jour : rien d'autre à régler. -->
+                                <button class="remove" matButton="outlined" type="button" [attr.aria-label]="'Supprimer : ' + reveilTitle(reveil)"
+                                    [disabled]="busy()" (click)="removeReveil(reveil)">Supprimer</button>
+                            } @else {
+                                <label class="check">
+                                    <input #enabled type="checkbox" [attr.aria-label]="'Actif : ' + reveilTitle(reveil)" [checked]="reveil.isEnabled"
+                                        [disabled]="busy()" (change)="enableReveil(reveil, enabled.checked); enabled.checked = reveil.isEnabled">
+                                    Actif
+                                </label>
+                                <button matButton="outlined" type="button" [attr.aria-label]="'Modifier : ' + reveilTitle(reveil)"
+                                    (click)="openReveil(reveil)">Modifier</button>
+                                @if (reveil.skipped.length > 0) {
+                                    <button matButton="outlined" type="button" [attr.aria-label]="'Rétablir : ' + reveilTitle(reveil)"
+                                        [disabled]="busy()" (click)="restoreReveil(reveil)">Rétablir</button>
+                                }
+                            }
                         </div>
                     </li>
                 }

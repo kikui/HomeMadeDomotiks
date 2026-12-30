@@ -67,7 +67,12 @@ a {
     color: var(--accent);
 }
 
-.answer button {
+.confirm {
+    margin-top: 0.5rem;
+    --mat-button-filled-container-height: 44px;
+}
+
+.close {
     position: absolute;
     top: 0;
     right: 0;

@@ -1,4 +1,5 @@
 import { AmbianceLaunch } from './ambiance.model';
+import { ReveilProposal } from './reveil.model';
 
 export interface Voix {
     // false : les modèles ne sont pas sur le serveur, rien à proposer.
@@ -23,4 +24,6 @@ export interface VoixOrder {
     isDoorLocked: AmbianceLaunch['isDoorLocked'];
     // Ouvrir la porte : rien n'est fait tant que le téléphone n'a pas confirmé, page Porte.
     needsPhone: boolean;
+    // Un réveil à régler ou à couper : rien n'est fait tant que ce jour et cette heure, peut-être mal entendus, ne sont pas confirmés.
+    proposal?: ReveilProposal;
 }

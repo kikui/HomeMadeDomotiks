@@ -12,6 +12,10 @@ export interface Reveil {
     time: string;
     // 1 : lundi … 7 : dimanche.
     days: number[];
+    // « AAAA-MM-JJ » : une seule fois, demandé à la voix ; null : chaque semaine.
+    date: string | null;
+    // Les jours sautés à venir, « AAAA-MM-JJ » (« pas de réveil demain »).
+    skipped: string[];
     isEnabled: boolean;
     // Elle monte en ce moment.
     isRising: boolean;
@@ -19,5 +23,8 @@ export interface Reveil {
     last: { at: string; note: string | null; problem: string | null } | null;
 }
 
-// Ce qui se règle.
-export type ReveilSettings = Omit<Reveil, 'id' | 'isRising' | 'last'>;
+// Ce qui se règle. Sans skipped, les jours sautés le restent.
+export type ReveilSettings = Omit<Reveil, 'id' | 'date' | 'skipped' | 'isRising' | 'last'> & { skipped?: string[] };
+
+// Ce qu'une phrase demande, à rendre tel quel pour le confirmer. date : « AAAA-MM-JJ ».
+export type ReveilProposal = { action: 'set'; lamp: Target; date: string; time: string } | { action: 'cancel'; date: string };

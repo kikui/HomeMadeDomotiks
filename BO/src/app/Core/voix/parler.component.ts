@@ -1,8 +1,11 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { distinctUntilChanged, EMPTY, filter, map, retry, startWith, switchMap, timeout } from 'rxjs';
 import { NOT_LOCKED } from '../../Models/porte.model';
+import { ReveilProposal } from '../../Models/reveil.model';
+import { ReveilService } from '../../Services/reveil.service';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { MicroComponent } from './micro.component';
@@ -13,7 +16,7 @@ const RETRY_MS = 10_000;
 // Ne montre rien tant que le serveur n'a pas la commande vocale ou qu'aucune voix n'est apprise.
 @Component({
     selector: 'app-parler',
-    imports: [MicroComponent, RouterLink],
+    imports: [MatButtonModule, MicroComponent, RouterLink],
     template: `
         <div class="answer" [class.quiet]="!done() && !error()">
             <!-- Toujours dans la page, même vide : un lecteur d'écran n'annonce que ce qui change dedans. -->
@@ -24,8 +27,11 @@ const RETRY_MS = 10_000;
             @if (needsPhone()) {
                 <a routerLink="/porte">Confirmer l'ouverture</a>
             }
+            @if (proposal(); as proposal) {
+                <button class="confirm" matButton="filled" type="button" [disabled]="busy()" (click)="confirm(proposal)">Confirmer</button>
+            }
             @if (done() || error()) {
-                <button type="button" aria-label="Fermer la réponse" (click)="clear()">
+                <button class="close" type="button" aria-label="Fermer la réponse" (click)="clear()">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
                 </button>
             }
@@ -39,6 +45,7 @@ const RETRY_MS = 10_000;
 export class ParlerComponent {
 
     private voixService = inject(VoixService);
+    private reveilService = inject(ReveilService);
     readonly action = new Action(inject(DestroyRef), () => { });
 
     private readonly url = signal('');
@@ -46,9 +53,12 @@ export class ParlerComponent {
     // La page « Ma voix » a son propre micro tant que la voix n'est pas apprise.
     readonly isShown = computed(() => this.voixService.canSpeak()
         && !(this.url().startsWith('/voix') && !this.voixService.isLearned()));
+    readonly confirmed = signal('');
+    readonly proposal = computed(() => this.confirmed() ? undefined : this.voixService.reply()?.proposal);
     readonly done = computed(() => {
         const reply = this.voixService.reply();
-        return reply ? `${reply.person ? reply.person + ' : ' : ''}« ${reply.text} ». ${reply.done}` : '';
+        // Confirmé : ce qui est fait remplace ce qui était proposé.
+        return this.confirmed() || (reply ? `${reply.person ? reply.person + ' : ' : ''}« ${reply.text} ». ${reply.done}` : '');
     });
     readonly error = computed(() => {
         const reply = this.voixService.reply();
@@ -81,7 +91,16 @@ export class ParlerComponent {
 
     clear() {
         this.action.clear();
+        this.confirmed.set('');
         this.voixService.reply.set(null);
+    }
+
+    confirm(proposal: ReveilProposal) {
+        this.action.run(this.reveilService.confirm(proposal), ({ done }) => {
+            // Fermée ou déjà suivie d'un autre ordre entre-temps : ne pas répondre à sa place.
+            if (this.voixService.reply()?.proposal === proposal) this.confirmed.set(done);
+            this.voixService.ordered.next();
+        });
     }
 
     order(wav: Blob) {

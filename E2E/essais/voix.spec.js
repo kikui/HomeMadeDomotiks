@@ -147,3 +147,48 @@ test('« Parler » depuis n’importe quelle page : la page ouverte suit aussit�
     });
     expect(last).toBeLessThanOrEqual(button.y);
 });
+
+test('« réveille-moi » et « pas de réveil » : réglé ou sauté pour un seul jour, visible dans la page Règles', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const alarms = async () => (await maison.read('reveils')).reveils.map(({ lamp, time, date, skipped }) => [lamp.id, time, date !== null, skipped.length]);
+    await open(page, 'Règles');
+    await say('Réveille-moi demain à sept heures avec la bande');
+    await expect(page.getByText(/Réveil demain, .* à 7 h : Bande LED\. À confirmer\.$/)).toBeVisible();
+    expect(await alarms()).toEqual([]);
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Confirmer', exact: true }).click();
+    await expect(page.getByText(/^Réveil réglé pour demain, .* à 7 h : Bande LED\.$/)).toBeVisible();
+    await expect(page.getByText(/^Une seule fois, .*, de 06:30 à 07:00/)).toBeVisible();
+    await expectToFit(page);
+    expect(await alarms()).toEqual([['bande', '07:00', true, 0]]);
+
+    await say('Réveille-moi à guitare');
+    await expect(page.getByRole('alert')).toContainText('pas compris l’heure');
+    await say('Le réveil est à huit heures');
+    await expect(page.getByRole('alert')).toContainText('Le réveil est à huit heures');
+    await expect(page.getByRole('button', { name: 'Confirmer', exact: true })).toHaveCount(0);
+    expect(await alarms()).toEqual([['bande', '07:00', true, 0]]);
+    await page.getByRole('button', { name: 'Fermer la réponse' }).click();
+    await page.getByRole('button', { name: 'Supprimer : Bande LED à 07:00' }).click();
+    await expect(page.getByText('Aucun réveil.')).toBeVisible();
+
+    // Un réveil de tous les jours, réglé au doigt.
+    await page.getByRole('button', { name: 'Nouveau réveil' }).click();
+    for (const day of ['samedi', 'dimanche']) await page.getByLabel(day).check();
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await say('Pas de réveil demain');
+    await expect(page.getByText(/Pas de réveil demain, .* \(7 h\).* À confirmer\.$/)).toBeVisible();
+    expect(await alarms()).toEqual([['bande', '07:00', false, 0]]);
+    await page.getByRole('button', { name: 'Confirmer', exact: true }).click();
+    await expect(page.getByText(/^Pas de réveil demain, [^(]*\.$/)).toBeVisible();
+    expect(await alarms()).toEqual([['bande', '07:00', false, 1]]);
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Rétablir : Bande LED à 07:00' }).click();
+    await expect(page.getByText('ne saute plus aucun jour')).toBeVisible();
+    expect(await alarms()).toEqual([['bande', '07:00', false, 0]]);
+});

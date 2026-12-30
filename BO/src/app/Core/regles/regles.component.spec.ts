@@ -31,7 +31,7 @@ const GRENIER: Regle = {
 const NUIT: Horaire = { id: 'h1', action: 'ambiance', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
 const MATIN: Reveil = {
     id: 'v1', lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 30, time: '07:00', days: [1, 2, 3, 4, 5],
-    isEnabled: true, isRising: false, last: null
+    date: null, skipped: [], isEnabled: true, isRising: false, last: null
 };
 const ambiance = (id: string, name: string) => ({ id, name, lamps: [], locksDoor: true });
 const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null };
@@ -653,7 +653,7 @@ describe('Page Règles', () => {
         await answerReveils([]);
         await press('Enregistrer');
         const body = { lamp: { card: 'demo', id: 'bande' }, brightness: 65, minutes: 20, time: '06:15', days: [6], isEnabled: true };
-        const saved = { ...body, id: 'v2', isRising: false, last: null };
+        const saved = { ...body, id: 'v2', date: null, skipped: [], isRising: false, last: null };
         expectCall('POST', REVEILS, body).flush(saved);
         await wait();
         await answerReveils([saved]);
@@ -669,8 +669,8 @@ describe('Page Règles', () => {
     });
 
     it('modifie un réveil sans rien perdre, lampe débranchée comprise ; un refus reste dans le formulaire', async () => {
-        const { isRising, last, id, ...reglages } = { ...MATIN, lamp: { card: 'grenier', id: 'spot' }, minutes: 25, isEnabled: false };
-        await answerReveils([{ isRising, last, id, ...reglages }]);
+        const { isRising, last, id, date, skipped, ...reglages } = { ...MATIN, lamp: { card: 'grenier', id: 'spot' }, minutes: 25, isEnabled: false };
+        await answerReveils([{ isRising, last, id, date, skipped, ...reglages }]);
         await press('Modifier : spot (carte grenier) à 07:00');
         await set('Heure du réveil', '07:30');
         await press('Enregistrer');
@@ -686,7 +686,7 @@ describe('Page Règles', () => {
 
     it('désactive et supprime un réveil', async () => {
         await answerReveils([MATIN]);
-        const { id, isRising, last, ...reglages } = MATIN;
+        const { id, isRising, last, date, skipped, ...reglages } = MATIN;
         field('Actif : Bande LED').click();
         await wait();
         expectCall('PUT', `${REVEILS}/v1`, { ...reglages, isEnabled: false }).flush({ ...MATIN, isEnabled: false });
@@ -700,6 +700,31 @@ describe('Page Règles', () => {
         await wait();
         await answerReveils([]);
         expect(text('[role=status]')).toBe('Réveil supprimé.');
+    });
+
+    it('un réveil demandé à la voix pour une seule fois : dit son jour, et ne peut qu’être supprimé', async () => {
+        const unique = { ...MATIN, id: 'v2', time: '08:00', days: [4], date: '2030-01-17' };
+        await answerReveils([unique]);
+        expect(text('li .summary')).toBe("Une seule fois, jeudi 17 janvier, de 07:30 à 08:00, jusqu'à 80 %.");
+        expect(page.querySelector('li input')).toBeNull();
+        await press('Supprimer : Bande LED à 08:00');
+        expectCall('DELETE', `${REVEILS}/v2`).flush(null);
+        await wait();
+        await answerReveils([]);
+        expect(text('[role=status]')).toBe('« Bande LED à 08:00 » est supprimé.');
+    });
+
+    it('des jours sautés à la voix : les dit, et les rétablit', async () => {
+        const saute = { ...MATIN, skipped: ['2030-01-17', '2030-02-01'] };
+        await answerReveils([saute]);
+        expect([...page.querySelectorAll('li .summary')].map(p => p.textContent)).toContain('Pas de réveil jeudi 17 janvier et vendredi 1 février.');
+        const { id, isRising, last, date, skipped, ...reglages } = MATIN;
+        await press('Rétablir : Bande LED à 07:00');
+        expectCall('PUT', `${REVEILS}/v1`, { ...reglages, skipped: [] }).flush(MATIN);
+        await wait();
+        await answerReveils([MATIN]);
+        expect(text('[role=status]')).toBe('« Bande LED à 07:00 » ne saute plus aucun jour.');
+        expect(page.textContent).not.toContain('Pas de réveil');
     });
 
     it('API en panne : le dit, garde ce qui était affiché, et se remet seule', async () => {

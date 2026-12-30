@@ -25,7 +25,7 @@ import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
 import { parseSun, rangeText, todayTime } from './moments';
 import { ReveilComponent } from './reveil.component';
-import { startOf } from './reveils';
+import { dayList, dayText, startOf } from './reveils';
 
 const REFRESH_MS = 5000;
 // Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
@@ -334,8 +334,8 @@ export class ReglesComponent {
         return `${this.nameOf(this.lamps(), keyOf(lamp))} à ${time}`;
     }
 
-    reveilSummary({ brightness, minutes, time, days, isRising, last }: Reveil): string {
-        const what = `${daysText(days)}, de ${startOf({ time, minutes })} à ${time}, jusqu'à ${brightness} %.`;
+    reveilSummary({ brightness, minutes, time, days, date, isRising, last }: Reveil): string {
+        const what = `${date ? `Une seule fois, ${dayText(date)}` : daysText(days)}, de ${startOf({ time, minutes })} à ${time}, jusqu'à ${brightness} %.`;
         if (isRising) return `${what} La lumière monte en ce moment.`;
         return what + (last && !last.problem ? ` Dernier réveil : ${dateText(last.at)}.` + (last.note ? ` ${last.note}.` : '') : '');
     }
@@ -344,6 +344,27 @@ export class ReglesComponent {
         this.action.run(this.reveilService.save(id, { lamp, brightness, minutes, time, days, isEnabled }), saved => {
             this.reveils.update(reveils => reveils.map(r => r.id === id ? saved : r));
             this.done.set(`« ${this.reveilTitle(saved)} » est ${isEnabled ? 'activé' : 'désactivé'}.`);
+            this.refresh.next(0);
+        });
+    }
+
+    // « Pas de réveil jeudi 31 janvier. », ou rien.
+    skippedText({ skipped }: Reveil): string {
+        return skipped.length > 0 ? `Pas de réveil ${dayList(skipped)}.` : '';
+    }
+
+    restoreReveil({ id, lamp, brightness, minutes, time, days, isEnabled }: Reveil) {
+        this.action.run(this.reveilService.save(id, { lamp, brightness, minutes, time, days, isEnabled, skipped: [] }), saved => {
+            this.reveils.update(reveils => reveils.map(r => r.id === id ? saved : r));
+            this.done.set(`« ${this.reveilTitle(saved)} » ne saute plus aucun jour.`);
+            this.refresh.next(0);
+        });
+    }
+
+    removeReveil(reveil: Reveil) {
+        this.action.run(this.reveilService.remove(reveil.id), () => {
+            this.reveils.update(reveils => reveils.filter(r => r.id !== reveil.id));
+            this.done.set(`« ${this.reveilTitle(reveil)} » est supprimé.`);
             this.refresh.next(0);
         });
     }

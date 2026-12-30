@@ -159,6 +159,33 @@ describe('Commande vocale', () => {
         expect(router.url).toBe('/lumos');
     });
 
+    it('un réveil demandé à la voix : rien avant « Confirmer », et un refus garde la proposition', async () => {
+        const proposal = { action: 'set', lamp: { card: 'demo', id: 'bande' }, date: '2030-01-16', time: '07:00' };
+        const reply = { ...REPONSE, text: 'Réveille-moi à sept heures', done: 'Réveil demain, à 7 h : Bande LED. À confirmer.', proposal };
+        const confirmed = () => api.expectOne(r => r.method === 'POST' && r.url === 'api/v1/reveils/confirm');
+        await open('/lumos', APPRISE);
+        (await speak('Parler', `${URL}/ordre`)).flush(reply);
+        await wait();
+        api.expectNone('api/v1/reveils/confirm');
+        await press('Confirmer');
+        confirmed().flush({ message: 'Cette heure est passée.' }, { status: 409, statusText: 'x' });
+        await wait();
+        expect([text('app-parler [role=alert]'), text('app-parler .heard')]).toEqual(['Cette heure est passée.', `Léa : « ${reply.text} ». ${reply.done}`]);
+        await press('Confirmer');
+        const request = confirmed();
+        expect(request.request.body).toEqual(proposal);
+        request.flush({ done: 'Réveil réglé pour demain, à 7 h : Bande LED.' });
+        await wait();
+        expect([text('app-parler .heard'), button('Confirmer')]).toEqual(['Réveil réglé pour demain, à 7 h : Bande LED.', undefined]);
+
+        // Un autre ordre, ou fermer : la proposition s'en va.
+        (await speak('Parler', `${URL}/ordre`)).flush(reply);
+        await wait();
+        page.querySelector<HTMLButtonElement>('[aria-label="Fermer la réponse"]')!.click();
+        await wait();
+        expect([button('Confirmer'), text('app-parler .heard')]).toEqual([undefined, '']);
+    });
+
     it('dans Lumos, rien si le serveur ne sait pas écouter ; seulement le lien si aucune voix n’est apprise', async () => {
         await open('/lumos', { ...VOIX, isInstalled: false });
         expect([text('app-parler'), text('app-lien-voix')]).toEqual(['', '']);

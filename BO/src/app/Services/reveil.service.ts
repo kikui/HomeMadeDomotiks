@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Reveil, ReveilSettings } from '../Models/reveil.model';
+import { Reveil, ReveilProposal, ReveilSettings } from '../Models/reveil.model';
 
 const URL = API_URL + '/reveils';
 
@@ -22,6 +22,11 @@ export class ReveilService {
         return id === null
             ? this.httpClient.post<Reveil>(URL, reveil)
             : this.httpClient.put<Reveil>(`${URL}/${id}`, reveil);
+    }
+
+    // Rend la phrase qui dit ce qui est fait.
+    confirm(proposal: ReveilProposal): Observable<{ done: string }> {
+        return this.httpClient.post<{ done: string }>(`${URL}/confirm`, proposal);
     }
 
     remove(id: string): Observable<void> {
