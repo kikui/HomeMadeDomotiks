@@ -206,7 +206,7 @@ même lancée par un horaire) ne se rallume qu'à une arrivée dans une pièce r
 quelqu'un d'immobile puis le revoit ne la rallume pas. Un redémarrage de l'API ou une absence l'oublie. Les lampes d'une pièce sont celles
 que les cartes annoncent au moment où quelqu'un entre : une lampe ajoutée plus tard suit la règle sans y toucher. Une lampe servie par plusieurs pièces attend que toutes
 soient vides. Une fois éteinte, par la règle ou par quelqu'un, une lampe retrouve l'intensité et la couleur qu'elle avait avant la règle, sauf si quelqu'un les a changées
-entre-temps ; déjà allumée quand on entre, elle garde les siennes. Quand plusieurs règles allument la même lampe, une seule la règle : d'abord celle qui a des heures, puis celle de la
+entre-temps ou si l'API a redémarré ; déjà allumée quand on entre, elle garde les siennes. Quand plusieurs règles allument la même lampe, une seule la règle : d'abord celle qui a des heures, puis celle de la
 lampe plutôt que celle de sa pièce, puis la plus ancienne. Seule une arrivée allume : ni quelqu'un déjà là au démarrage de l'API, ni le début de la plage horaire.
 Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes ou `POSITION` pas réglée.
 
