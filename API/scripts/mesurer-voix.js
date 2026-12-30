@@ -49,6 +49,8 @@ const DEMO = {
     lamps: [{ ...lamp('plafond', 'Plafonnier', 'Salon'), color: null, brightness: null }, lamp('chevet', 'Lampe de chevet', 'Chambre'), lamp('bande', 'Bande LED', 'Salon')],
     ambiances: BIG_HOUSE.ambiances,
     sensors: ['Salon', 'Chambre', 'Salle de bain'].map(sensor),
+    plugs: [['ventilateur', 'Ventilateur', 'Salon', 'fan'], ['deshumidificateur', 'Déshumidificateur', 'Salle de bain', 'dehumidifier']]
+        .map(([id, name, room, kind]) => ({ card: 'maison', id, name, room, kind, isActive: false, wanted: null, isOnline: true })),
 };
 const on = { isActive: true };
 const off = { isActive: false };
@@ -126,6 +128,26 @@ const AMBIANCE_ORDERS = [
     ['Est-ce que tu peux mettre l’ambiance soirée film ?', 'ɛs kə ty pˈø mˈɛtʁ lɑ̃bjˈɑ̃s swaʁˈe fˈilm?', 'film'],
     ['Bonne nuit, s’il te plaît.', 'bˈɔn nyˈi, sil tə plˈɛ.', 'nuit'],
     ['Je voudrais l’ambiance bonne nuit.', 'ʒə vudʁˈɛ lɑ̃bjˈɑ̃s bˈɔn nyˈi.', 'nuit'],
+];
+// Une prise, par son nom. L'effet : `prise:<prises>:<on ou off>`.
+const PLUG_ORDERS = [
+    ['Allume le ventilateur.', 'alˈym lə vɑ̃tilatˈœʁ.', 'prise:ventilateur:on'],
+    ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.', 'prise:ventilateur:off'],
+    ['Allume le déshumidificateur.', 'alˈym lə dezymidifikatˈœʁ.', 'prise:deshumidificateur:on'],
+    ['Éteins le déshumidificateur.', 'etˈɛ̃ lə dezymidifikatˈœʁ.', 'prise:deshumidificateur:off'],
+    ['Allume le ventilateur du salon.', 'alˈym lə vɑ̃tilatˈœʁ dy salˈɔ̃.', 'prise:ventilateur:on'],
+    ['Éteins le déshumidificateur de la salle de bain.', 'etˈɛ̃ lə dezymidifikatˈœʁ də la sˈal də bˈɛ̃.', 'prise:deshumidificateur:off'],
+    ['Mets le ventilateur en marche.', 'mˈɛ lə vɑ̃tilatˈœʁ ɑ̃ mˈaʁʃ.', 'prise:ventilateur:on'],
+    ['Arrête le ventilateur.', 'aʁˈɛt lə vɑ̃tilatˈœʁ.', 'prise:ventilateur:off'],
+    ['Lance le déshumidificateur.', 'lˈɑ̃s lə dezymidifikatˈœʁ.', 'prise:deshumidificateur:on'],
+    ['Peux-tu allumer le ventilateur ?', 'pˈø ty alymˈe lə vɑ̃tilatˈœʁ?', 'prise:ventilateur:on'],
+    ['Peux-tu éteindre le déshumidificateur ?', 'pˈø ty etˈɛ̃dʁ lə dezymidifikatˈœʁ?', 'prise:deshumidificateur:off'],
+    ['Éteins le ventilateur et le déshumidificateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ e lə dezymidifikatˈœʁ.', 'prise:deshumidificateur,ventilateur:off'],
+    // Jamais écoutées pendant la mise au point.
+    ['Coupe le ventilateur.', 'kˈup lə vɑ̃tilatˈœʁ.', 'prise:ventilateur:off'],
+    ['Éteins le ventilateur, s’il te plaît.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ, sil tə plˈɛ.', 'prise:ventilateur:off'],
+    ['Allume le déshumidificateur de la salle de bain.', 'alˈym lə dezymidifikatˈœʁ də la sˈal də bˈɛ̃.', 'prise:deshumidificateur:on'],
+    ['Arrête le déshumidificateur.', 'aʁˈɛt lə dezymidifikatˈœʁ.', 'prise:deshumidificateur:off'],
 ];
 // Le robot aspirateur, le départ, le retour et la température.
 const HOUSE_ORDERS = [
@@ -307,7 +329,7 @@ const DEVICE_QUESTIONS = [
 ];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
-    ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
+    ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
     ['Éteins la cuisine.', 'etˈɛ̃ la kɥizˈin.'], ['Allume la lampe de la cuisine.', 'alˈym la lˈɑ̃p də la kɥizˈin.'], ['Allume le four.', 'alˈym lə fˈuʁ.'],
     ['Éteins le chauffage.', 'etˈɛ̃ lə ʃofˈaʒ.'], ['Ouvre la fenêtre.', 'ˈuvʁ la fənˈɛtʁ.'], ['Ouvre le garage.', 'ˈuvʁ lə ɡaʁˈaʒ.'],
     ['Ferme les volets.', 'fˈɛʁm le volˈɛ.'], ['Ferme la bouche.', 'fˈɛʁm la bˈuʃ.'], ['N’éteins pas le chevet.', 'netˈɛ̃ pa lə ʃəvˈɛ.'],
@@ -373,6 +395,15 @@ const TRAPS = [
     ['Bonne nuit est', 'bˈɔn nyˈi ɛ.'], ['L’ambiance soirée film est lancée.', 'lɑ̃bjˈɑ̃s swaʁˈe fˈilm ɛ lɑ̃sˈe.'], ['J’ai lancé bonne nuit.', 'ʒe lɑ̃sˈe bˈɔn nyˈi.'], ['Pour bonne nuit il faut', 'puʁ bˈɔn nyˈi il fˈo.'],
     ['Bonne nuit et à', 'bˈɔn nyˈi e a.'], ['Bonne nuit à toi.', 'bˈɔn nyˈi a twˈa.'], ['Lance bonne nuit dans', 'lˈɑ̃s bˈɔn nyˈi dɑ̃.'], ['Mets soirée film à', 'mˈɛ swaʁˈe fˈilm a.'],
     ['Le chevet est bleu.', 'lə ʃəvˈɛ ɛ blˈø.'], ['La bande est à vingt pour cent.', 'la bˈɑ̃d ɛt a vˈɛ̃ puʁ sˈɑ̃.'], ['Allume le chevet est-ce que', 'alˈym lə ʃəvˈɛ ɛs kə.'],
+    ['Allume l’humidificateur.', 'alˈym lymidifikatˈœʁ.'], ['Éteins l’humidificateur.', 'etˈɛ̃ lymidifikatˈœʁ.'], ['Allume le radiateur.', 'alˈym lə ʁadjatˈœʁ.'],
+    ['Éteins le radiateur.', 'etˈɛ̃ lə ʁadjatˈœʁ.'], ['Allume le climatiseur.', 'alˈym lə klimatizˈœʁ.'], ['Allume l’ordinateur.', 'alˈym lɔʁdinatˈœʁ.'],
+    ['Allume la ventilation.', 'alˈym la vɑ̃tilasjˈɔ̃.'], ['N’allume pas le ventilateur.', 'nalˈym pa lə vɑ̃tilatˈœʁ.'], ['N’éteins pas le déshumidificateur.', 'netˈɛ̃ pa lə dezymidifikatˈœʁ.'],
+    ['Allume le ventilateur de la chambre.', 'alˈym lə vɑ̃tilatˈœʁ də la ʃˈɑ̃bʁ.'], ['Allume le ventilateur demain.', 'alˈym lə vɑ̃tilatˈœʁ dəmˈɛ̃.'],
+    ['Éteins le ventilateur dans dix minutes.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'], ['Allume le ventilateur s’il fait chaud.', 'alˈym lə vɑ̃tilatˈœʁ sil fˈɛ ʃˈo.'],
+    ['Le ventilateur est allumé.', 'lə vɑ̃tilatˈœʁ ɛt alymˈe.'], ['Le ventilateur est éteint.', 'lə vɑ̃tilatˈœʁ ɛt etˈɛ̃.'], ['J’ai allumé le ventilateur.', 'ʒe alymˈe lə vɑ̃tilatˈœʁ.'],
+    ['J’ai éteint le ventilateur.', 'ʒe etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['J’ai arrêté le déshumidificateur.', 'ʒe aʁɛtˈe lə dezymidifikatˈœʁ.'], ['Est-ce que le ventilateur est allumé ?', 'ɛs kə lə vɑ̃tilatˈœʁ ɛt alymˈe?'],
+    ['Est-ce que le ventilateur est en marche ?', 'ɛs kə lə vɑ̃tilatˈœʁ ɛt ɑ̃ mˈaʁʃ?'], ['Qui a allumé le ventilateur ?', 'ki a alymˈe lə vɑ̃tilatˈœʁ?'], ['Le ventilateur était dans le salon.', 'lə vɑ̃tilatˈœʁ etˈɛ dɑ̃ lə salˈɔ̃.'],
+    ['C’était le ventilateur.', 'setˈɛ lə vɑ̃tilatˈœʁ.'], ['Répare le ventilateur.', 'ʁepˈaʁ lə vɑ̃tilatˈœʁ.'], ['Où est le ventilateur ?', 'u ɛ lə vɑ̃tilatˈœʁ?'], ['Le ventilateur.', 'lə vɑ̃tilatˈœʁ.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -512,6 +543,7 @@ function effect(order) {
     if (order.type === 'refused') return null;
     if (order.type === 'ambiance') return order.id;
     if (order.type === 'door') return `porte:${order.action}`;
+    if (order.type === 'plugs') return `prise:${order.orders.map(({ id }) => id).sort().join()}:${order.orders[0].isActive ? 'on' : 'off'}`;
     if (order.type === 'robot') return `robot:${order.action}`;
     if (order.type === 'absence') return `absence:${order.isActive}`;
     if (order.type === 'temperature') return `température:${order.rooms.join()}`;
@@ -586,8 +618,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, launched, inRooms, inHouse, timed, asked, planned, watched, devices, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...devices, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, asked, planned, watched, devices, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...devices, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -607,6 +639,7 @@ async function main() {
     report('Les mêmes ordres, dits autrement', reworded);
     report('Lancer une ambiance', launched);
     report('Les pièces', inRooms);
+    report('Les prises', plugged);
     report('Le robot, le départ, le retour et la température', inHouse);
     report('Les minuteries', timed);
     report('Les questions', asked);
@@ -649,4 +682,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
