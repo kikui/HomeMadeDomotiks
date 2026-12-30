@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
+const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'oubli', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -65,6 +65,8 @@ const AIRS_DE_BASE = [
 const RECUL = { temperature: 1, humidity: 5 };
 const TENUE = MIN;
 const SILENCE = 10 * MIN;
+// Une prise allumée par quelqu'un prévient au bout de ce temps, plus court que d'origine : il en faut dans chaque semaine.
+const PRISE_OUBLIEE = 2;
 const lampe = (cle) => ({ card: cle.split('/')[0], id: cle.split('/')[1] });
 
 const REGLES_DE_BASE = [
@@ -540,7 +542,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const airs = AIRS_DE_BASE.map((regle) => ({ ...regle, isEnabled: true, valeur: null, connu: 0, reprise: 0, ...structuredClone(personne) }));
     // par : qui l'a allumée (« main », « règle », les deux si on ne peut pas savoir) ; dite : la maison a dit qu'elle l'éteignait ;
     // refus : éteinte par quelqu'un, l'API l'a vu ; peutEtreRefus : elle a pu le voir ; demandeeA : la dernière fois qu'une règle a pu la demander.
-    const suiviPrises = Object.fromEntries(clesPrises.map((cle) => [cle, { par: new Set(), change: 0, dite: 0, ordre: { at: 0 }, geste: 0, coupure: 0, refus: false, refusA: 0, peutEtreRefus: false, demandeeA: 0 }]));
+    const suiviPrises = Object.fromEntries(clesPrises.map((cle) => [cle, { par: new Set(), change: 0, dite: 0, ordre: { at: 0 }, geste: 0, coupure: 0, refus: false, refusA: 0, peutEtreRefus: false, demandeeA: 0, oubliDite: false, oubliDe: 0 }]));
     const airsDe = (cle) => airs.filter(({ plug, isEnabled }) => isEnabled && nomDe(plug) === cle);
     const piecesDe = (cle) => new Set([vraiePrise(cle).room.toLowerCase(), ...airsDe(cle).map(({ sensor }) => sensor.id)]);
     const priseEnPause = (cle, at = t) => [...piecesDe(cle)].some((id) => at >= pauses[id].debut && at < pauses[id].jusqua);
@@ -645,6 +647,41 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (airsDe(cle).some(({ sur }) => sur)) contredit('une prise tourne tant qu’une règle la demande', cle);
         if (priseEnPause(cle) && priseEnPause(cle, t - SUITE)) contredit('une pause laisse la prise comme elle est', cle);
     }
+    // Allumée par quelqu'un et toujours en marche deux heures après : prévenir, une fois, sans y toucher.
+    function ligneOubli(text) {
+        const [qui, dit] = text.split(' : ');
+        const cle = clesPrises.find((c) => `${vraiePrise(c).name} (${vraiePrise(c).room})` === qui);
+        if (!cle) return;
+        const vu = suiviPrises[cle];
+        const commence = dit === 'toujours en marche';
+        if (!commence && dit !== "à l'arrêt") return void contredit('le journal ne dit que ce qui change', text);
+        compter(commence ? 'prise oubliée' : 'prise oubliée, arrêtée');
+        if (vu.oubliDite === commence) contredit(commence ? 'une prise oubliée prévient une seule fois' : 'seule une prise dite oubliée s’arrête', text);
+        vu.oubliDite = commence;
+        // Un changement pendant une panne, l'API ne l'a pas vu.
+        const estVu = vu.juge === vu.change && vu.estVue;
+        if (!commence) {
+            if (estVu && vraiePrise(cle).isActive && t - vu.change > SUITE) contredit('une prise oubliée finit une fois arrêtée', text);
+            return;
+        }
+        vu.oubliDe = vu.change;
+        if (apiDepuis > vu.change) compter('prise oubliée malgré un redémarrage');
+        if (pannes.some((p) => p.qui === lampe(cle).card && p.debut > vu.change)) compter('prise oubliée malgré une carte muette');
+        if (!estVu) return;
+        if (!vraiePrise(cle).isActive || !vu.par.has('main') || t - vu.change < PRISE_OUBLIEE * H - S) contredit('une prise oubliée ne prévient pas à tort', text);
+        const depuis = Date.parse(api.Oubli.findAll().find((alerte) => nomDe(alerte) === cle)?.since);
+        if (!(Math.abs(depuis - vu.change) <= 20 * S)) contredit('une prise oubliée dit depuis quand', text);
+    }
+    function verifierOubli(cle) {
+        const vu = suiviPrises[cle];
+        const { isActive } = vraiePrise(cle);
+        const estLue = api.Oubli.findAll().some((alerte) => nomDe(alerte) === cle);
+        if (estLue !== vu.oubliDite) contredit('la page et le journal disent les mêmes prises oubliées', cle);
+        if (!isActive && estLue && t - vu.change > 20 * S) contredit('une prise oubliée finit une fois arrêtée', cle);
+        if (isActive && !estLue && vu.juge === vu.change && vu.estVue && vu.par.size === 1 && vu.par.has('main') && t - vu.change > PRISE_OUBLIEE * H + 20 * S) {
+            contredit('une prise oubliée prévient à temps', cle);
+        }
+    }
     // Ce que la page Lumos en dit : qui l'a allumée, et depuis quand.
     function verifierPourquoi(cle) {
         const vu = suiviPrises[cle];
@@ -668,6 +705,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             if (vu.juge !== vu.change && t - vu.change >= 20 * S) Object.assign(vu, { juge: vu.change, estVue: calme(vu.change - 20 * S, 'api', sa) });
             if (!calme(t - 20 * S, 'api', sa)) continue;
             verifierPourquoi(cle);
+            verifierOubli(cle);
             if (absence.active) {
                 if (isActive && t - absence.depuis > 20 * S && !(vu.par.has('main') && vu.change >= absence.depuis)) contredit('pendant l’absence, les prises sont éteintes', cle);
                 continue;
@@ -688,6 +726,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         ligneAlerte(text);
         ligneAppareil(text);
         lignePrise(text, how);
+        ligneOubli(text);
         if (how?.startsWith('Horaire : ')) {
             const e = echeances.find(({ horaire, at }) => horaire && `Horaire : ${api.Soleil.textOf(horaire.time)}` === how && t >= at && t <= at + RETARD + MIN);
             if (text.includes('rattrapée')) {
@@ -944,7 +983,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
@@ -1394,8 +1433,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Oubli, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
+    await api.Oubli.replace({ hours: PRISE_OUBLIEE });
     for (const regle of REGLES) regle.id = (await api.Regle.create(regle)).id;
     for (const a of airs) a.id = (await api.Air.create(a)).id;
     for (const [name, reste] of Object.entries(AMBIANCES)) idDe[name] = (await api.Ambiance.create({ name, ...reste })).id;
@@ -1653,6 +1693,17 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     // Une prise qui tourne au moment de partir en voyage, allumée à la main.
     const oubliee = lasse.parmi(clesPrises);
     chezLui(depart - 6 * MIN, () => { if (!vraiePrise(oubliee).isActive) appuyerPrise(oubliee); });
+    // Une prise allumée puis oubliée des heures, un redémarrage ou une carte muette au milieu, parfois quand elle devait prévenir. Un tirage à part.
+    const distrait = hasard(graine + 49979687);
+    for (let n = 0; n < jours; n++) {
+        const [cle, debut, duree, auBouton] = [distrait.parmi(clesPrises), a(n, distrait.entre(1, 18)), distrait.entre(1.5, 5) * H, distrait.chance(0.5)];
+        const [malheur, longueur] = [distrait.nombre(), distrait.parmi([distrait.entre(5, 60) * S, distrait.entre(5, 40) * MIN])];
+        const milieu = debut + (distrait.chance(0.5) ? distrait.entre(0.1, 0.9) * duree : PRISE_OUBLIEE * H - distrait.entre(0, 1) * longueur);
+        chezLui(debut, () => { if (!vraiePrise(cle).isActive) return auBouton ? appuyerPrise(cle) : commanderPrise(cle, true); });
+        if (malheur < 0.4) prevoir(milieu, () => redemarrer(longueur));
+        else if (malheur < 0.8) prevoir(milieu, () => debrancher(lampe(cle).card, longueur, false));
+        chezLui(debut + duree, () => { if (vraiePrise(cle).isActive) return auBouton ? commanderPrise(cle, false) : appuyerPrise(cle); });
+    }
     for (let n = 0; n < jours; n++) {
         for (const [i, regle] of AIRS_DE_BASE.entries()) {
             const { sensor, plug, measure, above } = regle;
