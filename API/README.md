@@ -464,22 +464,26 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 91 % (174) | 9 % (18) | 0 |
 | voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 88 % (169) | 12 % (23) | 0 |
-| vraies personnes, 11 phrases de réveil (« régler une alarme pour six heures du matin »), proposées | 100 % (11) | 0 | 0 |
+| voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 89 % (171) | 11 % (21) | 0 |
+| vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
 | voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 82 % (157) | 15 % (29) | 3 % (6) proposés, 0 réglé |
 | voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 87 % (167) | 12 % (24) | 0,5 % (1) proposé, 0 fait |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 560 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée ») | | 560 | 0 |
+| voix de synthèse, 608 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée ») | | 608 | 0 |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
 Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : six fois sur 192, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
-proposent quelque chose ; les autres sont refusées (questions, « p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).
+proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refusées (« p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).
 
 Une durée de pause mal entendue se lit de même : une fois sur 192 (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
 « dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
 
 Ces chiffres viennent de sons neufs, et bougent de quelques points d'un tirage à l'autre : la ligne des questions a donné 177, 164 puis 169 bonnes réponses. Des sons d'avant ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
 « est-ce que la bande était ») l'éteignait.
+
+Pour l'heure du réveil, « à quelle heure est mon réveil ? » passe mieux que « à quelle heure sonne mon réveil ? » (« sommes on réveille »). Trois des seize phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point. Les
+nouvelles phrases pièges ont montré un mauvais ordre plus ancien : « la bande est éteinte », entendu « la bande était », l'éteignait. Corrigé et remesuré.
 
 Demander ne change plus rien : « est-ce que la porte est verrouillée ? » la verrouillait, « est-ce que le chevet est allumé ? » l'allumait, et « j'ai éteint le chevet » (entendu « j'éteins le chevet »)
 l'éteignait. Ces constats sont maintenant dans les phrases pièges.

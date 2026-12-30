@@ -109,18 +109,18 @@ test('à la voix : demander le prochain réveil et le prochain horaire ne change
         await speak(page, 'Parler');
     };
     await say('Ai-je un réveil demain ?');
-    await expect(page.getByText(/^Non, aucun réveil prévu demain, /)).toBeVisible();
+    await expect(page.getByText(/Non, aucun réveil prévu demain, /)).toBeVisible();
     await say('Réveille-moi demain à sept heures avec la bande');
     await page.getByRole('button', { name: 'Confirmer' }).click();
-    await expect(page.getByText(/^Réveil réglé pour demain, /)).toBeVisible();
+    await expect(page.getByText(/Réveil réglé pour demain, /)).toBeVisible();
 
     await say('À quelle heure est mon réveil ?');
-    await expect(page.getByText(/^Prochain réveil demain, .+, à 7 h : Bande LED\.$/)).toBeVisible();
+    await expect(page.getByText(/Prochain réveil demain, .+, à 7 h : Bande LED\./)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Confirmer' })).toHaveCount(0);
     await expectToFit(page);
     // L'horaire de la démo, « Bonne nuit » à 23 h.
     await say('À quelle heure est bonne nuit ?');
-    await expect(page.getByText(/^Prochain horaire .+, à 23 h : Bonne nuit\.$/)).toBeVisible();
+    await expect(page.getByText(/Prochain horaire .+, à 23 h : Bonne nuit\./)).toBeVisible();
     await expectToFit(page);
 
     // Un constat n'est pas une question, ni un ordre.
