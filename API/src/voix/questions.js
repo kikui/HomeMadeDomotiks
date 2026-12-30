@@ -184,7 +184,8 @@ function findAlerts(sentence) {
 
 // Un appareil à la fois : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ». Les noms sont ceux d'appareil.model.js.
 const LOCK = '(?:(?:la|le|ma|notre) )?(?:serure|verou)(?: (?:de (?:la |ma |notre )?porte(?: d entre)?|d entre|de (?:la maison|l apartement)))?';
-const STUCK = `(?:[sc] )?(?:est|et|reste) ${STILL}(?:bloque|coince)[ersz]*`;
+// « Est bloqué » s'entend « l'est bloqué ».
+const STUCK = `(?:[scl] )?(?:est|et|reste) ${STILL}(?:bloque|coince)[ersz]*`;
 const REPLIES = `repond(?:s|re|ent)? ?(?:bien|encore|toujours)?`;
 const MUTE = `(?:(?:est|et|reste) ${STILL}(?:muete?s?|hors ligne|injoignables?|debranche[ersz]*|deconecte[ersz]*)|(?:ne )?repond(?:s|ent)? (?:pas|plus))`;
 const BROKEN = `(?:est|et) ${STILL}en pane`;
@@ -193,13 +194,16 @@ const WORKS = '(?:va bien|(?:marche|fonctione) bien|fonctione)';
 const DEVICES = [
     ['robot', ROBOT, [['stuck', STUCK], ['answers', REPLIES], ['silent', MUTE], ['trouble', BROKEN], ['well', WORKS]]],
     // « La serrure est bloquée » : verrouillée, ou coincée ? Elle ne le dit pas.
+    // « La serrure répond » s'entend « la série répond » : admis pour ces mots seuls, une vraie série ne répond pas.
     ['serrure', LOCK, [['answers', REPLIES], ['silent', MUTE], ['trouble', BROKEN], ['well', `(?:${WORKS}|marche)`]]],
 ].map(([id, noun, states]) => ({
     id,
     asked: [
         ...states.map(([asked, state]) => [asked, whole(WHETHER, `${noun} ${state}`, HOME, NOW)]),
-        ...(id === 'robot' ? [['stuck', whole(START, `${noun} est (?:t )?il ${STILL}(?:bloque|coince)[ersz]*`, HOME, NOW)]] : []),
+        // « Est-il bloqué » s'entend « a-t-il bloqué ».
+        ...(id === 'robot' ? [['stuck', whole(START, `${noun} (?:est|a) (?:t )?il ${STILL}(?:bloque|coince)[ersz]*`, HOME, NOW)]] : []),
         ['answers', whole(START, `${noun} repond (?:t )?(?:il|ele)(?: (?:bien|encore|toujours))?`, HOME, NOW)],
+        ...(id === 'serrure' ? [['answers', whole(`(?:${WHETHER}la serie ${REPLIES}|${START}la serie repond (?:t )?ele)`, HOME, NOW)]] : []),
         ['trouble', whole(START, `${noun} est (?:t )?(?:il|ele) ${STILL}en pane`, HOME, NOW)],
         ['trouble', whole(THERE_IS, ` (?:une?|des) ${TROUBLE} (?:avec|sur) ${noun}`, NOW)],
         ['well', whole(WHETHER, `tout va bien (?:avec|pour) ${noun}`, NOW)],
