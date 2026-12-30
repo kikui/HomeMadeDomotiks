@@ -2,6 +2,7 @@
 // simulée (test/maison-simulee.js) fait vivre exactement la même liste.
 const Absence = require('./models/absence.model');
 const Alerte = require('./models/alerte.model');
+const Carte = require('./models/carte.model');
 const Horaire = require('./models/horaire.model');
 const Minuterie = require('./models/minuterie.model');
 const Pause = require('./models/pause.model');
@@ -10,6 +11,6 @@ const Regle = require('./models/regle.model');
 const Reveil = require('./models/reveil.model');
 const User = require('./models/user.model');
 
-exports.load = () => Promise.all([Absence, Regle, Porte, Horaire, Reveil, Minuterie, Pause, Alerte, User].map((model) => model.load()));
+exports.load = () => Promise.all([Absence, Regle, Porte, Horaire, Reveil, Minuterie, Pause, Alerte, Carte, User].map((model) => model.load()));
 
-exports.RUNS = [Porte.run, Horaire.run, Reveil.run, Minuterie.run, Pause.run, Alerte.run];
+exports.RUNS = [Porte.run, Horaire.run, Reveil.run, Minuterie.run, Pause.run, Alerte.run, Carte.run];

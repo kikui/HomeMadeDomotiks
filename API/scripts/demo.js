@@ -45,6 +45,7 @@ async function main() {
     const Alerte = require('../src/models/alerte.model');
     const Ambiance = require('../src/models/ambiance.model');
     const Capteur = require('../src/models/capteur.model');
+    const Carte = require('../src/models/carte.model');
     const Horaire = require('../src/models/horaire.model');
     const Minuterie = require('../src/models/minuterie.model');
     const Pause = require('../src/models/pause.model');
@@ -56,6 +57,7 @@ async function main() {
     Robot.use(new SimulatedRobot({ minuteMs: 1000 }));
     // De même pour les alertes : une pièce trop humide depuis 30 secondes prévient déjà.
     Alerte.use({ minuteMs: 1000 });
+    Carte.use({ minuteMs: 1000 });
     // Et pour les minuteries et les pauses : « dans 30 min » se voit en 30 secondes.
     Minuterie.use({ minuteMs: 1000 });
     Pause.use({ minuteMs: 1000 });

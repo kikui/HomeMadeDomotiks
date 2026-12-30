@@ -46,6 +46,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) et les seuils de chaque pièce (`seuils`) |
 | `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
 | `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
+| `DELETE /alertes/:card` | compte connecté | oublier une carte de lampes qui ne répond plus |
 | `GET /regles`, `POST /regles` | compte connecté | lister, créer les règles automatiques |
 | `PUT /regles/:id`, `DELETE /regles/:id` | compte connecté | remplacer en entier, supprimer |
 | `PUT /regles/pause` | compte connecté | mettre en pause les règles d'une pièce pour un temps choisi, ou les reprendre |
@@ -173,7 +174,7 @@ une panne de la base, les points attendent en mémoire, un jour au plus. Refus :
 
 ## Alertes
 
-Une pièce trop froide ou trop humide depuis 30 minutes, un capteur muet depuis 10 :
+Une pièce trop froide ou trop humide depuis 30 minutes, un capteur muet ou une carte de lampes qui ne répond plus depuis 10 :
 
 ```sh
 curl http://127.0.0.1:7000/api/v1/alertes -H 'Authorization: Bearer …'
@@ -186,10 +187,12 @@ curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
 - `minTemperature` (de -10 à 35 °C, 15 par défaut) et `maxHumidity` (de 20 à 100 %, 70 par défaut), les deux à chaque fois ; `null` : ne pas prévenir ;
 - `kind` : `cold`, `humid` ou `silent` (muet : carte ou capteur sans nouvelles, ou mesure impossible à lire, que `detail` nomme alors) ;
 - une alerte cesse quand la mesure repasse le seuil d'un demi-degré ou de 3 points d'humidité : elle ne clignote pas ;
-- `canForget` : le capteur ne répond plus du tout, on peut l'oublier. Il perd ses seuils ; s'il revient, il est neuf.
+- `canForget` : le capteur ne répond plus du tout, on peut l'oublier. Il perd ses seuils ; s'il revient, il est neuf ;
+- carte de lampes muette, même sans capteur : `{"card":"demo","id":null,"room":null,"kind":"card","label":"ne répond plus","detail":null,"since":"…","canForget":true,"lamps":[{"id":"plafond","name":"Plafonnier","room":"Salon"}, …]}`.
+  Les lampes sont celles de sa dernière annonce ; l'alerte cesse dès que la carte répond. Ses capteurs, s'il y en a, gardent chacun la leur. L'oublier retire aussi ses lampes de `GET /lumos` ; si elle revient, elles aussi.
 
 Le début et la fin de chaque alerte vont au journal. Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
-qui n'est jamais revenu. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur inconnu, `409` oublier un capteur qui répond.
+ou une carte qui n'est jamais revenu. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur ou carte inconnus, `409` oublier un capteur ou une carte qui répond.
 
 ## Règles automatiques
 
@@ -345,7 +348,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 # {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire : 23:00","person":null,"problem":null}, …],"hasMore":true}
 ```
 
-Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs et robot
+Ambiances lancées, lampes allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs et des cartes, et robot
 lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;

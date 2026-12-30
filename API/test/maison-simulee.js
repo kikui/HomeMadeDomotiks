@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'regle', 'reveil', 'robot'];
+const MODELES = ['absence', 'alerte', 'ambiance', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'pause', 'porte', 'regle', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -452,7 +452,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Reveil.flush(), minuteries.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
@@ -632,7 +632,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Alerte, api.Capteur, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Alerte, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Pause, api.Porte, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
     for (const regle of REGLES) await api.Regle.create(regle);
     const idDe = {};

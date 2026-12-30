@@ -145,6 +145,15 @@ exports.orderAll = function (orders) {
     return { ordered: orders.length - missed.length, missed };
 };
 
+// Les cartes entendues depuis le démarrage, même sans lampe.
+exports.findCards = () => [...cards].map(([id, card]) => ({
+    card: id, isOnline: isOnline(card), lamps: [...card.lamps].map(([lampId, { name, room }]) => ({ id: lampId, name, room })),
+}));
+// Une carte retirée de la maison. En ligne, elle reste : elle reviendrait à l'échange suivant.
+exports.forgetCard = function (cardId) {
+    if (!exports.isCardOnline(cardId)) cards.delete(cardId);
+};
+
 // Le nom d'une lampe, même si sa carte ne l'annonce plus.
 exports.nameOf = ({ card, id }) => cards.get(card)?.lamps.get(id)?.name ?? `${id} (carte ${card})`;
 

@@ -1,0 +1,127 @@
+// Les cartes qui portent des lampes, et l'alerte quand l'une d'elles ne répond plus. Chaque carte entendue une fois est gardée en base
+// avec le nom de ses lampes, et recopiée en mémoire (load) : après un redémarrage, une carte jamais revenue prévient quand même, et dit
+// quelles lampes manquent. Une carte sans lampe ne prévient pas ici : ses capteurs le font (alerte.model.js).
+const mongoose = require('mongoose');
+const fail = require('../helpers/fail');
+const Journal = require('./journal.model');
+const Lumos = require('./lumos.model');
+
+// Le double de ce que l'API accepte à la fois : des cartes remplacées et jamais oubliées ne doivent pas s'accumuler sans fin.
+const MAX_WATCHED = 64;
+const RETRY_MS = 60_000;
+// En minutes, comme un capteur muet : une coupure de réseau ou une mise à jour ne préviennent personne.
+const SILENT_MINUTES = 10;
+
+const watchSchema = new mongoose.Schema({
+    card: { type: String, required: true, unique: true },
+    lamps: [new mongoose.Schema({ id: String, name: String, room: { type: String, default: null } }, { _id: false, id: false })],
+    // L'alerte en cours : depuis quand la carte se tait. null : elle répond.
+    since: { type: Date, default: null },
+}, { versionKey: false });
+
+const Watch = mongoose.model('cartes', watchSchema);
+
+// card → { card, lamps: [{ id, name, room }], since }, et en mémoire seulement : heardAt (la dernière fois qu'elle répondait), isDirty.
+const watched = new Map();
+let minuteMs = 60_000;
+let flushing = null;
+let retryAt = 0;
+
+const keep = ({ card, lamps, since = null }) =>
+    watched.set(card, { card, lamps, since, heardAt: Date.now(), isDirty: false }).get(card);
+
+exports.load = async function () {
+    const saved = await Watch.find().sort({ _id: 1 }).lean();
+    watched.clear();
+    for (const { card, lamps, since } of saved) {
+        keep({ card, lamps: lamps.map(({ id, name, room }) => ({ id, name, room })), since: since?.getTime() ?? null });
+    }
+};
+
+// La démo passe une minute en une seconde, comme pour les autres alertes.
+exports.use = ({ minuteMs: ms }) => { minuteMs = ms; };
+
+const isSame = (a, b) => a.length === b.length
+    && a.every(({ id, name, room }, i) => id === b[i].id && name === b[i].name && room === b[i].room);
+
+function hear(watch, lamps) {
+    watch.heardAt = Date.now();
+    if (!isSame(watch.lamps, lamps)) Object.assign(watch, { lamps, isDirty: true });
+    if (watch.since === null) return;
+    Object.assign(watch, { since: null, isDirty: true });
+    Journal.note({ text: `Carte « ${watch.card} » : répond à nouveau` });
+}
+
+function miss(watch) {
+    // Plus aucune lampe : rien ne manque à personne.
+    if (watch.since !== null || watch.lamps.length === 0 || Date.now() - watch.heardAt < SILENT_MINUTES * minuteMs) return;
+    Object.assign(watch, { since: watch.heardAt, isDirty: true });
+    Journal.note({
+        text: `Carte « ${watch.card} » : ne répond plus`,
+        problem: `Lampes injoignables : ${watch.lamps.map(({ name }) => name).join(', ')}`,
+    });
+}
+
+// Appelé chaque seconde par server.js, et pas par les échanges des cartes : une carte muette n'échange plus.
+exports.run = function () {
+    const online = new Map(Lumos.findCards().filter(({ isOnline }) => isOnline).map(({ card, lamps }) => [card, lamps]));
+    for (const [card, lamps] of online) {
+        if (watched.has(card) || lamps.length === 0 || watched.size >= MAX_WATCHED) continue;
+        keep({ card, lamps }).isDirty = true;
+    }
+    for (const [card, watch] of watched) {
+        if (online.has(card)) hear(watch, online.get(card));
+        else miss(watch);
+    }
+    return exports.flush();
+};
+
+async function write() {
+    if (Date.now() < retryAt || mongoose.connection.readyState !== mongoose.ConnectionStates.connected) return;
+    for (const watch of [...watched.values()].filter(({ isDirty }) => isDirty)) {
+        const { card, lamps, since } = watch;
+        watch.isDirty = false;
+        try {
+            await Watch.updateOne({ card }, { $set: { lamps, since } }, { upsert: true });
+        } catch (err) {
+            watch.isDirty = true;
+            retryAt = Date.now() + RETRY_MS;
+            console.error('Cartes pas encore enregistrées :', err.message);
+            return;
+        }
+    }
+}
+
+// Met en base ce qui a changé. Ne lève jamais d'erreur.
+exports.flush = () => flushing ??= write().finally(() => { flushing = null; });
+
+// Les alertes en cours, sous la même forme que celles des capteurs, avec les lampes en plus.
+exports.findAll = () => [...watched.values()].filter(({ since }) => since !== null).map(({ card, lamps, since }) => ({
+    card, id: null, room: null, kind: 'card', label: 'ne répond plus', detail: null, since: new Date(since).toISOString(), canForget: true,
+    lamps: lamps.map((lamp) => ({ ...lamp })),
+}));
+
+// Une carte retirée de la maison : plus d'alerte, et ses lampes quittent la page. Si elle revient, elle est neuve.
+exports.forget = async function (card) {
+    const watch = watched.get(card) ?? fail(404, 'Carte inconnue');
+    if (Lumos.isCardOnline(card)) fail(409, 'Cette carte répond : la débrancher avant de l’oublier');
+    watched.delete(card);
+    // Une écriture commencée avant la remettrait en base.
+    await flushing;
+    try {
+        await Watch.deleteOne({ card });
+    } catch (err) {
+        watched.set(card, watch);
+        throw err;
+    }
+    Lumos.forgetCard(card);
+};
+
+exports.init = () => Watch.init();
+exports.clear = async function () {
+    await flushing;
+    watched.clear();
+    retryAt = 0;
+    minuteMs = 60_000;
+    await Watch.deleteMany({});
+};
