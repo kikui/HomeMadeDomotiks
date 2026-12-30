@@ -2,14 +2,12 @@ import { DOCUMENT } from '@angular/common';
 import { Component, computed, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
 import { catchError, EMPTY, fromEvent, merge, startWith, Subject, switchMap, timeout } from 'rxjs';
-import { User } from '../../Models/user.model';
+import { MIN_PASSWORD, User } from '../../Models/user.model';
 import { AuthService } from '../../Services/auth.service';
 import { UsersService } from '../../Services/users.service';
 import { Action, TIMEOUT_MS } from '../action';
-
-// Comme l'API, qui refuse un mot de passe plus court.
-const MIN_PASSWORD = 8;
 
 interface Draft {
     // null : un nouveau compte ; sinon celui dont on change le mot de passe.
@@ -17,13 +15,11 @@ interface Draft {
     email: string;
     pseudo: string;
     password: string;
-    // Le mot de passe actuel, demandé seulement pour changer le sien.
-    current: string;
 }
 
 @Component({
     selector: 'app-comptes',
-    imports: [MatButtonModule],
+    imports: [MatButtonModule, RouterLink],
     templateUrl: './comptes.component.html',
     styleUrls: ['../ambiances/ambiances.component.scss', './comptes.component.scss']
 })
@@ -53,7 +49,7 @@ export class ComptesComponent {
     readonly canSave = computed(() => {
         const draft = this.draft();
         if (!draft || this.busy() || draft.password.length < MIN_PASSWORD) return false;
-        return draft.user ? !this.isMine(draft.user) || draft.current !== '' : draft.email.trim() !== '' && draft.pseudo.trim() !== '';
+        return draft.user !== null || draft.email.trim() !== '' && draft.pseudo.trim() !== '';
     });
 
     constructor() {
@@ -81,17 +77,12 @@ export class ComptesComponent {
         return user.id === this.myId;
     }
 
-    // Le mot de passe d'un autre administrateur n'appartient qu'à lui : l'API le refuse aussi.
-    canChangePassword(user: User): boolean {
-        return this.isMine(user) || !user.isAdmin;
-    }
-
     // user : changer son mot de passe ; sans lui, un nouveau compte.
     open(user: User | null = null) {
         this.action.clear();
         this.removing.set(null);
         this.shows.set(false);
-        this.draft.set({ user, email: '', pseudo: '', password: '', current: '' });
+        this.draft.set({ user, email: '', pseudo: '', password: '' });
         // Le formulaire remplace la liste : revenir en haut de la page, où il commence.
         this.host.nativeElement.scrollIntoView?.();
     }
@@ -108,14 +99,11 @@ export class ComptesComponent {
     save() {
         const draft = this.draft();
         if (!draft || !this.canSave()) return;
-        const { user, password, current } = draft;
+        const { user, password } = draft;
         if (!user) {
             const { email, pseudo } = draft;
             this.action.run(this.usersService.create({ email: email.trim(), pseudo: pseudo.trim(), password }), created =>
                 this.finish(`Le compte de ${created.pseudo} est créé.`));
-        } else if (this.isMine(user)) {
-            this.action.run(this.usersService.setPassword(user.id, password, current), () =>
-                this.finish('Votre mot de passe est changé. Vos autres appareils devront se reconnecter.'));
         } else {
             this.action.run(this.usersService.setPassword(user.id, password), () =>
                 this.finish(`Le mot de passe de ${user.pseudo} est changé. Ses appareils devront se reconnecter.`));

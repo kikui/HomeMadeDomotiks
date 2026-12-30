@@ -3,16 +3,9 @@
         <h1>{{ draft.user ? 'Changer le mot de passe' : 'Nouveau compte' }}</h1>
         <form (submit)="$event.preventDefault(); save()">
             @if (draft.user; as user) {
-                <p>{{ isMine(user) ? 'Votre compte' : 'Compte de ' + user.pseudo }} ({{ user.email }})</p>
+                <p>Compte de {{ user.pseudo }} ({{ user.email }})</p>
                 <!-- Pour le gestionnaire de mots de passe : à quel compte va le nouveau. -->
                 <input hidden type="text" autocomplete="username" [value]="user.email">
-                @if (isMine(user)) {
-                    <label>
-                        <span>Mot de passe actuel</span>
-                        <input #current [type]="shows() ? 'text' : 'password'" autocomplete="current-password"
-                            [value]="draft.current" (input)="change({ current: current.value })">
-                    </label>
-                }
             } @else {
                 <label>
                     <span>Nom</span>
@@ -65,7 +58,11 @@
                         <p class="summary">{{ user.email }}<br>
                             {{ user.isAdmin ? 'Administrateur' : 'Compte simple' }}{{ isMine(user) ? ', le vôtre' : '' }}</p>
                         <div class="actions">
-                            @if (canChangePassword(user)) {
+                            <!-- Le sien a sa propre page. Celui d'un autre administrateur n'appartient qu'à lui : l'API le refuse aussi. -->
+                            @if (isMine(user)) {
+                                <a matButton="outlined" routerLink="/mot-de-passe" [attr.aria-label]="'Changer le mot de passe : ' + user.pseudo">Mot
+                                    de passe</a>
+                            } @else if (!user.isAdmin) {
                                 <button matButton="outlined" type="button" [attr.aria-label]="'Changer le mot de passe : ' + user.pseudo"
                                     (click)="open(user)">Mot de passe</button>
                             }

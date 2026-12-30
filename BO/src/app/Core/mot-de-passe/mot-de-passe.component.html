@@ -1,0 +1,39 @@
+<main>
+    <h1>Changer mon mot de passe</h1>
+    <p class="done" role="status">{{ done() }}</p>
+    @if (done()) {
+        <div class="actions">
+            <a matButton="outlined" routerLink="/infos">Retour aux infos</a>
+        </div>
+    } @else {
+        <form (submit)="$event.preventDefault(); save()">
+            @if (user(); as user) {
+                <p>Compte de {{ user.pseudo }} ({{ user.email }})</p>
+                <!-- Pour le gestionnaire de mots de passe : à quel compte va le nouveau. -->
+                <input hidden type="text" autocomplete="username" [value]="user.email">
+            }
+            <label>
+                <span>Mot de passe actuel</span>
+                <input #now [type]="shows() ? 'text' : 'password'" autocomplete="current-password" autocapitalize="none"
+                    spellcheck="false" [value]="current()" (input)="current.set(now.value)">
+            </label>
+            <label>
+                <span>Nouveau mot de passe</span>
+                <input #next [type]="shows() ? 'text' : 'password'" autocomplete="new-password" autocapitalize="none"
+                    spellcheck="false" aria-describedby="rule" [value]="password()" (input)="password.set(next.value)">
+            </label>
+            <p class="hint" id="rule">{{ minPassword }} caractères au moins.</p>
+            <label class="check">
+                <input #show type="checkbox" [checked]="shows()" (change)="shows.set(show.checked)">
+                <span>Afficher ce que je tape</span>
+            </label>
+            @if (error(); as message) {
+                <p class="error" role="alert">{{ message }}</p>
+            }
+            <div class="actions">
+                <button matButton="filled" type="submit" [disabled]="!canSave()">Changer</button>
+                <a matButton="outlined" routerLink="/infos">Annuler</a>
+            </div>
+        </form>
+    }
+</main>

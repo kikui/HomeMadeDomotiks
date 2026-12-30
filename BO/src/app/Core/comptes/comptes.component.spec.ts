@@ -87,7 +87,8 @@ describe('Page Comptes', () => {
         expect(text('.summary')).toContain('Administrateur, le vôtre');
         // Son propre compte ne se supprime pas ; le mot de passe d'un autre administrateur n'appartient qu'à lui.
         expect(button('Supprimer : admin')).toBeUndefined();
-        expect(button('Changer le mot de passe : admin')).toBeDefined();
+        expect([...page.querySelectorAll('main a')].map(a => a.getAttribute('aria-label'))).toEqual(['Changer le mot de passe : admin']);
+        expect(button('Changer le mot de passe : membre')).toBeDefined();
         expect(button('Changer le mot de passe : second')).toBeUndefined();
         expect(button('Supprimer : second')).toBeDefined();
     });
@@ -142,7 +143,6 @@ describe('Page Comptes', () => {
         const token = localStorage.getItem('token');
         await answer([CHEF, MEMBRE]);
         await press('Changer le mot de passe : membre');
-        expect(field('Mot de passe actuel')).toBeUndefined();
         const input = field('Nouveau mot de passe')!;
         expect(input.type).toBe('password');
         page.querySelector<HTMLInputElement>('.check input')!.click();
@@ -151,7 +151,7 @@ describe('Page Comptes', () => {
         await type('Nouveau mot de passe', 'assez-long');
         await press('Changer');
         const request = api.expectOne('api/v1/user/u3/password');
-        expect([request.request.method, request.request.body]).toEqual(['PUT', { password: 'assez-long', current: undefined }]);
+        expect([request.request.method, request.request.body]).toEqual(['PUT', { password: 'assez-long' }]);
         request.flush({ token: null });
         await wait();
         await answer([CHEF, MEMBRE]);
@@ -159,33 +159,13 @@ describe('Page Comptes', () => {
         expect(localStorage.getItem('token')).toBe(token);
     });
 
-    it("change le sien : l'actuel est demandé, et le jeton neuf remplace l'ancien", async () => {
+    it('le sien se change sur sa propre page', async () => {
         await open('/comptes');
-        await answer([CHEF]);
-        await press('Changer le mot de passe : admin');
-        await type('Nouveau mot de passe', 'assez-long');
-        expect(button('Changer')!.disabled).toBe(true);
-        await type('Mot de passe actuel', 'faux');
-        await press('Changer');
-        api.expectOne('api/v1/user/u1/password')
-            .flush({ message: 'Le mot de passe actuel n’est pas le bon.', status: 403 }, { status: 403, statusText: 'Forbidden' });
-        await wait();
-        expect(text('[role=alert]')).toBe('Le mot de passe actuel n’est pas le bon.');
-        expect(router.url).toBe('/comptes');
-
-        await type('Mot de passe actuel', 'demo');
-        await press('Changer');
-        const fresh = fakeToken({ id: 'u1', isAdmin: true, expiresAt: Date.now() + 3_000_000 });
-        const request = api.expectOne('api/v1/user/u1/password');
-        expect(request.request.body).toEqual({ password: 'assez-long', current: 'demo' });
-        request.flush({ token: fresh });
-        await wait();
-        const list = api.expectOne(ALL);
-        expect(list.request.headers.get('Authorization')).toBe(`Bearer ${fresh}`);
-        list.flush({ users: [CHEF] });
-        await wait();
-        expect(localStorage.getItem('token')).toBe(fresh);
-        expect(sessionStorage.getItem('token')).toBeNull();
+        await answer([CHEF, MEMBRE]);
+        page.querySelector<HTMLElement>('main a[aria-label="Changer le mot de passe : admin"]')!.click();
+        await wait(10);
+        expect(router.url).toBe('/mot-de-passe');
+        api.expectOne('api/v1/user/me').flush(CHEF);
     });
 
     it('supprime un compte après confirmation', async () => {

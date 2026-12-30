@@ -1,4 +1,8 @@
-// En plus des styles de la page Ambiances.
+// En plus des styles de la page Ambiances. Sert aussi à la page Mot de passe.
+.actions a {
+    min-height: 44px;
+}
+
 form {
     max-width: 480px;
     margin-top: 1rem;

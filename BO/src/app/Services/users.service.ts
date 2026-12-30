@@ -16,6 +16,11 @@ export class UsersService {
         return this.httpClient.get<{ users: User[] }>(API_URL + '/user/all').pipe(map(({ users }) => users));
     }
 
+    // Le compte connecté.
+    getMine(): Observable<User> {
+        return this.httpClient.get<User>(API_URL + '/user/me');
+    }
+
     create(user: NewUser): Observable<User> {
         return this.httpClient.post<User>(API_URL + '/user/create', user);
     }
