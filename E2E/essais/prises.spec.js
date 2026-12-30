@@ -13,6 +13,7 @@ test('allumer et éteindre le ventilateur depuis Lumos, sans toucher aux lampes'
     await ventilateur.click();
     await expect(ventilateur).toContainText('En marche');
     expect(await isOn(maison)).toBe(true);
+    await expect(ventilateur).toContainText('À la main, depuis');
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('lumos.png'), fullPage: true });
     await ventilateur.click();
@@ -51,4 +52,20 @@ test('une règle lance le ventilateur au salon trop chaud, l’arrête ensuite, 
     await expect(page.getByText('Allumé : Ventilateur')).toHaveCount(2);
     await expect(page.getByText(/Règle : trop chaud \(Salon, 29 °C\)/).first()).toBeVisible();
     await expect(page.getByText('Au départ').first()).toBeVisible();
+});
+
+test('Lumos dit pourquoi une prise tourne : trop humide, dans quelle pièce et depuis quand', async ({ page, maison }) => {
+    await login(page, 'membre@exemple.test');
+    const deshumidificateur = lamp(page, 'Déshumidificateur');
+    await expect(deshumidificateur).toContainText("À l'arrêt");
+    await expect(deshumidificateur).not.toContainText('depuis');
+    await maison.feels('salle-de-bain', { humidity: 85 });
+    // Dans la démo, une minute passe en une seconde.
+    await expect(deshumidificateur).toContainText(/Trop humide, salle de bain, depuis \d+ min/, { timeout: 15_000 });
+    await expect(deshumidificateur).toHaveAccessibleDescription(/^Trop humide, salle de bain, depuis/);
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('pourquoi.png'), fullPage: true });
+    await maison.feels('salle-de-bain', { humidity: 45 });
+    await expect(deshumidificateur).toContainText("À l'arrêt");
+    await expect(deshumidificateur).not.toContainText('depuis');
 });

@@ -7,12 +7,17 @@
     }
     <ul>
         @for (prise of prises(); track prise.card + '/' + prise.id) {
+            @let why = this.why(prise);
             <li [class.on]="target(prise)" [class.silent]="!prise.isOnline">
                 <button type="button" role="switch" [attr.aria-checked]="target(prise)" [attr.aria-label]="prise.name"
-                    [attr.aria-disabled]="!canOrder(prise)" (click)="toggle(prise)">
+                    [attr.aria-disabled]="!canOrder(prise)"
+                    [attr.aria-describedby]="why ? 'pourquoi-' + prise.card + '-' + prise.id : null" (click)="toggle(prise)">
                     <span class="lamp">
                         <span class="name">{{ prise.name }}</span>
                         <span class="status">{{ status(prise) }}</span>
+                        @if (why) {
+                            <span class="status why" [id]="'pourquoi-' + prise.card + '-' + prise.id">{{ why }}</span>
+                        }
                     </span>
                     <span class="track"></span>
                 </button>

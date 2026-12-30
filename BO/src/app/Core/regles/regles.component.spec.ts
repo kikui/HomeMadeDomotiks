@@ -844,7 +844,7 @@ describe('Page Règles', () => {
         id: 'p1', sensor: { card: 'demo', id: 'cave' }, plug: { card: 'demo', id: 'ventilateur' }, measure: 'temperature', above: 26, isEnabled: true
     };
     const prise = (id: string, name: string, kind: PriseKind): Prise =>
-        ({ card: 'demo', id, name, room: 'Cave', kind, isActive: false, wanted: null, isOnline: true });
+        ({ card: 'demo', id, name, room: 'Cave', kind, isActive: false, wanted: null, isOnline: true, running: null });
     // La cave n'a qu'une température ; le grenier, les deux.
     async function answerAir(air: RegleAir[], prises = [prise('ventilateur', 'Ventilateur', 'fan'), prise('sec', 'Déshumidificateur', 'dehumidifier')], rooms: ReglesRoom[] = []) {
         api.expectOne(URL).flush({ regles: [], rooms, air });

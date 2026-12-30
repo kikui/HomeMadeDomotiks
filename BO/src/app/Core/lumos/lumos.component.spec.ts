@@ -441,7 +441,7 @@ describe('Page Lumos', () => {
         api.expectNone(URL);
     });
 
-    const VENTILATEUR: Prise = { card: 'demo', id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: false, wanted: null, isOnline: true };
+    const VENTILATEUR: Prise = { card: 'demo', id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: false, wanted: null, isOnline: true, running: null };
     async function answerPrises(...prises: Prise[]) {
         api.expectOne(URL).flush({ lumos: [PLAFOND, BANDE], prises });
         await wait(0);
@@ -467,6 +467,28 @@ describe('Page Lumos', () => {
         expect(shown('Ventilateur')).toEqual(['true', 'Démarrage… (Salon)']);
         await answerPrises({ ...VENTILATEUR, isActive: true });
         expect(shown('Ventilateur')).toEqual(['true', 'En marche (Salon)']);
+    });
+
+    it('prises : pourquoi elle tourne et depuis quand, plus rien dès qu’on l’arrête', async () => {
+        const why = () => page.querySelector('.why')?.textContent ?? null;
+        await answerPrises(VENTILATEUR);
+        expect(why()).toBeNull();
+        expect(lamp('Ventilateur').getAttribute('aria-describedby')).toBeNull();
+        await wait(1000);
+        const enMarche: Prise = { ...VENTILATEUR, isActive: true, running: { by: 'rule', measure: 'humidity', room: 'Chambre', isPaused: false, minutes: 40 } };
+        await answerPrises(enMarche);
+        expect(shown('Ventilateur')).toEqual(['true', 'En marche (Salon)']);
+        expect(why()).toBe('Trop humide, chambre, depuis 40 min');
+        // Lu aussi par un lecteur d'écran, avec l'interrupteur.
+        expect(page.querySelector('#' + lamp('Ventilateur').getAttribute('aria-describedby'))!.textContent).toBe(why());
+
+        lamp('Ventilateur').click();
+        await wait(0);
+        expect(why()).toBeNull();
+        api.expectOne('api/v1/prises/demo/ventilateur').flush({ ...enMarche, wanted: { isActive: false } });
+        await wait(1);
+        expect(why()).toBeNull();
+        await answerPrises(VENTILATEUR);
     });
 
     it('prises : hors ligne, rien ne part ; refusé, la page le dit et revient', async () => {

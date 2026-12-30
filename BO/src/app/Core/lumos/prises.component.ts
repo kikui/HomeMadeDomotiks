@@ -5,6 +5,7 @@ import { timeout } from 'rxjs';
 import { Prise } from '../../Models/prise.model';
 import { PriseService } from '../../Services/prise.service';
 import { TIMEOUT_MS } from '../action';
+import { whyText } from './pourquoi';
 
 const keyOf = ({ card, id }: Prise) => `${card}/${id}`;
 
@@ -37,6 +38,11 @@ export class PrisesComponent {
         const target = this.target(prise);
         const state = target !== prise.isActive ? (target ? 'Démarrage…' : 'Arrêt…') : target ? 'En marche' : "À l'arrêt";
         return state + (prise.room ? ` (${prise.room})` : '') + (prise.isOnline ? '' : ', hors ligne');
+    }
+
+    // Rien pendant l'arrêt : la raison d'avant ne vaut plus.
+    why(prise: Prise): string {
+        return prise.running && this.target(prise) ? whyText(prise.running) : '';
     }
 
     canOrder(prise: Prise): boolean {
