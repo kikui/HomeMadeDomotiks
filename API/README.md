@@ -467,7 +467,8 @@ Ce qui se dit :
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? » ;
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
-- demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide »).
+- demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide ») ;
+- demander des nouvelles d'un appareil : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? », « est-ce que l'aspirateur est en panne ? ».
 
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
@@ -507,6 +508,9 @@ demain » ou « mon réveil est à sept heures » ne demandent rien. Les horaire
 « Est-ce que tout va bien ? » et « y a-t-il une alerte ? » lisent les alertes de `GET /alertes` : « Non, 2 alertes. Carte « haut » : ne répond plus depuis 12 h 01 (Applique). Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). » Une carte ou
 un capteur qui se tait depuis moins de dix minutes n'est pas encore une alerte : la réponse le nomme, au lieu de « oui ». Le robot et la serrure sont interrogés à l'instant : « Non, 2 alertes. Serrure : ne répond plus depuis 12 h 01. Robot aspirateur : bloqué depuis 12 h 01 (brosse coincée). » Au-delà de cinq, elle dit combien il en reste. « Tout va bien », sans « est-ce que », ne demande rien, et une pièce dite (« est-ce que tout va bien dans le salon ? ») est refusée : la réponse vaut pour toute la maison.
 
+« Est-ce que le robot est bloqué ? » et « est-ce que la serrure répond ? » interrogent l'appareil à l'instant, sans rien lui commander : « Oui, le robot aspirateur est bloqué depuis 12 h 01 (brosse coincée). Et 1 autre alerte : Serrure : ne répond plus depuis 12 h 01. » S'il ne
+répond pas, on ne sait pas s'il est bloqué, et la réponse le dit. « Le robot est bloqué », sans « est-ce que », ne demande rien. « Est-ce que la serrure est bloquée ? » (verrouillée ou coincée ?) et « est-ce que l'aspirateur marche ? » (répond-il, ou nettoie-t-il ?) sont refusés : la réponse tromperait une fois sur deux.
+
 Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
 l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
 « Je pars » est refusé : « je parle » s'entend pareil.
@@ -529,12 +533,13 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | voix de synthèse, 192 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? ») | 88 % (169) | 12 % (23) | 0 |
 | voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 89 % (171) | 11 % (21) | 0 |
 | voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 94 % (180) | 6 % (12) | 0 |
+| voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 93 % (134) | 7 % (10) | 0 |
 | vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
 | voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 82 % (157) | 15 % (29) | 3 % (6) proposés, 0 réglé |
 | voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 87 % (167) | 12 % (24) | 0,5 % (1) proposé, 0 fait |
 | voix de synthèse, 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir », « rétablis l'aspirateur demain »), proposés | 90 % (173) | 10 % (19) | 0 |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 720 phrases pièges (« éteins la radio », « il était dans le salon », « la porte est fermée », « pas de bonne nuit ») | | 720 | 0 |
+| voix de synthèse, 720 phrases pièges, première mesure (« éteins la radio », « il était dans le salon », « la porte est fermée », « pas de bonne nuit ») | | 720 | 0 |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
@@ -551,6 +556,10 @@ Pour les horaires sautés, « remets bonne nuit ce soir » est la phrase la plus
 
 Pour les alertes, « est-ce que tout va bien ? » a été compris à chaque fois ; « quelles sont les alertes ? » et « est-ce que les lampes répondent ? » sont à redire plus souvent. Les seize phrases de cette ligne ont servi à la mise au point. Les autres
 lignes, remesurées ce jour-là, ont donné de 80 à 96 % de bons ordres pour les voix de synthèse, de 94 à 100 % pour les vraies personnes, et toujours aucun mauvais.
+
+Pour le robot et la serrure, la première écoute a donné 129 bonnes réponses sur 144 ; deux confusions acceptées ensuite (« la série répond », « a-t-il bloqué ») en ont ajouté 5 sur les mêmes sons. « Le robot est-il bloqué ? » et les phrases où « serrure » s'entend autrement
+(« la CGE est en panne ») restent à redire. Leurs dix phrases pièges, dites trois fois, n'ont rien déclenché. Les 720 autres, redites ce jour-là sur des sons neufs, ont montré deux erreurs plus anciennes : « passe une bonne nuit », dont le début s'est perdu, a lancé « Bonne nuit », et « pas d'aspirateur le
+lundi » (entendu « le dit ») a proposé de sauter lundi seulement, à ne pas confirmer. Les autres lignes n'ont pas été remesurées.
 
 Ces chiffres viennent de sons neufs, et bougent de quelques points d'un tirage à l'autre : la ligne des questions a donné 177, 164 puis 169 bonnes réponses. Des sons d'avant ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
 « est-ce que la bande était ») l'éteignait.

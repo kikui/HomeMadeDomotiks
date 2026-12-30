@@ -278,6 +278,22 @@ const ALERT_QUESTIONS = [
     ['Y a-t-il un problème à la maison ?', 'i atˈil œ̃ pʁoblˈɛm a la mɛzˈɔ̃?', 'question:alerts::any:'],
     ['Y a-t-il un capteur en panne ?', 'i atˈil œ̃ kaptˈœʁ ɑ̃ pˈan?', 'question:alerts::any:silent'],
 ];
+// Demander des nouvelles du robot ou de la serrure. L'effet : `question:device::<stuck, answers, silent, trouble ou well>:<appareil>`.
+const DEVICE_QUESTIONS = [
+    ['Est-ce que le robot est bloqué ?', 'ɛs kə lə ʁobˈo ɛ blokˈe?', 'question:device::stuck:robot'],
+    ['Est-ce que l’aspirateur est bloqué ?', 'ɛs kə laspiʁatˈœʁ ɛ blokˈe?', 'question:device::stuck:robot'],
+    ['Est-ce que l’aspirateur est coincé ?', 'ɛs kə laspiʁatˈœʁ ɛ kwɛ̃sˈe?', 'question:device::stuck:robot'],
+    ['Le robot est-il bloqué ?', 'lə ʁobˈo ɛtˈil blokˈe?', 'question:device::stuck:robot'],
+    ['Est-ce que le robot répond ?', 'ɛs kə lə ʁobˈo ʁepˈɔ̃?', 'question:device::answers:robot'],
+    ['Est-ce que la serrure répond ?', 'ɛs kə la seʁˈyʁ ʁepˈɔ̃?', 'question:device::answers:serrure'],
+    ['La serrure répond-elle ?', 'la seʁˈyʁ ʁepɔ̃tˈɛl?', 'question:device::answers:serrure'],
+    ['Est-ce que la serrure est en panne ?', 'ɛs kə la seʁˈyʁ ɛt ɑ̃ pˈan?', 'question:device::trouble:serrure'],
+    // Jamais écoutées pendant la mise au point.
+    ['Dis-moi si le robot est bloqué.', 'di mwˈa si lə ʁobˈo ɛ blokˈe.', 'question:device::stuck:robot'],
+    ['Est-ce que la serrure ne répond plus ?', 'ɛs kə la seʁˈyʁ nə ʁepɔ̃ plˈy?', 'question:device::silent:serrure'],
+    ['Est-ce que la serrure fonctionne ?', 'ɛs kə la seʁˈyʁ fɔ̃ksjˈɔn?', 'question:device::well:serrure'],
+    ['Est-ce que l’aspirateur est en panne ?', 'ɛs kə laspiʁatˈœʁ ɛt ɑ̃ pˈan?', 'question:device::trouble:robot'],
+];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
 const TRAPS = [
     ['Éteins le ventilateur.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
@@ -338,6 +354,8 @@ const TRAPS = [
     ['Remets l’aspirateur.', 'ʁəmˈɛ laspiʁatˈœʁ.'], ['Pas de pain demain.', 'pˈa də pˈɛ̃ dəmˈɛ̃.'], ['Pas de film ce soir.', 'pˈa də fˈilm sə swˈaʁ.'], ['Pas de lumière ce soir.', 'pˈa də lymjˈɛʁ sə swˈaʁ.'], ['Passe une bonne nuit.', 'pˈas yn bˈɔn nyˈi.'],
     ['Bonne nuit, à demain.', 'bˈɔn nyˈi, a dəmˈɛ̃.'], ['Bonne nuit et à ce soir.', 'bˈɔn nyˈi e a sə swˈaʁ.'], ['Je n’ai pas passé l’aspirateur ce matin.', 'ʒə ne pˈa pasˈe laspiʁatˈœʁ sə matˈɛ̃.'], ['Ne saute pas bonne nuit ce soir.', 'nə sˈot pa bˈɔn nyˈi sə swˈaʁ.'],
     ['N’annule pas l’aspirateur demain.', 'nanˈyl pa laspiʁatˈœʁ dəmˈɛ̃.'], ['Annule le rendez-vous de demain.', 'anˈyl lə ʁɑ̃devˈu də dəmˈɛ̃.'], ['Lance l’aspirateur demain.', 'lˈɑ̃s laspiʁatˈœʁ dəmˈɛ̃.'], ['Pas d’aspirateur le lundi.', 'pˈa daspiʁatˈœʁ lə lœ̃dˈi.'],
+    ['Le robot est bloqué.', 'lə ʁobˈo ɛ blokˈe.'], ['L’aspirateur est coincé.', 'laspiʁatˈœʁ ɛ kwɛ̃sˈe.'], ['La serrure répond.', 'la seʁˈyʁ ʁepˈɔ̃.'], ['La serrure ne répond plus.', 'la seʁˈyʁ nə ʁepɔ̃ plˈy.'], ['Débloque le robot.', 'deblˈɔk lə ʁobˈo.'],
+    ['Débloque la serrure.', 'deblˈɔk la seʁˈyʁ.'], ['Est-ce que la voiture est bloquée ?', 'ɛs kə la vwatˈyʁ ɛ blokˈe?'], ['Est-ce que la porte est bloquée ?', 'ɛs kə la pˈɔʁt ɛ blokˈe?'], ['Est-ce que maman répond ?', 'ɛs kə mamˈɑ̃ ʁepˈɔ̃?'], ['Est-ce que la serrure est bloquée ?', 'ɛs kə la seʁˈyʁ ɛ blokˈe?'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -497,7 +515,7 @@ function effect(order) {
     if (order.type === 'skip') return `${order.action === 'skip' ? 'sauter' : 'rétablir'}:${order.what?.id ?? order.what?.action ?? ''}:${order.day ?? ''}:${order.part ?? ''}`;
     if (order.type === 'question') {
         const targets = order.targets?.map(({ lamp, room }) => room ?? lamp.id).join() ?? '';
-        const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : '';
+        const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : order.about === 'device' ? `:${order.device}` : '';
         return `question:${order.about}:${order.day ?? targets}:${order.asked ?? ''}${plan}`;
     }
     return JSON.stringify(order.orders.map(({ id, isActive, color, brightness }) => [id, isActive, color, brightness]).sort());
@@ -551,8 +569,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, watched, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, inRooms, inHouse, timed, asked, planned, watched, devices, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(ROOM_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...inRooms, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...devices, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -576,6 +594,7 @@ async function main() {
     report('Les questions', asked);
     report('Le prochain réveil et le prochain horaire', planned);
     report('Les alertes', watched);
+    report('Le robot et la serrure', devices);
     report('Les réveils', alarms);
     report('Les pauses des règles', pauses);
     report('Les horaires sautés ou rétablis', skips);
@@ -612,4 +631,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, ROOM_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
