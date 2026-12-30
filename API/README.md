@@ -40,7 +40,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /lumos` | compte connecté | lister les lampes (`lumos`), les minuteries en cours (`minuteries`) et les prises (`prises`) |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
 | `PUT /prises/:card/:id` | compte connecté | allumer ou éteindre une prise : `isActive` |
-| `POST /minuteries` | compte connecté | éteindre une lampe ou une pièce au bout d'un temps choisi |
+| `POST /minuteries` | compte connecté | éteindre une lampe, une pièce ou une prise au bout d'un temps choisi |
 | `DELETE /minuteries/:id` | compte connecté | annuler |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
@@ -132,16 +132,19 @@ Refus d'un ordre : `400` valeur invalide ou réglage que la lampe n'a pas, `404`
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/minuteries \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"room":"Salon","minutes":30}'
-# {"id":"…","lamp":null,"room":"Salon","minutesLeft":30}
+# {"id":"…","lamp":null,"room":"Salon","plug":null,"minutesLeft":30}
 ```
 
-- `lamp` (`{"card":"demo","id":"plafond"}`) ou `room` : une lampe, ou toutes celles que les cartes annoncent dans cette pièce à l'heure dite ;
+- `lamp` (`{"card":"demo","id":"plafond"}`), `room` ou `plug` (`{"card":"demo","id":"ventilateur"}`), une seule : une lampe, toutes celles que les cartes annoncent dans cette pièce à l'heure dite, ou une prise. La minuterie d'une pièce ne touche pas à ses prises ;
 - `minutes` : de 1 à 720. `minutesLeft`, relu dans `GET /lumos` : ce qui reste, arrondi au-dessus ; 0 : l'heure est passée, une carte ne répond pas encore.
 
-Une seule par lampe et par pièce : la dernière remplace la précédente. Tout est déjà éteint avant l'heure : elle s'en va, une lampe rallumée ensuite reste
+Une seule par lampe, par pièce et par prise : la dernière remplace la précédente. Tout est déjà éteint avant l'heure : elle s'en va, une lampe rallumée ensuite reste
 donc allumée. Elles sont en base : un redémarrage n'en perd aucune. Carte hors ligne ou API arrêtée à l'heure dite : la lampe s'éteint encore dans les
 10 minutes ; après, elle reste allumée et le journal le dit. Dans la démo, une minute passe en une seconde. Refus : `400` demande mal formée,
-`404` lampe, pièce ou minuterie inconnue, `409` déjà éteint, ou carte hors ligne.
+`404` lampe, pièce, prise ou minuterie inconnue, `409` déjà éteint, ou carte hors ligne.
+
+Une prise est suivie jusqu'à être vraiment arrêtée : si l'ordre se perd avec sa carte, il repart à son retour, toujours dans les dix minutes ; passé ce délai, elle tourne encore et le journal le dit. Arrêtée par sa minuterie, elle
+compte comme arrêtée par quelqu'un : une règle qui la demande encore ne la relance pas avant que la pièce soit redescendue.
 
 ## Ambiances
 
@@ -259,7 +262,7 @@ une prise : elle tourne tant que l'une la demande. Sans mesure depuis 10 minutes
 au départ, même allumées à la main, et les règles se taisent jusqu'au retour. La pause d'une pièce vaut aussi pour ces règles. Tout cela tient à un redémarrage de l'API ; après une coupure de courant, la prise repart si
 le capteur le redemande, jamais d'après une mesure d'avant la panne. Un ordre d'éteindre qui se perd ne change rien : la règle éteindra quand même la prise à la fin. Un ventilateur ne refroidit pas l'air : il peut tourner jusqu'à la fraîcheur du soir. Dans la démo, une minute passe en une seconde. Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
 
-Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni les minuteries, ni la présence simulée n'y touchent ; à la voix, il faut dire son nom. Jamais de chauffage
+Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni la minuterie d'une pièce, ni la présence simulée n'y touchent ; à la voix, il faut dire son nom. Jamais de chauffage
 sur une prise commandée : l'API refuse ce genre d'appareil. Refus d'un ordre : `400` ordre mal formé, `404` prise inconnue, `409` carte hors ligne.
 
 Pour une prise qui tourne, `GET /lumos` dit aussi pourquoi et depuis quand, dans `running` (`null` à l'arrêt ou carte muette) :
@@ -359,7 +362,7 @@ décimales suffisent, c'est environ un kilomètre). La position ne sort jamais d
 ```sh
 curl http://127.0.0.1:7000/api/v1/prevu -H 'Authorization: Bearer …'
 # {"today":"2030-01-15","isAway":false,"events":[
-#   {"kind":"minuterie","day":"2030-01-15","time":"13:30","state":"planned","lamp":{"card":"demo","id":"plafond"},"room":null},
+#   {"kind":"minuterie","day":"2030-01-15","time":"13:30","state":"planned","lamp":{"card":"demo","id":"plafond"},"room":null,"plug":null},
 #   {"kind":"pause","day":"2030-01-15","time":"15:00","state":"planned","room":"Salon"},
 #   {"kind":"horaire","day":"2030-01-15","time":"17:36","state":"planned","id":"…","on":"2030-01-15","action":"ambiance","ambiance":"…","moment":"sunset+15"},
 #   {"kind":"reveil","day":"2030-01-16","time":"06:30","state":"planned","id":"…","on":"2030-01-16","lamp":{"card":"demo","id":"bande"},"brightness":80,"until":"07:00"}]}
@@ -522,7 +525,7 @@ Ce qui se dit :
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
 - une prise, par son nom : « allume le ventilateur », « éteins le déshumidificateur », « mets le ventilateur du salon en marche » ;
-- éteindre plus tard : « éteins le salon dans 30 minutes », « dans une heure et demie, éteins le chevet » ; « annule la minuterie », « annule la minuterie du salon », « annule toutes les minuteries » ;
+- éteindre plus tard : « éteins le salon dans 30 minutes », « dans une heure et demie, éteins le chevet » ; « annule la minuterie », « annule la minuterie du salon », « annule toutes les minuteries » ; une prise aussi : « éteins le ventilateur dans une heure », « arrête le ventilateur dans 20 minutes », « annule la minuterie du ventilateur » ;
 - une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle verrouille aussi la porte si elle le prévoit ;
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
 - le robot : « lance l'aspirateur », « arrête l'aspirateur », « renvoie l'aspirateur à sa base », « fais le ménage » ;
@@ -531,7 +534,7 @@ Ce qui se dit :
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
-- demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? » ;
+- demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? », « dans combien de temps le ventilateur s'arrête ? » ;
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
 - demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide ») ;
 - demander des nouvelles d'un appareil : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? », « est-ce que l'aspirateur est en panne ? » ;
@@ -552,7 +555,7 @@ rien ; « le ventilateur est allumé » non plus.
 « Pourquoi le ventilateur tourne ? » répond ce que dit la page Lumos : « Ventilateur : trop chaud, salon, depuis 40 min. », « à la main » ou « à la voix ». « Est-ce que le ventilateur est allumé ? » dit d'abord oui ou non. À l'arrêt ou carte hors ligne, la réponse le dit.
 Ces questions n'allument ni n'éteignent rien, même mal entendues. Il faut la forme d'une question : « le ventilateur tourne » est refusé, en disant comment le demander.
 
-Un temps choisi ne sert qu'à éteindre une lampe ou une pièce, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
+Un temps choisi ne sert qu'à éteindre une lampe, une pièce ou une prise, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
 par le verbe, ou par la durée puis le verbe : « le salon s'éteint dans dix minutes » ne fait rien, « éteins tout dans dix minutes » demande quoi, « à dix heures » n'est pas une durée.
 Un temps mal entendu (« dans une lame ») n'éteint jamais tout de suite : la phrase est à redire. « Annule la minuterie », s'il y en a plusieurs, demande laquelle.
 
@@ -616,6 +619,7 @@ Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pou
 | voix de synthèse, 192 questions sur les prises (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? »), mesurées à part | 94 % (181) | 6 % (11) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
+| voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
 | voix de synthèse, 216 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? »), mesurées à part | 90 % (195) | 10 % (21) | 0 |
 | dont 60 qui citent aussi les prises en marche (« est-ce que tout est éteint ? », « est-ce qu'il y a quelque chose d'allumé ? ») | 95 % (57) | 5 % (3) | 0 |
 | voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
@@ -643,7 +647,10 @@ Pour les questions sur les prises, une première mesure donnait 166 bonnes répo
 ont redonné 177 ordres de prises sur 192, sans un mauvais, et 456 enregistrements de 38 phrases proches (« le ventilateur tourne », « pourquoi éteindre le déshumidificateur ? », « est-ce que l'humidificateur est allumé ? ») n'ont rien déclenché. Sur 4 870 phrases écrites et bouts
 de phrase de cette mesure, la seule différence avec le code d'avant est une réponse là où il y avait un refus. Les seize phrases de cette ligne ont servi à la mise au point.
 
-Toutes les lignes du tableau, sauf les deux des prises, viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
+Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
+sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.
+
+Toutes les lignes du tableau, sauf celles « mesurées à part », viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
 
 Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : trois fois sur 192, six à la mesure d'avant, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
 proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refusées (« p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).

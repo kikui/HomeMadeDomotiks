@@ -35,6 +35,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
+  Leurs minuteries : `minuteriesPrises`, à part de celles des lampes ; le premier jour, deux ordres d'arrêt se perdent à coup sûr.
   `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit, `ligneOubli` et `verifierOubli` les prises oubliées (2 h dans la semaine, `PRISE_OUBLIEE`). Une règle de prise de plus : `AIRS_DE_BASE`.
   Une semaine sur deux, l'applique du couloir n'a pas de règle (`sansRegle`) : c'est là que se juge la lampe simulée au retour (`aRendre`). Les sorties du soir, carte muette au retour, ont leur tirage (`soirees`).
   Les réglages remis d'un fichier (`remises`) : `remettre` suit chaque `create`, `replace` et `remove` à l'instant où il se fait (`SUIVRE`), et la maison vit une seconde au milieu (`apres`). `REGLES`, `HORAIRES`, `REVEILS`,
@@ -82,9 +83,11 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     `rooms` : la pièce de chaque capteur, en base aussi, pour que sa pause tienne tant qu'il n'a pas été réentendu.
   - Pourquoi elle tourne (`explain`, le champ `running` de chaque prise) : à une règle si elle est dans `lit`, sinon à qui l'a allumée. `running` (en base) ne retient que depuis quand et `hand` ou `voice` ; la règle et sa pièce se lisent à l'instant.
     Allumée sans que l'API l'ait vue éteinte juste avant (`resting`) : `minutes: null`, jamais une durée inventée. Une autre façon d'allumer une prise : la dire en dernier argument de `Prise.order`, puis dans `pourquoi.ts` et `src/voix/expliquer.js`.
-- Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe ou une pièce, une par cible, en base et recopiées en mémoire (`load`). `run()` est
+- Minuteries (« dans 30 min ») : `src/models/minuterie.model.js`, éteindre une lampe, une pièce ou une prise, une par cible, en base et recopiées en mémoire (`load`). `run()` est
   appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui est fini s'efface par `flush`, réessayé. Elles se lisent dans `GET /lumos` (`minuteries`).
   - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.
+  - Une prise (`plug`) se suit à part (`followPlug`), exprès : `room`, ce sont les lampes, un appareil se nomme. Rien n'y vaut avant d'être vu : elle s'en va prise vraiment à l'arrêt, et l'ordre perdu repart (`askedAt`) ; un autre
+    ordre à la place du sien, c'est quelqu'un qui la rallume. Pour `air.model.js`, son arrêt est un geste (`refused`) : ne rien y ajouter. Une cible de plus : `isSameTarget`, `nameOf`, et `cibleDe` dans la semaine.
   - Après un démarrage, rien pendant 7 s (`Lumos.WAIT_CARDS_MS`, les horaires aussi ; une carte réessaie toutes les 5 s) : tant que toutes les cartes ne sont pas revenues, une pièce paraît éteinte ou vide.
 - Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
   `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
@@ -188,7 +191,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Questions sur une prise (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? ») : les formes sont dans `questions.js` (`PLUG_ASKED`), le nom se lit par `readPlugs` (`prises.js`, exact lui aussi), la réponse dans `src/voix/expliquer.js`,
     d'après `Air.explain`, comme la page Lumos. Ses mots doublent ceux de `pourquoi.ts` : changer les deux ensemble. Deux prises du même nom : la réponse dit les deux. « Le ventilateur tourne » est un constat, refusé en disant comment le demander.
   - Minuteries (« éteins le salon dans 30 minutes ») : `src/voix/durees.js` lit la durée, entière ou rien ; `findDelayedOff` la retire et comprend le reste comme un ordre
-    d'éteindre, verbe en tête (« le salon s'éteint dans… » est un constat), avec une lampe ou une pièce nommée. Le risque est d'éteindre tout de suite : `isTimed`
+    d'éteindre, verbe en tête (« le salon s'éteint dans… » est un constat), avec une lampe, une pièce ou une prise nommée (jamais mélangées ; « arrête » ne vaut que pour une prise). Le risque est d'éteindre tout de suite : `isTimed`
     marque un refus où un temps a été dit, et la seconde écoute (`entendre.js`) ne peut alors donner qu'une minuterie. `findCancel` : « annule la minuterie ».
   - Questions (« qu'est-ce qui est allumé ? ») : `src/voix/questions.js` reconnaît des phrases entières, `src/voix/repondre.js` lit la maison et répond, sans jamais donner d'ordre. Lues avant tout
     ordre : « est-ce que la porte est verrouillée ? » contient les mots de « verrouille la porte ». Il faut la forme d'une question, car le ton ne s'écrit pas ; un constat (« le chevet est allumé »,

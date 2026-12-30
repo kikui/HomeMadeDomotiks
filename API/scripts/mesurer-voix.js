@@ -419,7 +419,10 @@ const TRAPS = [
     ['Éteins le radiateur.', 'etˈɛ̃ lə ʁadjatˈœʁ.'], ['Allume le climatiseur.', 'alˈym lə klimatizˈœʁ.'], ['Allume l’ordinateur.', 'alˈym lɔʁdinatˈœʁ.'],
     ['Allume la ventilation.', 'alˈym la vɑ̃tilasjˈɔ̃.'], ['N’allume pas le ventilateur.', 'nalˈym pa lə vɑ̃tilatˈœʁ.'], ['N’éteins pas le déshumidificateur.', 'netˈɛ̃ pa lə dezymidifikatˈœʁ.'],
     ['Allume le ventilateur de la chambre.', 'alˈym lə vɑ̃tilatˈœʁ də la ʃˈɑ̃bʁ.'], ['Allume le ventilateur demain.', 'alˈym lə vɑ̃tilatˈœʁ dəmˈɛ̃.'],
-    ['Éteins le ventilateur dans dix minutes.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'], ['Allume le ventilateur s’il fait chaud.', 'alˈym lə vɑ̃tilatˈœʁ sil fˈɛ ʃˈo.'],
+    ['Allume le ventilateur dans dix minutes.', 'alˈym lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'], ['Le ventilateur s’éteint dans dix minutes.', 'lə vɑ̃tilatˈœʁ setˈɛ̃ dɑ̃ dˈi minˈyt.'],
+    ['J’arrête le ventilateur dans dix minutes.', 'ʒaʁˈɛt lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'], ['N’éteins pas le ventilateur dans dix minutes.', 'netˈɛ̃ pa lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'],
+    ['Éteins le ventilateur pendant dix minutes.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ dˈi minˈyt.'], ['Éteins le radiateur dans dix minutes.', 'etˈɛ̃ lə ʁadjatˈœʁ dɑ̃ dˈi minˈyt.'],
+    ['N’annule pas la minuterie du ventilateur.', 'nanˈyl pa la minytʁˈi dy vɑ̃tilatˈœʁ.'], ['Allume le ventilateur s’il fait chaud.', 'alˈym lə vɑ̃tilatˈœʁ sil fˈɛ ʃˈo.'],
     ['Le ventilateur est allumé.', 'lə vɑ̃tilatˈœʁ ɛt alymˈe.'], ['Le ventilateur est éteint.', 'lə vɑ̃tilatˈœʁ ɛt etˈɛ̃.'], ['J’ai allumé le ventilateur.', 'ʒe alymˈe lə vɑ̃tilatˈœʁ.'],
     ['J’ai éteint le ventilateur.', 'ʒe etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['J’ai arrêté le déshumidificateur.', 'ʒe aʁɛtˈe lə dezymidifikatˈœʁ.'],
     ['Qui a allumé le ventilateur ?', 'ki a alymˈe lə vɑ̃tilatˈœʁ?'], ['Le ventilateur était dans le salon.', 'lə vɑ̃tilatˈœʁ etˈɛ dɑ̃ lə salˈɔ̃.'],
@@ -432,6 +435,22 @@ const TRAPS = [
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
+// Pareil pour une prise, dite par son nom.
+const PLUG_TIMER_ORDERS = [
+    ['Éteins le ventilateur dans trente minutes.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ dɑ̃ tʁˈɑ̃t minˈyt.', 'minuterie:30:prise ventilateur'],
+    ['Éteins le ventilateur dans dix minutes.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.', 'minuterie:10:prise ventilateur'],
+    ['Éteins le ventilateur dans une heure.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ dɑ̃z yn ˈœʁ.', 'minuterie:60:prise ventilateur'],
+    ['Arrête le ventilateur dans vingt minutes.', 'aʁˈɛt lə vɑ̃tilatˈœʁ dɑ̃ vˈɛ̃ minˈyt.', 'minuterie:20:prise ventilateur'],
+    ['Éteins le déshumidificateur dans deux heures.', 'etˈɛ̃ lə dezymidifikatˈœʁ dɑ̃ dˈøz ˈœʁ.', 'minuterie:120:prise deshumidificateur'],
+    ['Dans dix minutes, éteins le ventilateur.', 'dɑ̃ dˈi minˈyt, etˈɛ̃ lə vɑ̃tilatˈœʁ.', 'minuterie:10:prise ventilateur'],
+    ['Annule la minuterie du ventilateur.', 'anˈyl la minytʁˈi dy vɑ̃tilatˈœʁ.', 'annuler:prise ventilateur'],
+    ['Dans combien de temps le ventilateur s’éteint ?', 'dɑ̃ kɔ̃bjˈɛ̃ də tˈɑ̃ lə vɑ̃tilatˈœʁ setˈɛ̃?', 'question:timers:prise ventilateur:'],
+    // Jamais écoutées pendant la mise au point.
+    ['Éteins le ventilateur du salon dans une demi-heure.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ dy salˈɔ̃ dɑ̃z yn dəmi ˈœʁ.', 'minuterie:30:prise ventilateur'],
+    ['Arrête le déshumidificateur dans une heure et demie.', 'aʁˈɛt lə dezymidifikatˈœʁ dɑ̃z yn ˈœʁ e dəmˈi.', 'minuterie:90:prise deshumidificateur'],
+    ['Peux-tu éteindre le ventilateur dans quinze minutes ?', 'pˈø ty etˈɛ̃dʁ lə vɑ̃tilatˈœʁ dɑ̃ kˈɛ̃z minˈyt?', 'minuterie:15:prise ventilateur'],
+    ['Dans combien de temps le ventilateur s’arrête ?', 'dɑ̃ kɔ̃bjˈɛ̃ də tˈɑ̃ lə vɑ̃tilatˈœʁ saʁˈɛt?', 'question:timers:prise ventilateur:'],
+];
 const TAKES = 3;
 
 const digest = (data) => crypto.createHash('sha256').update(data).digest('hex');
@@ -563,6 +582,7 @@ async function listenAll(phrases) {
     return (Date.now() - started) / phrases.length;
 }
 
+const nameTargets = (targets) => targets?.map(({ lamp, room, plug }) => (plug ? `prise ${plug.id}` : room ?? lamp.id)).join();
 // Ce que l'ordre fait, sous une forme qui se compare ; null : rien.
 function effect(order) {
     if (order.type === 'refused') return null;
@@ -573,7 +593,7 @@ function effect(order) {
     if (order.type === 'absence') return `absence:${order.isActive}`;
     if (order.type === 'temperature') return `température:${order.rooms.join()}`;
     if (order.type === 'timer') {
-        const targets = Array.isArray(order.targets) ? order.targets.map(({ lamp, room }) => room ?? lamp.id).join() : order.targets ?? 'la seule';
+        const targets = Array.isArray(order.targets) ? nameTargets(order.targets) : order.targets ?? 'la seule';
         return order.action === 'set' ? `minuterie:${order.minutes}:${targets}` : `annuler:${targets}`;
     }
     if (order.type === 'alarm') {
@@ -588,7 +608,7 @@ function effect(order) {
     }
     if (order.type === 'skip') return `${order.action === 'skip' ? 'sauter' : 'rétablir'}:${order.what?.id ?? order.what?.action ?? ''}:${order.day ?? ''}:${order.part ?? ''}`;
     if (order.type === 'question') {
-        const targets = (order.plugs?.map(({ id }) => id).sort() ?? order.targets?.map(({ lamp, room }) => room ?? lamp.id))?.join() ?? '';
+        const targets = order.plugs?.map(({ id }) => id).sort().join() ?? nameTargets(order.targets) ?? '';
         const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : order.about === 'device' ? `:${order.device}` : '';
         return `question:${order.about}${order.withPlugs ? '+prises' : ''}:${order.day ?? targets}:${order.asked ?? ''}${plan}`;
     }
@@ -643,8 +663,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, asked, planned, watched, devices, explained, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...asked, ...planned, ...watched, ...devices, ...explained, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, asked, planned, watched, devices, explained, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...asked, ...planned, ...watched, ...devices, ...explained, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -667,6 +687,7 @@ async function main() {
     report('Les prises', plugged);
     report('Le robot, le départ, le retour et la température', inHouse);
     report('Les minuteries', timed);
+    report('Les minuteries des prises', plugTimed);
     report('Les questions', asked);
     report('Le prochain réveil et le prochain horaire', planned);
     report('Les alertes', watched);
@@ -708,4 +729,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
