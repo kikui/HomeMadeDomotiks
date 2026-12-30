@@ -216,6 +216,11 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     un compte simple n'ouvre pas (l'administrateur automatique pourrait sinon créer un compte, lui apprendre sa voix et son téléphone).
   - Avant que l'administrateur ait enregistré son téléphone, le premier venu peut le faire à sa place : l'enregistrer dès la mise en service.
   - L'adresse de l'application est retenue à l'enregistrement (`origin`), rien à configurer. En changer (nom, port) : réenregistrer le téléphone.
+- Réglages dans un fichier : `src/models/reglages.model.js` (`/reglages`, administrateur). Chaque champ y est nommé (`fields`), exprès : rien d'un compte, d'un téléphone, d'une voix ni la position ne doit pouvoir y entrer.
+  `plan` vérifie tout le fichier avec le `read` de chaque modèle, puis compare ; `applyAll` n'écrit qu'après, par `create`, `replace` et `remove`, pour que tout ce qui dépend d'eux suive. Horaires : le nom de l'ambiance, pas son identifiant.
+  - Un réglage de plus dans un modèle : l'ajouter à `fields`, sinon il se perd en silence. Une sorte de réglage de plus : `LISTS` (`read` et `MAX` exportés par le modèle), `findCurrent`, `applyAll`, `Part` et
+    `changements.ts` côté back-office ; l'accepter absente du fichier, sinon ceux d'avant seraient refusés. `test/reglages.test.js` : `meubler()` en pose un de chaque sorte.
+  - Sa route est montée avant `express.json()` dans `app.js` : 1 Mo permis, lu une fois l'administrateur reconnu.
 - Un refus prévu se lève avec `helpers/fail.js` (`err.status` en 4xx), en français : la page Ambiances montre ce message tel quel ; `src/app.js` cache le message des 5xx et les écrit au journal.
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
 - `test/minuteries.test.js` : minuteries, avec une base ; l'heure est simulée, `passer(durée)` fait échanger les cartes et appelle `Minuterie.run()`.
@@ -232,6 +237,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `test/reveils.test.js` : réveils, avec une base ; l'heure est simulée, `jusqua('06:45')` y va par pas de 20 secondes et rend les intensités traversées.
 - `test/prevu.test.js` : ce qui est prévu, avec une base ; l'heure est simulée.
 - `test/soleil.test.js` : le calcul (heures publiées de quatre villes et de Paris), les plages et la route, sans base. Un autre fuseau y demande un autre processus.
+- `test/reglages.test.js` : réglages dans un fichier, avec une base ; `vider()` donne une base neuve, comptes gardés.
 - `test/journal.test.js` : journal, avec une base, une carte, une serrure, une oreille et un téléphone simulés ; `lignes()` rend tout ce qui est noté.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
 - `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies) ; `figer(t)` fige l'heure et rend `avancer(durée)`, qui appelle `Porte.run()`.
@@ -275,6 +281,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/infoServer/` : le modèle d'une page qui se relit seule (toutes les 30 s) et garde ses derniers chiffres en panne. Son
   test simule l'horloge : `whenStable()` attend la fin des appels HTTP, donc répondre à l'appel avant de l'attendre.
 - `Core/comptes/` : pour un administrateur (`adminGuard`), ouverte depuis Infos : ni onglet, ni place dans l'en-tête. Reprend la feuille de style des ambiances, comme `Core/regles/`.
+- `Core/reglages/` : pour un administrateur, ouverte depuis Infos ; garder les réglages dans un fichier, en remettre un après l'aperçu de l'API (`changements.ts` l'écrit en français). `previous` : les réglages d'avant, oubliés en quittant la page.
 - `Core/mot-de-passe/` : chacun y change le sien, compte simple compris ; ouverte depuis Infos et Comptes. L'API rend un jeton neuf, gardé là où
   était l'ancien (`replaceToken`). Reprend les feuilles de style des ambiances et des comptes.
 - `Core/lumos/` : les lampes, par pièce (majuscules ou non ; celles sans pièce à la fin), relues chaque seconde sauf page cachée.
