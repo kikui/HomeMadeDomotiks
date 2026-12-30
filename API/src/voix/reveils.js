@@ -13,14 +13,16 @@ const NOUN = 'reveil(?:es?|s)?';
 const WAKE = 'reveil(?:es?|e[rz]|s)?';
 // Tel qu'il s'entend : « éveille-moi », « veille-moi », « réveille-moire », « annule leur réveil », « arrête lui réveille ». Une erreur se lit
 // dans la réponse, à confirmer.
-const WAKE_ME = `(?:(?:${WAKE}|r?evile?|eveile?|veile) (?:moi|nous)|${WAKE} moire)`;
+const WAKE_ME = `(?:(?:${WAKE}|r?evile?|eveile?|veile) (?:moi|nous)|${WAKE} moi(?:s|re))`;
 const THE = '(?:de )?(?:le|leur|lui|mon|ce|notre)';
 const MISHEARD = [[/\bmoi(re)? le dit a\b/, 'moi lundi a'], [/\ba cete heures?\b/, 'a sept heures']];
 // Poli, « me réveiller » demande ; seul, ce peut être la fin de « je dois me réveiller à 7 heures ».
 const ASK = '(?:(?:est ce que )?(?:tu peux|vous pouvez)|(?:peux|veux|pourais) tu|(?:pouvez|pouriez) vous|je (?:veux|voudrais) que tu)';
-const PUT = '(?:mets?|mais|metez|metre|regle[rsz]?|programe[rsz]?|ajoute[rsz]?)';
+// On dit aussi « une alarme ». La couper demande alors un jour : « annule l'alarme » peut parler d'une autre.
+const NEW = `(?:(?:le|mon|un|notre) ${NOUN}|(?:l|une|mon|cete) alarme)`;
+const PUT = '(?:mets?|mais|metez|metre|regle[rsz]?|programe[rsz]?|ajoute[rsz]?|cre[rz]?)';
 
-const SET_HEAD = `${BEFORE}(?:${WAKE_ME}|${ASK} (?:me|nous) ${WAKE}|${PUT} (?:le|mon|un|notre) ${NOUN})`;
+const SET_HEAD = `${BEFORE}(?:${WAKE_ME}|${ASK} (?:me|nous) ${WAKE}|(?:${PUT}|je (?:veux|voudrais)) ${NEW})`;
 const SET = whole(SET_HEAD, `(?: (?:(?:de|pour) )?(?<before>${DAY}))? (?:a|pour|sur|la) (?<time>.+?)(?: (?<after>${DAY}))?(?: (?:avec|dans|sur) (?<place>.+?))?`, AFTER);
 const SET_START = new RegExp(`^${SET_HEAD}(?: |$)`);
 const REPEATED = new RegExp(`\\b(?:tou(?:s|tes)|chaque|en semaine|week end|les? (?:${DAYS.join('|')})s?)\\b`);
@@ -28,7 +30,7 @@ const REPEATED = new RegExp(`\\b(?:tou(?:s|tes)|chaque|en semaine|week end|les? 
 const ON_DAY = `(?:(?:de|du|pour) )?(?<day>${DAY})`;
 const NO_ALARM = `${BEFORE}(?:pas d[eu] ${NOUN}|(?:ne )?(?:me|nous) ${WAKE} pas)`;
 const NONE = whole(NO_ALARM, `(?: ${ON_DAY})?`, AFTER);
-const CANCEL = whole(BEFORE, `(?:(?:anule|suprime|enleve|retire|coupe|desactive)[rsz]?|anul?|a nul?) (?:(?:${THE}|de) ${NOUN}(?: ${ON_DAY})?|(?:les|mes|nos) ${NOUN} ${ON_DAY.replace('<day>', '<all>')})`, AFTER);
+const CANCEL = whole(BEFORE, `(?:(?:anule|suprime|enleve|retire|coupe|desactive)[rsz]?|anul?|a nul?) (?:(?:${THE}|de) ${NOUN}(?: ${ON_DAY})?|(?:(?:les|mes|nos) (?:${NOUN}|alarmes?)|(?:l|mon) alarme) ${ON_DAY.replace('<day>', '<all>')})`, AFTER);
 const STOP = whole(BEFORE, `(?:(?:arete|stope?)[rsz]?|etein(?:s|t|dre)?|eteignez) ${THE} ${NOUN}(?: ${ON_DAY})?`, AFTER);
 
 const EXAMPLE = '« réveille-moi à 7 heures » ou « réveille-moi demain à 6 heures 30 »';
@@ -134,5 +136,5 @@ exports.findAlarm = function (text, readTargets, { hasNamesake = false } = {}) {
 };
 
 // On a parlé d'un réveil, peut-être mal entendu : la seconde écoute ne peut alors donner que cela ; après un « pas », que l'annuler.
-exports.soundsAlarm = (words) => words.some((word) => /^reveil/.test(word));
+exports.soundsAlarm = (words) => words.some((word) => /^(reveil|alarmes?$)/.test(word));
 exports.soundsNoAlarm = (words) => exports.soundsAlarm(words) && words.some((word) => ['pas', 'ne', 'n'].includes(word));

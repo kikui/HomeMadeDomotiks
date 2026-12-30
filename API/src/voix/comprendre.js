@@ -101,8 +101,8 @@ const OPEN = /^(ouvr(e|es|ir|ez)|deverouil(e|es|er|ez))$/;
 const LOCK = /^(ferm(e|es|er|ez)|verouil(e|es|er|ez))$/;
 
 // « Déverrouille » s'entend « je verrouille » ou « des verrouille » : le contraire de ce qui est dit, donc rien.
-// « J'ai verrouillé la porte » : c'est fait.
-const HALF_UNLOCK = list('je de des ai');
+// « J'ai verrouillé la porte » : c'est fait ; « j'ai fermé » s'entend aussi « et fermez ».
+const HALF_UNLOCK = list('je de des ai et');
 
 function findDoor(words) {
     if (words.some((word, i) => LOCK.test(word) && HALF_UNLOCK.has(words[i - 1]))) return null;
@@ -378,7 +378,11 @@ exports.understand = function (said, house) {
     const question = isAmbiance ? null : findQuestion(text, readPlace);
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake })) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
-    if (order.type !== 'refused') return order;
+    if (order.type !== 'refused') {
+        // « Est-ce que la bande était… » : une question coupée, pas « éteins la bande ».
+        const isAnswer = isAmbiance || order.type === 'question' || order.type === 'temperature';
+        return isAnswer || !soundsAsked(words) ? order : { ...refuse('Je n’ai pas compris la question.'), isAsked: true };
+    }
     return { ...order, ...(soundsTimed(words) && { isTimed: true }), ...(soundsAsked(words) && { isAsked: true }),
         ...(soundsAlarm(words) && { isAlarm: true }), ...(soundsNoAlarm(words) && { isNoAlarm: true }) };
 };

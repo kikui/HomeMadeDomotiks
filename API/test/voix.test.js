@@ -545,7 +545,7 @@ test('demander combien de temps il reste à une minuterie', () => {
 test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien', () => {
     for (const phrase of [
         // Des constats : ni une question, ni surtout un ordre.
-        'la porte est fermée', 'la porte est verrouillée', 'la porte est déverrouillée', 'la porte fermée', 'porte fermée', 'j’ai fermé la porte', 'j’ai verrouillé la porte', 'que la porte est verrouillée', 'est-ce que la porte verrouillée',
+        'la porte est fermée', 'la porte est verrouillée', 'la porte est déverrouillée', 'la porte fermée', 'porte fermée', 'j’ai fermé la porte', 'j’ai verrouillé la porte', 'et fermez la porte', 'que la porte est verrouillée', 'est-ce que la porte verrouillée',
         'le chevet est allumé', 'le chevet allumé', 'que le chevet est allumé', 'la lampe de chevet est éteinte', 'la bande éteinte', 'les lumières sont allumées', 'les lumières sont éteintes', 'tout est éteint', 'tout est allumé', 'j’ai éteint le chevet', 'j’éteins le chevet', 'il a éteint le chevet', 'j’ai tout éteint',
         'ce qui est allumé', 'si la porte est fermée', 'si le chevet est allumé', 'il reste dix minutes', 'la minuterie du salon', 'il y a de la lumière',
         // Autre chose que cette maison.
@@ -553,7 +553,7 @@ test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien'
         'est-ce que la porte du garage est fermée', 'est-ce que la fenêtre est ouverte', 'est-ce que le garage est fermé', 'est-ce que la banque est ouverte', 'est-ce que la chambre est fermée', 'quelle porte est ouverte',
         'combien de temps il reste avant le film', 'combien de temps il reste à vivre', 'combien de temps reste-t-il avant mon réveil', 'combien de temps dure le film', 'combien il reste de lait', 'dans combien de temps le train part', 'dans combien de temps le four s’éteint', 'où en est le film', 'quand est-ce qu’on mange',
         // Demain, un refus, deux choses à la fois.
-        'est-ce que le chevet sera allumé demain', 'est-ce que le chevet n’est pas allumé', 'est-ce que le chevet est allumé et éteins le salon', 'est-ce que la porte est fermée et éteins tout', 'qu’est-ce qui est allumé éteins tout', 'est-ce que le chevet est', 'est-ce que la porte est', 'est-ce que', 'est-ce que le est allumé',
+        'est-ce que le chevet sera allumé demain', 'est-ce que le chevet n’est pas allumé', 'est-ce que le chevet est allumé et éteins le salon', 'est-ce que la porte est fermée et éteins tout', 'qu’est-ce qui est allumé éteins tout', 'est-ce que le chevet est', 'est-ce que la bande était', 'est-ce que tout était', 'est-ce que le salon allumé', 'est-ce que la porte est', 'est-ce que', 'est-ce que le est allumé',
     ]) assert.equal(demander(phrase), null, phrase);
     // Demander un ordre poliment en reste un.
     assert.deepEqual(comprendre('Est-ce que tu peux allumer le chevet ?', CAPTEURS), allumer('chevet'));
@@ -597,6 +597,7 @@ test('régler un réveil à la voix : l’heure, le jour, la lampe', () => {
         ['Réveille-moi à 7 heures.', '07:00'], ['Réveille-moi à sept heures', '07:00'], ['Réveille-moi à cette heures', '07:00'], ['Éveille-moi le dit à neuf heures', '09:00 lundi'], ['Veille-moi à six heures', '06:00'], ['Réveille-moi la six heures', '06:00'], ['Réveille-moire à sept heures', '07:00'], ['réveil moi à sept heures', '07:00'], ['réveillez-moi à sept heures, s’il vous plaît', '07:00'], ['Réveille-nous à huit heures', '08:00'],
         ['Peux-tu me réveiller à sept heures ?', '07:00'], ['est-ce que tu peux me réveiller à sept heures', '07:00'], ['je voudrais que tu me réveilles à sept heures', '07:00'],
         ['Mets le réveil à six heures', '06:00'], ['règle mon réveil sur six heures', '06:00'], ['mets un réveil pour six heures demain', '06:00 demain'], ['mets le réveil de demain à six heures', '06:00 demain'],
+        ['Régler une alarme pour six heures du matin', '06:00'], ['mets une alarme demain à huit heures', '08:00 demain'], ['je voudrais un réveil à sept heures demain matin', '07:00 demain'], ['programmer un réveil pour dix heures du matin', '10:00'], ['Réveille mois demain matin à dix heures', '10:00 demain'],
         ['réveille-moi à 7h30', '07:30'], ['réveille-moi à sept heures trente', '07:30'], ['réveille-moi à sept heures et demie', '07:30'], ['réveille-moi à sept heures et quart', '07:15'], ['réveille-moi à sept heures moins le quart', '06:45'],
         ['réveille-moi à sept heures moins dix', '06:50'], ['réveille-moi à six heures quarante-cinq', '06:45'], ['réveille-moi à six trente', '06:30'], ['réveille-moi à une heure', '01:00'], ['réveille-moi à vingt et une heures', '21:00'],
         ['réveille-moi à midi', '12:00'], ['réveille-moi à minuit et demi', '00:30'], ['réveille-moi à neuf heures du matin', '09:00'], ['réveille-moi à neuf heures du soir', '21:00'], ['réveille-moi à trois heures de l’après-midi', '15:00'],
@@ -610,7 +611,7 @@ test('couper un réveil à la voix : un jour, le prochain, ou celui qui monte', 
     for (const [phrase, attendu] of [
         ['Pas de réveil demain.', 'annule demain'], ['pas de réveil demain matin s’il te plaît', 'annule demain'], ['pas de réveil samedi', 'annule samedi'], ['pas de réveil pour lundi', 'annule lundi'], ['pas de réveil après-demain', 'annule après-demain'],
         ['Ne me réveille pas demain', 'annule demain'], ['Pas du réveil demain', 'annule demain'], ['Annule leur réveil de demain', 'annule demain'], ['À nul de réveil de demain', 'annule demain'], ['Arrête lui réveille', 'arrête'], ['me réveille pas dimanche', 'annule dimanche'],
-        ['Annule le réveil', 'annule le prochain'], ['coupe mon réveil', 'annule le prochain'], ['peux-tu désactiver le réveil', 'annule le prochain'], ['annule le réveil de demain', 'annule demain'], ['annule les réveils de demain', 'annule demain'], ['supprime le réveil de lundi', 'annule lundi'],
+        ['Annule le réveil', 'annule le prochain'], ['coupe mon réveil', 'annule le prochain'], ['peux-tu désactiver le réveil', 'annule le prochain'], ['annule le réveil de demain', 'annule demain'], ['annule les réveils de demain', 'annule demain'], ['supprime le réveil de lundi', 'annule lundi'], ['annuler l’alarme pour demain', 'annule demain'],
         ['Arrête le réveil', 'arrête'], ['éteins le réveil', 'arrête'], ['stop le réveil', 'arrête'], ['arrête le réveil de demain', 'annule demain'],
     ]) assert.equal(reveiller(phrase), attendu, phrase);
 });
@@ -629,7 +630,7 @@ test('un réveil dont on parle, une heure ou un jour pas sûrs : rien n’est r�
         // Une lampe ou une pièce inconnue, ou toutes.
         'réveille-moi à sept heures avec la radio', 'réveille-moi à sept heures dans la cuisine', 'réveille-moi à sept heures avec toutes les lumières', 'réveille-moi à sept heures et éteins tout',
         // Couper : quel jour ?
-        'pas de réveil', 'ne me réveille pas', 'ne me réveille pas à sept heures', 'pas de réveil demain à sept heures', 'pas de réveil sauf demain', 'annule les réveils', 'n’annule pas le réveil', 'n’arrête pas le réveil', 'annule le réveil et allume tout', 'coupe', 'pas de révision demain', 'pas de pain demain', 'annule le rendez-vous de demain',
+        'pas de réveil', 'ne me réveille pas', 'ne me réveille pas à sept heures', 'pas de réveil demain à sept heures', 'pas de réveil sauf demain', 'annule les réveils', 'n’annule pas le réveil', 'n’arrête pas le réveil', 'annule le réveil et allume tout', 'coupe', 'annule l’alarme', 'arrête l’alarme', 'mets l’alarme', 'je veux un réveil', 'pas de révision demain', 'pas de pain demain', 'annule le rendez-vous de demain',
     ]) assert.equal(reveiller(phrase), null, phrase);
     assert.match(understand('réveille-moi tous les jours à sept heures', CAPTEURS).reason, /page Règles/);
     assert.match(understand('réveille-moi à guitare', CAPTEURS).reason, /l’heure/);
