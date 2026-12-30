@@ -12,9 +12,12 @@
             </label>
             <label>
                 <span>Allumer</span>
-                <select #lamp (change)="change({ lamp: lamp.value })">
+                <select #target (change)="change({ target: target.value })">
+                    @for (choice of lampRoomChoices(); track choice.key) {
+                        <option [value]="choice.key" [selected]="choice.key === draft.target">{{ choice.name }}</option>
+                    }
                     @for (choice of lampChoices(); track choice.key) {
-                        <option [value]="choice.key" [selected]="choice.key === draft.lamp">{{ choice.name }}</option>
+                        <option [value]="choice.key" [selected]="choice.key === draft.target">{{ choice.name }}</option>
                     }
                 </select>
             </label>
@@ -36,7 +39,7 @@
                 <app-moment label="À" [time]="draft.to" [fixed]="evening.to" [soleil]="soleil()" (changed)="change({ to: $event })" />
             }
             <p class="hint">Une lampe déjà allumée à la main n'est jamais éteinte par une règle.</p>
-            @if (!draft.sensor || !draft.lamp) {
+            @if (!draft.sensor || !draft.target) {
                 <p class="offline">Il faut au moins un capteur de présence et une lampe : aucune carte n'en a annoncé à l'API.</p>
             }
             @if (error(); as message) {
@@ -126,7 +129,7 @@
                 }
             </ul>
             @if (regles.length === 0) {
-                <p>Aucune règle. Une règle allume une lampe quand quelqu'un entre dans une pièce.</p>
+                <p>Aucune règle. Une règle allume une lampe, ou toute une pièce, quand quelqu'un entre.</p>
             }
             <button class="new" matButton="outlined" type="button" (click)="create()">Nouvelle règle</button>
             <h2 class="part">Horaires</h2>

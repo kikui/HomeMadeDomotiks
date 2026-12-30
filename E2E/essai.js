@@ -29,10 +29,13 @@ class Maison {
     }
 
     // Ce que dira la prochaine phrase au micro, et qui la dit : « admin » ou « inconnu ».
-    async hears(text, voice = 'admin') {
-        const ready = this.#next();
-        this.#child.send({ heard: { text, voice } });
-        await ready;
+    hears(text, voice = 'admin') {
+        return this.#tell({ heard: { text, voice } });
+    }
+
+    // Quelqu'un entre dans la pièce de ce capteur (« salon »), ou en sort.
+    walks(sensor) {
+        return this.#tell({ walk: sensor });
     }
 
     // L'état tel que l'API le donne, sans passer par la page.
@@ -45,6 +48,12 @@ class Maison {
     // { plafond: true, … } : l'état réel, annoncé par la carte.
     async lamps() {
         return Object.fromEntries((await this.read('lumos')).lumos.map(({ id, isActive }) => [id, isActive]));
+    }
+
+    async #tell(message) {
+        const ready = this.#next();
+        this.#child.send(message);
+        await ready;
     }
 
     #next() {

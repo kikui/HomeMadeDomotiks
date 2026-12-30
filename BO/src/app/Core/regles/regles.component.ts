@@ -24,6 +24,8 @@ const REFRESH_MS = 5000;
 // Le temps qu'une carte en ligne éteigne ses lampes et le confirme.
 const SETTLE_MS = 2000;
 const DELAYS = [1, 2, 5, 10, 15, 30, 60];
+// Devant le nom d'une pièce, là où l'on choisit aussi une lampe : jamais dans un « carte/id ».
+const ROOM = 'room:';
 const EVENING = { from: '18:00', to: '08:00' };
 
 interface Choice {
@@ -31,12 +33,12 @@ interface Choice {
     name: string;
 }
 
-// Le formulaire : sensor et lamp sont des « carte/id », vides tant que rien n'est choisi.
+// Le formulaire : sensor est un « carte/id », target aussi ou « room:Salon », vides tant que rien n'est choisi.
 interface Draft {
     // null : une nouvelle règle.
     id: string | null;
     sensor: string;
-    lamp: string;
+    target: string;
     offAfterMinutes: number | null;
     hasHours: boolean;
     from: string;
@@ -49,6 +51,9 @@ const toTarget = (key: string): Target => {
     const [card, id] = key.split('/');
     return { card, id };
 };
+
+// Deux cartes peuvent écrire « Salon » et « salon ».
+const isSameRoom = (a: string, b: string) => a.toLocaleLowerCase('fr') === b.toLocaleLowerCase('fr');
 
 const dateText = (iso: string) => {
     const date = new Date(iso);
@@ -100,20 +105,31 @@ export class ReglesComponent {
     // Seules les pièces qui détectent une présence peuvent déclencher une règle.
     readonly rooms = signal<Choice[]>([]);
     readonly lamps = signal<Choice[]>([]);
+    // Les pièces où les cartes annoncent des lampes.
+    readonly lampRooms = signal<string[]>([]);
     readonly failed = signal(false);
     readonly draft = signal<Draft | null>(null);
     readonly confirmingRemoval = signal(false);
 
     // Les choix du formulaire, avec ce que la règle prévoit déjà : une carte débranchée ne la change pas.
     readonly roomChoices = computed(() => this.withCurrent(this.rooms(), this.draft()?.sensor));
-    readonly lampChoices = computed(() => this.withCurrent(this.lamps(), this.draft()?.lamp));
+    readonly lampChoices = computed(() => {
+        const target = this.draft()?.target;
+        return this.withCurrent(this.lamps(), target?.startsWith(ROOM) ? '' : target);
+    });
+    readonly lampRoomChoices = computed(() => {
+        const target = this.draft()?.target ?? '';
+        const keys = this.lampRooms().map(room => ROOM + room);
+        return (target.startsWith(ROOM) && !keys.includes(target) ? [...keys, target] : keys)
+            .map(key => ({ key, name: `Toute la pièce : ${key.slice(ROOM.length)}` }));
+    });
     readonly delays = computed(() => {
         const current = this.draft()?.offAfterMinutes;
         return current && !DELAYS.includes(current) ? [...DELAYS, current].sort((a, b) => a - b) : DELAYS;
     });
     readonly canSave = computed(() => {
         const draft = this.draft();
-        return !!draft && !!draft.sensor && !!draft.lamp && !this.busy()
+        return !!draft && !!draft.sensor && !!draft.target && !this.busy()
             && (!draft.hasHours || (!!draft.from && !!draft.to && draft.from !== draft.to));
     });
 
@@ -147,6 +163,9 @@ export class ReglesComponent {
             this.rooms.set(toChoices(capteurs.filter(({ measures }) => measures.presence !== undefined)
                 .map(({ card, id, room }) => ({ card, id, name: room }))));
             this.lamps.set(toChoices(lamps));
+            this.lampRooms.set(lamps.map(({ room }) => room).filter(room => room !== null)
+                .filter((room, i, all) => all.findIndex(other => isSameRoom(other, room)) === i)
+                .sort((a, b) => a.localeCompare(b, 'fr')));
             this.failed.set(false);
         });
     }
@@ -173,13 +192,20 @@ export class ReglesComponent {
         return stillOn.map(({ name }) => name).join(', ');
     }
 
-    title({ sensor, lamp }: Regle): string {
-        return `${this.nameOf(this.rooms(), keyOf(sensor))} → ${this.nameOf(this.lamps(), keyOf(lamp))}`;
+    title({ sensor, lamp, room }: Regle): string {
+        const entered = this.nameOf(this.rooms(), keyOf(sensor));
+        if (lamp) return `${entered} → ${this.nameOf(this.lamps(), keyOf(lamp))}`;
+        return `${entered} → toute la pièce` + (isSameRoom(entered, room!) ? '' : ` (${room})`);
     }
 
-    summary({ offAfterMinutes, from, to }: Regle): string {
-        return "Quelqu'un entre : la lampe s'allume" + (from && to ? `, ${rangeText(from, to)}${this.todayRange(from, to)}. ` : '. ')
-            + (offAfterMinutes ? `Elle s'éteint ${offAfterMinutes} min après le départ.` : "Elle ne s'éteint pas seule.");
+    summary({ room, offAfterMinutes, from, to }: Regle): string {
+        const hours = from && to ? `, ${rangeText(from, to)}${this.todayRange(from, to)}. ` : '. ';
+        if (room !== null) {
+            return "Quelqu'un entre : toutes les lampes s'allument" + hours + (offAfterMinutes
+                ? `Elles s'éteignent ${offAfterMinutes} min après le départ, sauf celles déjà allumées avant.`
+                : "Elles ne s'éteignent pas seules.");
+        }
+        return "Quelqu'un entre : la lampe s'allume" + hours + (offAfterMinutes ? `Elle s'éteint ${offAfterMinutes} min après le départ.` : "Elle ne s'éteint pas seule.");
     }
 
     // Suit le soleil, alors que le serveur ne sait plus où est la maison : ne se déclenche pas.
@@ -237,14 +263,15 @@ export class ReglesComponent {
 
     create() {
         this.open({
-            id: null, sensor: this.rooms().at(0)?.key ?? '', lamp: this.lamps().at(0)?.key ?? '',
+            id: null, sensor: this.rooms().at(0)?.key ?? '', target: this.lamps().at(0)?.key ?? '',
             offAfterMinutes: 5, hasHours: false, ...EVENING, isEnabled: true
         });
     }
 
-    edit({ id, sensor, lamp, offAfterMinutes, from, to, isEnabled }: Regle) {
+    edit({ id, sensor, lamp, room, offAfterMinutes, from, to, isEnabled }: Regle) {
         this.open({
-            id, sensor: keyOf(sensor), lamp: keyOf(lamp), offAfterMinutes, isEnabled,
+            id, sensor: keyOf(sensor), offAfterMinutes, isEnabled,
+            target: lamp ? keyOf(lamp) : ROOM + (this.lampRooms().find(known => isSameRoom(known, room!)) ?? room),
             hasHours: from !== null, from: from ?? EVENING.from, to: to ?? EVENING.to
         });
     }
@@ -261,9 +288,10 @@ export class ReglesComponent {
     save() {
         const draft = this.draft();
         if (!draft || !this.canSave()) return;
-        const { id, sensor, lamp, offAfterMinutes, hasHours, from, to, isEnabled } = draft;
+        const { id, sensor, target, offAfterMinutes, hasHours, from, to, isEnabled } = draft;
         this.action.run(this.regleService.save(id, {
-            sensor: toTarget(sensor), lamp: toTarget(lamp), offAfterMinutes, isEnabled,
+            sensor: toTarget(sensor), offAfterMinutes, isEnabled,
+            ...(target.startsWith(ROOM) ? { lamp: null, room: target.slice(ROOM.length) } : { lamp: toTarget(target), room: null }),
             from: hasHours ? from : null, to: hasHours ? to : null
         }), saved => {
             this.close();

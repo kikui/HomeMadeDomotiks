@@ -1,4 +1,4 @@
-const { test, expect, login, lamp, learnVoice, open, speak } = require('../essai');
+const { test, expect, expectToFit, login, lamp, learnVoice, open, speak } = require('../essai');
 
 test('éteindre et allumer une pièce entière, au doigt puis à la voix', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
@@ -23,4 +23,26 @@ test('éteindre et allumer une pièce entière, au doigt puis à la voix', async
     await speak(page, 'Parler');
     await expect(page.getByRole('alert')).toContainText('Pour toute une pièce (Salon)');
     expect(await maison.lamps()).toEqual({ plafond: true, chevet: true, bande: true });
+});
+
+test('une règle allume toute la pièce où quelqu’un entre', async ({ page, maison }) => {
+    await login(page, 'membre@exemple.test');
+    await lamp(page, 'Bande LED').click();
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: true });
+
+    await open(page, 'Règles');
+    await page.getByRole('button', { name: 'Modifier : Salon → Plafonnier' }).click();
+    await page.getByLabel('Allumer').selectOption('Toute la pièce : Salon');
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('status')).toHaveText('« Salon → toute la pièce » est enregistrée.');
+    const [{ lamp: une, room }] = (await maison.read('regles')).regles;
+    expect([une, room]).toEqual([null, 'Salon']);
+
+    await maison.walks('salon');
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: true, chevet: false, bande: true });
+    // La bande était déjà allumée : elle n'est pas à la règle.
+    await open(page, 'Règles');
+    await page.getByRole('link', { name: 'Journal de la maison' }).click();
+    await expect(page.getByText('Allumé : Plafonnier', { exact: true })).toBeVisible();
 });

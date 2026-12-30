@@ -1,5 +1,6 @@
 // Une maison jetable pour un essai : l'API de démo et le back-office construit, à la même adresse, comme en vrai. Lancée par essai.js
-// (fork), qui reçoit { url } et envoie { heard: { text, voice } } : ce que l'oreille simulée entendra, et de quelle voix.
+// (fork), qui reçoit { url } et envoie { heard: { text, voice } }, ce que l'oreille simulée entendra et de quelle voix, ou { walk: 'salon' } :
+// quelqu'un y entre, ou en sort.
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -23,8 +24,10 @@ Object.assign(process.env, { TZ: zone, TIME_ZONE: zone, POSITION, PORT: '0', HOS
 for (const name of ['MAISON_CONNEXION_AUTO', 'ROBOT', 'TOKEN_SECRET', 'CARD_KEY']) delete process.env[name];
 
 let heard = { text: '', voice: 'admin' };
+let card;
 process.on('message', (message) => {
-    heard = message.heard;
+    if (message.heard) heard = message.heard;
+    if (message.walk) card.walk(message.walk);
     process.send({ isReady: true });
 });
 // L'essai a été coupé net : SIGTERM arrête aussi la base (demo.js).
@@ -42,7 +45,7 @@ function site(req, res) {
 
 async function main() {
     if (!fs.existsSync(path.join(SITE, 'index.html'))) throw new Error('Back-office pas construit : lancer « npm test », pas « npm run essais ».');
-    await require('../API/scripts/demo').main();
+    card = await require('../API/scripts/demo').main();
     // Après la démo : c'est elle qui donne à l'API sa base et ses clés.
     const app = require('../API/src/app');
     require('../API/src/models/voix.model').use({

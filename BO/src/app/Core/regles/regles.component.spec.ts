@@ -19,11 +19,11 @@ const LUMOS = 'api/v1/lumos';
 const SOLEIL = 'api/v1/soleil';
 const HIVER: Soleil = { sunrise: '08:38', sunset: '17:21' };
 const SALON: Regle = {
-    id: 'r1', sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' },
+    id: 'r1', sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, room: null,
     offAfterMinutes: 5, from: null, to: null, isEnabled: true
 };
 const GRENIER: Regle = {
-    id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' },
+    id: 'r2', sensor: { card: 'grenier', id: 'pir' }, lamp: { card: 'demo', id: 'bande' }, room: null,
     offAfterMinutes: null, from: '18:00', to: '08:00', isEnabled: false
 };
 const NUIT: Horaire = { id: 'h1', ambiance: 'a1', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7], isEnabled: true, last: null };
@@ -136,7 +136,7 @@ describe('Page Règles', () => {
         await set('De', '21:30');
         await press('Enregistrer');
         const body = {
-            sensor: { card: 'demo', id: 'chambre' }, lamp: { card: 'demo', id: 'bande' },
+            sensor: { card: 'demo', id: 'chambre' }, lamp: { card: 'demo', id: 'bande' }, room: null,
             offAfterMinutes: 10, from: '21:30', to: '08:00', isEnabled: true
         };
         expectCall('POST', URL, body).flush({ id: 'r3', ...body });
@@ -154,7 +154,41 @@ describe('Page Règles', () => {
         expect(text('li h2')).toBe('Salon → Plafonnier (carte demo)');
         await press('Nouvelle règle');
         expect([...field<HTMLSelectElement>('Allumer').options].map(o => o.text))
-            .toEqual(['Plafonnier (carte demo)', 'Plafonnier (carte garage)', 'Plafonnier (Cuisine)']);
+            .toEqual(['Toute la pièce : Cuisine', 'Plafonnier (carte demo)', 'Plafonnier (carte garage)', 'Plafonnier (Cuisine)']);
+    });
+
+    it('allume toute une pièce, la même ou une autre, et dit ce qui restera allumé', async () => {
+        const lampes = [
+            { ...lampe('plafond', 'Plafonnier'), room: 'Salon' }, { ...lampe('bande', 'Bande LED'), room: 'salon' },
+            { ...lampe('chevet', 'Chevet'), room: 'Chambre' }, lampe('cave', 'Néon')
+        ];
+        const piece = { ...SALON, lamp: null, room: 'salon' };
+        const autre = { ...piece, id: 'r4', room: 'Grenier', offAfterMinutes: null, isEnabled: false };
+        await answer([piece, autre], MAISON, lampes);
+        expect([...page.querySelectorAll('li h2')].map(h => h.textContent)).toEqual(['Salon → toute la pièce', 'Salon → toute la pièce (Grenier)']);
+        expect([...page.querySelectorAll('li .summary')].map(p => p.textContent)).toEqual([
+            "Quelqu'un entre : toutes les lampes s'allument. Elles s'éteignent 5 min après le départ, sauf celles déjà allumées avant.",
+            "Quelqu'un entre : toutes les lampes s'allument. Elles ne s'éteignent pas seules."
+        ]);
+
+        // Une pièce qu'aucune carte n'annonce en ce moment reste choisie.
+        await press('Modifier : Salon → toute la pièce (Grenier)');
+        const choix = () => field<HTMLSelectElement>('Allumer');
+        expect(choix().selectedOptions[0].text).toBe('Toute la pièce : Grenier');
+        await press('Annuler');
+
+        await press('Modifier : Salon → toute la pièce');
+        expect([...choix().options].map(o => o.text))
+            .toEqual(['Toute la pièce : Chambre', 'Toute la pièce : Salon', 'Plafonnier', 'Bande LED', 'Chevet', 'Néon']);
+        expect(choix().selectedOptions[0].text).toBe('Toute la pièce : Salon');
+        await set('Allumer', 'demo/chevet');
+        await set('Allumer', 'room:Chambre');
+        await press('Enregistrer');
+        const { id, ...body } = { ...piece, room: 'Chambre' };
+        expectCall('PUT', `${URL}/${id}`, body).flush({ id, ...body });
+        await wait();
+        await answer([{ id, ...body }], MAISON, lampes);
+        expect(text('[role=status]')).toBe('« Salon → toute la pièce (Chambre) » est enregistrée.');
     });
 
     it('modifie sans rien perdre : carte débranchée, délai inhabituel, règle désactivée', async () => {

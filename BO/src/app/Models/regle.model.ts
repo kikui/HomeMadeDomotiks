@@ -3,11 +3,12 @@ export interface Target {
     id: string;
 }
 
-// Quelqu'un entre dans la pièce du capteur : la lampe s'allume.
+// Quelqu'un entre dans la pièce du capteur : la lampe, ou toute la pièce `room`, s'allume. L'une des deux est null.
 export interface Regle {
     id: string;
     sensor: Target;
-    lamp: Target;
+    lamp: Target | null;
+    room: string | null;
     // Minutes sans personne avant d'éteindre ; null : ne jamais éteindre.
     offAfterMinutes: number | null;
     // « HH:MM », heure de la maison, ou « sunset+15 » (Core/regles/moments.ts) ; null tous les deux : à toute heure.

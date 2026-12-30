@@ -23,6 +23,7 @@ const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id:
 // Tous les soirs, « Bonne nuit » part seule.
 const HORAIRE = { ambiance: 'Bonne nuit', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] };
 
+// Rend la carte simulée : les essais y font entrer quelqu'un (walk).
 async function main() {
     const mongo = await MongoMemoryServer.create();
     process.env.MONGO_URL = mongo.getUri('api');
@@ -73,6 +74,7 @@ async function main() {
     await card.sync();
     card.start();
     console.log('Carte simulée en ligne :', card.id);
+    return card;
 }
 
 if (require.main === module) {

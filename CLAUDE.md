@@ -73,7 +73,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Mesure inconnue : l'alerte en cours attend, jusqu'à ce que le capteur soit déclaré muet. Seuil changé : l'alerte s'en va sans ligne au journal.
 - Règles et absence : `src/models/regle.model.js`, `src/models/absence.model.js`, en base et recopiées en mémoire (`load`, appelé par
   `server.js`). Aucune horloge à elles : `automate` de `card.controller.js` les fait avancer à chaque échange, les ordres partent
-  au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle n'éteint que ce qu'elle a allumé (`lit`) ; l'absence impose un état
+  au suivant (`nextSyncMs: 0`). Absence active : les règles se taisent. Une règle allume une lampe (`lamp`) ou toute une pièce (`room`, comparée par `Lumos.isInRoom` ; l'une des deux est `null`),
+  dont les lampes sont lues à chaque arrivée (`lampsOf`, `serves`). Elle n'éteint que ce qu'elle a allumé, lampe par lampe (`lit`) ; l'absence impose un état
   une seule fois (`reached`), puis laisse la main. Au départ, elle lance aussi le robot, une fois (`robotDue`, en base) ; empêché,
   il réessaie chaque minute (`launchRobot`, appelé par `run`, donc seulement si une carte échange).
   Toute heure affichée ou comparée passe par `helpers/clock.js` (`TIME_ZONE`), jamais par `getHours()`.
@@ -217,7 +218,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
-  `read(route)`, `lamps()` et `hears(texte, voix)` ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
+  `read(route)`, `lamps()`, `hears(texte, voix)` et `walks(capteur)` (quelqu'un entre ou sort) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
   communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak`.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les
