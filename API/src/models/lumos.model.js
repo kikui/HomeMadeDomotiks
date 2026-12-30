@@ -7,6 +7,8 @@ const NEXT_SYNC_MS = 1000;
 const OFFLINE_AFTER_MS = 5000;
 // Un ordre jamais confirmé est oublié : une lampe ne doit pas s'allumer seule au retour d'une carte, des heures après.
 const ORDER_LIFETIME_MS = 5000;
+// Après un démarrage de l'API, le temps que toutes les cartes se soient annoncées : elles réessaient toutes les 5 s.
+exports.WAIT_CARDS_MS = 7000;
 const MAX_CARDS = 32;
 const MAX_LAMPS = 16;
 const ID = /^[a-z0-9-]{1,32}$/;

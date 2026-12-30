@@ -197,6 +197,30 @@ test('API arrêtée à l’heure dite : rattrapé jusqu’à 10 minutes, minuit 
     assert.equal(await aller('2030-01-22T23:05:00Z'), false, 'dix minutes : trop tard');
 });
 
+test('redémarrage à l’heure dite : l’ambiance attend que toutes les cartes soient revenues', async () => {
+    const autre = new SimulatedCard({ url, key: KEY, id: 'autre', lamps: [{ id: 'spot', name: 'Spot', room: 'Chambre', isActive: true }] });
+    await autre.sync();
+    const tout = await Ambiance.create({
+        name: 'Tout éteindre', lamps: [{ card: 'demo', id: 'plafond', isActive: false }, { card: 'autre', id: 'spot', isActive: false }], locksDoor: true,
+    });
+    await creer({ ambiance: tout.id });
+    carte.press('plafond');
+    mock.timers.setTime(Date.parse('2030-01-15T22:00:00Z'));
+    Lumos.clear();
+    await Horaire.load();
+    // Aucune carte, puis une seule : la porte seule, ou une lampe sur deux, ne suffit pas.
+    await Horaire.run();
+    assert.equal(fermee(), false);
+    assert.equal(await aller('2030-01-15T22:00:01Z'), false);
+    mock.timers.setTime(Date.parse('2030-01-15T22:00:05Z'));
+    await autre.sync();
+    assert.equal(await aller('2030-01-15T22:00:05Z'), false);
+    assert.equal(await aller('2030-01-15T22:00:08Z'), true);
+    await autre.sync();
+    assert.deepEqual([autre.lamps[0].isActive, fermee()], [false, true]);
+    assert.equal((await lister())[0].last.problem, null);
+});
+
 test('absence : l’horaire passe son tour, et rien ne se rattrape au retour', async () => {
     await creer();
     await appeler('PUT', '/absence', { isActive: true, simulates: false, cleans: false });

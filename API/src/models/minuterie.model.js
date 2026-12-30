@@ -7,8 +7,6 @@ const Lumos = require('./lumos.model');
 const MAX_MINUTES = exports.MAX_MINUTES = 12 * 60;
 // API arrêtée ou carte débranchée à l'heure dite : elle éteint encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * 60_000;
-// Au démarrage, le temps que toutes les cartes annoncent leurs lampes : une pièce peut en avoir deux.
-const WAIT_CARDS_MS = 5000;
 
 const Minuterie = mongoose.model('minuteries', new mongoose.Schema({
     // Ce qu'elle éteint : une lampe, ou toutes celles d'une pièce (nommée comme les cartes la nomment). L'autre est null.
@@ -24,6 +22,7 @@ const minuteries = new Map();
 const ended = new Set();
 let erasing = null;
 let hasFailed = false;
+// Au démarrage, attendre que toutes les cartes aient annoncé leurs lampes : une pièce peut en avoir deux.
 let startsAt = 0;
 let minuteMs = 60_000;
 
@@ -93,7 +92,7 @@ exports.load = async function () {
     const saved = await Minuterie.find().sort({ _id: 1 }).lean();
     minuteries.clear();
     saved.forEach(keep);
-    startsAt = Date.now() + WAIT_CARDS_MS;
+    startsAt = Date.now() + Lumos.WAIT_CARDS_MS;
 };
 
 exports.findAll = () => [...minuteries.values()].map(toMinuterie);
@@ -108,16 +107,18 @@ exports.remove = function (id) {
 function turnOff(minuterie, lamps) {
     const { room, minutes, at, done } = minuterie;
     const how = `Minuterie de ${minutes} min`;
+    // Trop tard, même si la carte répond : ne pas éteindre sous les yeux de quelqu'un, des heures après.
+    const isTooLate = Date.now() >= at.getTime() + LATE_MS;
     // Chaque lampe une seule fois : rallumée ensuite, elle reste allumée.
-    const ready = lamps.filter((lamp) => lamp.isOnline && !done.has(keyOf(lamp)));
+    const ready = isTooLate ? [] : lamps.filter((lamp) => lamp.isOnline && !done.has(keyOf(lamp)));
     const lit = ready.filter(isOn);
     for (const lamp of lit) Lumos.order(lamp.card, lamp.id, { isActive: false });
     for (const lamp of ready) done.add(keyOf(lamp));
     if (lit.length > 0) Journal.note({ text: `Éteint : ${namesOf(lit)}`, how });
 
-    const left = lamps.filter((lamp) => !lamp.isOnline && !done.has(keyOf(lamp)) && isOn(lamp));
+    const left = lamps.filter((lamp) => (isTooLate || !lamp.isOnline) && !done.has(keyOf(lamp)) && isOn(lamp));
     if (lamps.length > 0 && left.length === 0) return end(minuterie);
-    if (Date.now() < at.getTime() + LATE_MS) return;
+    if (!isTooLate) return;
     const names = namesOf(left) || (room ?? Lumos.nameOf(minuterie.lamp));
     Journal.note({ text: `Pas éteint : ${names}`, how, problem: "Carte hors ligne ou serveur arrêté à l'heure dite" });
     end(minuterie);

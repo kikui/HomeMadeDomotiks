@@ -7,6 +7,7 @@ const Soleil = require('../helpers/soleil');
 const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
 const Journal = require('./journal.model');
+const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
 const Robot = require('./robot.model');
 
@@ -34,6 +35,8 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
 // id → horaire, avec nextTryAt et failed, le dernier moment dont l'échec est au journal (en mémoire seulement).
 const horaires = new Map();
 let isRunning = false;
+// Au démarrage, attendre les cartes : l'ambiance ne réglerait que les lampes déjà annoncées, et ne se relance pas pour les autres.
+let startsAt = 0;
 
 // Sans action : enregistré avant que le robot ait ses horaires.
 function keep({ _id, action = 'ambiance', ambiance, time, days, isEnabled, handled, last }) {
@@ -70,6 +73,7 @@ exports.load = async function () {
     const saved = await Horaire.find().sort({ _id: 1 }).lean();
     horaires.clear();
     saved.forEach(keep);
+    startsAt = Date.now() + Lumos.WAIT_CARDS_MS;
 };
 
 exports.findAll = () => [...horaires.values()].map(toHoraire);
@@ -164,7 +168,7 @@ async function launch(horaire, moment) {
 // Lance ce dont l'heure est venue. Appelé chaque seconde par server.js, et pas par les échanges des cartes : une ambiance
 // peut verrouiller la porte, une carte débranchée ne doit pas l'en empêcher.
 exports.run = async function () {
-    if (isRunning) return;
+    if (isRunning || Date.now() < startsAt) return;
     isRunning = true;
     try {
         const now = momentOf(Date.now());
@@ -183,5 +187,6 @@ exports.run = async function () {
 
 exports.clear = async function () {
     horaires.clear();
+    startsAt = 0;
     await Horaire.deleteMany({});
 };

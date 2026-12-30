@@ -150,7 +150,7 @@ test('redémarrage : le temps continue ; en retard de moins de dix minutes, elle
     assert.equal((await lister())[0].minutesLeft, 30);
     mock.timers.tick(39 * MINUTE);
     await redemarrer();
-    await passer(5 * SECONDE);
+    await passer(7 * SECONDE);
     assert.deepEqual(allumees(), ['chevet', 'bande']);
     assert.deepEqual(await lister(), []);
 });
@@ -177,13 +177,23 @@ test('serveur arrêté trop longtemps : la lampe reste allumée et le journal le
     mock.timers.tick(8 * 60 * MINUTE);
     await redemarrer();
     // La carte n'est pas encore revenue.
-    mock.timers.tick(6 * SECONDE);
+    mock.timers.tick(8 * SECONDE);
     Minuterie.run();
     Minuterie.run();
     assert.deepEqual(await lister(), []);
     await passer();
     assert.equal(allumees().length, 3);
     assert.deepEqual(await lignes(), [['Pas éteint : plafond (carte demo)', 'Minuterie de 30 min', "Carte hors ligne ou serveur arrêté à l'heure dite"]]);
+});
+
+test('serveur arrêté trop longtemps, cartes revenues avant lui : rien ne s’éteint des heures après', async () => {
+    await creer({ room: 'Salon', minutes: 30 });
+    mock.timers.tick(3 * 60 * MINUTE);
+    await redemarrer();
+    for (let i = 0; i < 10; i++) await passer();
+    assert.equal(allumees().length, 3);
+    assert.deepEqual(await lister(), []);
+    assert.deepEqual(await lignes(), [['Pas éteint : Plafonnier, Bande LED', 'Minuterie de 30 min', "Carte hors ligne ou serveur arrêté à l'heure dite"]]);
 });
 
 test('une carte hors ligne à l’heure dite : le reste de la pièce s’éteint, puis ses lampes à son retour', async () => {
