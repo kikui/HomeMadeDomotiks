@@ -97,6 +97,12 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   qui était prévu jusque-là est réglé ; il avance au lancement, au tour passé pendant une absence et à chaque enregistrement. Un retard de
   10 min au plus se rattrape (`LATE_MS`). `ambiance.model.js` ne connaît pas les horaires : c'est son contrôleur qui les supprime avec elle.
   Une chose de plus à lancer : une ligne dans `LAUNCHES` (qui note au journal et lève une erreur si c'est à réessayer), `read`, et `horaire.component` côté back-office.
+- Réveils en lumière : `src/models/reveil.model.js`, en base et recopiés en mémoire (`load`). `Reveil.run()` est appelé chaque seconde par `server.js` et n'attend jamais la base ; ce qui
+  change s'écrit par `flush`, réessayé. `climb` : la montée en cours, en base aussi, pour la reprendre après un redémarrage.
+  - `isTouched` compare la lampe à la dernière intensité demandée (`given`) et à la dernière vue (`seen`) : tout autre changement ou ordre, d'où qu'il vienne, l'arrête pour ce jour-là. Rien à
+    prévenir ailleurs : une nouvelle façon de commander une lampe n'a pas à connaître les réveils. Il n'ordonne `isActive: true` qu'avant de l'avoir vue allumée, jamais ensuite : il rallumerait ce qu'on éteint.
+  - `borrowed` : l'intensité d'avant, rendue une fois la lampe éteinte (`giveBack`, à appeler avant les ordres du tour), comme pour les règles, mais retenue en base.
+  - Les calculs d'heure et de jours partagés avec les horaires (`dateOf`, `weekday`, `shiftDay`, `isDays`) sont dans `helpers/clock.js`.
 - Journal : `src/models/journal.model.js` (`evenements`, effacés après 8 jours). `Journal.note({ text, how, user, problem, isPrivate })` ne s'attend
   pas et ne lève rien ; base arrêtée, les lignes attendent en mémoire. C'est le modèle qui agit qui note (ambiances, règles, absence, porte), avec ce
   que l'appelant sait du comment (`by`, `Journal.touchedBy(req.user)` pour un geste). Une chose nouvelle qui se fait seule ou peut échouer : y ajouter sa ligne.
@@ -156,6 +162,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `test/robot.test.js` : robot, sans base ; `block(raison)` et `release()` le coincent et le libèrent.
 - `test/regles.test.js` : règles et absence (départ du robot compris), avec une base ; l'heure est simulée, `passer(durée)` l'avance et fait échanger la carte ; `redemarrer()` fait oublier à l'API tout ce qui n'est pas en base.
 - `test/horaires.test.js` : horaires, avec une base ; l'heure est simulée, `aller(date)` y va et appelle `Horaire.run()`.
+- `test/reveils.test.js` : réveils, avec une base ; l'heure est simulée, `jusqua('06:45')` y va par pas de 20 secondes et rend les intensités traversées.
 - `test/soleil.test.js` : le calcul (heures publiées de quatre villes et de Paris), les plages et la route, sans base. Un autre fuseau y demande un autre processus.
 - `test/journal.test.js` : journal, avec une base, une carte, une serrure, une oreille et un téléphone simulés ; `lignes()` rend tout ce qui est noté.
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
@@ -218,7 +225,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
-- `Core/regles/` : le mode absence, les règles et les horaires, relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
+- `Core/regles/` : le mode absence, les règles, les horaires et les réveils (`reveil.component`, `reveils.ts`), relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (le bouton « Parler »
   et la réponse, posés par le menu par-dessus toutes les pages ; tous les ordres s'y disent) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos et Porte (`lien-voix.component`) : ni onglet, ni place dans l'en-tête.
