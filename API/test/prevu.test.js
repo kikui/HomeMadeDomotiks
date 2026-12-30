@@ -363,3 +363,16 @@ test('l’API revient bien après l’heure : ce qu’elle ne fera plus n’est 
     await Promise.all([Reveil.load(), Minuterie.load()]);
     assert.deepEqual(await resume(), []);
 });
+
+test('heure doublée : sauté, il ne revient pas dans la liste pour le second passage', async () => {
+    mock.timers.setTime(Date.parse('2030-10-26T22:00:00Z'));
+    const { id } = await lancer(nuit, '02:30', { days: [7] });
+    await Horaire.setSkipped(id, { day: '2030-10-27', isSkipped: true }, {});
+    assert.deepEqual(await resume(), ['2030-10-27 02:30 horaire skipped']);
+    for (const heure of ['00:30', '00:45', '01:15', '01:30']) {
+        mock.timers.setTime(Date.parse(`2030-10-27T${heure}:00Z`));
+        await Horaire.run();
+        assert.deepEqual(await resume(), [], heure);
+    }
+    assert.equal(Horaire.findAll()[0].last, null);
+});

@@ -197,8 +197,8 @@ exports.findUntil = function (lastDay) {
             const { moment, at } = launchOf(horaire, on) ?? {};
             if (!moment || moment.slice(0, 10) > lastDay) return [];
             const [isDue, isSkipped] = [at <= Date.now(), skipped.includes(on)];
-            // Sauté, et l'heure est passée : plus rien à en dire.
-            if (isDue && isSkipped) return [];
+            // Sauté, et l'heure est passée : plus rien à en dire, même si elle doit repasser (heure d'hiver).
+            if (isSkipped && datesOf(moment)[0] <= Date.now()) return [];
             return [{ at, id, on, action, ambiance, time, state: isSkipped ? 'skipped' : isDue && moment === failed ? 'late' : 'planned' }];
         });
     });
