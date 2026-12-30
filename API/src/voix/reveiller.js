@@ -8,12 +8,12 @@ const Reveil = require('../models/reveil.model');
 
 const HOUR_MS = 60 * 60_000;
 // Jusqu'à 4 h, la nuit n'est pas finie : à 0 h 30, « demain à 7 heures » est ce matin.
-const NIGHT_MS = 4 * HOUR_MS;
+const NIGHT_MS = exports.NIGHT_MS = 4 * HOUR_MS;
 // L'après-midi, « à 2 heures » peut être dans une heure (une sieste) ou cette nuit.
 const [AFTERNOON_FROM, AFTERNOON_TO] = ['11:00', '18:00'];
 const SOON_MINUTES = 3 * 60;
 // Au plus loin : « lundi », dit un lundi.
-const FURTHEST_DAYS = 8;
+const FURTHEST_DAYS = exports.FURTHEST_DAYS = 8;
 
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const pad = (number) => String(number).padStart(2, '0');

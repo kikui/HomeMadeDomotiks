@@ -57,6 +57,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /reveils/:id`, `DELETE /reveils/:id` | compte connecté | remplacer en entier, supprimer |
 | `POST /regles/pause/confirm` | compte connecté | confirmer la pause proposée par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /reveils/confirm` | compte connecté | confirmer le réveil proposé par une phrase (`proposal` de `POST /voix/ordre`) |
+| `POST /horaires/confirm` | compte connecté | confirmer l'horaire à sauter ou à rétablir proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /prevu` | compte connecté | ce que la maison va faire seule d'ici demain soir, dans l'ordre |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
@@ -462,6 +463,7 @@ Ce qui se dit :
 - la température : « quelle est la température du salon ? », « il fait combien dans la chambre ? », « quelle est la température de la maison ? » ;
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
+- sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? » ;
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
 - demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop humide »).
@@ -488,6 +490,11 @@ Mettre en pause demande une pièce et une durée, jusqu'à un jour : c'est la m�
 parfois « dix heures ». Sans pièce ou sans durée (« pas d'automatismes au salon ce soir »), la
 réponse demande ce qui manque ; « jusqu'à 22 heures » n'est pas une durée. Au-delà de 99 minutes, dire des heures : « trente minutes » s'entend parfois « huit cent trente minutes ». Reprendre se fait tout de suite ;
 « reprends les règles », si plusieurs pièces sont en pause, demande laquelle. « Active les règles du salon » est refusé : ce peut être la fin de « désactive ». Mal entendue, une phrase sur les règles ne devient aucun autre ordre, et une pause jamais une reprise.
+
+Sauter un horaire demande ce qui se lance et le jour, et fait la même chose que `PUT /horaires/:id/skipped`. La phrase ne fait que proposer : la réponse dit chaque lancement, son jour et son heure (`proposal`), et « Confirmer » les saute ou les rétablit
+(`POST /horaires/confirm`), tous ou aucun. « Ce soir » va de 16 h à 4 h, « matin » de 4 h à midi, « après-midi » de midi à 18 h ; un jour entier, de 4 h à 4 h : « Bonne nuit » à 0 h 30 est encore ce soir. Sans jour, l'appli demande lequel, car « remets Bonne nuit »
+s'entend « mets Bonne nuit » ; seul « le prochain horaire » s'en passe. Dit deux fois, le suivant ne saute pas aussi. « Le lundi » ou « tous les soirs » renvoient à la page Règles. Mal entendue, une telle phrase ne lance jamais rien. Pour la même raison, « de bonne nuit », « mais bonne nuit » et « passe
+une bonne nuit » ne lancent plus l'ambiance ; « mets Bonne nuit » et « lance l'ambiance Bonne nuit », si.
 
 Une question commence comme une question (« est-ce que… », « quelles lampes… », « la porte est-elle… ») : le ton ne s'entend pas dans le texte, donc « le chevet est allumé » ou « la porte est fermée » ne
 font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la carte ne répond plus est citée à part, son état inconnu. Une question mal entendue ou coupée (« est-ce que la bande était… ») ne devient jamais un ordre.

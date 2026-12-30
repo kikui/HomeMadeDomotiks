@@ -20,7 +20,9 @@ exports.hear = async function (ear, samples, house) {
     const isAlarm = second.type === 'alarm' && !(order.isNoAlarm && second.action === 'set');
     // Pareil pour les règles d'une pièce : un temps entendu les met en pause, il ne les reprend pas.
     const isPause = second.type === 'pause' && !((order.isNoResume || order.isTimed) && second.action === 'resume');
+    // Un horaire à sauter : « pas de … demain » ne lance rien, et ne rétablit rien. « Pas de rêve demain » parlait peut-être du réveil.
+    const isSkip = (second.type === 'skip' && !(order.isNoRestore && second.action === 'restore')) || (second.type === 'alarm' && second.action === 'cancel');
     const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && !isPause && second.type !== 'timer')
-        || (order.isAlarm && !isAnswer && !isAlarm) || (order.isPause && !isPause);
+        || (order.isAlarm && !isAnswer && !isAlarm) || (order.isPause && !isPause) || (order.isSkip && !isSkip);
     return second.type === 'refused' || isLost ? { text, print, order } : { text: again.text, print, order: second };
 };

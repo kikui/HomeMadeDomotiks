@@ -180,6 +180,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Pauses (« pas d'automatismes au salon pendant deux heures ») : `src/voix/pauses.js` lit la phrase, la pièce et la durée (les deux obligatoires) ; `src/voix/suspendre.js` propose la pause (`proposal`, `confirm`), jamais
     faite par la voix seule : « huit heures » s'entend « dix heures ». Reprendre est immédiat. « Active les règles » est refusé exprès (fin de « désactive »). `isPause`, `isNoResume` : la seconde écoute ne peut alors donner que cela, et jamais une
     reprise après un « pas » ou une durée. « Pause » s'entend « pose ». Les pièces viennent des lampes, des capteurs et des règles (`rooms`).
+  - Horaires sautés (« pas de Bonne nuit ce soir », « rétablis l'aspirateur demain ») : `src/voix/sauts.js` lit la phrase, ce qui se lance et le jour ; `src/voix/sauter.js` cherche les lancements dans `Horaire.findUntil`, les propose (`proposal`), et `confirm`
+    passe par `Horaire.setSkipped`. Le jour est obligatoire, exprès : « remets bonne nuit » s'entend « mets bonne nuit », qui lance ; avec un jour, aucun ordre immédiat ne se comprend. `isSkip`, `isNoRestore` : la seconde écoute ne peut alors donner que cela, et jamais rétablir après un « pas ».
+    `isHalfAmbiance` (`comprendre.js`) : « de bonne nuit », « mais bonne nuit », le reste d'un « pas de… » ou d'un « remets… », refusés sans réécouter. « Désactive » et « active » sont hors des listes, exprès : l'un finit comme l'autre.
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`), sauf dans une question.
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
@@ -281,7 +284,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
 - `Core/voix/` : `micro.component` (toucher, parler, toucher ; 8 s au plus ; ferme toujours le micro), `parler.component` (le bouton « Parler »
   et la réponse, posés par le menu par-dessus toutes les pages ; tous les ordres s'y disent) et la page `/voix` (apprendre ou effacer sa voix), ouverte depuis Lumos et Porte (`lien-voix.component`) : ni onglet, ni place dans l'en-tête.
-  - Un réveil ou une pause proposés (`proposal`, dont `action` dit à quelle route le rendre) montrent « Confirmer » dans la réponse ; fermer, changer de page ou un autre ordre y renonce. Dans la page Règles, un réveil d'une seule fois ne peut qu'être supprimé.
+  - Un réveil, une pause ou un horaire à sauter proposés (`proposal`, dont `action` dit à quelle route le rendre) montrent « Confirmer » dans la réponse ; fermer, changer de page ou un autre ordre y renonce. Dans la page Règles, un réveil d'une seule fois ne peut qu'être supprimé.
   - `Services/voix.service.ts` tient l'état pour toutes les pages : `state` (relu à chaque changement de page), `reply` (la réponse montrée), `ordered` (un ordre vient d'être
     suivi). Une page qui montre ce qu'un ordre peut changer joint `ordered` à ses relectures, comme `Core/robot/`.
   - Changer de page efface la réponse, mais ne coupe ni une phrase en cours ni un ordre parti. Sur `/voix`, « Parler » attend que la voix soit apprise : jamais deux micros.

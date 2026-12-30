@@ -7,6 +7,7 @@ const { AFTER, BEFORE, findPhrase } = require('./phrases');
 const { findPause, soundsNoResume, soundsPause } = require('./pauses');
 const { findQuestion, soundsAsked } = require('./questions');
 const { findAlarm, soundsAlarm, soundsNoAlarm } = require('./reveils');
+const { findSkip } = require('./sauts');
 
 // Ce qui n'ajoute rien à l'ordre.
 const FILLER = list(`le la les l un une des du de d au aux a en dans sur et ma mon mes sa ses ta ton tes notre nos ce cette cet ces s y
@@ -150,6 +151,11 @@ const refuse = (reason) => ({ type: 'refused', reason });
 // Une condition ou un refus a été entendu : réécouter ou corriger la phrase pourrait le perdre en route.
 const refuseForGood = (reason) => ({ ...refuse(reason), isFinal: true });
 
+// « Pas de bonne nuit » s'entend « de bonne nuit », « remets bonne nuit » « mais bonne nuit » : le contraire d'un lancement, ou une autre fois.
+// « Passe une bonne nuit » est un souhait. Réécoutés, ils pourraient perdre ce mot : refusés pour de bon.
+const HALF_SAID = list('de d du des mais');
+const isHalfAmbiance = (words, at) => (at === 1 && HALF_SAID.has(words[0])) || (/^pase[rsz]?$/.test(words[at - 2] ?? '') && words[at - 1] === 'une');
+
 function findAmbiance(words, ambiances, closeEnough) {
     const found = ambiances.map((ambiance) => ({ ambiance, ...find(wordsOf(ambiance.name), words, { closeEnough }) }))
         // Le reste ne doit être que « lance l'ambiance … ».
@@ -159,6 +165,7 @@ function findAmbiance(words, ambiances, closeEnough) {
     if (found[1]?.score === found[0].score && found[1].taken.length === found[0].taken.length) {
         return refuse(`Plusieurs ambiances ressemblent à ça : ${found[0].ambiance.name}, ${found[1].ambiance.name}.`);
     }
+    if (isHalfAmbiance(words, found[0].taken[0])) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
     return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name };
 }
 
@@ -365,11 +372,12 @@ function readAsked(words, lamps) {
  * rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées)
  * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
- * ou ce que rendent findPhrase (robot, absence, température), findQuestion, findAlarm et findPause, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume } (isFinal : ne pas réécouter en espérant mieux ;
+ * ou ce que rendent findPhrase (robot, absence, température), findQuestion, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;
  * isAlarm : on a parlé d'un réveil, elle ne peut donner que cela ; isNoAlarm : avec un « pas », que l'annuler ;
- * isPause, isNoResume : pareil pour les règles d'une pièce, qu'un « pas » ou une durée ne peut pas reprendre).
+ * isPause, isNoResume : pareil pour les règles d'une pièce, qu'un « pas » ou une durée ne peut pas reprendre ;
+ * isSkip, isNoRestore : pareil pour un horaire à sauter, qu'un « pas » ne peut pas rétablir).
  */
 exports.understand = function (said, house) {
     const text = spaced(said);
@@ -378,10 +386,11 @@ exports.understand = function (said, house) {
     const isAmbiance = words.length > 0 && findAmbiance(words, house.ambiances, SAME_SOUND) !== null;
     // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
     const readPlace = (target) => readAsked(target, house.lamps);
-    const question = isAmbiance ? null : findQuestion(text, readPlace, (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE));
+    const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE);
+    const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance);
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
-    const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
+    const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
     if (order.type !== 'refused') {
         // « Est-ce que la bande était… » : une question coupée, pas « éteins la bande ».
         const isAnswer = isAmbiance || order.type === 'question' || order.type === 'temperature';

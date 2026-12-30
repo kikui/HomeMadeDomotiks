@@ -6,7 +6,7 @@ const { readNumber } = require('./durees');
 
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
-const DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const DAYS = exports.DAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 // Pas « le lundi » : ce serait chaque lundi.
 const DAY = exports.DAY = `(?:demain|apres demain|${DAYS.join('|')})(?: matin)?`;
 const NOUN = exports.NOUN = 'reveil(?:es?|s)?';

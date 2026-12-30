@@ -1118,6 +1118,180 @@ test('le prochain horaire : une ambiance, le robot, le soleil, et ceux qu’on d
     assert.equal(Horaire.findAll().length, 3);
 });
 
+// « saute nuit today evening », « rétablit robot tomorrow » ; null : rien. Un autre ordre fait échouer le test.
+const sauter = (phrase, maison = MAISON) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'skip', `${phrase} : ${ordre.type}`);
+    return [ordre.action === 'skip' ? 'saute' : 'rétablit', ordre.what?.id ?? ordre.what?.action ?? 'tout', ordre.day ?? 'prochain', ordre.part].filter(Boolean).join(' ');
+};
+
+test('sauter un horaire une seule fois, ou le rétablir : ce qui se lance et son jour', () => {
+    for (const [phrase, attendu] of [
+        ['Pas de Bonne nuit ce soir.', 'saute nuit today evening'], ['Pas d’aspirateur demain', 'saute robot tomorrow'], ['pas de ménage lundi', 'saute robot 1'], ['Ce soir, pas de bonne nuit', 'saute nuit today evening'], ['Demain, pas d’aspirateur, s’il te plaît', 'saute robot tomorrow'],
+        ['Ne lance pas bonne nuit ce soir', 'saute nuit today evening'], ['ne passe pas l’aspirateur demain matin', 'saute robot tomorrow morning'], ['ne lance pas l’ambiance soirée film samedi soir', 'saute film 6 evening'], ['pas d’aspirateur aujourd’hui', 'saute robot today'], ['pas d’aspirateur cet après-midi', 'saute robot today afternoon'],
+        ['Saute bonne nuit ce soir', 'saute nuit today evening'], ['Sauté l’aspirateur demain', 'saute robot tomorrow'], ['Peux-tu annuler l’aspirateur de demain ?', 'saute robot tomorrow'], ['annule l’horaire de bonne nuit pour après-demain', 'saute nuit after'], ['supprime l’horaire de l’aspirateur de mercredi', 'saute robot 3'], ['coupe l’aspirateur demain', 'saute robot tomorrow'],
+        ['Saute le prochain horaire', 'saute tout prochain'], ['pas d’horaire demain', 'saute tout tomorrow'], ['saute tous les horaires de demain', 'saute tout tomorrow'],
+        ['Rétablis bonne nuit ce soir', 'rétablit nuit today evening'], ['rétablir l’aspirateur demain', 'rétablit robot tomorrow'], ['Remets l’aspirateur samedi', 'rétablit robot 6'], ['rétablis les horaires de demain', 'rétablit tout tomorrow'], ['rétablis l’horaire', 'rétablit tout prochain'],
+        // Tel qu'il s'entend.
+        ['Pas d’aspirateur de main', 'saute robot tomorrow'], ['Fas de soirée film demain', 'saute film tomorrow'], ['Pas de ménage le dit', 'saute robot 1'], ['Sauf d’aspirateur demain', 'saute robot tomorrow'], ['Ne danse pas bonne nuit ce soir', 'saute nuit today evening'],
+        ['L’établit l’aspirateur de main', 'rétablit robot tomorrow'], ['Premier bonne nuit ce soir', 'rétablit nuit today evening'], ['Promet l’aspirator demain', 'rétablit robot tomorrow'],
+    ]) assert.equal(sauter(phrase), attendu, phrase);
+    // Une ambiance du même nom que le robot passe avant.
+    assert.equal(sauter('pas de ménage demain', { ...MAISON, ambiances: [{ id: 'menage', name: 'Ménage' }] }), 'saute menage tomorrow');
+});
+
+test('un horaire dont on parle, sans jour ou sans nom sûrs : rien n’est sauté, et surtout rien n’est lancé', () => {
+    for (const phrase of [
+        // Des constats, des souhaits, le contraire.
+        'je n’ai pas d’aspirateur demain', 'il n’y a pas de bonne nuit ce soir', 'ne saute pas bonne nuit ce soir', 'n’annule pas l’aspirateur demain', 'annule pas l’aspirateur demain', 'ne rétablis pas l’aspirateur demain', 'j’ai annulé l’aspirateur de demain', 'annulé l’aspirateur de demain', 'on saute bonne nuit ce soir', 'je n’ai pas passé l’aspirateur ce matin',
+        'bonne nuit à demain', 'bonne nuit et à ce soir', 'bonne nuit ce soir', 'mets bonne nuit ce soir', 'lance l’aspirateur demain', 'désactive l’aspirateur demain', 'est-ce que pas d’aspirateur demain',
+        // Sans jour, ou plus d'un.
+        'pas de bonne nuit', 'pas d’aspirateur', 'saute bonne nuit', 'remets bonne nuit', 'rétablis l’aspirateur', 'ne lance pas l’aspirateur', 'pas d’horaire', 'saute les horaires', 'pas d’aspirateur le lundi', 'pas de bonne nuit le lundi', 'pas de bonne nuit tous les soirs', 'pas d’aspirateur ce week-end', 'pas d’aspirateur demain ni lundi', 'demain pas d’aspirateur lundi', 'pas de bonne nuit ce soir et demain',
+        // Avec autre chose au bout, ou une condition.
+        'pas de bonne nuit ce soir sauf la bande', 'pas d’aspirateur demain si je suis là', 'pas d’aspirateur demain et éteins tout', 'pas d’aspirateur demain à dix heures',
+        // Rien de la maison.
+        'pas de pain demain', 'pas de film ce soir', 'pas de lumière ce soir', 'annule le rendez-vous de demain', 'saute le repas de ce soir', 'remets la table demain', 'coupe le salon demain', 'éteins tout sauf la bande',
+        // Coupés : le contraire d'un lancement, ou un souhait.
+        'de bonne nuit', 'mais bonne nuit', 'passe une bonne nuit', 'il passe une bonne nuit',
+    ]) assert.equal(sauter(phrase), null, phrase);
+    const raison = (phrase) => understand(phrase, MAISON).reason;
+    for (const phrase of ['pas de bonne nuit', 'saute bonne nuit', 'remets bonne nuit', 'rétablis les horaires']) assert.match(raison(phrase), /^Quel jour \?/, phrase);
+    assert.match(raison('pas de bonne nuit le lundi'), /page Règles/);
+    assert.match(raison('pas de pain demain'), /« pain » entendu/);
+    // Ce qui se disait déjà n'a pas changé.
+    for (const phrase of ['mets l’ambiance bonne nuit', 'mais l’ambiance bonne nuit', 'mets bonne nuit', 'passe bonne nuit', 'une bonne nuit']) assert.equal(comprendre(phrase), 'nuit', phrase);
+    assert.equal(understand('coupe l’aspirateur', MAISON).type, 'robot');
+    assert.deepEqual([understand('pas de réveil demain', MAISON).type, understand('annule la minuterie', MAISON).type], ['alarm', 'timer']);
+});
+
+test('un horaire à sauter, mal entendu, ne lance rien à la seconde écoute, et un « pas » ne rétablit rien', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await carte.sync();
+    const { id: ambiance } = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    await Horaire.create({ ambiance, time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] });
+    for (const [phrase, ensuite] of [
+        ['Pas de bonne nuit', 'Bonne nuit'], ['Pas de bonne huile ce soir', 'Bonne nuit'], ['Saute bonne nuit', 'Bonne nuit'], ['Remets bonne nuit', 'Mets bonne nuit'], ['Pas d’aspirateur', 'Passe l’aspirateur'], ['Pas de bonne huile ce soir', 'Rétablis bonne nuit ce soir'],
+        ['De bonne nuit', 'Bonne nuit'], ['Mais bonne nuit', 'Mets bonne nuit'], ['Pas de pain ce soir', 'Éteins le salon'], ['Est-ce que le chevet est à l’humeur', 'Pas de bonne nuit ce soir'], ['Coupe les règles du ballon', 'Pas de bonne nuit ce soir'],
+    ]) {
+        reentendu = ensuite;
+        const { status, proposal } = await dire(phrase);
+        assert.deepEqual([status, proposal], [422, undefined], `${phrase}, puis ${ensuite}`);
+    }
+    assert.deepEqual([await allumees(), (await robot.read()).status], [[], 'docked']);
+    reentendu = 'Pas de bonne nuit ce soir';
+    assert.equal((await dire('Pas de bonne huile ce soir')).proposal.action, 'skip');
+    reentendu = 'Pas de réveil demain';
+    assert.equal((await dire('Pas de rêve demain')).done, 'Aucun réveil prévu demain, mercredi 16 janvier.');
+});
+
+const confirmerSaut = (proposal, entetes = jeton(lea)) =>
+    fetch(`${url}/api/v1/horaires/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
+
+test('« pas de Bonne nuit ce soir » : rien avant de confirmer, puis ce soir-là seulement, et rétabli de même', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    await carte.sync();
+    assert.equal((await dire('Pas de bonne nuit ce soir')).status, 422, 'aucune ambiance de ce nom');
+    const { id: ambiance } = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    assert.deepEqual([(await dire('Pas de bonne nuit ce soir')).done, (await dire('Saute le prochain horaire')).done, (await dire('Rétablis l’horaire')).done],
+        ["Aucun horaire prévu pour Bonne nuit aujourd'hui, mardi 15 janvier au soir.", 'Aucun horaire prévu.', 'Aucun horaire sauté.']);
+    const TOUS = [1, 2, 3, 4, 5, 6, 7];
+    const { id } = await Horaire.create({ ambiance, time: '23:00', days: TOUS });
+    await Horaire.create({ action: 'robot', time: '10:00', days: [6] });
+    const sautes = () => Horaire.findAll().map(({ skipped }) => skipped);
+
+    assert.equal((await dire('Pas de bonne nuit ce soir', INCONNU)).status, 403);
+    const proposal = { action: 'skip', horaires: [{ id, day: '2030-01-15' }] };
+    assert.deepEqual(await dire('Pas de bonne nuit ce soir.'), {
+        status: 202, text: 'Pas de bonne nuit ce soir.', person: 'Léa', missed: [], isDoorLocked: null, needsPhone: false, proposal,
+        done: "Sauter une seule fois : aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit. Les autres jours ne changent pas. À confirmer.",
+    });
+    assert.deepEqual(sautes(), [[], []], 'pas confirmé : l’horaire tient');
+    const res = await confirmerSaut(proposal);
+    assert.deepEqual([res.status, await res.json()], [200, { done: "Sauté une seule fois : aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit." }]);
+    assert.deepEqual(sautes(), [['2030-01-15'], []]);
+    await Horaire.load();
+    assert.deepEqual(sautes(), [['2030-01-15'], []], 'gardé après un redémarrage');
+    // Dit deux fois : le suivant ne saute pas aussi.
+    for (const phrase of ['Pas de bonne nuit ce soir', 'Saute le prochain horaire']) {
+        const { done, proposal: autre } = await dire(phrase);
+        assert.deepEqual([done, autre], ["Déjà sauté : aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit.", undefined], phrase);
+    }
+
+    const retour = await dire('Rétablis bonne nuit ce soir');
+    assert.deepEqual([retour.done, retour.proposal], ["Rétablir : aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit. À confirmer.", { ...proposal, action: 'restore' }]);
+    assert.deepEqual((await dire('Rétablis l’horaire')).proposal, retour.proposal);
+    assert.deepEqual(await (await confirmerSaut(retour.proposal)).json(), { done: "Rétabli : aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit." });
+    assert.deepEqual(sautes(), [[], []]);
+    assert.equal((await dire('Rétablis bonne nuit ce soir')).done, "Rien à rétablir, c’est bien prévu : aujourd'hui, mardi 15 janvier, à 23 h : Bonne nuit.");
+    const { events } = await Journal.read({ id: String(lea._id), isAdmin: true });
+    assert.deepEqual(events.filter(({ text, how }) => /mardi 15 janvier/.test(text) && how === 'À la voix').map(({ text, how, person }) => [text.split(',')[0], how, person]),
+        [['Horaire rétabli', 'À la voix', 'Léa'], ['Horaire sauté', 'À la voix', 'Léa']]);
+
+    // Sauté pour de vrai : rien ne s'allume à 23 h, et demain soir, si.
+    await confirmerSaut(proposal);
+    mock.timers.setTime(Date.parse('2030-01-15T22:00:30Z'));
+    await carte.sync();
+    await Horaire.run();
+    assert.deepEqual(await allumees(), []);
+    assert.equal((await confirmerSaut({ ...proposal, action: 'restore' })).status, 409, 'trop tard : il partirait aussitôt');
+    mock.timers.setTime(Date.parse('2030-01-16T22:00:30Z'));
+    await carte.sync();
+    await Horaire.run();
+    assert.deepEqual(await allumees(), ['plafond']);
+});
+
+test('le jour d’un horaire à sauter : le robot un autre jour, matin ou soir, plusieurs à la fois, passé minuit', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    await apprendre(lea, LEA);
+    const TOUS = [1, 2, 3, 4, 5, 6, 7];
+    const { id: ambiance } = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: false }] });
+    const { id: matin } = await Horaire.create({ action: 'robot', time: '10:00', days: TOUS });
+    const { id: soir } = await Horaire.create({ action: 'robot', time: '19:00', days: [3, 6] });
+    const { id: nuit } = await Horaire.create({ ambiance, time: '00:30', days: TOUS });
+    const propose = async (phrase) => (await dire(phrase)).proposal?.horaires.map(({ id, day }) => [{ [matin]: 'matin', [soir]: 'soir', [nuit]: 'nuit' }[id], day.slice(8)].join(' '));
+    assert.deepEqual(await propose('Pas d’aspirateur demain'), ['matin 16', 'soir 16']);
+    assert.deepEqual(await propose('Pas d’aspirateur demain matin'), ['matin 16']);
+    assert.deepEqual(await propose('Pas d’aspirateur demain soir'), ['soir 16']);
+    assert.deepEqual(await propose('Pas d’aspirateur samedi'), ['matin 19', 'soir 19']);
+    // Un mardi, « mardi » est le prochain ; et la nuit appartient au soir d'avant.
+    assert.deepEqual(await propose('Pas d’aspirateur mardi'), ['matin 22']);
+    assert.deepEqual(await propose('Pas de bonne nuit ce soir'), ['nuit 16']);
+    assert.deepEqual(await propose('Pas d’horaire demain'), ['matin 16', 'soir 16', 'nuit 17']);
+    assert.equal((await dire('Pas d’aspirateur ce soir')).done, "Aucun horaire prévu pour le robot aspirateur aujourd'hui, mardi 15 janvier au soir. Le prochain : demain, mercredi 16 janvier, à 10 h : robot aspirateur.");
+    assert.equal((await dire('Pas d’aspirateur demain')).done,
+        'Sauter une seule fois : demain, mercredi 16 janvier, à 10 h : robot aspirateur, à 19 h : robot aspirateur. Les autres jours ne changent pas. À confirmer.');
+    // Seul le matin est déjà sauté : il ne reste que le soir à proposer.
+    assert.equal((await confirmerSaut({ action: 'skip', horaires: [{ id: matin, day: '2030-01-16' }] })).status, 200);
+    assert.deepEqual(await propose('Pas d’aspirateur demain'), ['soir 16']);
+    assert.deepEqual(await propose('Rétablis l’aspirateur demain'), ['matin 16']);
+
+    // À 0 h 10, « ce soir » est la soirée qui finit ; à 0 h 40, plus rien n'y reste, c'est celle qui vient.
+    mock.timers.setTime(Date.parse('2030-01-15T23:10:00Z'));
+    assert.deepEqual(await propose('Pas de bonne nuit ce soir'), ['nuit 16']);
+    assert.deepEqual(await propose('Pas d’aspirateur demain soir'), ['soir 16']);
+    mock.timers.setTime(Date.parse('2030-01-15T23:41:00Z'));
+    assert.deepEqual(await propose('Pas de bonne nuit ce soir'), ['nuit 17']);
+    // L'absence les fait déjà taire : le dire.
+    await Absence.set({ isActive: true, simulates: false, cleans: false });
+    assert.match((await dire('Pas de bonne nuit ce soir')).done, /mode absence est activé.*À confirmer\.$/);
+});
+
+test('ce qui revient du navigateur pour un horaire est relu : tous ou aucun', async (t) => {
+    alHeure(t, MARDI_SOIR);
+    const { id } = await Horaire.create({ action: 'robot', time: '10:00', days: [3] });
+    const [bon, inconnu] = [{ id, day: '2030-01-16' }, { id: '0'.repeat(24), day: '2030-01-16' }];
+    for (const [corps, statut] of [
+        [{}, 400], [{ action: 'set', horaires: [bon] }, 400], [{ action: 'skip' }, 400], [{ action: 'skip', horaires: [] }, 400], [{ action: 'skip', horaires: [null] }, 400], [{ action: 'skip', horaires: [{ id }] }, 400],
+        [{ action: 'skip', horaires: [{ id: 3, day: '2030-01-16' }] }, 400], [{ action: 'skip', horaires: [{ id, day: '2030-02-30' }] }, 400], [{ action: 'skip', horaires: Array(101).fill(bon) }, 400],
+        [{ action: 'skip', horaires: [bon, inconnu] }, 409], [{ action: 'skip', horaires: [{ id, day: '2030-01-17' }] }, 409], [{ action: 'skip', horaires: [{ id, day: '2030-03-06' }] }, 409],
+    ]) assert.equal((await confirmerSaut(corps)).status, statut, JSON.stringify(corps).slice(0, 90));
+    assert.equal((await confirmerSaut({ action: 'skip', horaires: [bon] }, {})).status, 401);
+    assert.deepEqual(Horaire.findAll()[0].skipped, []);
+});
+
 test('ce qui est allumé : la réponse suit la maison, sans rien y changer', async () => {
     await apprendre(lea, LEA);
     const demande = async (phrase) => (await dire(phrase)).done;
