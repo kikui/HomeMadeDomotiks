@@ -1,10 +1,11 @@
 // Du texte entendu à l'ordre, sans modèle : des mots connus, et une règle de prudence. Chaque mot doit avoir trouvé sa place,
-// sinon rien ne part : « éteins le ventilateur » ne doit pas éteindre les lampes.
+// sinon rien ne part : « éteins la radio » ne doit pas éteindre les lampes.
 
 const { findDelays, soundsTimed, spaced } = require('./durees');
 const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE, findPhrase } = require('./phrases');
 const { findPause, soundsNoResume, soundsPause } = require('./pauses');
+const { findPlugOrder } = require('./prises');
 const { findQuestion, soundsAsked } = require('./questions');
 const { findAlarm, soundsAlarm, soundsNoAlarm } = require('./reveils');
 const { findSkip } = require('./sauts');
@@ -381,10 +382,10 @@ function readAsked(words, lamps) {
 
 /**
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
- * rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
+ * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées)
  * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
- * ou ce que rendent findPhrase (robot, absence, température), findQuestion, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
+ * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence, température), findQuestion, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;
  * isAlarm : on a parlé d'un réveil, elle ne peut donner que cela ; isNoAlarm : avec un « pas », que l'annuler ;
@@ -428,7 +429,7 @@ function readCorrected(text, house, isAllowed = () => true) {
     return corrected.type === 'refused' ? { ...order, isFinal: corrected.isFinal } : corrected;
 }
 
-function read(text, { lamps, ambiances, sensors = [] }) {
+function read(text, { lamps, ambiances, sensors = [], plugs = [] }) {
     const raw = rawWordsOf(text);
     const words = wordsOf(text);
     if (words.length === 0) return refuse("Je n'ai entendu aucun mot.");
@@ -439,6 +440,9 @@ function read(text, { lamps, ambiances, sensors = [] }) {
     // Le nom exact d'une ambiance d'abord (« Ménage »), puis les phrases toutes faites, puis une ambiance à peu près.
     const phrase = findAmbiance(words, ambiances, SAME_SOUND) ?? findPhrase(text, { sensors, lamps });
     if (phrase && phrase.type !== 'refused') return phrase;
+    // Une prise à son nom exact, avant tout nom à peu près. Avec un « pas » ou un « demain », rien : le refus est plus bas.
+    const plugOrder = words.some((word) => REFUSED.has(word)) ? null : findPlugOrder(text, { plugs, lamps });
+    if (plugOrder) return plugOrder;
     const ambiance = findAmbiance(words, ambiances, CLOSE_AMBIANCE);
     if (ambiance) return ambiance;
 

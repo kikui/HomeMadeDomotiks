@@ -1,5 +1,5 @@
 // Les prises commandées (ventilateur, déshumidificateur), telles que les cartes les annoncent (voir PROTOCOLE-CARTE.md). À part des lampes,
-// exprès : « tout allumer », une ambiance, la voix ou la présence simulée ne doivent jamais lancer un appareil. Rien en base, comme les lampes.
+// exprès : « tout allumer », une ambiance ou la présence simulée ne doivent jamais lancer un appareil ; à la voix, il faut le nommer (src/voix/prises.js). Rien en base, comme les lampes.
 const fail = require('../helpers/fail');
 const Lumos = require('./lumos.model');
 

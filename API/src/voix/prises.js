@@ -1,0 +1,72 @@
+// Allumer ou éteindre une prise (ventilateur, déshumidificateur) à la voix. À part des lampes, exprès : « allume tout » ne lance jamais un
+// appareil, il faut le nommer. Des phrases entières, comme dans phrases.js, et des noms exacts : « l'humidificateur » n'est pas « le
+// déshumidificateur », « le radiateur » n'est pas « le ventilateur ». Écrites comme les rend wordsOf : sans accents ni lettres doublées.
+const { rawWordsOf, roomKey, wordsOf } = require('./mots');
+const { AFTER, BEFORE } = require('./phrases');
+
+// Comment on appelle chaque genre de prise, en plus de son nom dans l'application.
+const KIND_NAMES = { fan: ['ventilateur', 'ventilo'], dehumidifier: ['déshumidificateur'] };
+
+const TARGET = '(?<target>.+?)';
+// Pas « mais », qui s'entend pour « mets » : « mais le ventilateur en marche… » parle d'autre chose. « Active » non plus, la fin de « désactive ».
+const PUT = '(?:mets?|metez|metre)';
+const RUNNING = 'en (?:marche|route)';
+const FORMS = [
+    [true, `(?:r?alume|lance|demare)[rsz]? ${TARGET}`],
+    [true, `${PUT} (?:${RUNNING} ${TARGET})`],
+    [true, `${PUT} ${TARGET} ${RUNNING}`],
+    [false, `(?:etein[st]?|eteindre|eteignez|(?:coupe|arete|stope)[rsz]?|stop) ${TARGET}`],
+].map(([isActive, words]) => [isActive, new RegExp(`^${BEFORE}${words}${AFTER}$`)]);
+
+const ARTICLE = /^(?:le|la|les|l|mon|ma|mes|notre|nos|ce|cet|cete) /;
+const PLACE = /^(.+?) (?:du|des|de la|de l|de|dans (?:le|la|les|l|ma|mon|notre)|dans|au|a la|a l) (.+)$/;
+
+const refuse = (reason) => ({ type: 'refused', reason });
+const keyOf = (text) => roomKey(wordsOf(text));
+const tell = ({ name, room }) => (room ? `${name} (${room})` : name);
+
+// La prise de ce nom : une liste d'une prise, un refus, ou null si rien ici ne s'appelle ainsi.
+function findNamed(target, plugs, lamps) {
+    const name = target.replace(ARTICLE, '');
+    const called = (said, among = plugs) => {
+        const exact = among.filter((plug) => keyOf(plug.name) === keyOf(said));
+        return exact.length > 0 ? exact : among.filter(({ kind }) => KIND_NAMES[kind]?.some((word) => keyOf(word) === keyOf(said)));
+    };
+    let found = called(name);
+    if (found.length === 0) {
+        const [, said, place] = PLACE.exec(name) ?? [];
+        const alike = said ? called(said) : [];
+        if (alike.length === 0) return null;
+        found = called(said, plugs.filter(({ room }) => room && keyOf(room) === keyOf(place)));
+        if (found.length === 0) return refuse(`Pas de prise de ce nom à cet endroit. Il y a : ${alike.map(tell).join(', ')}.`);
+    }
+    if (found.length > 1) return refuse(`Quelle prise : ${found.map(tell).join(', ')} ? Dites son nom et sa pièce.`);
+    if (lamps.some((lamp) => keyOf(lamp.name) === keyOf(name))) return refuse(`Une lampe et une prise s'appellent « ${found[0].name} » : changez l'un des deux noms, ou touchez la bonne dans Lumos.`);
+    return found;
+}
+
+/**
+ * plugs : comme Prise.findAll() ; lamps : comme Lumos.findAll().
+ * Rend { type: 'plugs', orders: [{ card, id, isActive }], done }, un refus, ou null si la phrase ne commande aucune prise.
+ */
+exports.findPlugOrder = function (text, { plugs = [], lamps }) {
+    // « Allumé le ventilateur » : c'est fait, pas à faire. Mais « dés humidificateur » est un nom.
+    if (plugs.length === 0 || rawWordsOf(text).some((word) => /\p{L}{2}é(e?s?)$/u.test(word.normalize('NFC')))) return null;
+    const sentence = wordsOf(text).join(' ');
+    for (const [isActive, pattern] of FORMS) {
+        const target = pattern.exec(sentence)?.groups.target;
+        if (!target) continue;
+        const whole = findNamed(target, plugs, lamps);
+        // « Le ventilateur et le déshumidificateur » : toutes des prises, ou rien.
+        const found = whole ? [whole] : target.split(' et ').map((part) => findNamed(part, plugs, lamps));
+        if (found.includes(null)) continue;
+        const refused = found.find(({ type }) => type === 'refused');
+        if (refused) return refused;
+        const chosen = [...new Set(found.flat())];
+        return {
+            type: 'plugs', orders: chosen.map(({ card, id }) => ({ card, id, isActive })),
+            done: `${isActive ? 'Allumé' : 'Éteint'} : ${chosen.map(({ name }) => name).join(', ')}.`,
+        };
+    }
+    return null;
+};

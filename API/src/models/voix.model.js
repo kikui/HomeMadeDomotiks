@@ -18,6 +18,7 @@ const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Minuterie = require('./minuterie.model');
 const Porte = require('./porte.model');
+const Prise = require('./prise.model');
 const Regle = require('./regle.model');
 const Robot = require('./robot.model');
 const User = require('./user.model');
@@ -176,6 +177,21 @@ function cancelTimers(targets) {
     return { done: `${chosen.length > 1 ? 'Minuteries annulées' : 'Minuterie annulée'} : ${namesOf(chosen)}.` };
 }
 
+// Une prise dont la carte ne répond pas n'empêche pas les autres.
+function orderPlugs({ orders, done }) {
+    const missed = [];
+    for (const { card, id, isActive } of orders) {
+        try {
+            Prise.order(card, id, { isActive });
+        } catch (err) {
+            if (!err.status) throw err;
+            missed.push({ card, id, message: err.message });
+        }
+    }
+    if (missed.length === orders.length) fail(409, `${orders.length > 1 ? 'Ces prises ne répondent' : 'Cette prise ne répond'} pas (${missed[0].message.toLowerCase()}) : rien n’a été fait.`);
+    return { done, missed };
+}
+
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte ;
 // proposal : un réveil, une pause ou un horaire à sauter, à confirmer dans la page (POST /reveils/confirm, /regles/pause/confirm, /horaires/confirm), rien n'est encore réglé.
@@ -183,7 +199,7 @@ function cancelTimers(targets) {
 exports.order = async function (wav) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
     const { text, print, order } = await hear(ear, samples,
-        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: Capteur.findAll(), rooms: Regle.findRooms().map(({ room }) => room) });
+        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: Capteur.findAll(), plugs: Prise.findAll(), rooms: Regle.findRooms().map(({ room }) => room) });
     if (order.type === 'door' && order.action === 'lock') {
         await Porte.lock({ how: 'À la voix' });
         return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };
@@ -213,6 +229,7 @@ exports.order = async function (wav) {
     if (order.type === 'temperature') return { ...answer, done: order.done };
     if (order.type === 'question') return { ...answer, ...await answerQuestion(order) };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
+    if (order.type === 'plugs') return { ...answer, ...orderPlugs(order) };
     if (order.type === 'timer') return { ...answer, ...(order.action === 'set' ? await setTimers(order) : cancelTimers(order.targets)) };
     if (order.type === 'alarm') return { ...answer, ...answerAlarm(order) };
     if (order.type === 'pause') return { ...answer, ...await answerPause(order, { how: 'À la voix', user: person._id }) };

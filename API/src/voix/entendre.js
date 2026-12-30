@@ -2,7 +2,7 @@
 const { understand } = require('./comprendre');
 
 /**
- * ear : { listen(samples, options) } ; house : { lamps, ambiances, sensors, rooms }, comme pour understand().
+ * ear : { listen(samples, options) } ; house : { lamps, ambiances, sensors, plugs, rooms }, comme pour understand().
  * Rend { text, print, order } : ce qui a été entendu, l'empreinte de la voix et l'ordre compris, ou son refus.
  */
 exports.hear = async function (ear, samples, house) {

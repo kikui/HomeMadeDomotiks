@@ -30,6 +30,7 @@ const Minuterie = require('../src/models/minuterie.model');
 const Journal = require('../src/models/journal.model');
 const Pause = require('../src/models/pause.model');
 const Porte = require('../src/models/porte.model');
+const Prise = require('../src/models/prise.model');
 const Regle = require('../src/models/regle.model');
 const Reveil = require('../src/models/reveil.model');
 const Robot = require('../src/models/robot.model');
@@ -39,7 +40,7 @@ const { SimulatedRobot } = require('../src/robots/simule');
 const { SimulatedLock } = require('../src/serrures/simule');
 const { understand } = require('../src/voix/comprendre');
 const { LocalEar } = require('../src/voix/local');
-const { SimulatedCard } = require('../scripts/carte-simulee');
+const { PLUGS, SimulatedCard } = require('../scripts/carte-simulee');
 
 // Deux voix qui ne se ressemblent pas, et une troisième, inconnue.
 const LEA = [1, 0.1, 0];
@@ -80,7 +81,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Absence, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Regle, Reveil, Voix].map((modele) => modele.clear()));
+    await Promise.all([Absence, Alerte, Ambiance, Appareil, Capteur, Carte, Horaire, Minuterie, Pause, Porte, Prise, Regle, Reveil, Voix].map((modele) => modele.clear()));
     robot = new SimulatedRobot();
     Robot.use(robot);
     serrure = new SimulatedLock();
@@ -388,6 +389,80 @@ test('les noms de la maison passent d’abord : une ambiance ou une lampe qui s�
 });
 
 // Ce que fait une phrase de minuterie : « 30 Salon », « annule toutes » ; null : rien.
+const prise = (id, name, room, kind, reste) => ({ card: 'demo', id, name, room, kind, isActive: false, wanted: null, isOnline: true, ...reste });
+const VENTILATEUR = prise('ventilateur', 'Ventilateur', 'Salon', 'fan');
+const PRISES = { ...CAPTEURS, plugs: [VENTILATEUR, prise('sec', 'Déshumidificateur', 'Salle de bain', 'dehumidifier')] };
+// { ventilateur: true } : la prise à allumer ; null : rien ; une lampe ou autre chose que des prises fait échouer.
+const brancher = (phrase, maison = PRISES) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.equal(ordre.type, 'plugs', `« ${phrase} » : ${JSON.stringify(ordre)}`);
+    return Object.fromEntries(ordre.orders.map(({ id, isActive }) => [id, isActive]));
+};
+
+test('allumer et éteindre une prise, par son nom', () => {
+    for (const [phrase, attendu] of [
+        ['Allume le ventilateur.', { ventilateur: true }], ['Éteins le ventilateur.', { ventilateur: false }], ['Éteint le ventilateur', { ventilateur: false }],
+        ['Allumez le déshumidificateur', { sec: true }], ['Éteins le dés humidificateur', { sec: false }], ['Éteins le des humidificateurs', { sec: false }],
+        ['Peux-tu allumer le ventilateur, s’il te plaît ?', { ventilateur: true }], ['Est-ce que tu peux éteindre le ventilateur ?', { ventilateur: false }],
+        ['Mets le ventilateur en marche', { ventilateur: true }], ['mets en route le déshumidificateur', { sec: true }], ['Lance le ventilo', { ventilateur: true }],
+        ['Arrête le ventilateur maintenant', { ventilateur: false }], ['Coupe le ventilateur', { ventilateur: false }], ['Rallume le ventilateur', { ventilateur: true }],
+        ['Allume le ventilateur du salon', { ventilateur: true }], ['Allume le ventilateur dans le salon', { ventilateur: true }],
+        ['Éteins le déshumidificateur de la salle de bain', { sec: false }], ['Éteins le ventilateur et le déshumidificateur', { ventilateur: false, sec: false }],
+    ]) assert.deepEqual(brancher(phrase), attendu, phrase);
+});
+
+test('aucune autre phrase ne touche une prise : ni « allume tout », ni une pièce, ni un nom voisin, ni un constat', () => {
+    // Ce que ces phrases font sans prise dans la maison, elles le font avec, à l'identique.
+    for (const phrase of [
+        'allume tout', 'éteins tout', 'allume toutes les lumières', 'allume le salon', 'éteins le salon', 'éteins tout dans le salon', 'allume toute la maison',
+        'éteins la salle de bain', 'lance l’aspirateur', 'bonne nuit', 'je m’en vais', 'allume le plafonnier du salon', 'éteins le salon dans dix minutes', 'éteins la chambre',
+    ]) assert.deepEqual(understand(phrase, PRISES), understand(phrase, CAPTEURS), phrase);
+    const refusees = [
+        'allume l’humidificateur', 'éteins les humidificateurs', 'allume le radiateur', 'éteins le chauffage', 'allume la ventilation', 'allume l’ordinateur', 'allume le climatiseur',
+        'n’allume pas le ventilateur', 'allume pas le ventilateur', 'n’éteins pas le déshumidificateur', 'ne lance jamais le ventilateur', 'allume le ventilateur demain',
+        'allume le ventilateur s’il fait chaud', 'allume le ventilateur si la pièce est chaude', 'éteins le ventilateur dans dix minutes', 'allume le ventilateur pendant une heure',
+        'allume le ventilateur à dix heures', 'éteins tout sauf le ventilateur', 'le ventilateur est allumé', 'le ventilateur est éteint', 'le ventilateur est en marche', 'le ventilateur allumé',
+        'j’ai allumé le ventilateur', 'j’allume le ventilateur', 'j’ai éteint le ventilateur', 'j’éteins le ventilateur', 'et allumez le ventilateur', 'allumé le ventilateur', 'on allume le ventilateur',
+        'est-ce que le ventilateur est allumé', 'est-ce que le ventilateur est', 'est-ce que le ventilateur', 'qui a allumé le ventilateur', 'c’était le ventilateur', 'mais le ventilateur en marche',
+        'le ventilateur', 'mets le ventilateur', 'allume', 'allume le', 'allume un ventilateur', 'désactive le ventilateur', 'active le ventilateur', 'répare le ventilateur', 'où est le ventilateur',
+        'allume le ventilateur de la chambre', 'allume le ventilateur du', 'allume le ventilateur de la cuisine', 'allume le ventilateur et', 'allume le ventilateur et la lumière',
+        'éteins le ventilateur et le plafonnier', 'allume le ventilateur et éteins le salon', 'allume le ventilateur en bleu', 'allume le ventilateur à fond', 'baisse le ventilateur',
+    ];
+    for (const phrase of refusees) assert.equal(brancher(phrase), null, phrase);
+    // Coupées après chaque mot : rien, ou l'ordre entier que la coupure laisse, jamais son contraire ni une lampe.
+    const laisses = { allume: true, eteins: false };
+    for (const phrase of refusees) {
+        const mots = phrase.split(' ');
+        for (let n = 1; n < mots.length; n++) {
+            const bout = mots.slice(0, n).join(' ');
+            const ordre = understand(bout, PRISES);
+            if (ordre.type !== 'plugs') continue;
+            const verbe = mots[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            assert.match(bout, /^(allume|éteins) le ventilateur$/, bout);
+            assert.deepEqual(ordre.orders, [{ card: 'demo', id: 'ventilateur', isActive: laisses[verbe] }], bout);
+        }
+    }
+    assert.equal(understand('allume le ventilateur', { ...PRISES, plugs: [] }).reason, 'Je ne connais pas « ventilateur ».');
+    assert.equal(understand('allume le ventilateur de la chambre', PRISES).reason, 'Pas de prise de ce nom à cet endroit. Il y a : Ventilateur (Salon).');
+    assert.match(understand('éteins le ventilateur dans dix minutes', PRISES).reason, /je ne sais qu'éteindre une lampe ou une pièce/);
+});
+
+test('plusieurs prises qui s’appellent pareil : la pièce tranche, sinon il demande', () => {
+    const deux = { ...PRISES, plugs: [VENTILATEUR, prise('nuit', 'Ventilateur', 'Chambre', 'fan')] };
+    assert.equal(understand('allume le ventilateur', deux).reason, 'Quelle prise : Ventilateur (Salon), Ventilateur (Chambre) ? Dites son nom et sa pièce.');
+    assert.deepEqual(brancher('allume le ventilateur de la chambre', deux), { nuit: true });
+    const nommes = { ...PRISES, plugs: [prise('a', 'Brasseur d’air', 'Salon', 'fan'), prise('b', 'Ventilateur du bureau', null, 'fan')] };
+    assert.deepEqual(brancher('allume le brasseur d’air', nommes), { a: true });
+    assert.deepEqual(brancher('éteins le ventilateur du bureau', nommes), { b: false });
+    assert.match(understand('allume le ventilateur', nommes).reason, /^Quelle prise/);
+    // Une lampe du même nom : ne pas choisir à sa place ; « la lampe du ventilateur » reste une lampe.
+    assert.match(understand('allume le ventilateur', { ...PRISES, lamps: [lampe('v', 'Ventilateur')] }).reason, /^Une lampe et une prise/);
+    const plafond = { ...PRISES, lamps: [lampe('v', 'Lampe du ventilateur')] };
+    assert.deepEqual(comprendre('allume la lampe du ventilateur', plafond), { v: ON });
+    assert.deepEqual(brancher('allume le ventilateur', plafond), { ventilateur: true });
+});
+
 const minuter = (phrase, maison = CAPTEURS) => {
     const ordre = understand(phrase, maison);
     if (ordre.type === 'refused') return null;
@@ -1707,8 +1782,8 @@ test('compte supprimé pendant l’écoute d’une phrase : aucune empreinte ne 
 
 test('un ordre pas compris ou impossible : rien ne bouge, et dit pourquoi', async () => {
     await apprendre(lea, LEA);
-    const inconnu = await dire('Éteins le ventilateur');
-    assert.deepEqual([inconnu.status, inconnu.message], [422, '« Éteins le ventilateur » : Je ne connais pas « ventilateur ».']);
+    const inconnu = await dire('Éteins la radio');
+    assert.deepEqual([inconnu.status, inconnu.message], [422, '« Éteins la radio » : Je ne connais pas « radio ».']);
     const entetes = jeton(lea);
     mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
     try {
@@ -1735,7 +1810,7 @@ test('une phrase pas comprise est réécoutée une fois avant de la faire redire
     assert.equal((await dire('Et là tous', INCONNU)).status, 403, 'la voix compte toujours');
 
     reentendu = 'Allume le';
-    assert.match((await dire('Allume le ventilateur')).message, /« Allume le ventilateur » : Je ne connais pas « ventilateur »/);
+    assert.match((await dire('Allume la radio')).message, /« Allume la radio » : Je ne connais pas « radio »/);
 
     reentendu = 'Éteins la bande';
     ecoutes = 0;
@@ -1763,6 +1838,43 @@ test('le robot obéit à une voix connue, et dit s’il ne peut pas', async () =
     assert.match((await dire('Arrête l’aspirateur')).done, /bloqué/);
     Robot.use(new SimulatedRobot({ battery: 10 }));
     assert.match((await dire('Lance l’aspirateur')).message, /Batterie trop faible/);
+});
+
+test('une prise obéit à une voix connue ; « allume tout » n’y touche pas', async () => {
+    await apprendre(lea, LEA);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    await carte.sync();
+    const enMarche = async () => {
+        await carte.sync();
+        return carte.plugs.filter((p) => p.isActive).map((p) => p.id);
+    };
+    assert.equal((await dire('Allume le ventilateur', INCONNU)).status, 403);
+    assert.equal((await dire('Allume tout')).status, 202);
+    assert.equal((await dire('Allume le salon')).status, 202);
+    assert.deepEqual(await enMarche(), []);
+    assert.deepEqual(await dire('Allume le ventilateur.'),
+        { status: 202, text: 'Allume le ventilateur.', person: 'Léa', done: 'Allumé : Ventilateur.', missed: [], isDoorLocked: null, needsPhone: false });
+    assert.deepEqual(await enMarche(), ['ventilateur']);
+    assert.equal((await dire('Éteins tout')).status, 202);
+    assert.deepEqual(await enMarche(), ['ventilateur'], '« éteins tout » : les lampes seulement');
+    assert.deepEqual(await allumees(), []);
+    assert.equal((await dire('Éteins le ventilateur et le déshumidificateur')).done, 'Éteint : Ventilateur, Déshumidificateur.');
+    assert.deepEqual(await enMarche(), []);
+
+    // Mal entendus, un temps, une question ou un « pas » ne deviennent jamais un ordre immédiat à la seconde écoute.
+    reentendu = 'Allume le ventilateur';
+    for (const phrase of ['Allume le ventilateur dans une lame', 'Est-ce que le ventilateur est allumé', 'N’allume pas le ventilateur']) assert.equal((await dire(phrase)).status, 422, phrase);
+    assert.deepEqual(await enMarche(), []);
+
+    const entetes = jeton(lea);
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        const horsLigne = await dire('Allume le ventilateur', LEA, { entetes });
+        assert.deepEqual([horsLigne.status, horsLigne.message], [409, 'Cette prise ne répond pas (carte hors ligne) : rien n’a été fait.']);
+    } finally {
+        mock.timers.reset();
+    }
+    assert.ok(Prise.findAll().every(({ wanted }) => wanted === null));
 });
 
 test('« je m’en vais » : tout s’éteint, la porte se verrouille et le robot part, une seule fois', async () => {
