@@ -255,6 +255,18 @@ test('départ et retour, robot et porte compris ; changer un réglage n’est pa
     assert.deepEqual(reste.sort(), [['Porte verrouillée', 'Au départ', null, null], ['Robot aspirateur lancé', 'Au départ', null, null]]);
 });
 
+test('un départ et un retour dits à voix haute : par qui, sans ce qui a été dit', async () => {
+    assert.equal(await dire('Je m’en vais', MEMBRE), 202);
+    await attendre(async () => (await lignes()).length === 3);
+    mock.timers.tick(SECONDE);
+    assert.equal(await dire('Je suis de retour', MEMBRE), 202);
+    const toutes = await lignes();
+    assert.deepEqual(toutes.filter(([, comment]) => comment === 'À la voix'), [
+        ['Départ : mode absence activé', 'À la voix', 'Membre', null], ['Retour : mode absence terminé', 'À la voix', 'Membre', null],
+    ]);
+    assert.equal(toutes.length, 4);
+});
+
 test('au départ, ce qui échoue est noté une fois, pas à chaque essai', async (t) => {
     t.mock.method(console, 'error', () => {});
     muette();

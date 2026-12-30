@@ -6,10 +6,13 @@ const { readWav, soundSeconds } = require('../helpers/wav');
 const { hear } = require('../voix/entendre');
 const { LocalEar } = require('../voix/local');
 const { SPEAKER_MODEL } = require('../voix/modeles');
+const Absence = require('./absence.model');
 const Ambiance = require('./ambiance.model');
+const Capteur = require('./capteur.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Porte = require('./porte.model');
+const Robot = require('./robot.model');
 const User = require('./user.model');
 
 // À lire à voix haute pour apprendre une voix ; des phrases de la longueur d'un ordre, puisque c'est ce qu'il faudra reconnaître.
@@ -102,12 +105,43 @@ exports.learn = async function (user, wav) {
 
 exports.forget = (user) => Voix.deleteOne({ user });
 
+// L'ordre donné au robot, sauf s'il le suit déjà. Lève un refus s'il ne peut pas (batterie, bloqué, injoignable).
+const ROBOT_ORDERS = {
+    start: { done: 'Robot aspirateur lancé.', already: { cleaning: 'Le robot aspirateur nettoie déjà.' } },
+    stop: {
+        done: 'Robot aspirateur arrêté.',
+        already: {
+            docked: 'Le robot aspirateur est sur sa base.', idle: 'Le robot aspirateur est déjà arrêté.',
+            error: 'Le robot aspirateur est déjà arrêté : il est bloqué.',
+        },
+    },
+    dock: { done: 'Le robot aspirateur rentre à sa base.', already: { docked: 'Le robot aspirateur est déjà sur sa base.' } },
+};
+async function orderRobot(action) {
+    const { done, already } = ROBOT_ORDERS[action];
+    const { status, isOnline } = await Robot.get();
+    if (isOnline && already[status]) return { done: already[status] };
+    await Robot[action]();
+    return { done };
+}
+
+// Partir ou revenir, comme les boutons de la page Règles. Un départ déjà fait ne recommence pas : le robot repartirait.
+async function setAbsence(isActive, user) {
+    if (Absence.isActive() === isActive) return { done: isActive ? 'Le mode absence est déjà activé.' : "Le mode absence n'est pas activé." };
+    const { stillOn, doorProblem } = await Absence.set({ isActive }, { how: 'À la voix', user });
+    if (!isActive) return { done: 'Bon retour : mode absence terminé.' };
+    const missed = stillOn.filter(({ card }) => !Lumos.isCardOnline(card)).map(({ card, id }) => ({ card, id, message: 'Carte hors ligne' }));
+    // La serrure et le robot répondent après, et réessaient seuls : la page Règles dit ce qui les empêche.
+    return { done: 'Mode absence activé : tout s’éteint et la porte se verrouille.', missed, isDoorLocked: doorProblem ? false : null };
+}
+
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
 exports.order = async function (wav) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
-    const { text, print, order } = await hear(ear, samples, { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll() });
+    const { text, print, order } = await hear(ear, samples,
+        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: Capteur.findAll() });
     if (order.type === 'door' && order.action === 'lock') {
         await Porte.lock({ how: 'À la voix' });
         return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };
@@ -133,7 +167,11 @@ exports.order = async function (wav) {
         const done = `Ambiance « ${order.name} » lancée${isDoorLocked ? ', porte verrouillée' : ''}.`;
         return { text, person: person.pseudo, done, missed, isDoorLocked, needsPhone: false };
     }
+    const answer = { text, person: person.pseudo, missed: [], isDoorLocked: null, needsPhone: false };
+    if (order.type === 'temperature') return { ...answer, done: order.done };
+    if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
+    if (order.type === 'absence') return { ...answer, ...await setAbsence(order.isActive, person._id) };
     const { ordered, missed } = Lumos.orderAll(order.orders);
     if (ordered === 0) fail(409, `« ${text} » : aucune de ces lampes n'est joignable.`);
-    return { text, person: person.pseudo, done: order.done, missed, isDoorLocked: null, needsPhone: false };
+    return { ...answer, done: order.done, missed };
 };

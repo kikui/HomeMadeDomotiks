@@ -17,10 +17,16 @@ process.env.CARD_KEY = KEY;
 // Un dossier vide : le test ne dépend pas de modèles installés ou non.
 process.env.VOIX_MODELES = fs.mkdtempSync(path.join(os.tmpdir(), 'voix-'));
 const app = require('../src/app');
+const Absence = require('../src/models/absence.model');
 const Ambiance = require('../src/models/ambiance.model');
+const Capteur = require('../src/models/capteur.model');
 const Lumos = require('../src/models/lumos.model');
+const Porte = require('../src/models/porte.model');
+const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
 const Voix = require('../src/models/voix.model');
+const { SimulatedRobot } = require('../src/robots/simule');
+const { SimulatedLock } = require('../src/serrures/simule');
 const { understand } = require('../src/voix/comprendre');
 const { LocalEar } = require('../src/voix/local');
 const { SimulatedCard } = require('../scripts/carte-simulee');
@@ -43,7 +49,7 @@ const oreille = {
     },
 };
 
-let mongo, server, url, carte, lea, tom;
+let mongo, server, url, carte, robot, serrure, lea, tom;
 
 before(async () => {
     mongo = await MongoMemoryServer.create();
@@ -64,7 +70,11 @@ after(async () => {
 });
 
 beforeEach(async () => {
-    await Promise.all([Ambiance.clear(), Voix.clear()]);
+    await Promise.all([Absence, Ambiance, Capteur, Porte, Voix].map((modele) => modele.clear()));
+    robot = new SimulatedRobot();
+    Robot.use(robot);
+    serrure = new SimulatedLock();
+    Porte.use(serrure);
     Voix.use(oreille);
     installe = true;
     reveils = 0;
@@ -295,6 +305,78 @@ test('une pièce dite ne suffit pas à faire un ordre', () => {
     assert.equal(understand('ferme la porte d’entrée', PIECES).action, 'lock');
 });
 
+const capteur = (room, temperature, reste) => ({ card: 'demo', id: room, room, measures: { temperature }, isOnline: true, ...reste });
+const CAPTEURS = {
+    ...PIECES,
+    sensors: [capteur('Salon', 20.4), capteur('Chambre', 18), capteur('Salle de bain', null), capteur('Chambre d’amis', 15.5, { isOnline: false }),
+        capteur('Entrée', undefined, { measures: { presence: true } })],
+};
+// Ce qu'une phrase fait, en un mot ; null : rien.
+const faire = (phrase, maison = CAPTEURS) => {
+    const ordre = understand(phrase, maison);
+    return { robot: ordre.action, absence: ordre.isActive ? 'départ' : 'retour', temperature: ordre.rooms?.join(), refused: null }[ordre.type];
+};
+
+test('le robot aspirateur : lancer, arrêter, renvoyer à sa base', () => {
+    for (const [action, phrases] of Object.entries({
+        start: ['Lance l’aspirateur.', 'Démarrez l’aspirateur', 'Passe l’aspirateur', 'Peux-tu lancer l’aspirateur, s’il te plaît ?', 'Veux-tu lancer l’aspirateur ?', 'lance le robot', 'lance le robot aspirateur maintenant',
+            'Mets l’aspirateur en marche', 'mais en route le robot', 'allume l’aspirateur', 'fais le ménage', 'lance le nettoyage de la maison'],
+        stop: ['Arrête l’aspirateur.', 'stop l’aspirateur', 'arrêtez le robot', 'éteins l’aspirateur', 'mets l’aspirateur en pause', 'arrête le ménage'],
+        dock: ['Renvoie l’aspirateur à sa base.', 'Renvoie à l’aspirateur à sa balle', 'Envoie l’aspirateur à sa base', 'ramène le robot à la base', 'mets le robot en charge'],
+    })) for (const phrase of phrases) assert.equal(faire(phrase), action, phrase);
+    for (const phrase of [
+        'l’aspirateur', 'j’ai passé l’aspirateur', 'passé l’aspirateur', 'j’ai lancé l’aspirateur', 'n’arrête pas l’aspirateur', 'l’aspirateur est cassé', 'où est l’aspirateur',
+        'lance l’aspirateur demain', 'lance l’aspirateur dans dix minutes', 'lance l’aspirateur dans le salon', 'lance l’aspirateur et éteins tout', 'range l’aspirateur',
+        'répare l’aspirateur', 'passe-moi l’aspirateur', 'renvoie l’aspirateur', 'renvoie l’aspirateur au magasin', 'renvoie la balle', 'envoie l’aspirateur', 'il faut passer l’aspirateur', 'lance la balle', 'arrête la musique',
+        'il fait le ménage', 'c’était l’aspirateur', 'lance le robot de cuisine', 'arrête', 'lance',
+    ]) assert.equal(faire(phrase), null, phrase);
+    assert.equal(understand('n’arrête pas l’aspirateur', CAPTEURS).isFinal, true, 'le « pas » ne se perd pas en réécoutant');
+});
+
+test('partir et revenir : la phrase entière, et rien d’autre', () => {
+    for (const [sens, phrases] of Object.entries({
+        départ: ['Je m’en vais.', 'On s’en va !', 'je quitte la maison', 'Je m’en vais, au revoir', 'je m’en vais maintenant', 'mode absence', 'Active le mode absence', 'Active le monde absence', 'active le mode d’absence', 'mets le mode absence'],
+        retour: ['Je suis rentré.', 'Je suis rentrée', 'on est rentrés', 'Je suis de retour', 'Je cite de retour', 'désactive le mode absence', 'arrête le mode absence'],
+    })) for (const phrase of phrases) assert.equal(faire(phrase), sens, phrase);
+    for (const phrase of [
+        // « Je parle » s'entend « je pars ».
+        'je pars', 'on part', 'je m’en fais', 'le monde', 'le monde du départ', 'je cite', 'je m’en vais me coucher', 'je m’en vais dans la cuisine', 'je m’en vais demain', 'je m’en vais ce soir', 'je ne m’en vais pas', 'je m’en vais pas', 'quand je m’en vais', 'si je pars',
+        'je pars dans dix minutes', 'je pars bientôt', 'je pars en vacances', 'il s’en va', 'elle part', 'on s’en lave les mains', 'je mangeais', 'je parle', 'j’en vais', 'je vais',
+        'je suis rentré tard', 'je suis rentré dans le mur', 'elle est rentrée', 'je suis en retard', 'l’absence', 'n’active pas le mode absence', 'des active le mode absence', 'active le mode',
+    ]) assert.equal(faire(phrase), null, phrase);
+    assert.match(understand('je pars', CAPTEURS).reason, /je m’en vais/);
+});
+
+test('la température d’une pièce qui a un capteur', () => {
+    for (const [phrase, pieces] of [
+        ['Quelle est la température du salon ?', 'Salon'], ['Quelle température fait-il dans la chambre ?', 'Chambre'], ['Il fait combien dans le salon ?', 'Salon'],
+        ['combien fait-il dans le salon', 'Salon'], ['Combien de degrés il y a dans la chambre', 'Chambre'], ['température salon', 'Salon'], ['donne-moi la température de la chambre d’amis', 'Chambre d’amis'],
+        ['quelle est la température de la salle de bains', 'Salle de bain'], ['Quelle est la température dans le salon en ce moment ?', 'Salon'], ['température du salon et de la chambre', 'Salon,Chambre'],
+        ['quelle est la température de la maison', 'Salon,Chambre,Salle de bain,Chambre d’amis'],
+    ]) assert.equal(faire(phrase), pieces, phrase);
+    for (const phrase of [
+        'quelle est la température', 'il fait combien', 'quelle est la température dehors', 'quelle est la température à Paris', 'quelle est la température de la cuisine', 'température du ballon',
+        'quelle est la température de l’entrée', 'quelle sera la température du salon demain', 'quelle est la température du salon demain', 'baisse la température du salon',
+        'mets la température du salon à vingt', 'il fait chaud dans le salon', 'la température du salon est bonne', 'j’ai de la température', 'combien de temps dans le salon', 'quelle est la température du',
+    ]) assert.equal(faire(phrase), null, phrase);
+
+    const dire = (phrase, maison = CAPTEURS) => { const { done, reason } = understand(phrase, maison); return done ?? reason; };
+    assert.equal(dire('température du salon et de la chambre'), 'Salon : 20,4 °C ; Chambre : 18 °C.');
+    assert.equal(dire('température de la salle de bain'), 'Salle de bain : le capteur n\'arrive pas à la lire.');
+    assert.match(dire('température de la chambre d’amis'), /15,5 °C à la dernière mesure, le capteur est hors ligne/);
+    assert.match(dire('quelle est la température'), /Dans quelle pièce/);
+    assert.match(dire('quelle est la température de la cuisine'), /Les pièces : Salon, Chambre/);
+    assert.match(dire('température du salon', MAISON), /Aucun capteur/);
+});
+
+test('les noms de la maison passent d’abord : une ambiance ou une lampe qui s’appelle comme un ordre', () => {
+    const maison = { ...CAPTEURS, ambiances: [{ id: 'depart', name: 'Je m’en vais' }, { id: 'menage', name: 'Ménage' }], lamps: [lampe('prise', 'Aspirateur')] };
+    assert.deepEqual([comprendre('Je m’en vais', maison), comprendre('lance le ménage', maison)], ['depart', 'menage']);
+    assert.deepEqual(comprendre('allume l’aspirateur', maison), { prise: ON });
+    assert.equal(faire('lance l’aspirateur', maison), 'start');
+    assert.equal(faire('mode absence', maison), 'départ');
+});
+
 test('apprendre sa voix, phrase par phrase, puis l’effacer', async () => {
     const debut = await lire(lea);
     assert.deepEqual(debut, { isInstalled: true, phrases: Voix.PHRASES, learned: 0, voices: 0 });
@@ -414,6 +496,77 @@ test('une phrase pas comprise est réécoutée une fois avant de la faire redire
     ecoutes = 0;
     assert.equal((await dire('Éteins tout sauf la bande')).status, 422);
     assert.equal(ecoutes, 1, 'un « sauf » entendu ne se perd pas en réécoutant');
+});
+
+test('le robot obéit à une voix connue, et dit s’il ne peut pas', async () => {
+    await apprendre(lea, LEA);
+    const etat = async () => (await Robot.get()).status;
+    assert.equal((await dire('Lance l’aspirateur', INCONNU)).status, 403);
+    assert.equal(await etat(), 'docked');
+    assert.deepEqual(await dire('Lance l’aspirateur.'),
+        { status: 202, text: 'Lance l’aspirateur.', person: 'Léa', done: 'Robot aspirateur lancé.', missed: [], isDoorLocked: null, needsPhone: false });
+    assert.equal(await etat(), 'cleaning');
+    assert.equal((await dire('Lance l’aspirateur')).done, 'Le robot aspirateur nettoie déjà.');
+    assert.equal((await dire('Arrête l’aspirateur')).done, 'Robot aspirateur arrêté.');
+    assert.equal(await etat(), 'idle');
+    assert.equal((await dire('Renvoie le robot à sa base')).done, 'Le robot aspirateur rentre à sa base.');
+    assert.equal(await etat(), 'returning');
+
+    robot.block('une chaussette');
+    const bloque = await dire('Lance l’aspirateur');
+    assert.deepEqual([bloque.status, bloque.message], [409, 'Robot bloqué : une chaussette']);
+    assert.match((await dire('Arrête l’aspirateur')).done, /bloqué/);
+    Robot.use(new SimulatedRobot({ battery: 10 }));
+    assert.match((await dire('Lance l’aspirateur')).message, /Batterie trop faible/);
+});
+
+test('« je m’en vais » : tout s’éteint, la porte se verrouille et le robot part, une seule fois', async () => {
+    await apprendre(lea, LEA);
+    await serrure.unlock();
+    await dire('Allume tout');
+    assert.equal((await allumees()).length, 3);
+    assert.equal((await dire('Je m’en vais', INCONNU)).status, 403);
+    assert.equal(Absence.isActive(), false);
+
+    const depart = await dire('Je m’en vais.');
+    assert.deepEqual([depart.status, depart.person, depart.missed, depart.isDoorLocked], [202, 'Léa', [], null]);
+    assert.match(depart.done, /Mode absence activé/);
+    assert.equal(Absence.isActive(), true);
+    assert.deepEqual(await allumees(), []);
+    for (let i = 0; i < 100 && ((await Robot.get()).status !== 'cleaning' || !(await serrure.read()).isLocked); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual([(await Robot.get()).status, (await serrure.read()).isLocked], ['cleaning', true]);
+
+    robot.stop();
+    assert.equal((await dire('Mode absence')).done, 'Le mode absence est déjà activé.');
+    assert.equal((await Robot.get()).status, 'idle', 'le robot ne repart pas');
+    assert.match((await dire('Je suis rentré')).done, /mode absence terminé/);
+    assert.equal(Absence.isActive(), false);
+    assert.equal((await dire('Je suis rentré')).done, "Le mode absence n'est pas activé.");
+    assert.equal((await serrure.read()).isLocked, true, 'revenir n’ouvre pas la porte');
+});
+
+test('partir avec une lampe allumée sur une carte muette : la réponse la nomme', async () => {
+    await apprendre(lea, LEA);
+    await dire('Allume le plafonnier');
+    await allumees();
+    await carte.sync();
+    const entetes = jeton(lea);
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 6000 });
+    try {
+        assert.deepEqual((await dire('Je m’en vais', LEA, { entetes })).missed, [{ card: 'demo', id: 'plafond', message: 'Carte hors ligne' }]);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test('demander la température ne change rien dans la maison', async () => {
+    await apprendre(lea, LEA);
+    const { measures: { temperature } } = Capteur.findAll().find(({ room }) => room === 'Salon');
+    const reponse = await dire('Quelle est la température du salon ?');
+    assert.deepEqual([reponse.status, reponse.done], [202, `Salon : ${String(temperature).replace('.', ',')} °C.`]);
+    assert.equal((await dire('Quelle est la température du salon ?', INCONNU)).status, 403);
+    assert.equal((await dire('Quelle est la température de la cave ?')).status, 422);
+    assert.ok(Lumos.findAll().every((l) => l.wanted === null));
 });
 
 test('un enregistrement illisible, trop long ou vide est refusé', async () => {

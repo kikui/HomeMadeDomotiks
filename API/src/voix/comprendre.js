@@ -1,12 +1,8 @@
 // Du texte entendu à l'ordre, sans modèle : des mots connus, et une règle de prudence. Chaque mot doit avoir trouvé sa place,
 // sinon rien ne part : « éteins le ventilateur » ne doit pas éteindre les lampes.
 
-// Sans accents, ponctuation ni lettres doublées : « Alllume » et « allume » s'écrivent pareil.
-const simplify = (word) => word.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/([a-z])\1+/g, '$1');
-// Les mots tels qu'entendus, pour les montrer ; wordsOf : les mêmes, un pour un, simplifiés.
-const rawWordsOf = (text) => text.toLowerCase().replace(/%/g, ' pour cent ').match(/[\p{L}\p{M}\d]+/gu) ?? [];
-const wordsOf = (text) => rawWordsOf(text).map(simplify);
-const list = (text) => new Set(wordsOf(text));
+const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
+const { findPhrase } = require('./phrases');
 
 // Ce qui n'ajoute rien à l'ordre.
 const FILLER = list(`le la les l un une des du de d au aux a en dans sur et ma mon mes sa ses ta ton tes notre nos ce cette cet ces s y
@@ -91,6 +87,7 @@ function likeness(heard, name) {
 const CLOSE_ENOUGH = 0.8;
 // Un peu moins : tout le reste de la phrase doit déjà parler d'une ambiance (« soirée fine » pour « soirée film »).
 const CLOSE_AMBIANCE = 0.75;
+const SAME_SOUND = 0.99;
 
 // La porte : rien d'autre dans la phrase, et les mots exacts. « Fermer » la porte, c'est la verrouiller.
 const DOOR = list('porte entree serrure verrou maison appartement');
@@ -144,10 +141,9 @@ const UNFINISHED = list('le la les l un une des du de d au aux a en dans sur et 
 const refuse = (reason) => ({ type: 'refused', reason });
 // Une condition ou un refus a été entendu : réécouter ou corriger la phrase pourrait le perdre en route.
 const refuseForGood = (reason) => ({ ...refuse(reason), isFinal: true });
-const quote = (words) => `« ${words.join(' ')} »`;
 
-function findAmbiance(words, ambiances) {
-    const found = ambiances.map((ambiance) => ({ ambiance, ...find(wordsOf(ambiance.name), words, { closeEnough: CLOSE_AMBIANCE }) }))
+function findAmbiance(words, ambiances, closeEnough) {
+    const found = ambiances.map((ambiance) => ({ ambiance, ...find(wordsOf(ambiance.name), words, { closeEnough }) }))
         // Le reste ne doit être que « lance l'ambiance … ».
         .filter(({ taken }) => taken && words.every((word, i) => taken.includes(i) || LAUNCH.has(word) || (FILLER.has(word) && !REFUSED.has(word))))
         .sort((a, b) => b.score - a.score || b.taken.length - a.taken.length);
@@ -161,9 +157,6 @@ function findAmbiance(words, ambiances) {
 const isCommon = (word) => LIGHTS.has(word) || FILLER.has(word) || word === 'led' || word === 'leds';
 // Sans les mots courants du début et de la fin : « chevet », « salle de bain ».
 const coreOf = (name) => name.slice(name.findIndex((word) => !isCommon(word)), name.findLastIndex((word) => !isCommon(word)) + 1);
-
-// Une pièce de la maison, reconnue à ses mots exacts, au pluriel près : « éteins le ballon » ne doit pas éteindre le salon.
-const roomKey = (words) => words.map((word) => word.replace(/(.{3})[sx]$/, '$1')).join('');
 
 // Les lampes nommées, sans les mots « lampe », « de »… de leur nom : « chevet » suffit pour « Lampe de chevet ».
 // Rend une liste par nom dit : [[lampe], [lampe, sa jumelle d'une autre carte]].
@@ -283,9 +276,9 @@ function doubtRooms(words, { rooms, named, isName, verbs, color, level, percent 
 }
 
 /**
- * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name }.
+ * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll().
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done } (done : la phrase qui le dit)
- * ou { type: 'refused', reason, isFinal } (isFinal : ne pas réécouter en espérant mieux).
+ * ou ce que rend findPhrase (robot, absence, température), ou { type: 'refused', reason, isFinal } (isFinal : ne pas réécouter en espérant mieux).
  */
 exports.understand = function (text, house) {
     const order = read(text, house);
@@ -299,7 +292,7 @@ exports.understand = function (text, house) {
     return corrected.type === 'refused' ? { ...order, isFinal: corrected.isFinal } : corrected;
 };
 
-function read(text, { lamps, ambiances }) {
+function read(text, { lamps, ambiances, sensors = [] }) {
     const raw = rawWordsOf(text);
     const words = wordsOf(text);
     if (words.length === 0) return refuse("Je n'ai entendu aucun mot.");
@@ -307,7 +300,10 @@ function read(text, { lamps, ambiances }) {
     const door = findDoor(words);
     if (door) return door;
 
-    const ambiance = findAmbiance(words, ambiances);
+    // Le nom exact d'une ambiance d'abord (« Ménage »), puis les phrases toutes faites, puis une ambiance à peu près.
+    const phrase = findAmbiance(words, ambiances, SAME_SOUND) ?? findPhrase(text, { sensors, lamps });
+    if (phrase && phrase.type !== 'refused') return phrase;
+    const ambiance = findAmbiance(words, ambiances, CLOSE_AMBIANCE);
     if (ambiance) return ambiance;
 
     if (UNFINISHED.has(words.at(-1))) return refuse('La fin de la phrase manque.');
@@ -323,6 +319,7 @@ function read(text, { lamps, ambiances }) {
 
     const forbidden = raw.find((_, i) => !used.has(i) && REFUSED.has(words[i]));
     if (forbidden) return refuseForGood(`Je ne sais faire qu'un ordre simple, tout de suite (${quote([forbidden])}).`);
+    if (phrase) return phrase;
 
     const percent = readPercent(words);
     percent?.taken.forEach((i) => used.add(i));
