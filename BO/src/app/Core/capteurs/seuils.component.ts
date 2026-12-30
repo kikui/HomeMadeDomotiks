@@ -6,7 +6,7 @@ import { AlerteService } from '../../Services/alerte.service';
 import { Action } from '../action';
 import { formatMeasure } from './mesures';
 
-type Name = 'minTemperature' | 'maxHumidity';
+type Name = 'minTemperature' | 'maxTemperature' | 'maxHumidity';
 
 // Un champ : value est ce qui est écrit, gardé case décochée.
 interface Field {
@@ -17,6 +17,7 @@ interface Field {
 // Les mêmes bornes que l'API (alerte.model.js) ; value : ce que propose une case qu'on coche.
 const FIELDS = [
     { name: 'minTemperature', measure: 'temperature', label: 'Trop froid : moins de', unit: '°C', min: -10, max: 35, step: 0.5, value: 15 },
+    { name: 'maxTemperature', measure: 'temperature', label: 'Trop chaud : plus de', unit: '°C', min: 10, max: 50, step: 0.5, value: 28 },
     { name: 'maxHumidity', measure: 'humidity', label: 'Trop humide : plus de', unit: '%', min: 20, max: 100, step: 1, value: 70 }
 ] as const;
 
@@ -50,17 +51,23 @@ export class SeuilsComponent {
         computation: source => {
             const saved = JSON.parse(source) as Seuils | null;
             const field = ({ name, value }: (typeof FIELDS)[number]) => ({ isOn: (saved?.[name] ?? null) !== null, value: `${saved?.[name] ?? value}` });
-            return { minTemperature: field(FIELDS[0]), maxHumidity: field(FIELDS[1]) };
+            return { minTemperature: field(FIELDS[0]), maxTemperature: field(FIELDS[1]), maxHumidity: field(FIELDS[2]) };
         }
     });
 
     readonly summary = computed(() => {
         const saved = this.saved();
         const parts = this.fields().filter(({ name }) => saved![name] !== null).map(({ name, measure }) =>
-            `${measure === 'temperature' ? 'moins de' : 'plus de'} ${formatMeasure(measure, { [measure]: saved![name] })}`);
+            `${name === 'minTemperature' ? 'moins de' : 'plus de'} ${formatMeasure(measure, { [measure]: saved![name] })}`);
         return parts.join(', ') || 'seulement si le capteur est muet';
     });
-    readonly canSave = computed(() => !this.action.busy() && this.fields().every(({ name, min, max }) => {
+    // La même température serait trop froide et trop chaude à la fois ; l'API le refuse aussi.
+    readonly isCrossed = computed(() => {
+        const { minTemperature: min, maxTemperature: max } = this.draft();
+        return this.fields().some(({ name }) => name === 'minTemperature') && min.isOn && max.isOn
+            && min.value.trim() !== '' && max.value.trim() !== '' && Number(min.value) >= Number(max.value);
+    });
+    readonly canSave = computed(() => !this.action.busy() && !this.isCrossed() && this.fields().every(({ name, min, max }) => {
         const { isOn, value } = this.draft()[name];
         return !isOn || (value.trim() !== '' && Number(value) >= min && Number(value) <= max);
     }));
@@ -88,7 +95,7 @@ export class SeuilsComponent {
             const { isOn, value } = this.draft()[name];
             return isOn ? Number(value) : null;
         };
-        this.action.run(this.alerteService.save({ card, id, minTemperature: read('minTemperature'), maxHumidity: read('maxHumidity') }), () => {
+        this.action.run(this.alerteService.save({ card, id, minTemperature: read('minTemperature'), maxTemperature: read('maxTemperature'), maxHumidity: read('maxHumidity') }), () => {
             this.action.done.set(`Alertes enregistrées : ${room}.`);
             this.alerteService.reload();
         });

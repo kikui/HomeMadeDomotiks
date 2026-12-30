@@ -1,26 +1,40 @@
 const { test, expect, expectToFit, lamp, learnVoice, login, open, speak } = require('../essai');
 
 // Dans la démo, une minute d'alerte passe en une seconde : 30 secondes d'attente au lieu de 30 minutes.
-test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, puis l’alerte s’en va avec lui', async ({ page, maison }) => {
+test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, et à la voix, puis l’alerte s’en va avec lui', async ({ page, maison }) => {
     test.setTimeout(120_000);
     await login(page, 'membre@exemple.test');
+    await learnVoice(page);
     await open(page, 'Capteurs');
     await expect(page.getByRole('list', { name: 'Alertes' })).toHaveCount(0);
     await page.getByText(/^Prévenir/).click();
+    await page.getByRole('spinbutton', { name: /Trop chaud/ }).fill('14');
+    await expect(page.getByText('« Trop froid » doit être plus bas que « trop chaud ».')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+    await expectToFit(page);
+    // Il fait de 18 à 22 °C dans le salon de la démo.
+    await page.getByRole('spinbutton', { name: /Trop chaud/ }).fill('15.5');
     await page.getByRole('spinbutton', { name: /Trop humide/ }).fill('25');
     await expectToFit(page);
     await page.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(page.getByText('Alertes enregistrées : Salon.')).toBeVisible();
-    expect((await maison.read('alertes')).seuils.find(({ id }) => id === 'salon')).toMatchObject({ minTemperature: 15, maxHumidity: 25 });
+    expect((await maison.read('alertes')).seuils.find(({ id }) => id === 'salon')).toMatchObject({ minTemperature: 15, maxTemperature: 15.5, maxHumidity: 25 });
 
     await open(page, 'Lumos');
-    await expect(page.getByRole('banner').getByRole('link', { name: /Capteurs 1 alerte/ })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('banner').getByRole('link', { name: /Capteurs 2 alertes/ })).toBeVisible({ timeout: 60_000 });
+    await maison.hears('Est-ce qu’une pièce est trop chaude ?');
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Oui, 1 alerte\. Salon : trop chaud depuis \d+ h[^(]* \([\d,]+\s°C, 15,5\s°C au plus\)\. Et 1 autre alerte : Salon : trop humide/)).toBeVisible();
     await open(page, 'Capteurs');
+    await expect(page.getByRole('list', { name: 'Alertes' })).toContainText(/Salon : trop chaud \([\d,]+\s°C, 15,5\s°C au plus\), depuis/);
+    await expect(page.getByRole('button', { name: /^Salon/ })).toContainText('trop chaud');
     await expect(page.getByRole('list', { name: 'Alertes' })).toContainText(/Salon : trop humide \(\d+\s%, 25\s% au plus\), depuis/);
     await expect(page.getByRole('button', { name: /^Salon/ })).toContainText('trop humide');
-    expect((await maison.read('journal')).events.map(({ text }) => text)).toEqual(['Salon : trop humide']);
+    expect((await maison.read('journal')).events.map(({ text }) => text).sort()).toEqual(['Salon : trop chaud', 'Salon : trop humide']);
 
     await page.getByText(/^Prévenir/).click();
+    await expectToFit(page);
+    await page.getByRole('checkbox', { name: /Trop chaud/ }).uncheck();
     await page.getByRole('checkbox', { name: /Trop humide/ }).uncheck();
     await page.getByRole('button', { name: 'Enregistrer' }).click();
     await expect(page.getByRole('list', { name: 'Alertes' })).toHaveCount(0);

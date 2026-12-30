@@ -29,7 +29,7 @@ const ROBOT: AlerteAppareil = {
 };
 const SERRURE: AlerteAppareil = { ...ROBOT, id: 'serrure', kind: 'lock', name: 'Serrure', label: 'ne répond plus', detail: null };
 const SEUILS: Seuils[] = [
-    { card: 'demo', id: 'salon', minTemperature: 15, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxHumidity: 65 }
+    { card: 'demo', id: 'salon', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxTemperature: null, maxHumidity: 65 }
 ];
 
 // Les alertes dans l'application, avec le vrai service ; l'API et l'horloge sont simulées.
@@ -156,23 +156,23 @@ describe('Alertes', () => {
         await open('/capteurs');
         await answer();
         await answerPage(SALON, CAVE);
-        expect(text('app-seuils summary')).toEqual(['Prévenir moins de 15,0 °C, plus de 70 %']);
-        await write(inputs('number')[1], '65');
+        expect(text('app-seuils summary')).toEqual(['Prévenir moins de 15,0 °C, plus de 28,0 °C, plus de 70 %']);
+        await write(inputs('number')[2], '65');
         await write(inputs('checkbox')[0], false);
         await wait(10_000);
         await answer();
         await answerPage(SALON, CAVE);
-        expect(inputs('number').map(({ value, disabled }) => [value, disabled])).toEqual([['15', true], ['65', false]]);
+        expect(inputs('number').map(({ value, disabled }) => [value, disabled])).toEqual([['15', true], ['28', false], ['65', false]]);
 
         button('Enregistrer').click();
         const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/salon` });
-        expect(request.request.body).toEqual({ minTemperature: null, maxHumidity: 65 });
-        const saved = { card: 'demo', id: 'salon', minTemperature: null, maxHumidity: 65 };
+        expect(request.request.body).toEqual({ minTemperature: null, maxTemperature: 28, maxHumidity: 65 });
+        const saved = { card: 'demo', id: 'salon', minTemperature: null, maxTemperature: 28, maxHumidity: 65 };
         request.flush(saved);
         await wait(1);
         await answer([], [saved, SEUILS[1]]);
         expect(text('app-seuils [role=status]')).toEqual(['Alertes enregistrées : Salon.']);
-        expect(text('app-seuils summary')).toEqual(['Prévenir plus de 65 %']);
+        expect(text('app-seuils summary')).toEqual(['Prévenir plus de 28,0 °C, plus de 65 %']);
     });
 
     it('ne montre que ce que le capteur mesure, et garde l’autre seuil', async () => {
@@ -184,7 +184,7 @@ describe('Alertes', () => {
         await wait(1);
         await answerPage(SALON, CAVE);
         expect(text('app-seuils summary')).toEqual(['Prévenir seulement si le capteur est muet']);
-        expect(inputs('number').map(({ value }) => value), 'rien de ce qui était écrit pour le salon').toEqual(['15']);
+        expect(inputs('number').map(({ value }) => value), 'rien de ce qui était écrit pour le salon').toEqual(['15', '28']);
         await write(inputs('checkbox')[0], true);
         for (const wrong of ['', '36', '-11']) {
             await write(inputs('number')[0], wrong);
@@ -193,11 +193,33 @@ describe('Alertes', () => {
         await write(inputs('number')[0], '8.5');
         button('Enregistrer').click();
         const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/cave` });
-        expect(request.request.body).toEqual({ minTemperature: 8.5, maxHumidity: 65 });
+        expect(request.request.body).toEqual({ minTemperature: 8.5, maxTemperature: null, maxHumidity: 65 });
         request.flush({ message: 'Seuil refusé' }, { status: 400, statusText: 'Bad Request' });
         await wait(1);
         expect(text('app-seuils [role=alert]')).toEqual(['Seuil refusé']);
         expect(inputs('number')[0].value).toBe('8.5');
+    });
+
+    it('trop chaud : se dit, se marque sur la pièce et se règle, jamais plus bas que trop froid', async () => {
+        await open('/capteurs');
+        await answer([{ ...HUMIDE, kind: 'hot', label: 'trop chaud', detail: '31 °C, 28 °C au plus' }]);
+        await answerPage(SALON, CAVE);
+        expect(text('nav a[href$=capteurs] .badge')).toEqual(['1 alerte']);
+        expect(text('app-alertes li p')).toEqual(['Salon : trop chaud (31 °C, 28 °C au plus), depuis 45 min.']);
+        expect(text('.room .warning')).toEqual(['trop chaud']);
+        await write(inputs('number')[1], '15');
+        expect(text('app-seuils [role=alert]')).toEqual(['« Trop froid » doit être plus bas que « trop chaud ».']);
+        expect(button('Enregistrer').disabled).toBe(true);
+        await write(inputs('checkbox')[0], false);
+        expect(text('app-seuils [role=alert]')).toEqual([]);
+        await write(inputs('checkbox')[0], true);
+        await write(inputs('number')[1], '32.5');
+        button('Enregistrer').click();
+        const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/salon` });
+        expect(request.request.body).toEqual({ minTemperature: 15, maxTemperature: 32.5, maxHumidity: 70 });
+        request.flush({ card: 'demo', id: 'salon', ...request.request.body as object });
+        await wait(1);
+        await answer();
     });
 
     it('une carte de lampes muette se dit dans Lumos, avec ses lampes, et pas dans Capteurs', async () => {

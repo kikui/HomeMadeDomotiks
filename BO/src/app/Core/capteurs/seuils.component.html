@@ -17,6 +17,9 @@
                 </div>
             }
             <p class="hint">Prévient quand cela dure depuis 30 minutes. Un capteur muet depuis 10 minutes prévient toujours.</p>
+            @if (isCrossed()) {
+                <p class="error" role="alert">« Trop froid » doit être plus bas que « trop chaud ».</p>
+            }
             @if (action.error(); as message) {
                 <p class="error" role="alert">{{ message }}</p>
             }

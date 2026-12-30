@@ -24,7 +24,7 @@ export class AlerteService {
     readonly state = signal<Alertes | null>(null);
     // Chacune dans la page qui la concerne : les lampes injoignables dans Lumos, le robot dans Robot, la serrure dans Porte, le reste dans Capteurs.
     readonly cards = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCarte => alerte.kind === 'card'));
-    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur => ['silent', 'cold', 'humid'].includes(alerte.kind)));
+    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur => ['silent', 'cold', 'hot', 'humid'].includes(alerte.kind)));
     readonly robot = computed(() => this.about('robot'));
     readonly door = computed(() => this.about('lock'));
 

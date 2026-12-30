@@ -6,7 +6,7 @@ export interface AlerteCapteur {
     card: string;
     id: string;
     room: string;
-    kind: 'silent' | 'cold' | 'humid';
+    kind: 'silent' | 'cold' | 'hot' | 'humid';
     // « trop humide »
     label: string;
     // « 78 %, 70 % au plus », ou null.
@@ -52,6 +52,7 @@ export interface Seuils {
     id: string;
     // En °C.
     minTemperature: number | null;
+    maxTemperature: number | null;
     // En %.
     maxHumidity: number | null;
 }
