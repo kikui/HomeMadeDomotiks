@@ -225,7 +225,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 // 02:30 passe deux fois à l'heure d'hiver : manqué au premier passage, il part au second.
                 const second = echeances.find(({ horaire, at, lancements }) => horaire?.time === '02:30' && how.endsWith('02:30') && lancements === 0
                     && t >= at + H && t <= at + H + RETARD + MIN && api.Clock.momentOf(at) === api.Clock.momentOf(at + H));
-                if (second) second.lancements++;
+                if (second) Object.assign(second, { at: second.at + H, lancements: 1 });
                 else contredit('un horaire part à son heure', text);
                 return;
             }
@@ -557,6 +557,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (absence.active === isActive) return undefined;
         dire(isActive ? 'départ' : 'retour');
         compter(isActive ? 'départ' : 'retour');
+        // Celle d'un visiteur, si le sort est tombé dessus pendant la soirée, est devenue celle de la présence simulée.
+        if (!isActive && enSoiree()) for (const cle of cles) if (vraie(cle).isActive) suivi[cle].par.add('absence');
         Object.assign(absence, isActive ? { active: true, depuis: t, robots: 0 } : { active: false, finie: t });
         await demander(() => api.Absence.set({ isActive, simulates: true, cleans: true }));
         return undefined;
