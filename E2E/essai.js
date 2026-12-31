@@ -123,7 +123,11 @@ function lendMicrophone() {
         return new Blob([head.buffer, samples.buffer], { type: 'audio/wav' });
     };
     // Sur le prototype : WebKit peut oublier ce qu'on ajoute à navigator.mediaDevices.
-    MediaDevices.prototype.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
+    MediaDevices.prototype.getUserMedia = async () => {
+        // Les mêmes à chaque lecture, comme un vrai micro.
+        const tracks = [{ stop() {} }];
+        return { getTracks: () => tracks };
+    };
     window.MediaRecorder = class extends EventTarget {
         state = 'inactive';
         #startedAt = 0;
