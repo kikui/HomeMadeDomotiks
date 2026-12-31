@@ -51,3 +51,37 @@ test('au retour, un résumé de l’absence sur toutes les pages, jusqu’à ce 
     await expect(page.getByRole('heading', { name: 'Journal', level: 1 })).toBeVisible();
     await expect(recap).toBeHidden();
 });
+
+// Dans la démo, une minute d'attente passe en une seconde : cinq secondes pour sortir, puis cinq avant la ligne du journal.
+test('quelqu’un passe pendant une absence : l’appli prévient sur toutes les pages, sauf pour la pièce de l’animal', async ({ page, maison }) => {
+    test.setTimeout(120_000);
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Règles');
+    await page.getByText(/^Prévenir si quelqu'un passe/).click();
+    await page.getByRole('checkbox', { name: 'Chambre' }).click();
+    await expect(page.getByText('Chambre : ne plus prévenir.')).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Chambre' })).not.toBeChecked();
+    await expect(page.getByText(/^Prévenir si quelqu'un passe/)).toContainText('sauf Chambre');
+    await expectToFit(page);
+    expect((await maison.read('alertes')).passages).toEqual({ ignored: [{ card: 'demo', id: 'chambre' }] });
+
+    await page.getByRole('button', { name: 'Je pars : tout éteindre' }).click();
+    await expect(page.getByText(/^Activé depuis le/)).toBeVisible();
+    await page.waitForTimeout(6000);
+    await maison.walks('chambre');
+    await maison.walks('salon');
+    const onglet = page.getByRole('banner').getByRole('link', { name: /^Capteurs/ });
+    await expect(onglet).toContainText('1 alerte', { timeout: 20_000 });
+    await onglet.click();
+    const alertes = page.getByRole('list', { name: 'Alertes' });
+    await expect(alertes).toContainText(/Salon : quelqu'un est là, depuis/);
+    await expect(alertes).not.toContainText('Chambre');
+    await expectToFit(page);
+    await maison.walks('salon');
+    await expect(alertes).toContainText(/Salon : quelqu'un est passé, vu la dernière fois il y a/, { timeout: 20_000 });
+    await expect.poll(async () => (await maison.read('journal')).events.filter(({ problem }) => problem === 'La maison devait être vide').map(({ text }) => text), { timeout: 20_000 })
+        .toEqual(["Quelqu'un vu : Salon"]);
+    await page.getByRole('button', { name: "J'ai vu : Salon" }).click();
+    await expect(alertes).toHaveCount(0);
+    await expect(page.getByText('Noté. Une autre visite préviendra encore.')).toBeVisible();
+});
