@@ -1,0 +1,61 @@
+// Les bords de « main », pour s'aligner sur la page dessous.
+:host {
+    display: block;
+    box-sizing: border-box;
+    max-width: var(--largeur);
+    margin: 0 auto;
+    padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+}
+
+section {
+    position: relative;
+    margin-top: 1rem;
+    padding: 0.75rem 3rem 0.25rem 1rem;
+    border: 1px solid var(--trait);
+    border-radius: 16px;
+    background: var(--carte);
+}
+
+h2 {
+    margin: 0 0 0.25rem;
+    font-size: 17px;
+}
+
+p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    // Une chose par ligne.
+    white-space: pre-line;
+}
+
+a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+}
+
+button {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--doux);
+    cursor: pointer;
+}
+
+svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}

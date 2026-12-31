@@ -4,12 +4,13 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AlerteService } from '../../Services/alerte.service';
 import { AuthService } from '../../Services/auth.service';
 import { VoixService } from '../../Services/voix.service';
+import { RetourComponent } from '../retour/retour.component';
 import { ParlerComponent } from '../voix/parler.component';
 
-// Le cadre des pages réservées aux comptes connectés : le menu, « Parler », puis la page.
+// Le cadre des pages réservées aux comptes connectés : le menu, « Parler », le résumé au retour d'absence, puis la page.
 @Component({
     selector: 'app-menu',
-    imports: [ParlerComponent, RouterLink, RouterLinkActive, RouterOutlet],
+    imports: [ParlerComponent, RetourComponent, RouterLink, RouterLinkActive, RouterOutlet],
     templateUrl: './menu.component.html',
     styleUrl: './menu.component.scss',
     host: { '[class.talks]': 'canSpeak()' }

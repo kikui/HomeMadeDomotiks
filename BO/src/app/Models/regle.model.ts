@@ -42,10 +42,18 @@ export interface Absence {
     // Lancer le robot aspirateur au départ.
     cleans: boolean;
     since: string | null;
+    // Le dernier retour, s'il date de moins d'un jour : un résumé (Retour) attend.
+    backAt: string | null;
     // Lampes que le départ n'a pas encore pu éteindre.
     stillOn: (Target & { name: string })[];
     // Ce qui empêche le robot de partir ; il réessaie seul.
     robotProblem: string | null;
     // Ce qui empêche la porte de se verrouiller ; l'API réessaie seule.
     doorProblem: string | null;
+}
+
+// Ce qui s'est passé pendant la dernière absence, une chose par ligne ; null : pas de retour récent.
+export interface Retour {
+    backAt: string | null;
+    text: string | null;
 }

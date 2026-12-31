@@ -20,6 +20,7 @@ import { LumosService } from '../../Services/lumos.service';
 import { PriseService } from '../../Services/prise.service';
 import { PrevuService } from '../../Services/prevu.service';
 import { RegleService } from '../../Services/regle.service';
+import { RetourService } from '../../Services/retour.service';
 import { ReveilService } from '../../Services/reveil.service';
 import { SoleilService } from '../../Services/soleil.service';
 import { VoixService } from '../../Services/voix.service';
@@ -105,6 +106,7 @@ export class ReglesComponent {
     private ambianceService = inject(AmbianceService);
     private lumosService = inject(LumosService);
     private reveilService = inject(ReveilService);
+    private retourService = inject(RetourService);
     private prevuService = inject(PrevuService);
     private priseService = inject(PriseService);
     private soleilService = inject(SoleilService);
@@ -252,6 +254,7 @@ export class ReglesComponent {
             this.absence.set({ ...saved, stillOn: [] });
             if (saved.isActive !== absence.isActive) {
                 this.done.set(saved.isActive ? 'Mode absence activé.' : 'Mode absence arrêté, les règles, les horaires et les réveils reprennent.');
+                this.retourService.reload();
             }
             this.refresh.next(SETTLE_MS);
         });
