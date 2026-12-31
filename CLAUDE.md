@@ -35,7 +35,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Il compare aussi `Prevu.get()` à sa propre attente (`attendus`), à chaque pas quand il se passe quelque chose, sinon chaque minute, et `arrive` vérifie la minute dite : une chose annoncée de plus s'ajoute aux deux.
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
-  Leurs minuteries : `minuteriesPrises`, à part de celles des lampes ; le premier jour, deux ordres d'arrêt se perdent à coup sûr.
+  Leurs minuteries : `minuteriesPrises`, à part de celles des lampes ; le premier jour, deux ordres d'arrêt se perdent à coup sûr. `lance` : allumée pour un temps (tirage `presse`) ; `parCarte` : coupée par sa carte seule.
   `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit, `ligneOubli` et `verifierOubli` les prises oubliées (2 h dans la semaine, `PRISE_OUBLIEE`). Une règle de prise de plus : `AIRS_DE_BASE`. Une prise éteinte par une ambiance : `arreterPrise`, et `attendrePrise` pour un horaire.
   Une semaine sur deux, l'applique du couloir n'a pas de règle (`sansRegle`) : c'est là que se juge la lampe simulée au retour (`aRendre`). Les sorties du soir, carte muette au retour, ont leur tirage (`soirees`).
   Les réglages remis d'un fichier (`remises`) : `remettre` suit chaque `create`, `replace` et `remove` à l'instant où il se fait (`SUIVRE`), et la maison vit une seconde au milieu (`apres`). `REGLES`, `HORAIRES`, `REVEILS`,
@@ -88,6 +88,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Tout éteint avant l'heure : elle s'en va. Chaque lampe est éteinte une seule fois (`done`) : rallumée, elle le reste. Retard de 10 min au plus (`LATE_MS`), même si les cartes répondent.
   - Une prise (`plug`) se suit à part (`followPlug`), exprès : `room`, ce sont les lampes, un appareil se nomme. Rien n'y vaut avant d'être vu : elle s'en va prise vraiment à l'arrêt, et l'ordre perdu repart (`askedAt`) ; un autre
     ordre à la place du sien, c'est quelqu'un qui la rallume. Pour `air.model.js`, son arrêt est un geste (`refused`) : ne rien y ajouter. Une cible de plus : `isSameTarget`, `nameOf`, et `cibleDe` dans la semaine.
+  - Allumer pour un temps (`turnsOn`, une prise seulement) : en base d'abord, puis l'ordre, sinon un arrêt de l'API entre les deux la laisserait tourner. `orderedUntil` : une carte qui prend l'ordre et se tait paraît à l'arrêt ;
+    ne la croire (`Prise.heardAt`) qu'une fois l'ordre expiré, sinon la minuterie s'en va et la prise tourne sans fin.
+  - `stopsOf` (`plugStops` dans l'échange, pour toute minuterie de prise) : la carte coupe seule 10 s après l'heure si l'API n'a pas pu. À son retour, `followPlug` redemande l'arrêt d'une prise déjà arrêtée, exprès : `air.model.js` y voit un geste, sinon la règle la relancerait.
+    Pour la même raison, une prise se suit dès qu'elle est entendue, sans attendre les 7 s ci-dessous.
   - Après un démarrage, rien pendant 7 s (`Lumos.WAIT_CARDS_MS`, les horaires aussi ; une carte réessaie toutes les 5 s) : tant que toutes les cartes ne sont pas revenues, une pièce paraît éteinte ou vide.
 - Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
   `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
@@ -202,6 +206,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Minuteries (« éteins le salon dans 30 minutes ») : `src/voix/durees.js` lit la durée, entière ou rien ; `findDelayedOff` la retire et comprend le reste comme un ordre
     d'éteindre, verbe en tête (« le salon s'éteint dans… » est un constat), avec une lampe, une pièce ou une prise nommée (jamais mélangées ; « arrête » ne vaut que pour une prise). Le risque est d'éteindre tout de suite : `isTimed`
     marque un refus où un temps a été dit, et la seconde écoute (`entendre.js`) ne peut alors donner qu'une minuterie. `findCancel` : « annule la minuterie ».
+    « Allume le ventilateur pendant 30 minutes » : `findTimedOn`, une prise seulement. Le risque est d'allumer sans fin : « pendant », ou « pour » avant un nombre, rend aussi `isTimed`.
   - Questions (« qu'est-ce qui est allumé ? ») : `src/voix/questions.js` reconnaît des phrases entières, `src/voix/repondre.js` lit la maison et répond, sans jamais donner d'ordre. Lues avant tout
     ordre : « est-ce que la porte est verrouillée ? » contient les mots de « verrouille la porte ». Il faut la forme d'une question, car le ton ne s'écrit pas ; un constat (« le chevet est allumé »,
     « la porte est fermée ») est refusé (`isStatement`, `findDoor`). `isAsked` marque une question pas comprise : la seconde écoute ne peut alors donner qu'une réponse. Une voix inconnue n'en obtient aucune
@@ -330,6 +335,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   200 ms et regroupe ceux qui attendent. Couleur et intensité ne se montrent que lampe allumée. Les ordres sont bloqués (`aria-disabled`) carte hors ligne ou API en panne.
   `minuterie.component` : la liste « Éteindre dans… », pour une lampe allumée ou une pièce ; fermée, elle dit le temps qui reste (`minutesLeft`, compté par
   l'API : l'horloge du téléphone n'est pas celle du serveur).
+  À l'arrêt, une prise montre la même liste (`isOn: false`, « Allumer pendant… ») : un seul composant pour les deux, sinon le clavier perdrait sa place.
   `prises.component` : les prises, dans leur propre partie sous les pièces, en vert (`--accent`) et pas en orange ; `pourquoi.ts` écrit pourquoi et depuis quand elles tournent (« Trop humide, chambre, depuis 40 min »).
   `oubli.component` : la durée au bout de laquelle une prise est oubliée, sous les prises ; reprend la feuille de style de `seuils.component`.
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`

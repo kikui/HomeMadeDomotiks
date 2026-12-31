@@ -40,7 +40,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `GET /lumos` | compte connecté | lister les lampes (`lumos`), les minuteries en cours (`minuteries`) et les prises (`prises`) |
 | `PUT /lumos/:card/:id` | compte connecté | allumer, éteindre, régler : `isActive`, `color`, `brightness`, un ou plusieurs à la fois |
 | `PUT /prises/:card/:id` | compte connecté | allumer ou éteindre une prise : `isActive` |
-| `POST /minuteries` | compte connecté | éteindre une lampe, une pièce ou une prise au bout d'un temps choisi |
+| `POST /minuteries` | compte connecté | éteindre une lampe, une pièce ou une prise au bout d'un temps choisi ; allumer une prise pour ce temps |
 | `DELETE /minuteries/:id` | compte connecté | annuler |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
@@ -136,6 +136,7 @@ curl -X POST http://127.0.0.1:7000/api/v1/minuteries \
 ```
 
 - `lamp` (`{"card":"demo","id":"plafond"}`), `room` ou `plug` (`{"card":"demo","id":"ventilateur"}`), une seule : une lampe, toutes celles que les cartes annoncent dans cette pièce à l'heure dite, ou une prise. La minuterie d'une pièce ne touche pas à ses prises ;
+- `turnsOn` : `true` allume aussi la prise, tout de suite, d'un seul geste (« pendant 30 minutes ») ; refusé pour une lampe ou une pièce ;
 - `minutes` : de 1 à 720. `minutesLeft`, relu dans `GET /lumos` : ce qui reste, arrondi au-dessus ; 0 : l'heure est passée, une carte ne répond pas encore.
 
 Une seule par lampe, par pièce et par prise : la dernière remplace la précédente. Tout est déjà éteint avant l'heure : elle s'en va, une lampe rallumée ensuite reste
@@ -143,7 +144,9 @@ donc allumée. Elles sont en base : un redémarrage n'en perd aucune. Carte hors
 10 minutes ; après, elle reste allumée et le journal le dit. Dans la démo, une minute passe en une seconde. Refus : `400` demande mal formée,
 `404` lampe, pièce, prise ou minuterie inconnue, `409` déjà éteint, ou carte hors ligne.
 
-Une prise est suivie jusqu'à être vraiment arrêtée : si l'ordre se perd avec sa carte, il repart à son retour, toujours dans les dix minutes ; passé ce délai, elle tourne encore et le journal le dit. Arrêtée par sa minuterie, elle
+Une prise est suivie jusqu'à être vraiment arrêtée : si l'ordre se perd avec sa carte, il repart à son retour, toujours dans les dix minutes. Carte muette ou API arrêtée à l'heure dite, la carte la coupe elle-même dix secondes
+après (`plugStops`, [PROTOCOLE-CARTE.md](PROTOCOLE-CARTE.md)) ; le journal dit « À l'arrêt » à son retour, ou « Arrêt pas vu » après dix minutes de silence. Seule limite : annulée ou allongée pendant ce silence, elle s'arrête quand même à l'heure que la carte connaît.
+Allumée pour un temps, son arrêt est retenu en base avant que l'ordre parte : un redémarrage ne la laisse pas tourner. Si l'ordre d'allumer se perd, rien ne part plus tard et la minuterie s'en va. Déjà en marche, elle continue et s'arrête à l'heure dite. Arrêtée par sa minuterie, elle
 compte comme arrêtée par quelqu'un : une règle qui la demande encore ne la relance pas avant que la pièce soit redescendue.
 
 ## Ambiances
@@ -531,7 +534,7 @@ Ce qui se dit :
 
 - allumer, éteindre : « allume le plafonnier », « éteins la bande et le chevet », « éteins tout » ;
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
-- une prise, par son nom : « allume le ventilateur », « éteins le déshumidificateur », « mets le ventilateur du salon en marche » ;
+- une prise, par son nom : « allume le ventilateur », « éteins le déshumidificateur », « mets le ventilateur du salon en marche » ; pour un temps : « allume le ventilateur pendant 30 minutes », « mets le déshumidificateur en marche pour une heure » ;
 - éteindre plus tard : « éteins le salon dans 30 minutes », « dans une heure et demie, éteins le chevet » ; « annule la minuterie », « annule la minuterie du salon », « annule toutes les minuteries » ; une prise aussi : « éteins le ventilateur dans une heure », « arrête le ventilateur dans 20 minutes », « annule la minuterie du ventilateur » ;
 - une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle éteint aussi ses prises et verrouille la porte si elle le prévoit ;
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
@@ -557,13 +560,15 @@ Une pièce se dit comme la carte l'écrit, au pluriel près : « éteins le salo
 allumé », « ferme le garage » ou « monte dans la chambre » ne font rien. « La lampe du salon », s'il y en a plusieurs : la réponse demande laquelle.
 
 Une prise ne part que si elle est nommée, dans une phrase entière : son nom exact, ou « ventilateur », « ventilo », « déshumidificateur » selon ce qu'elle porte. « Allume tout », « éteins tout » et « allume le salon » n'y touchent pas,
-et « allume l'humidificateur » n'est pas « allume le déshumidificateur ». Deux prises du même nom : la réponse demande la pièce ; une pièce où elle n'est pas : refus. « Mets le ventilateur » seul, « active » (la fin de « désactive »), une durée, « demain » ou « s'il fait chaud » ne lancent
+et « allume l'humidificateur » n'est pas « allume le déshumidificateur ». Deux prises du même nom : la réponse demande la pièce ; une pièce où elle n'est pas : refus. « Mets le ventilateur » seul, « active » (la fin de « désactive »), « dans dix minutes », « demain » ou « s'il fait chaud » ne lancent
 rien ; « le ventilateur est allumé » non plus.
 
 « Pourquoi le ventilateur tourne ? » répond ce que dit la page Lumos : « Ventilateur : trop chaud, salon, depuis 40 min. », « à la main » ou « à la voix ». « Est-ce que le ventilateur est allumé ? » dit d'abord oui ou non. À l'arrêt ou carte hors ligne, la réponse le dit.
 Ces questions n'allument ni n'éteignent rien, même mal entendues. Il faut la forme d'une question : « le ventilateur tourne » est refusé, en disant comment le demander.
 
-Un temps choisi ne sert qu'à éteindre une lampe, une pièce ou une prise, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
+« Allume le ventilateur pendant 30 minutes » ne vaut que pour une prise, à son nom exact. La réponse redit la durée. Mal entendue ou coupée (« pendant une lame », « pendant »), rien ne s'allume, même en réécoutant : jamais un allumage sans son arrêt. « Éteins le ventilateur pendant dix minutes » est refusé.
+
+« Dans » un temps choisi ne sert qu'à éteindre une lampe, une pièce ou une prise, de 1 minute à 12 heures : c'est la même minuterie que `POST /minuteries`, visible dans la page Lumos. La phrase commence
 par le verbe, ou par la durée puis le verbe : « le salon s'éteint dans dix minutes » ne fait rien, « éteins tout dans dix minutes » demande quoi, « à dix heures » n'est pas une durée.
 Un temps mal entendu (« dans une lame ») n'éteint jamais tout de suite : la phrase est à redire. « Annule la minuterie », s'il y en a plusieurs, demande laquelle.
 
@@ -636,6 +641,7 @@ compte pas, même si sa dernière mesure était la plus haute : il est nommé, c
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
+| voix de synthèse, 120 ordres d'allumer une prise pour un temps (« allume le ventilateur pendant trente minutes »), mesurés à part | 92 % (110) | 8 % (10) | 0 |
 | voix de synthèse, 216 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? »), mesurées à part | 90 % (195) | 10 % (21) | 0 |
 | dont 60 qui citent aussi les prises en marche (« est-ce que tout est éteint ? », « est-ce qu'il y a quelque chose d'allumé ? ») | 95 % (57) | 5 % (3) | 0 |
 | voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
@@ -673,6 +679,9 @@ servi à la mise au point ; les autres lignes n'ont pas été remesurées.
 
 Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
 sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.
+
+Pour allumer une prise pour un temps, dix phrases dites trois fois par quatre voix, sans aucune mise au point : aucune durée fausse, aucun allumage sans son arrêt. « Allume » s'entend parfois « à l'homme » ou « salut », et « trente » « huit cent trente » : à redire. 200 enregistrements de phrases
+proches (« allume le ventilateur pendant », « n'allume pas le ventilateur pendant dix minutes »…) n'ont rien déclenché. Redits une fois par quatre voix, 59 ordres de prises sur 64 et 41 minuteries de prises sur 48, sans un mauvais. Les autres lignes n'ont pas été remesurées.
 
 Toutes les lignes du tableau, sauf celles « mesurées à part », viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
 
