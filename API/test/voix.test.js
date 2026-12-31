@@ -488,6 +488,14 @@ test('demander s’il a fait trop froid, trop chaud ou trop humide cette nuit, a
     }
     assert.match(understand('est-ce qu’il a fait froid dans la chambre', AIRS).reason, /À quel moment/);
     assert.match(understand('est-ce qu’il a fait froid cette nuit', AIRS).reason, /Dans quelle pièce/);
+    // Mal entendu, relevé à la mesure.
+    for (const [phrase, attendu] of Object.entries({
+        'Est-ce que la salle de bain a été trop humidiaire?': 'yesterday humid Salle de bain', 'Est-ce que la salle de bain a été trop humilière?': 'yesterday humid Salle de bain', 'Quelle a été l’humidité de la salle de bainière': 'yesterday humidity Salle de bain',
+        'Quelle a été l’humidité de la salle de bain lierre': 'yesterday humidity Salle de bain', 'Est-ce qu’il a fait chaud pierre dans le salon?': 'yesterday hot Salon', 'Est-ce que la salle de bain a été humide au jour d’ici?': 'today humid Salle de bain',
+        'A-t-il fait foi cette nuit dans la chambre?': 'night cold Chambre', 'Est-ce qu’il a fait tôt froid cette nuit dans le salon?': 'night cold Salon', 'Cette nuit à ce qu’il a fait froid dans la chambre': 'night cold Chambre',
+    })) assert.equal(passe(phrase), attendu, phrase);
+    for (const phrase of ['la salle de bain a été humiliaire', 'le lierre', 'éteins la chambre lierre', 'est-ce que ça fait foi', 'quelle a été l’humidité du lierre', 'il a fait chaud pierre dans le salon', 'quelle est la température de la chambre de Pierre']) assert.equal(understand(phrase, AIRS).type, 'refused', phrase);
+    assert.deepEqual(understand('quelle a été la température de la chambre de Pierre hier', { ...AIRS, sensors: [capteur('Chambre de Pierre', 19)] }).sensors.map(({ room }) => room), ['Chambre de Pierre']);
     // « Il fait » : maintenant, ou la nuit qui vient ? Et sans moment, c'est toujours l'instant.
     assert.equal(understand('est-ce qu’il fait froid cette nuit dans la chambre', AIRS).type, 'refused');
     assert.equal(understand('est-ce qu’il fait froid dans la chambre', AIRS).span, undefined);

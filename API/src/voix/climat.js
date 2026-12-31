@@ -41,6 +41,15 @@ const PAST_VALUES = [
 ].map((words) => whole(START, FIRST, `(?<asked>${words})`, PLACE, NOW));
 const TALKS_PAST = new RegExp(`(?:^| )${DID}(?= |$)`);
 
+// Les confusions relevées dans ces questions, essayées seulement si la phrase telle quelle n'en est pas une, et gardées seulement si elle le devient : « la chambre
+// de Pierre » reste une pièce. « Hier » se colle au mot d'avant (« humidiaire », « la salle de bainière »).
+const PAST_MISHEARD = [
+    [/humi[dl]i?(?:aire|ere)$/, 'humide hier'], [/ bainiere$/, ' bain hier'],
+    [/(?<= (?:fait|chaud|froid)) (?:vier|piere|liere|riere)(?= dans )/, ' hier'], [/ (?:liere|l hier|riere|et air)$/, ' hier'],
+    [/ au jour (?:de (?:lui|vie)|d ici|des i)(?= |$)/, ' aujourd hui'],
+    [/ fait foi(?= )/, ' fait froid'], [/ fait tot (?=froid|chaud)/, ' fait trop '], [/(?<=^| )a ce qu il a fait /, 'est ce qu il a fait '],
+];
+
 // Une question à laquelle on répond par oui ou non, d'après les seuils de la page Capteurs : 'humid', 'hot' et 'cold' sont ceux d'alerte.model.js.
 const HOW = '(?:(?:trop|bien|tres|vraiment|asez|plutot|encore|toujours|un peu) )*';
 const STATE = `${HOW}(?:(?<humid>humides?)|(?<hot>chaude?s?)|(?<cold>froide?s?))`;
@@ -132,14 +141,7 @@ const what = (measures) => measures.map((name) => (name === 'humidity' ? "d'humi
 const ableTo = (sensors, measures) => sensors.filter((sensor) => Object.keys(sensor.measures).length === 0 || measures.some((name) => sensor.measures[name] !== undefined));
 const toTarget = ({ card, id, room }) => ({ card, id, room });
 
-/**
- * sensors : comme Capteur.findAll(), plus ceux qui n'ont rien dit depuis le démarrage (measures vide : on ne sait pas ce qu'ils mesurent).
- * Rend { type: 'question', about: 'climate', asked: null (combien ?), 'humid', 'hot' ou 'cold' (est-ce que… ?), measures: ['temperature', 'humidity'] ou l'une
- * des deux, sensors: [{ card, id, room }] }, la même avec most: 'humid', 'hot' ou 'cold' (quelle pièce l'est le plus ?) et tous les capteurs de la mesure,
- * la même que les deux premières avec span: 'night', 'today' ou 'yesterday' (combien a-t-il fait ? est-ce qu'il a fait froid ?), un refus, ou null si la phrase parle d'autre chose.
- */
-exports.findClimate = function (text, sensors) {
-    const sentence = wordsOf(text).join(' ');
+function read(sentence, sensors) {
     const extreme = matchOne(MOSTS, sentence);
     if (extreme) {
         const most = Object.keys(MEASURE_OF).find((kind) => extreme[kind]);
@@ -168,4 +170,19 @@ exports.findClimate = function (text, sensors) {
     const found = readPlaces(place, able);
     if (found.includes(null)) return refuse(`Pas de capteur ${what(measures)} de ce nom. Les pièces : ${[...new Set(able.map(({ room }) => room))].join(', ')}.`);
     return { type: 'question', about: 'climate', asked, ...(past && { span: past.span }), measures, sensors: [...new Set(found.flat())].map(toTarget) };
+}
+
+/**
+ * sensors : comme Capteur.findAll(), plus ceux qui n'ont rien dit depuis le démarrage (measures vide : on ne sait pas ce qu'ils mesurent).
+ * Rend { type: 'question', about: 'climate', asked: null (combien ?), 'humid', 'hot' ou 'cold' (est-ce que… ?), measures: ['temperature', 'humidity'] ou l'une
+ * des deux, sensors: [{ card, id, room }] }, la même avec most: 'humid', 'hot' ou 'cold' (quelle pièce l'est le plus ?) et tous les capteurs de la mesure,
+ * la même que les deux premières avec span: 'night', 'today' ou 'yesterday' (combien a-t-il fait ? est-ce qu'il a fait froid ?), un refus, ou null si la phrase parle d'autre chose.
+ */
+exports.findClimate = function (text, sensors) {
+    const heard = wordsOf(text).join(' ');
+    const question = read(heard, sensors);
+    if (question?.type === 'question') return question;
+    const meant = PAST_MISHEARD.reduce((sentence, [pattern, words]) => sentence.replace(pattern, words), heard);
+    const corrected = meant === heard ? null : read(meant, sensors);
+    return corrected?.span ? corrected : question;
 };
