@@ -26,6 +26,8 @@ La page `/porte` montre la porte simulée, la verrouille et règle au bout de co
 
 Commander à la voix : installer d'abord les modèles (`cd API && npm run voix:installer`, puis relancer l'API). Un lien « Apprendre ma voix » apparaît alors dans `/lumos` et mène à `/voix`, où lire cinq phrases ; le bouton « Parler », en bas à droite de toutes les pages, écoute ensuite les ordres. Le navigateur ne donne le micro qu'en HTTPS ou sur `localhost`. Dans `/voix`, une case, décochée au départ et propre à chaque appareil, fait lire les réponses à voix haute par la voix française de l'appareil (jamais par un service sur Internet) ; elle se tait dès qu'un micro écoute.
 
+En bas de `/capteurs`, une autre case, elle aussi décochée au départ et propre à chaque appareil, fait dire à voix haute les alertes qui arrivent pendant que l'application est à l'écran : chacune une seule fois, jamais pendant qu'un micro écoute ni de 22 h à 7 h. Après une réouverture, toucher l'écran une fois : sans cela, le navigateur reste muet.
+
 En développement, les appels à `/api` sont renvoyés vers `http://127.0.0.1:7000` (`proxy.conf.json`).
 
 ## Tester

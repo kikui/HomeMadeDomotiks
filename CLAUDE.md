@@ -372,6 +372,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `Core/capteurs/alertes.component` (la liste, `about` : laquelle des quatre ; oublier un capteur ou une carte) et `seuils.component` (« Prévenir », pour la pièce choisie).
   Dans les tests, `src/testing/providers.ts` (`providersFile` d'`angular.json`) le remplace par un service muet, sinon chaque test d'une page aurait à
   répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
+  Dites à voix haute : `Services/annonce.service.ts`, appelé par le menu à chaque relecture ; case en bas de Capteurs, coupée au départ, `readsAlerts` dans `localStorage` (l'appareil), `ParoleService.tell` pour la voix.
+  Une alerte se reconnaît à `card/id/kind/since` (`knownAlerts`, les 100 dernières) : `since` date du début du problème, pas de l'annonce, il ne dit donc pas si elle vient d'arriver. C'est la lecture d'avant, de moins d'une
+  minute, qui le dit : rien à l'ouverture, ni après une page cachée ou une panne. Seul un micro ouvert la fait attendre ; tue la nuit (22 h à 7 h, heure de l'appareil), elle ne se dit pas le matin. Tests : `annonce.service.spec.ts`.
 - Retour d'absence : `Core/retour/` (la case « En votre absence », posée par le menu au-dessus de toutes les pages) et `Services/retour.service.ts` : `GET /absence` toutes les 10 s, le résumé une seule fois par retour (`backAt`).
   La fermer se retient dans `localStorage`, pour cet appareil et ce compte. Muet dans les tests (`src/testing/providers.ts`), comme les alertes ; le vrai : `retour.component.spec.ts`.
 - `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes ; aucune prise n'y est cochée d'office (« Éteindre : … », sans choix d'état).
@@ -390,6 +393,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     Seulement une voix française `localService` : les autres envoient le texte sur Internet. Tout micro passe par `listen` avant de s'ouvrir et `release` après (`micro.component`) ; entre les deux, `say` ne dit rien et ne garde rien.
     `parler.component` lit ce qui est fait (`done`), jamais la phrase entendue, puis l'erreur, à part. `toSpeech` dit en entier ce qui s'écrit court (« 2 h », « °C ») : une unité de plus dans une réponse de l'API s'y ajoute.
     La phrase vide dite par `listen` est pour Safari, qui ne laisse parler qu'une page ayant commencé pendant un appui. Pas vu : une vraie voix de téléphone, ni un iPhone.
+    `hush` coupe tout ce qui se dit, alertes comprises : `parler.component` ne l'appelle donc que si une réponse est montrée.
   - Dans les tests, `src/testing/providers.ts` le rend muet, comme les alertes ; un test de la voix ou de la porte reprend le vrai.
   `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
   `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
@@ -414,10 +418,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
   `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort), `feels(capteur, mesures)` (il y fait chaud, ou humide), `plugs(oui ou non)` (carte débranchée, rebranchée), `blocks('brosse coincée' ou null)` (robot bloqué, dégagé) et `mutes(oui ou non)` (serrure muette) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
-  communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak`.
+  communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak` ; `lendVoice` (`page.addInitScript`) prête une voix qui note ce qu'elle dirait dans `essaiDit`.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les
-  changer ensemble. L'heure y est fixée à 14 h par le fuseau (`TZ`, `TIME_ZONE`), sinon la règle du salon allumerait une lampe selon l'heure ; `POSITION` suit ce fuseau, le soleil s'y couche vers 18 h.
+  changer ensemble. L'heure y est fixée à 14 h par le fuseau (`heure.js` ; `TZ`, `TIME_ZONE`, et `timezoneId` pour un essai qui dépend de l'heure du navigateur), sinon la règle du salon allumerait une lampe selon l'heure ; `POSITION` suit ce fuseau, le soleil s'y couche vers 18 h.
 - Micro : `--use-fake-ui-for-media-stream` est indispensable à Chromium sans fenêtre. L'adresse est `localhost`, pas `127.0.0.1` (WebAuthn).
 - Conteneur sans droits d'administrateur : `install-deps` ne marche pas ; extraire les paquets Debian qu'il demande dans un dossier et le
   donner dans `LD_LIBRARY_PATH`.
