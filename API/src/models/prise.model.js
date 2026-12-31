@@ -1,5 +1,5 @@
 // Les prises commandées (ventilateur, déshumidificateur), telles que les cartes les annoncent (voir PROTOCOLE-CARTE.md). À part des lampes,
-// exprès : « tout allumer », une ambiance ou la présence simulée ne doivent jamais lancer un appareil ; à la voix, il faut le nommer (src/voix/prises.js). Rien en base, comme les lampes.
+// exprès : « tout allumer », une ambiance ou la présence simulée ne doivent jamais lancer un appareil (une ambiance peut en éteindre) ; à la voix, il faut le nommer (src/voix/prises.js). Rien en base, comme les lampes.
 const fail = require('../helpers/fail');
 const Lumos = require('./lumos.model');
 
@@ -16,6 +16,10 @@ const KINDS = exports.KINDS = {
 // card id → Map(plug id → { name, room, kind, isActive, how, order: { value, expiresAt, how } ou null })
 // how : le dernier allumage vu, 'hand' (l'appli, le bouton) ou 'voice' ; null si elle l'était déjà quand l'API l'a découverte.
 const cards = new Map();
+// « card/id » → le numéro du dernier ordre d'allumer refusé faute de carte : quelqu'un la voulait en marche (rattrapage.js). Les plus anciens s'en vont.
+const refusals = new Map();
+const MAX_REFUSALS = 1024;
+let refusalCount = 0;
 
 const wanted = ({ order }) => (order && Date.now() < order.expiresAt ? { isActive: order.value } : null);
 const toPrise = (card, id, plug) => ({
@@ -64,9 +68,20 @@ exports.nameOf = ({ card, id }) => cards.get(card)?.get(id)?.name ?? `${id} (car
 
 exports.howOf = ({ card, id }) => cards.get(card)?.get(id)?.how ?? null;
 
+// Son nom, même si sa carte ne l'annonce plus.
+exports.nameOf = ({ card, id }) => cards.get(card)?.get(id)?.name ?? `${id} (carte ${card})`;
+
+function noteRefusal(key) {
+    refusals.delete(key);
+    refusals.set(key, ++refusalCount);
+    if (refusals.size > MAX_REFUSALS) refusals.delete(refusals.keys().next().value);
+}
+exports.refusalsOf = ({ card, id }) => refusals.get(`${card}/${id}`) ?? 0;
+
 // Dépose un ordre que la carte prendra à son prochain échange.
 exports.order = function (card, id, { isActive } = {}, how = 'hand') {
     if (typeof isActive !== 'boolean') fail(400, 'isActive : true ou false');
+    if (isActive && Lumos.isId(card) && Lumos.isId(id) && !(cards.get(card)?.has(id) && Lumos.isCardOnline(card))) noteRefusal(`${card}/${id}`);
     const plug = cards.get(card)?.get(id) ?? fail(404, 'Prise inconnue');
     if (!Lumos.isCardOnline(card)) fail(409, 'Carte hors ligne');
     // Même déjà dans cet état, l'ordre est gardé : la carte peut être en train d'en exécuter un contraire.
@@ -76,4 +91,7 @@ exports.order = function (card, id, { isActive } = {}, how = 'hand') {
 
 // Une carte retirée de la maison.
 exports.forgetCard = (card) => cards.delete(card);
-exports.clear = () => cards.clear();
+exports.clear = () => {
+    cards.clear();
+    refusals.clear();
+};

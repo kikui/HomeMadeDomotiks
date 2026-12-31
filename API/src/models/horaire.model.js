@@ -34,7 +34,7 @@ const Horaire = mongoose.model('horaires', new mongoose.Schema({
     handled: { type: String, required: true },
     // Le dernier lancement, ou null. problem : ce qui n'a pas suivi, ou null.
     last: { type: new mongoose.Schema({ at: Date, problem: String }, { _id: false }), default: null },
-    // Les lampes que le dernier lancement n'a pas encore réglées, ou null : { name, moment, time, isDoorLocked, missed, lamps }. name : l'ambiance ;
+    // Les lampes et les prises que le dernier lancement n'a pas encore réglées, ou null : { name, moment, time, isDoorLocked, missed, lamps }. name : l'ambiance ;
     // missed : celles que problem nomme ; lamps : celles à suivre (rattrapage.js).
     late: { type: mongoose.Schema.Types.Mixed, default: null },
 }, { versionKey: false }));
@@ -245,9 +245,9 @@ const LAUNCHES = {
         let late = null;
         const result = await Ambiance.launch(horaire.ambiance, {
             how, isRetry,
-            follow({ name, lamps, missed }) {
-                late = { name, moment, time: horaire.time, missed: missed.map(({ card, id }) => ({ card, id })), lamps: Rattrapage.follow(lamps, missed) };
-                leaveTo(horaire, lamps);
+            follow({ name, targets, missed }) {
+                late = { name, moment, time: horaire.time, missed: missed.map(({ card, id, isPlug }) => ({ card, id, ...(isPlug && { isPlug }) })), lamps: Rattrapage.follow(targets, missed) };
+                leaveTo(horaire, targets);
             },
         });
         const { isDoorLocked, problem = Ambiance.problemOf(result) } = result;
@@ -266,17 +266,17 @@ const LAUNCHES = {
     },
 };
 
-// Une ambiance lancée depuis règle ces lampes autrement : les horaires d'avant ne s'en occupent plus.
-function leaveTo(newest, lamps) {
+// Une ambiance lancée depuis règle ces lampes et ces prises autrement : les horaires d'avant ne s'en occupent plus.
+function leaveTo(newest, targets) {
     for (const horaire of horaires.values()) {
         if (horaire === newest || !horaire.late) continue;
-        horaire.late = { ...horaire.late, lamps: Rattrapage.without(horaire.late.lamps, lamps), isUnsaved: true };
+        horaire.late = { ...horaire.late, lamps: Rattrapage.without(horaire.late.lamps, targets), isUnsaved: true };
     }
 }
 
 const howOf = ({ time }) => `Horaire : ${Soleil.textOf(time)}`;
 
-// Règle les lampes dont la carte est revenue. Rend true s'il y a de quoi écrire en base.
+// Règle les lampes et éteint les prises dont la carte est revenue. Rend true s'il y a de quoi écrire en base.
 function catchUp(horaire) {
     const { late: { isUnsaved = false, ...late }, last } = horaire;
     // last.at aussi : à l'heure d'hiver, la même heure passe deux fois.
@@ -287,7 +287,7 @@ function catchUp(horaire) {
     }
     const { left, ordered, settled } = Rattrapage.run(late.lamps);
     if (ordered.length > 0) {
-        Journal.note({ text: `Ambiance « ${late.name} » rattrapée au retour de la carte : ${ordered.map(Lumos.nameOf).join(', ')}`, how: howOf({ time: late.time ?? horaire.time }) });
+        Journal.note({ text: `Ambiance « ${late.name} » rattrapée au retour de la carte : ${ordered.map(Ambiance.targetNameOf).join(', ')}`, how: howOf({ time: late.time ?? horaire.time }) });
     }
     const missed = Rattrapage.without(late.missed, settled);
     if (missed.length < late.missed.length) {

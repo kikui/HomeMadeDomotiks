@@ -14,6 +14,7 @@ process.env.CARD_KEY = KEY;
 const app = require('../src/app');
 const Absence = require('../src/models/absence.model');
 const Air = require('../src/models/air.model');
+const Ambiance = require('../src/models/ambiance.model');
 const Capteur = require('../src/models/capteur.model');
 const Carte = require('../src/models/carte.model');
 const Journal = require('../src/models/journal.model');
@@ -702,4 +703,37 @@ test('prise oubliée : la durée se règle, se coupe, tient à un redémarrage ;
     for (const hours of [0, 73, 1.5, '6', undefined, { $gt: 0 }]) assert.equal((await regler(hours)).status, 400, String(hours));
     assert.equal((await appeler('PUT', '/alertes/prises', { hours: 6 }, false)).status, 401);
     assert.deepEqual((await lire('/alertes')).prises, { hours: null });
+});
+
+test('éteinte par une ambiance alors qu’une règle la demande : elle attend la fois suivante, comme éteinte à la main', async () => {
+    await creer(CHAUD);
+    const { id } = await Ambiance.create({ name: 'Bonne nuit', lamps: [], plugsOff: [CHAUD.plug] });
+    air.salon.temperature = 28;
+    await passer(3);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    assert.equal((await appeler('POST', `/ambiances/${id}/launch`)).status, 202);
+    await echanger();
+    assert.deepEqual(allumees(), []);
+    await passer(20);
+    assert.deepEqual(allumees(), [], 'la pièce est restée trop chaude');
+    air.salon.temperature = 22;
+    await passer(3);
+    air.salon.temperature = 28;
+    await passer(3);
+    assert.deepEqual(allumees(), ['ventilateur']);
+    await Ambiance.clear();
+});
+
+test('oubliée, puis éteinte par une ambiance : l’alerte finit, le journal dit l’ambiance et l’arrêt', async () => {
+    const { id } = await Ambiance.create({ name: 'Bonne nuit', lamps: [], plugsOff: [CHAUD.plug] });
+    await Oubli.replace({ hours: 1 });
+    await basculer(true);
+    await passer(61);
+    assert.equal(Oubli.findAll().length, 1);
+    await appeler('POST', `/ambiances/${id}/launch`);
+    await echanger();
+    await passer(1);
+    assert.deepEqual([allumees(), Oubli.findAll()], [[], []]);
+    assert.deepEqual((await lignes()).slice(-2).map(([text]) => text), ['Ambiance « Bonne nuit » lancée', 'Ventilateur (Salon) : à l\'arrêt']);
+    await Ambiance.clear();
 });

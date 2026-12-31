@@ -44,7 +44,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `DELETE /minuteries/:id` | compte connecté | annuler |
 | `GET /ambiances`, `POST /ambiances` | compte connecté | lister, créer les ambiances |
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
-| `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
+| `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, éteindre ses prises, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week`, et quand les prises de la pièce ont tourné |
 | `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) les seuils de chaque pièce (`seuils`) et la durée des prises oubliées (`prises`) |
@@ -148,20 +148,22 @@ compte comme arrêtée par quelqu'un : une règle qui la demande encore ne la re
 
 ## Ambiances
 
-Un nom, l'état voulu de plusieurs lampes et la porte à verrouiller ou non, communs à toute la maison et gardés en base :
+Un nom, l'état voulu de plusieurs lampes, des prises à éteindre et la porte à verrouiller ou non, communs à toute la maison et gardés en base :
 
 ```sh
 curl -X POST http://127.0.0.1:7000/api/v1/ambiances \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' \
-  -d '{"name":"Lecture","lamps":[{"card":"demo","id":"plafond","isActive":false},{"card":"demo","id":"bande","isActive":true,"brightness":80}],"locksDoor":true}'
+  -d '{"name":"Lecture","lamps":[{"card":"demo","id":"plafond","isActive":false},{"card":"demo","id":"bande","isActive":true,"brightness":80}],"plugsOff":[{"card":"demo","id":"ventilateur"}],"locksDoor":true}'
 curl -X POST http://127.0.0.1:7000/api/v1/ambiances/…/launch -H 'Authorization: Bearer …'
-# {"ordered":2,"missed":[],"isDoorLocked":true}
+# {"ordered":3,"missed":[],"isDoorLocked":true}
 ```
 
 - `lamps` : `isActive` obligatoire, `color` et `brightness` au choix. Une lampe absente de la liste ne change pas ;
-- `locksDoor` (faux par défaut) : verrouiller aussi la porte ; `lamps` peut alors être vide. Aucune ambiance ne peut l'ouvrir ;
-- lancer répond `202` : les ordres sont notés, comme pour une lampe seule. `missed` nomme les lampes qui n'ont pas pu en
-  recevoir (carte hors ligne, lampe inconnue ou sans ce réglage) ; si c'est le cas de toutes, la réponse est `409`, sauf si la porte, elle, s'est verrouillée ;
+- `plugsOff` (vide par défaut) : les prises à éteindre, `card` et `id` seulement. Aucune ambiance ne peut en allumer une : tout autre champ est refusé. Une prise que sa règle
+  avait allumée attend alors la fois suivante, comme éteinte à la main ; si sa pièce ne passe le seuil que plus tard, la règle la lance ;
+- `locksDoor` (faux par défaut) : verrouiller aussi la porte. `lamps` peut être vide s'il y a une prise à éteindre ou la porte à verrouiller. Aucune ambiance ne peut l'ouvrir ;
+- lancer répond `202` : les ordres sont notés, comme pour une lampe seule. `missed` nomme les lampes et les prises (`isPlug`) qui n'ont pas pu en
+  recevoir (carte hors ligne, lampe ou prise inconnue, lampe sans ce réglage) ; si rien n'a pu, la réponse est `409`, sauf si la porte, elle, s'est verrouillée ;
 - `isDoorLocked` : `null` si l'ambiance ne touche pas à la porte, `false` si la serrure n'a pas répondu (les lampes suivent quand même).
 
 Autres refus : `400` ambiance mal formée, `404` ambiance inconnue, `409` nom déjà pris (majuscules ou pas) ou 50 ambiances atteintes.
@@ -267,7 +269,7 @@ une prise : elle tourne tant que l'une la demande. Sans mesure depuis 10 minutes
 au départ, même allumées à la main, et les règles se taisent jusqu'au retour. La pause d'une pièce vaut aussi pour ces règles. Tout cela tient à un redémarrage de l'API ; après une coupure de courant, la prise repart si
 le capteur le redemande, jamais d'après une mesure d'avant la panne. Un ordre d'éteindre qui se perd ne change rien : la règle éteindra quand même la prise à la fin. Un ventilateur ne refroidit pas l'air : il peut tourner jusqu'à la fraîcheur du soir. Dans la démo, une minute passe en une seconde. Refus : `400` règle mal formée, `404` règle inconnue, `409` 50 règles atteintes.
 
-Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni les ambiances, ni la minuterie d'une pièce, ni la présence simulée n'y touchent ; à la voix, il faut dire son nom. Jamais de chauffage
+Les prises (`PUT /prises/:card/:id`) ne sont pas des lampes : ni « tout allumer », ni la minuterie d'une pièce, ni la présence simulée n'y touchent, et une [ambiance](#ambiances) ne peut qu'en éteindre ; à la voix, il faut dire son nom. Jamais de chauffage
 sur une prise commandée : l'API refuse ce genre d'appareil. Refus d'un ordre : `400` ordre mal formé, `404` prise inconnue, `409` carte hors ligne.
 
 Pour une prise qui tourne, `GET /lumos` dit aussi pourquoi et depuis quand, dans `running` (`null` à l'arrêt ou carte muette) :
@@ -318,7 +320,7 @@ empêché (batterie, bloqué, muet) à l'heure dite : il se fait encore dans les
 Une carte débranchée à l'heure dite n'empêche pas l'ambiance de partir. Ses lampes sont réglées dès son retour, jusqu'à 10 minutes après l'heure prévue, redémarrage de
 l'API compris ; d'ici là, `problem` les nomme. Une lampe à laquelle on a touché entre-temps reste comme elle est : interrupteur, page, voix, autre ambiance, même si l'ordre
 n'a pas pu lui parvenir. Un interrupteur se devine en comparant la lampe à ce que l'API en savait à l'heure dite : appuyer deux fois ne se voit pas, et une lampe revenue
-éteinte d'une coupure de courant n'est pas rallumée. Enregistrer ou supprimer l'horaire, ou partir en mode absence, arrête ce rattrapage. Une ambiance lancée à la main n'est jamais rattrapée.
+éteinte d'une coupure de courant n'est pas rallumée. Enregistrer ou supprimer l'horaire, ou partir en mode absence, arrête ce rattrapage. Une prise à éteindre se rattrape de la même façon. Une ambiance lancée à la main n'est jamais rattrapée.
 
 Pendant le mode absence, les horaires passent leur tour, sans rattrapage au retour. Refus : `400` horaire mal formé ou
 ambiance inconnue, `404` horaire inconnu, `409` 50 horaires atteints ou `POSITION` pas réglée.
@@ -531,7 +533,7 @@ Ce qui se dit :
 - régler : « mets la bande en bleu », « la bande à vingt pour cent », « baisse la lumière », « plus de lumière » ;
 - une prise, par son nom : « allume le ventilateur », « éteins le déshumidificateur », « mets le ventilateur du salon en marche » ;
 - éteindre plus tard : « éteins le salon dans 30 minutes », « dans une heure et demie, éteins le chevet » ; « annule la minuterie », « annule la minuterie du salon », « annule toutes les minuteries » ; une prise aussi : « éteins le ventilateur dans une heure », « arrête le ventilateur dans 20 minutes », « annule la minuterie du ventilateur » ;
-- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle verrouille aussi la porte si elle le prévoit ;
+- une ambiance, par son nom : « bonne nuit », « lance l'ambiance soirée film » ; elle éteint aussi ses prises et verrouille la porte si elle le prévoit ;
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
 - le robot : « lance l'aspirateur », « arrête l'aspirateur », « renvoie l'aspirateur à sa base », « fais le ménage » ;
 - partir et revenir : « je m'en vais », « on s'en va », « active le mode absence » ; « je suis rentré », « désactive le mode absence », comme les boutons de la page Règles ;

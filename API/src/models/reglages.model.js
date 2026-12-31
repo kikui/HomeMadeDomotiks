@@ -29,7 +29,7 @@ const only = (source, fields) => Object.fromEntries(fields.map((field) => [field
 // sinon un réveil qui monte pourrait prendre les réglages d'un autre de la même lampe, et repartir de zéro.
 const LISTS = {
     ambiances: {
-        model: Ambiance, label: 'Ambiance', fields: ['name', 'lamps', 'locksDoor'],
+        model: Ambiance, label: 'Ambiance', fields: ['name', 'lamps', 'plugsOff', 'locksDoor'],
         isAbout: (a, b) => Ambiance.isSameName(a.name, b.name),
     },
     regles: {

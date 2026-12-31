@@ -1,30 +1,36 @@
-// Les lampes qu'une ambiance lancée seule n'a pas encore réglées : leur carte ne répondait pas, ou l'ordre s'est perdu. Suivies jusqu'à
-// ce que la carte confirme, et réglées à son retour, sauf si quelqu'un y a touché entre-temps. L'horaire garde la liste en base et dit
-// quand arrêter (horaire.model.js) ; ici, seulement ce qu'il faut faire de chaque lampe.
+// Les lampes et les prises (isPlug, à éteindre seulement) qu'une ambiance lancée seule n'a pas encore réglées : leur carte ne répondait
+// pas, ou l'ordre s'est perdu. Suivies jusqu'à ce que la carte confirme, et réglées à son retour, sauf si quelqu'un y a touché entre-temps. L'horaire garde la liste en base et dit
+// quand arrêter (horaire.model.js) ; ici, seulement ce qu'il faut faire de chacune.
 const Lumos = require('./lumos.model');
+const Prise = require('./prise.model');
 
-const keyOf = ({ card, id }) => `${card}/${id}`;
-const known = () => new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
+const modelOf = ({ isPlug }) => (isPlug ? Prise : Lumos);
+// Sur une même carte, une lampe et une prise peuvent avoir le même identifiant.
+const keyOf = ({ card, id, isPlug }) => `${isPlug ? 'prise ' : ''}${card}/${id}`;
+// color et brightness à null, comme une lampe qui n'en a pas : undefined reviendrait null de la base, et passerait pour un geste.
+const findPlugs = () => Prise.findAll().map((plug) => ({ ...plug, isPlug: true, color: null, brightness: null }));
+const known = () => new Map([...Lumos.findAll(), ...findPlugs()].map((one) => [keyOf(one), one]));
 
 // Juste après l'ordre donné à toutes, avant toute attente. seen : l'état d'avant l'ordre, null si la carte n'est pas revenue depuis le démarrage de l'API.
-exports.follow = function (lamps, missed) {
+exports.follow = function (targets, missed) {
     const all = known();
     const lost = new Set(missed.map(keyOf));
-    return lamps
+    return targets
         // En ligne et refusée : elle n'a pas ce réglage, attendre n'y changera rien.
         .filter((lamp) => !(lost.has(keyOf(lamp)) && all.get(keyOf(lamp))?.isOnline))
-        .map(({ card, id, ...settings }) => {
-            const { isActive, color, brightness } = all.get(keyOf({ card, id })) ?? {};
+        .map((target) => {
+            const { card, id, isPlug, ...settings } = target;
+            const { isActive, color, brightness } = all.get(keyOf(target)) ?? {};
             return {
-                card, id, settings: Lumos.readSettings(settings),
+                card, id, ...(isPlug && { isPlug }), settings: Lumos.readSettings(settings),
                 seen: isActive === undefined ? null : { isActive, color, brightness },
-                isAway: lost.has(keyOf({ card, id })), refusals: Lumos.refusalsOf({ card, id }),
+                isAway: lost.has(keyOf(target)), refusals: modelOf(target).refusalsOf(target),
             };
         });
 };
 
 // Relues en base : ce qui s'est passé pendant l'arrêt se lit dans l'état de la lampe, comparé à seen.
-exports.recall = (lamps) => lamps.map((lamp) => ({ ...lamp, isAway: true, refusals: Lumos.refusalsOf(lamp) }));
+exports.recall = (lamps) => lamps.map((lamp) => ({ ...lamp, isAway: true, refusals: modelOf(lamp).refusalsOf(lamp) }));
 
 // Éteinte, seul un ordre d'allumer ou d'éteindre compte : les règles et les réveils lui rendent alors son intensité et sa couleur.
 const isTouched = (lamp, seen) =>
@@ -35,7 +41,7 @@ const isContrary = ({ isActive, wanted }, settings) =>
 // « wait », ou ce qui met fin au suivi : « done », « touched » (quelqu'un y a touché), « refused » (voulue autrement, mais injoignable), « failed ».
 function settle(entry, lamp) {
     // Un ordre refusé depuis, carte muette : une autre ambiance, la voix ou la page. Le dernier demandé l'emporte, même manqué.
-    if (Lumos.refusalsOf(entry) !== entry.refusals) return 'refused';
+    if (modelOf(entry).refusalsOf(entry) !== entry.refusals) return 'refused';
     if (!lamp?.isOnline) {
         entry.isAway = true;
         return 'wait';
@@ -47,7 +53,7 @@ function settle(entry, lamp) {
     if (!entry.isAway) return lamp.wanted ? 'wait' : 'touched';
     if (seen && isTouched(lamp, seen)) return 'touched';
     try {
-        Lumos.order(entry.card, entry.id, settings);
+        modelOf(entry).order(entry.card, entry.id, settings);
     } catch (err) {
         if (!err.status) throw err;
         return 'failed';

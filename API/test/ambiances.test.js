@@ -13,9 +13,10 @@ const app = require('../src/app');
 const Ambiance = require('../src/models/ambiance.model');
 const Lumos = require('../src/models/lumos.model');
 const Porte = require('../src/models/porte.model');
+const Prise = require('../src/models/prise.model');
 const User = require('../src/models/user.model');
 const { SimulatedLock } = require('../src/serrures/simule');
-const { SimulatedCard } = require('../scripts/carte-simulee');
+const { SimulatedCard, PLUGS } = require('../scripts/carte-simulee');
 
 let mongo, server, url, salon, chambre, serrure;
 User.trust({ x: false, chef: true });
@@ -38,11 +39,12 @@ after(async () => {
 beforeEach(async () => {
     await Ambiance.clear();
     Lumos.clear();
+    Prise.clear();
     await Porte.clear();
     serrure = new SimulatedLock();
     serrure.unlock();
     Porte.use(serrure);
-    salon = new SimulatedCard({ url, key: KEY, id: 'salon' });
+    salon = new SimulatedCard({ url, key: KEY, id: 'salon', plugs: PLUGS });
     chambre = new SimulatedCard({ url, key: KEY, id: 'chambre' });
     await salon.sync();
     await chambre.sync();
@@ -67,8 +69,10 @@ const FILM = {
         { card: 'salon', id: 'plafond', isActive: false },
         { card: 'salon', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 },
         { card: 'chambre', id: 'chevet', isActive: true },
-    ], locksDoor: false,
+    ], plugsOff: [], locksDoor: false,
 };
+const VENTILATEUR = { card: 'salon', id: 'ventilateur' };
+const enMarche = () => salon.plugs.filter(({ isActive }) => isActive).map(({ id }) => id);
 const fermee = () => serrure.read().isLocked;
 
 test('créer, lister par nom, remplacer, supprimer', async () => {
@@ -76,13 +80,13 @@ test('créer, lister par nom, remplacer, supprimer', async () => {
     assert.equal(res.status, 201);
     const film = await res.json();
     assert.deepEqual(film, { id: film.id, ...FILM });
-    const nuit = await creer({ name: 'bonne nuit', lamps: [FILM.lamps[0]], locksDoor: true });
+    const nuit = await creer({ name: 'bonne nuit', lamps: [FILM.lamps[0]], plugsOff: [VENTILATEUR], locksDoor: true });
     assert.deepEqual(await lister(), [nuit, film]);
     assert.equal((await appeler('GET')).headers.get('cache-control'), 'no-store');
 
     const remplacee = await appeler('PUT', `/${film.id}`, { name: 'soirée film', lamps: [FILM.lamps[2]] });
     assert.equal(remplacee.status, 200, 'changer la casse de son propre nom est permis');
-    assert.deepEqual(await remplacee.json(), { id: film.id, name: 'soirée film', lamps: [FILM.lamps[2]], locksDoor: false });
+    assert.deepEqual(await remplacee.json(), { id: film.id, name: 'soirée film', lamps: [FILM.lamps[2]], plugsOff: [], locksDoor: false });
     assert.equal((await lister())[1].lamps.length, 1);
 
     assert.equal((await appeler('DELETE', `/${film.id}`)).status, 204);
@@ -163,6 +167,49 @@ test('verrouiller la porte : avec les lampes ou sans, même toutes cartes hors l
     }
 });
 
+test('prises à éteindre : elles seules s’arrêtent, et lancer deux fois n’en allume aucune', async () => {
+    for (const plug of salon.plugs) plug.isActive = true;
+    await salon.sync();
+    const { id } = await creer({ ...FILM, plugsOff: [VENTILATEUR] });
+    for (let i = 0; i < 2; i++) {
+        const res = await appeler('POST', `/${id}/launch`);
+        assert.deepEqual([res.status, await res.json()], [202, { ordered: 4, missed: [], isDoorLocked: null }]);
+        await salon.sync();
+        await salon.sync();
+        assert.deepEqual(enMarche(), ['deshumidificateur']);
+    }
+    assert.equal(etat(salon, 'bande').isActive, true, 'les lampes suivent aussi');
+});
+
+test('prises seules, inconnues ou carte hors ligne : nommées, sans empêcher le reste', async () => {
+    const seule = await creer({ name: 'Silence', lamps: [], plugsOff: [VENTILATEUR] });
+    salon.plugs[0].isActive = true;
+    await salon.sync();
+    assert.deepEqual(await (await appeler('POST', `/${seule.id}/launch`)).json(), { ordered: 1, missed: [], isDoorLocked: null });
+    await salon.sync();
+    assert.deepEqual(enMarche(), []);
+
+    const melange = await creer({ ...FILM, plugsOff: [{ card: 'grenier', id: 'ventilateur' }, VENTILATEUR] });
+    assert.deepEqual(await (await appeler('POST', `/${melange.id}/launch`)).json(),
+        { ordered: 4, missed: [{ card: 'grenier', id: 'ventilateur', isPlug: true, message: 'Prise inconnue' }], isDoorLocked: null });
+
+    Lumos.clear();
+    for (const [id, message] of [[seule.id, "Aucune prise de l'ambiance n'est joignable"], [melange.id, "Aucune lampe ni prise de l'ambiance n'est joignable"]]) {
+        const res = await appeler('POST', `/${id}/launch`);
+        assert.deepEqual([res.status, (await res.json()).message], [409, message]);
+    }
+});
+
+test('une base où une prise serait marquée « allumer » l’éteint quand même', async () => {
+    const { insertedId } = await mongoose.connection.collection('ambiances')
+        .insertOne({ name: 'Trafiquée', lamps: [], plugsOff: [{ ...VENTILATEUR, isActive: true }] });
+    assert.deepEqual((await lister())[0].plugsOff, [VENTILATEUR]);
+    assert.equal((await appeler('POST', `/${insertedId}/launch`)).status, 202);
+    assert.deepEqual(Prise.findAll().map(({ wanted }) => wanted), [{ isActive: false }, null]);
+    await salon.sync();
+    assert.deepEqual(enMarche(), []);
+});
+
 test('serrure muette : les lampes suivent quand même, et la réponse le dit', async (t) => {
     t.mock.method(console, 'error', () => {});
     serrure.lock = () => { throw new Error('débranchée'); };
@@ -178,9 +225,9 @@ test('serrure muette : les lampes suivent quand même, et la réponse le dit', a
     assert.match((await rien.json()).message, /Aucune lampe.*pas verrouillée/);
 });
 
-test('une ambiance d’avant la porte n’y touche pas', async () => {
+test('une ambiance d’avant la porte et les prises n’y touche pas', async () => {
     const { insertedId } = await mongoose.connection.collection('ambiances').insertOne({ name: 'Ancienne', lamps: [FILM.lamps[2]] });
-    assert.equal((await lister())[0].locksDoor, false);
+    assert.deepEqual((({ plugsOff, locksDoor }) => [plugsOff, locksDoor])((await lister())[0]), [[], false]);
     assert.equal((await (await appeler('POST', `/${insertedId}/launch`)).json()).isDoorLocked, null);
     assert.equal(fermee(), false);
 });
@@ -210,6 +257,12 @@ test('ambiance mal formée : 400, rien n’est créé ni changé', async () => {
             [{ ...lampe, isActive: 'true' }], [{ ...lampe, color: 'red' }], [{ ...lampe, brightness: 0 }], [lampe, lampe],
             Array.from({ length: 65 }, (_, i) => ({ ...lampe, id: `l${i}` })),
         ].map((lamps) => ({ name: 'x', lamps })),
+        // Rien ne permet d'y dire « allumer ».
+        ...[
+            {}, null, 'ventilateur', [null], ['ventilateur'], [{ card: 'salon' }], [{ ...VENTILATEUR, id: '../x' }], [VENTILATEUR, VENTILATEUR],
+            [{ ...VENTILATEUR, isActive: true }], [{ ...VENTILATEUR, isActive: false }], [{ ...VENTILATEUR, wanted: { isActive: true } }],
+            Array.from({ length: 65 }, (_, i) => ({ ...VENTILATEUR, id: `p${i}` })),
+        ].map((plugsOff) => ({ ...FILM, name: 'x', plugsOff })),
     ];
     for (const corps of mauvais) {
         assert.equal((await appeler('POST', '', corps)).status, 400, JSON.stringify(corps));

@@ -80,7 +80,7 @@ async function meubler() {
     const carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
     await carte.sync();
     Alerte.run();
-    const nuit = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: false }], locksDoor: true });
+    const nuit = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: false }], plugsOff: [{ card: 'demo', id: 'ventilateur' }], locksDoor: true });
     const film = await Ambiance.create({ name: 'Soirée film', lamps: [{ card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 }] });
     await Regle.create({ sensor: SALON, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 });
     await Regle.create({ sensor: SALON, room: 'Salon', brightness: 30, color: '#ffb066', from: 'sunset+15', to: '23:30', isEnabled: false });
@@ -112,8 +112,8 @@ test('le fichier contient tous les réglages, avec le nom des ambiances et aucun
     assert.deepEqual(fichier, {
         type: 'maison-reglages', version: 1,
         ambiances: [
-            { name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: false }], locksDoor: true },
-            { name: 'Soirée film', lamps: [{ card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 }], locksDoor: false },
+            { name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: false }], plugsOff: [{ card: 'demo', id: 'ventilateur' }], locksDoor: true },
+            { name: 'Soirée film', lamps: [{ card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 }], plugsOff: [], locksDoor: false },
         ],
         regles: [
             { sensor: SALON, lamp: { card: 'demo', id: 'plafond' }, room: null, brightness: null, color: null, offAfterMinutes: 5, from: null, to: null, isEnabled: true },

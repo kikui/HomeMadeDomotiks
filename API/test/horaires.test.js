@@ -19,11 +19,12 @@ const Horaire = require('../src/models/horaire.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const Porte = require('../src/models/porte.model');
+const Prise = require('../src/models/prise.model');
 const Robot = require('../src/models/robot.model');
 const User = require('../src/models/user.model');
 const { SimulatedRobot } = require('../src/robots/simule');
 const { SimulatedLock } = require('../src/serrures/simule');
-const { SimulatedCard } = require('../scripts/carte-simulee');
+const { SimulatedCard, PLUGS } = require('../scripts/carte-simulee');
 
 const SECONDE = 1000;
 const MINUTE = 60 * SECONDE;
@@ -57,6 +58,7 @@ after(async () => {
 beforeEach(async () => {
     mock.timers.setTime(MIDI);
     Lumos.clear();
+    Prise.clear();
     await Promise.all([Horaire.clear(), Ambiance.clear(), Absence.clear(), Porte.clear()]);
     serrure = new SimulatedLock();
     serrure.unlock();
@@ -634,6 +636,69 @@ test('aucune lampe joignable et serrure muette : la porte continue d’essayer s
     assert.equal(fermee(), true);
     assert.equal(await probleme(), 'La serrure ne répondait pas');
     console.error.mock.restore();
+});
+
+// « Bonne nuit » éteint aussi le ventilateur, qui tourne ; elle part à 23 h, carte en ligne ou débranchée.
+async function eteindreVentilateur(enLigne) {
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    const { id, ...reste } = nuit;
+    await Ambiance.replace(id, { ...reste, plugsOff: [{ card: 'demo', id: 'ventilateur' }] });
+    await creer();
+    mock.timers.setTime(Date.parse('2030-01-15T21:59:00Z'));
+    for (const plug of carte.plugs) plug.isActive = true;
+    await veiller();
+    await aller('2030-01-15T22:00:00Z', { enLigne });
+}
+const enMarche = () => carte.plugs.filter(({ isActive }) => isActive).map(({ id }) => id);
+
+test('à l’heure dite, la prise choisie s’éteint, pas l’autre ; rallumée ensuite, elle le reste', async () => {
+    await eteindreVentilateur(true);
+    assert.deepEqual([enMarche(), allumee(), fermee(), await probleme()], [['deshumidificateur'], false, true, null]);
+    carte.plugs[0].isActive = true;
+    await aller('2030-01-15T22:00:02Z');
+    await aller('2030-01-15T22:01:00Z');
+    assert.deepEqual(enMarche(), ['ventilateur', 'deshumidificateur']);
+});
+
+test('prise, carte débranchée à l’heure dite : éteinte au retour, API redémarrée comprise, mais pas après dix minutes', async () => {
+    for (const [redemarre, retour, attendu] of [
+        [false, '2030-01-15T22:03:00Z', ['deshumidificateur']], [true, '2030-01-15T22:03:00Z', ['deshumidificateur']],
+        [false, '2030-01-15T22:11:00Z', ['ventilateur', 'deshumidificateur']],
+    ]) {
+        await Horaire.clear();
+        mock.timers.setTime(MIDI);
+        await eteindreVentilateur(false);
+        assert.match(await probleme(), /^Pas réglé : .*Ventilateur$/);
+        if (redemarre) {
+            Lumos.clear();
+            Prise.clear();
+            await Horaire.load();
+        }
+        await aller(retour);
+        await aller('2030-01-15T22:12:00Z');
+        assert.deepEqual(enMarche(), attendu, retour);
+        if (attendu.length === 1) assert.equal(await probleme(), null);
+    }
+});
+
+test('prise rallumée, ou redemandée en vain, pendant la panne : l’ambiance n’y touche plus', async () => {
+    for (const geste of ['bouton', 'appli']) {
+        await Horaire.clear();
+        mock.timers.setTime(MIDI);
+        await eteindreVentilateur(true);
+        const horaire = Horaire.findAll()[0];
+        await Horaire.replace(horaire.id, { ...horaire, time: '23:02' });
+        if (geste === 'appli') {
+            carte.plugs[0].isActive = true;
+            await carte.sync();
+        }
+        await aller('2030-01-15T22:02:00Z', { enLigne: false });
+        if (geste === 'bouton') carte.plugs[0].isActive = true;
+        else assert.equal((await appeler('PUT', '/prises/demo/ventilateur', { isActive: true })).status, 409);
+        await aller('2030-01-15T22:04:00Z');
+        await aller('2030-01-15T22:04:02Z');
+        assert.deepEqual(enMarche(), ['ventilateur', 'deshumidificateur'], geste);
+    }
 });
 
 const [MARDI, MERCREDI] = ['2030-01-15', '2030-01-16'];
