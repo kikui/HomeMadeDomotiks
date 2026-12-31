@@ -424,6 +424,34 @@ test('à la voix : ce que la maison a fait aujourd’hui et en mon absence, en q
     await expectToFit(page);
 });
 
+// Dans la démo, une minute d'attente passe en une seconde : cinq secondes pour sortir.
+test('à la voix : si quelqu’un est passé en mon absence, et où', async ({ page, maison }) => {
+    test.setTimeout(90_000);
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const answer = page.locator('.heard');
+    await say('Est-ce que quelqu’un est passé en mon absence ?');
+    await expect(answer).toContainText('Aucune absence connue');
+    await say('Je m’en vais');
+    await expect(answer).toContainText('Mode absence activé');
+    await page.waitForTimeout(6000);
+    await say('Est-ce que quelqu’un est passé en mon absence ?');
+    await expect(answer).toContainText(/^[^]*Non\. Depuis le départ, .*je n'ai vu passer personne\./);
+    await maison.walks('salon');
+    await expect.poll(async () => (await maison.read('alertes')).alertes.filter(({ kind }) => kind === 'presence').length).toBe(1);
+    await say('Où est-ce que quelqu’un est passé en mon absence ?');
+    await expect(answer).toContainText(/quelqu'un est passé\. Salon : à .*\(encore là en ce moment\)\./);
+    await say('Est-ce que quelqu’un est passé dans la chambre en mon absence ?');
+    await expect(answer).toContainText(/Non\. .*je n'ai vu passer personne \(Chambre\)\. Ailleurs, quelqu'un est passé\. Salon : à /);
+    await expect(answer).toBeInViewport({ ratio: 1 });
+    await expectToFit(page);
+});
+
 test('lire les réponses à voix haute : coupé au départ, coché une fois pour cet appareil, muet quand on parle', async ({ page, maison }) => {
     await page.addInitScript(lendVoice);
     await login(page, 'admin@exemple.test');
