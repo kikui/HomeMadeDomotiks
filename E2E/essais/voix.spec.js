@@ -377,6 +377,11 @@ test('à la voix : la température et l’humidité d’une pièce, puis sa cart
     await expect(page.getByText(/Cette nuit, de(?:puis)? 22 h.* Chambre : (?:toujours|au plus bas) [\d,]+ °C/)).toBeVisible();
     await say('Quelle a été l’humidité de la salle de bain aujourd’hui ?');
     await expect(page.getByText(/Aujourd'hui, depuis minuit\. Salle de bain : (?:toujours|au plus bas) [\d,]+ % d'humidité/)).toBeVisible();
+    await say('Combien a-t-il fait hier dans la chambre ?');
+    await expect(page.getByText(/Hier, de minuit à minuit\. Chambre : (?:toujours|au plus bas) [\d,]+ °C/)).toBeVisible();
+    // Le point en cours est une moyenne de 5 minutes : 82 % à l'instant ne suffit pas toujours à dire oui.
+    await say('Est-ce que la salle de bain a été humide aujourd’hui ?');
+    await expect(page.getByText(/(?:Oui|Non)\. Aujourd'hui, depuis minuit\. Salle de bain : .*au plus haut [\d,]+ % d'humidité \(.*\), seuil : 70 %\./)).toBeVisible();
     await expectToFit(page);
     await say('La salle de bain est humide');
     await expect(page.getByRole('alert')).toContainText('est-ce que');
