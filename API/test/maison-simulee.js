@@ -1998,7 +1998,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
         const [chute, ouverte, retour] = [fenetres.entre(4, 60) * MIN, fenetres.parmi([fenetres.entre(0, 12), fenetres.entre(12, 150)]) * MIN, fenetres.entre(3, 60) * MIN];
         const glisser = (at, duree, de, vers) => {
             for (let i = 1; i <= Math.ceil(duree / MIN); i++) {
-                const valeur = de + (vers - de) * Math.min(1, i * MIN / duree);
+                const valeur = dixieme(de + (vers - de) * Math.min(1, i * MIN / duree));
                 prevoir(at + i * MIN, () => { climat[piece].temperature = valeur; });
             }
         };
