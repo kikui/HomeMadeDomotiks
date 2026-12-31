@@ -8,18 +8,23 @@ import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
 import { Ambiance } from '../../Models/ambiance.model';
 import { Lumos } from '../../Models/lumos.model';
+import { Prise } from '../../Models/prise.model';
 
 const URL = 'api/v1/ambiances';
 const LUMOS = 'api/v1/lumos';
 const PLAFOND: Lumos = { card: 'demo', id: 'plafond', name: 'Plafonnier', room: 'Salon', isActive: false, color: null, brightness: null, wanted: null, isOnline: true };
 const BANDE: Lumos = { ...PLAFOND, id: 'bande', name: 'Bande LED', isActive: true, color: '#ffb066', brightness: 60 };
+const VENTILATEUR: Prise = {
+    card: 'demo', id: 'ventilateur', name: 'Ventilateur', room: 'Salon', kind: 'fan', isActive: true, wanted: null, isOnline: true, running: null
+};
+const SECHOIR: Prise = { ...VENTILATEUR, id: 'deshumidificateur', name: 'Déshumidificateur', room: null, kind: 'dehumidifier' };
 const FILM: Ambiance = {
     id: 'a1', name: 'Soirée film', lamps: [
         { card: 'demo', id: 'plafond', isActive: false },
         { card: 'demo', id: 'bande', isActive: true, color: '#5a2ca0', brightness: 20 }
-    ], locksDoor: false
+    ], plugsOff: [], locksDoor: false
 };
-const NUIT: Ambiance = { id: 'a2', name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }], locksDoor: true };
+const NUIT: Ambiance = { id: 'a2', name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }], plugsOff: [], locksDoor: true };
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
 describe('Page Ambiances', () => {
@@ -55,15 +60,15 @@ describe('Page Ambiances', () => {
         await wait();
     }
 
-    async function answer(ambiances: Ambiance[], lumos = [PLAFOND, BANDE]) {
+    async function answer(ambiances: Ambiance[], lumos = [PLAFOND, BANDE], prises: Prise[] = []) {
         api.expectOne(URL).flush({ ambiances });
-        api.expectOne(LUMOS).flush({ lumos });
+        api.expectOne(LUMOS).flush({ lumos, prises });
         await wait();
     }
 
-    async function openNew(lumos = [PLAFOND, BANDE]) {
+    async function openNew(lumos = [PLAFOND, BANDE], prises: Prise[] = []) {
         await press('Nouvelle ambiance');
-        api.expectOne(LUMOS).flush({ lumos });
+        api.expectOne(LUMOS).flush({ lumos, prises });
         await wait();
     }
 
@@ -93,7 +98,7 @@ describe('Page Ambiances', () => {
 
     it('montre les ambiances et ce que chacune fait, lampe débranchée comprise', async () => {
         expect(page.textContent).toContain('Chargement');
-        await answer([NUIT, FILM, { id: 'a3', name: 'Grenier', lamps: [{ card: 'grenier', id: 'spot', isActive: true }], locksDoor: false }]);
+        await answer([NUIT, FILM, { id: 'a3', name: 'Grenier', lamps: [{ card: 'grenier', id: 'spot', isActive: true }], plugsOff: [], locksDoor: false }]);
         expect([...page.querySelectorAll('h2')].map(h => h.textContent)).toEqual(['Bonne nuit', 'Soirée film', 'Grenier']);
         expect([...page.querySelectorAll('.summary')].map(p => p.textContent)).toEqual([
             'Éteint : Bande LED. Verrouille la porte', 'Allume : Bande LED (20 %). Éteint : Plafonnier', 'Allume : spot (carte grenier)'
@@ -157,7 +162,7 @@ describe('Page Ambiances', () => {
         await check('Verrouiller la porte');
         await press('Enregistrer');
         const created = api.expectOne(URL);
-        expect(created.request.body).toEqual({ name: 'Au lit', lamps: [], locksDoor: true });
+        expect(created.request.body).toEqual({ name: 'Au lit', lamps: [], plugsOff: [], locksDoor: true });
         created.flush({ id: 'a5', ...created.request.body });
         await wait();
         await answer([{ id: 'a5', ...created.request.body }, NUIT]);
@@ -168,8 +173,50 @@ describe('Page Ambiances', () => {
         await check('Verrouiller la porte');
         await press('Enregistrer');
         const changed = api.expectOne(`${URL}/a2`);
-        expect(changed.request.body).toEqual({ name: 'Bonne nuit', lamps: NUIT.lamps, locksDoor: false });
+        expect(changed.request.body).toEqual({ name: 'Bonne nuit', lamps: NUIT.lamps, plugsOff: [], locksDoor: false });
         changed.flush({ ...NUIT, locksDoor: false });
+        await wait();
+        await answer([]);
+    });
+
+    it('éteindre une prise se coche, jamais d’office, et rien ne propose de l’allumer', async () => {
+        await answer([]);
+        await openNew([], [VENTILATEUR, SECHOIR]);
+        await set(name(), 'Silence');
+        const box = field('Éteindre : Ventilateur') as HTMLInputElement;
+        expect(box.checked).toBe(false);
+        expect(page.querySelector('main select')).toBeNull();
+        expect(box.closest('li')!.textContent).toContain("Une ambiance ne peut pas l'allumer.");
+        expect(button('Enregistrer').disabled).toBe(true);
+        await check('Éteindre : Ventilateur');
+        await press('Enregistrer');
+        const request = api.expectOne(URL);
+        expect(request.request.body).toEqual({ name: 'Silence', lamps: [], plugsOff: [{ card: 'demo', id: 'ventilateur' }], locksDoor: false });
+        request.flush({ id: 'a6', ...request.request.body });
+        await wait();
+        await answer([{ id: 'a6', ...request.request.body }], [], [VENTILATEUR]);
+        expect(text('.summary')).toBe('Éteint : Ventilateur');
+    });
+
+    it('prises enregistrées : cochées, gardées même débranchées, retirées si on les décoche ; nommées si elles n’ont pas suivi', async () => {
+        const saved = { ...NUIT, plugsOff: [{ card: 'demo', id: 'ventilateur' }, { card: 'grenier', id: 'vmc' }] };
+        await answer([saved], undefined, [VENTILATEUR, SECHOIR]);
+        expect(text('.summary')).toBe('Éteint : Bande LED, Ventilateur, vmc (carte grenier). Verrouille la porte');
+        await press('Lancer : Bonne nuit');
+        api.expectOne(`${URL}/a2/launch`).flush({
+            ordered: 2, missed: [{ card: 'demo', id: 'ventilateur', isPlug: true, message: 'Carte hors ligne' }], isDoorLocked: true
+        });
+        await wait();
+        expect(text('[role=alert]')).toBe('« Bonne nuit » est lancée, sauf : Ventilateur. La porte est verrouillée.');
+
+        await press('Modifier : Bonne nuit');
+        const checked = (label: string) => (field(label) as HTMLInputElement).checked;
+        expect(['Ventilateur', 'Déshumidificateur', 'vmc (carte grenier)'].map(one => checked(`Éteindre : ${one}`))).toEqual([true, false, true]);
+        await check('Éteindre : Ventilateur');
+        await press('Enregistrer');
+        const request = api.expectOne(`${URL}/a2`);
+        expect(request.request.body.plugsOff).toEqual([{ card: 'grenier', id: 'vmc' }]);
+        request.flush({ id: 'a2', ...request.request.body });
         await wait();
         await answer([]);
     });
@@ -195,7 +242,7 @@ describe('Page Ambiances', () => {
             name: 'Lecture', lamps: [
                 { card: 'demo', id: 'plafond', isActive: true },
                 { card: 'demo', id: 'bande', isActive: true, color: '#ffffff', brightness: 80 }
-            ], locksDoor: false
+            ], plugsOff: [], locksDoor: false
         });
         request.flush({ id: 'a4', ...request.request.body });
         await wait();
@@ -217,7 +264,7 @@ describe('Page Ambiances', () => {
         await check('Régler : Bande LED');
         await press('Enregistrer');
         const request = api.expectOne(URL);
-        expect(request.request.body).toEqual({ name: 'Nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }], locksDoor: false });
+        expect(request.request.body).toEqual({ name: 'Nuit', lamps: [{ card: 'demo', id: 'bande', isActive: false }], plugsOff: [], locksDoor: false });
         request.flush({ message: "Une ambiance s'appelle déjà « Nuit »" }, { status: 409, statusText: 'Conflict' });
         await wait();
         expect(text('[role=alert]')).toContain("s'appelle déjà");
@@ -235,7 +282,7 @@ describe('Page Ambiances', () => {
         await press('Enregistrer');
         const request = api.expectOne(`${URL}/a1`);
         expect(request.request.method).toBe('PUT');
-        expect(request.request.body).toEqual({ name: 'Cinéma', lamps: saved.lamps, locksDoor: false });
+        expect(request.request.body).toEqual({ name: 'Cinéma', lamps: saved.lamps, plugsOff: [], locksDoor: false });
         request.flush({ ...saved, name: 'Cinéma' });
         await wait();
         await answer([{ ...saved, name: 'Cinéma' }]);

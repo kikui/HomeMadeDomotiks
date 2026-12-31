@@ -37,7 +37,7 @@ const MATIN: Reveil = {
     id: 'v1', lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 30, time: '07:00', days: [1, 2, 3, 4, 5],
     date: null, skipped: [], isEnabled: true, isRising: false, last: null
 };
-const ambiance = (id: string, name: string) => ({ id, name, lamps: [], locksDoor: true });
+const ambiance = (id: string, name: string) => ({ id, name, lamps: [], plugsOff: [], locksDoor: true });
 const MAISON: Absence = { isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null };
 const PARTI: Absence = { ...MAISON, isActive: true, since: '2030-01-15T11:00:00Z' };
 const capteur = (id: string, room: string, measures: object) => ({ card: 'demo', id, room, measures, presenceAt: null, isOnline: true });

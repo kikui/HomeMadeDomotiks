@@ -48,6 +48,15 @@
                 } @empty {
                     <li>Aucune lampe : aucune carte ne s'est annoncée à l'API.</li>
                 }
+                @for (plug of draft.plugs; track plug.card + '/' + plug.id) {
+                    <li>
+                        <label class="lamp">
+                            <input #stopped type="checkbox" [attr.aria-label]="'Éteindre : ' + plug.name"
+                                [checked]="plug.included" (change)="stop(plug, stopped.checked)">
+                            <span>Éteindre : {{ plug.name }}<small>{{ plug.room ?? 'Carte ' + plug.card }}. Une ambiance ne peut pas l'allumer.</small></span>
+                        </label>
+                    </li>
+                }
                 <li>
                     <label class="lamp">
                         <input #locks type="checkbox" aria-label="Verrouiller la porte" [checked]="draft.locksDoor"

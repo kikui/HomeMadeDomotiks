@@ -6,6 +6,8 @@ import { catchError, EMPTY, forkJoin, fromEvent, merge, startWith, Subject, swit
 import { Ambiance, AmbianceLamp } from '../../Models/ambiance.model';
 import { Lumos } from '../../Models/lumos.model';
 import { NOT_LOCKED } from '../../Models/porte.model';
+import { Prise } from '../../Models/prise.model';
+import { Target } from '../../Models/regle.model';
 import { AmbianceService } from '../../Services/ambiance.service';
 import { LumosService } from '../../Services/lumos.service';
 import { Action, TIMEOUT_MS } from '../action';
@@ -22,11 +24,19 @@ interface DraftLamp {
     brightness: number | null;
 }
 
+// Une prise dans le formulaire : à éteindre, ou laissée comme elle est.
+interface DraftPlug extends Target {
+    name: string;
+    room: string | null;
+    included: boolean;
+}
+
 interface Draft {
     // null : une nouvelle ambiance.
     id: string | null;
     name: string;
     lamps: DraftLamp[];
+    plugs: DraftPlug[];
     locksDoor: boolean;
 }
 
@@ -46,6 +56,7 @@ export class AmbiancesComponent {
     private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     private readonly lamps = signal<Lumos[]>([]);
+    private readonly plugs = signal<Prise[]>([]);
     private readonly refresh = new Subject<void>();
 
     readonly ambiances = signal<Ambiance[] | null>(null);
@@ -58,7 +69,7 @@ export class AmbiancesComponent {
     readonly confirmingRemoval = signal(false);
     readonly canSave = computed(() => {
         const draft = this.draft();
-        return !!draft && draft.name.trim() !== '' && (draft.locksDoor || draft.lamps.some(lamp => lamp.included)) && !this.busy();
+        return !!draft && draft.name.trim() !== '' && (draft.locksDoor || [...draft.lamps, ...draft.plugs].some(({ included }) => included)) && !this.busy();
     });
 
     constructor() {
@@ -66,7 +77,7 @@ export class AmbiancesComponent {
         merge(fromEvent(this.document, 'visibilitychange'), this.refresh).pipe(
             startWith(null),
             switchMap(() => this.document.hidden ? EMPTY : forkJoin({
-                ambiances: this.ambianceService.getAll(), lamps: this.lumosService.getAll()
+                ambiances: this.ambianceService.getAll(), house: this.lumosService.read()
             }).pipe(
                 timeout(TIMEOUT_MS),
                 catchError(() => {
@@ -75,9 +86,9 @@ export class AmbiancesComponent {
                 })
             )),
             takeUntilDestroyed()
-        ).subscribe(({ ambiances, lamps }) => {
+        ).subscribe(({ ambiances, house }) => {
             this.ambiances.set(ambiances);
-            this.lamps.set(lamps);
+            this.keep(house);
             this.failed.set(false);
         });
     }
@@ -87,17 +98,17 @@ export class AmbiancesComponent {
     }
 
     // Ce que fait l'ambiance, en une ligne.
-    summary({ lamps, locksDoor }: Ambiance): string {
+    summary({ lamps, plugsOff, locksDoor }: Ambiance): string {
         const on = lamps.filter(lamp => lamp.isActive)
             .map(lamp => this.nameOf(lamp) + (lamp.brightness === undefined ? '' : ` (${lamp.brightness} %)`));
-        const off = lamps.filter(lamp => !lamp.isActive).map(lamp => this.nameOf(lamp));
+        const off = [...lamps.filter(lamp => !lamp.isActive).map(lamp => this.nameOf(lamp)), ...plugsOff.map(plug => this.plugNameOf(plug))];
         return [on.length && `Allume : ${on.join(', ')}`, off.length && `Éteint : ${off.join(', ')}`, locksDoor && 'Verrouille la porte']
             .filter(Boolean).join('. ');
     }
 
     launch(ambiance: Ambiance) {
         this.action.run(this.ambianceService.launch(ambiance.id), ({ missed, isDoorLocked }) => {
-            const except = missed.length === 0 ? '' : `, sauf : ${missed.map(lamp => this.nameOf(lamp)).join(', ')}`;
+            const except = missed.length === 0 ? '' : `, sauf : ${missed.map(one => one.isPlug ? this.plugNameOf(one) : this.nameOf(one)).join(', ')}`;
             const door = isDoorLocked === null ? '' : isDoorLocked ? ' La porte est verrouillée.' : ` ${NOT_LOCKED}`;
             const result = except || isDoorLocked === false ? this.error : this.done;
             result.set(`« ${ambiance.name} » est lancée${except}.${door}`);
@@ -106,13 +117,17 @@ export class AmbiancesComponent {
 
     // Une nouvelle ambiance part de l'état actuel de toutes les lampes, relu pour l'occasion.
     create() {
-        this.action.run(this.lumosService.getAll(), lamps => {
-            this.lamps.set(lamps);
-            this.open({ id: null, name: '', lamps: lamps.map(lamp => this.toDraft(lamp, true)), locksDoor: false });
+        this.action.run(this.lumosService.read(), house => {
+            this.keep(house);
+            this.open({
+                id: null, name: '', lamps: this.lamps().map(lamp => this.toDraft(lamp, true)),
+                // Rien de coché : arrêter un appareil se choisit.
+                plugs: this.plugs().map(plug => ({ ...plug, included: false })), locksDoor: false
+            });
         });
     }
 
-    edit({ id, name, lamps, locksDoor }: Ambiance) {
+    edit({ id, name, lamps, plugsOff, locksDoor }: Ambiance) {
         const saved = new Map(lamps.map(lamp => [keyOf(lamp), lamp]));
         const known = this.lamps().map(lamp => this.toDraft(lamp, saved.has(keyOf(lamp)), saved.get(keyOf(lamp))));
         // Une lampe débranchée reste dans l'ambiance tant qu'on ne la retire pas.
@@ -120,8 +135,14 @@ export class AmbiancesComponent {
         const absent = lamps.filter(lamp => !knownKeys.has(keyOf(lamp))).map(lamp => ({
             ...lamp, name: this.nameOf(lamp), room: null, included: true, color: lamp.color ?? null, brightness: lamp.brightness ?? null
         }));
+        // De même pour une prise.
+        const stopped = new Set(plugsOff.map(keyOf));
+        const plugs = this.plugs().map(plug => ({ ...plug, included: stopped.has(keyOf(plug)) }));
+        const plugKeys = new Set(plugs.map(keyOf));
+        const absentPlugs = plugsOff.filter(plug => !plugKeys.has(keyOf(plug)))
+            .map(plug => ({ ...plug, name: this.plugNameOf(plug), room: null, included: true }));
         this.action.clear();
-        this.open({ id, name, lamps: [...known, ...absent], locksDoor });
+        this.open({ id, name, lamps: [...known, ...absent], plugs: [...plugs, ...absentPlugs], locksDoor });
     }
 
     close() {
@@ -143,6 +164,12 @@ export class AmbiancesComponent {
         });
     }
 
+    stop(plug: DraftPlug, included: boolean) {
+        this.draft.update(draft => draft && {
+            ...draft, plugs: draft.plugs.map(p => keyOf(p) === keyOf(plug) ? { ...p, included } : p)
+        });
+    }
+
     save() {
         const draft = this.draft();
         if (!draft || !this.canSave()) return;
@@ -152,7 +179,8 @@ export class AmbiancesComponent {
             ...(isActive && color !== null && { color }),
             ...(isActive && brightness !== null && { brightness })
         }));
-        this.action.run(this.ambianceService.save(draft.id, { name: draft.name.trim(), lamps, locksDoor: draft.locksDoor }), ({ name }) => {
+        const plugsOff = draft.plugs.filter(plug => plug.included).map(({ card, id }) => ({ card, id }));
+        this.action.run(this.ambianceService.save(draft.id, { name: draft.name.trim(), lamps, plugsOff, locksDoor: draft.locksDoor }), ({ name }) => {
             this.close();
             this.done.set(`« ${name} » est enregistrée.`);
             this.refresh.next();
@@ -176,9 +204,18 @@ export class AmbiancesComponent {
         this.host.nativeElement.scrollIntoView?.();
     }
 
+    private keep({ lumos, prises = [] }: { lumos: Lumos[], prises?: Prise[] }) {
+        this.lamps.set(lumos);
+        this.plugs.set(prises);
+    }
+
     // Le nom donné par la carte ; à défaut (carte débranchée), les identifiants.
     private nameOf(lamp: { card: string; id: string }): string {
         return this.lamps().find(l => keyOf(l) === keyOf(lamp))?.name ?? `${lamp.id} (carte ${lamp.card})`;
+    }
+
+    private plugNameOf(plug: Target): string {
+        return this.plugs().find(p => keyOf(p) === keyOf(plug))?.name ?? `${plug.id} (carte ${plug.card})`;
     }
 
     // saved : ce que l'ambiance prévoit déjà ; sinon l'état actuel. Un réglage que la lampe n'a plus est oublié.
