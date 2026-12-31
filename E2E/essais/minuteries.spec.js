@@ -59,14 +59,47 @@ test('arrêter le ventilateur au bout d’un temps choisi : dans Lumos et dans c
     expect(events.map(({ text, how }) => [text, how])).toEqual([['Éteint : Ventilateur', 'Minuterie de 5 min']]);
 });
 
+test('allumer le ventilateur pour un temps, d’un seul geste : il s’arrête à l’heure, même sa carte débranchée', async ({ page, maison }) => {
+    const tourne = async () => (await maison.read('lumos')).prises.find(({ id }) => id === 'ventilateur').isActive;
+    const pendant = page.getByRole('combobox', { name: 'Allumer pendant : Ventilateur' });
+    await login(page, 'membre@exemple.test');
+    await expect(pendant).toContainText('Allumer pendant…');
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('allumer-pendant.png'), fullPage: true });
+    await pendant.focus();
+    await pendant.selectOption('5 min');
+    await expect(minuterie(page, 'Ventilateur')).toBeFocused();
+    await expect(lamp(page, 'Ventilateur')).toContainText('En marche');
+    await expect(lamp(page, 'Ventilateur')).toContainText("À l'arrêt", { timeout: 10_000 });
+    expect((await maison.lamps()).plafond).toBe(false);
+
+    // Dix minutes, dix secondes ici : l'API met cinq secondes à voir une carte débranchée.
+    await pendant.selectOption('10 min');
+    await expect.poll(tourne).toBe(true);
+    await maison.plugs(false);
+    // Dix secondes après l'heure, la carte coupe seule ; l'API ne l'apprend qu'à son retour.
+    await page.waitForTimeout(21_000);
+    expect(await tourne()).toBe(true);
+    await maison.plugs(true);
+    await expect(lamp(page, 'Ventilateur')).toContainText("À l'arrêt", { timeout: 10_000 });
+    await expect.poll(async () => (await maison.read('lumos')).minuteries).toEqual([]);
+    const { events } = await maison.read('journal');
+    // La carte débranchée porte aussi le capteur du salon : son silence est dans le journal.
+    expect(events.filter(({ text }) => text.includes('Ventilateur')).map(({ text, how }) => [text, how])).toEqual([
+        ["À l'arrêt : Ventilateur", 'Minuterie de 10 min, au retour de sa carte'], ['Éteint : Ventilateur', 'Minuterie de 5 min'],
+    ]);
+});
+
 test('à la voix : arrêter le ventilateur plus tard, jamais tout de suite, et annuler', async ({ page, maison }) => {
     const tourne = async () => (await maison.read('lumos')).prises.find(({ id }) => id === 'ventilateur').isActive;
     await login(page, 'admin@exemple.test');
     await learnVoice(page);
     await open(page, 'Lumos');
     const say = async (text) => { await maison.hears(text); await speak(page, 'Parler'); };
-    await say('Allume le ventilateur');
+    await say('Allume le ventilateur pendant une heure');
+    await expect(page.getByText('Allumé pour 1 h : Ventilateur.')).toBeVisible();
     await expect.poll(tourne).toBe(true);
+    await expect(annuler(page, 'Ventilateur')).toBeVisible();
     await say('Éteins le ventilateur dans deux heures');
     await expect(page.getByText("S'éteint dans 2 h : Ventilateur.")).toBeVisible();
     await expect(annuler(page, 'Ventilateur')).toBeVisible();
