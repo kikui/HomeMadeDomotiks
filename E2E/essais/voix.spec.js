@@ -373,6 +373,10 @@ test('à la voix : la température et l’humidité d’une pièce, puis sa cart
     await expect(page.getByText("Salle de bain : 82 % d'humidité, la plus humide des 3 pièces mesurées.")).toBeVisible();
     await say('Où fait-il le plus froid ?');
     await expect(page.getByText('Chambre : 18,5 °C, la plus froide des 3 pièces mesurées.')).toBeVisible();
+    await say('Combien a-t-il fait cette nuit dans la chambre ?');
+    await expect(page.getByText(/Cette nuit, de(?:puis)? 22 h.* Chambre : (?:toujours|au plus bas) [\d,]+ °C/)).toBeVisible();
+    await say('Quelle a été l’humidité de la salle de bain aujourd’hui ?');
+    await expect(page.getByText(/Aujourd'hui, depuis minuit\. Salle de bain : (?:toujours|au plus bas) [\d,]+ % d'humidité/)).toBeVisible();
     await expectToFit(page);
     await say('La salle de bain est humide');
     await expect(page.getByRole('alert')).toContainText('est-ce que');
