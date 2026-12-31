@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MicroService, Recording } from '../../Services/micro.service';
+import { ParoleService } from '../../Services/parole.service';
 
 // L'API refuse plus de 10 secondes.
 const MAX_MS = 8000;
@@ -21,6 +22,7 @@ const MAX_MS = 8000;
 export class MicroComponent {
 
     private micro = inject(MicroService);
+    private parole = inject(ParoleService);
 
     readonly label = input.required<string>();
     // Ce qui a été dit part à l'API : rien d'autre à dire en attendant.
@@ -47,6 +49,7 @@ export class MicroComponent {
             this.isGone = true;
             clearTimeout(this.limit);
             this.recording?.cancel();
+            this.parole.release(this);
         });
     }
 
@@ -57,11 +60,14 @@ export class MicroComponent {
         } catch (err) {
             if (this.isGone) return;
             this.state.set('idle');
+            // Avant de prévenir la page : ce message aussi se lit.
+            this.parole.release(this);
             this.failed.emit((err as Error).message);
         }
     }
 
     private async start() {
+        this.parole.listen(this);
         this.begin.emit();
         this.state.set('starting');
         const recording = await this.micro.start();
@@ -80,6 +86,7 @@ export class MicroComponent {
         const wav = await recording.stop();
         if (this.isGone) return;
         this.state.set('idle');
+        this.parole.release(this);
         this.said.emit(wav);
     }
 }

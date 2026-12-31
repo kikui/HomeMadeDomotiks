@@ -324,6 +324,208 @@ describe('Commande vocale', () => {
         expect(button('Parler')).toBeDefined();
     });
 
+    // Le réglage est lu à l'ouverture : le poser avant `reopen`.
+    describe('lire les réponses à voix haute', () => {
+        const box = () => page.querySelector<HTMLInputElement>('.aloud input');
+        const LOCALE = { name: 'Voix du téléphone', lang: 'fr-FR', localService: true };
+        // Le vrai appareil : une liste qui arrive après coup, et la vraie règle, rien pendant que le micro est ouvert.
+        const synth = {
+            said: [] as string[], voices: [LOCALE] as object[], changed: () => { }, isLive: false,
+            getVoices: () => synth.voices,
+            addEventListener: (_: string, listener: () => void) => synth.changed = listener,
+            speak: vi.fn((utterance: { text: string }) => {
+                if (synth.isLive && utterance.text) throw new Error(`Dit pendant que le micro écoute : ${utterance.text}`);
+                if (utterance.text) synth.said.push(utterance.text);
+            }),
+            cancel: vi.fn()
+        };
+        const heard = () => synth.said.splice(0);
+
+        async function reopen(isOn: boolean) {
+            fixture.destroy();
+            if (isOn) localStorage.setItem('readsAloud', '1');
+            TestBed.resetTestingModule();
+            TestBed.configureTestingModule({
+                providers: [
+                    provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter(routes),
+                    { provide: MicroService, useValue: micro }, { provide: VoixService, useClass: VoixService }
+                ]
+            });
+            api = TestBed.inject(HttpTestingController);
+            router = TestBed.inject(Router);
+            fixture = TestBed.createComponent(AppComponent);
+            page = fixture.nativeElement;
+        }
+
+        beforeEach(() => {
+            Object.assign(synth, { said: [], voices: [LOCALE], isLive: false });
+            synth.speak.mockClear();
+            synth.cancel.mockClear();
+            vi.stubGlobal('speechSynthesis', synth);
+            vi.stubGlobal('SpeechSynthesisUtterance', class { voice = null; lang = ''; constructor(readonly text: string) { } });
+            micro.start.mockImplementation(async () => {
+                synth.isLive = true;
+                return recording;
+            });
+            recording.stop.mockImplementation(async () => {
+                synth.isLive = false;
+                return WAV;
+            });
+        });
+
+        afterEach(() => vi.unstubAllGlobals());
+
+        it('coupé au départ : rien ne se dit ; coché, il se dit et se retient sur cet appareil', async () => {
+            await reopen(false);
+            await open('/voix', APPRISE);
+            expect(box()!.checked).toBe(false);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(text('app-parler .heard')).toContain('20 °C');
+            expect(synth.speak).not.toHaveBeenCalled();
+
+            box()!.click();
+            await wait();
+            // La réponse déjà écrite ne se relit pas.
+            expect([heard(), localStorage.getItem('readsAloud')]).toEqual([['Je lirai mes réponses à voix haute.'], '1']);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(heard()).toEqual(['Salon, 20 degrés.']);
+
+            synth.cancel.mockClear();
+            box()!.click();
+            await wait();
+            expect([synth.cancel.mock.calls.length, localStorage.getItem('readsAloud')]).toEqual([1, null]);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(heard()).toEqual([]);
+        });
+
+        it('dit aussi ce qui a manqué et les refus, une fois chacun', async () => {
+            await reopen(true);
+            await open('/lumos', APPRISE);
+            (await speak('Parler', `${URL}/ordre`)).flush({
+                ...REPONSE, done: 'Ambiance « Bonne nuit » lancée.', missed: [{ card: 'grenier', id: 'spot', message: 'x' }], isDoorLocked: false
+            });
+            await wait();
+            expect(heard()).toEqual(['Ambiance Bonne nuit lancée.', 'Sans réponse, spot, carte grenier.', "La porte n'est pas verrouillée, la serrure ne répond pas."]);
+            // Deux fois le même refus : deux fois dit.
+            for (let i = 0; i < 2; i++) {
+                (await speak('Parler', `${URL}/ordre`)).flush({ message: 'Voix non reconnue.' }, { status: 403, statusText: 'x' });
+                await wait();
+                expect(heard()).toEqual(['Voix non reconnue.']);
+            }
+            recording.stop.mockImplementationOnce(async () => {
+                synth.isLive = false;
+                throw new Error("Je n'ai rien entendu.");
+            });
+            await press('Parler');
+            await press("J'ai fini");
+            expect(heard()).toEqual(["Je n'ai rien entendu."]);
+        });
+
+        it('une proposition refusée puis confirmée : seul ce qui est nouveau se dit', async () => {
+            await reopen(true);
+            await open('/lumos', APPRISE);
+            const proposal = { action: 'pause', rooms: ['Salon'], minutes: 120 };
+            (await speak('Parler', `${URL}/ordre`)).flush({ ...REPONSE, done: 'Règles en pause pendant 2 h : Salon. À confirmer.', proposal });
+            await wait();
+            expect(heard()).toEqual(['Règles en pause pendant 2 heures, Salon.', 'À confirmer.']);
+            const confirmed = () => api.expectOne('api/v1/regles/pause/confirm');
+            await press('Confirmer');
+            confirmed().flush({ message: 'Trop tard.' }, { status: 409, statusText: 'x' });
+            await wait();
+            expect(heard()).toEqual(['Trop tard.']);
+            await press('Confirmer');
+            confirmed().flush({ done: 'Règles en pause : Salon.' });
+            await wait();
+            expect(heard()).toEqual(['Règles en pause, Salon.']);
+        });
+
+        it('parler, fermer ou changer de page la fait taire', async () => {
+            await reopen(true);
+            await open('/lumos', APPRISE);
+            const order = async () => {
+                (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+                await wait();
+                synth.cancel.mockClear();
+            };
+            await order();
+            // Avant que le micro ne s'ouvre.
+            micro.start.mockImplementationOnce(async () => {
+                expect(synth.cancel).toHaveBeenCalled();
+                return recording;
+            });
+            await press('Parler');
+            expect(micro.start).toHaveBeenCalledTimes(2);
+            await press("J'ai fini");
+            api.expectOne(`${URL}/ordre`).flush(REPONSE);
+            await wait();
+            synth.cancel.mockClear();
+            page.querySelector<HTMLButtonElement>('[aria-label="Fermer la réponse"]')!.click();
+            expect(synth.cancel).toHaveBeenCalled();
+            await order();
+            await visit('/robot', APPRISE);
+            expect(synth.cancel).toHaveBeenCalled();
+        });
+
+        it('une réponse qui arrive pendant qu’un autre micro écoute reste écrite, et ne se dit pas après', async () => {
+            await reopen(true);
+            await visit('/robot', AUTRE);
+            const order = await speak('Parler', `${URL}/ordre`);
+            // La page « Ma voix » a son propre micro.
+            await visit('/voix', AUTRE);
+            await press('Lire la phrase');
+            order.flush(REPONSE);
+            await wait();
+            expect([text('app-parler .heard'), heard()]).toEqual(['Léa : « Il fait combien au salon ». Salon : 20 °C.', []]);
+            // Quitter la page ferme ce micro : la maison peut de nouveau parler.
+            await visit('/robot', AUTRE);
+            synth.isLive = false;
+            expect(heard()).toEqual([]);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(heard()).toEqual(['Salon, 20 degrés.']);
+        });
+
+        it('seulement une voix française de l’appareil : jamais une voix sur Internet', async () => {
+            synth.voices = [];
+            await reopen(true);
+            await open('/voix', APPRISE);
+            expect([box()!.disabled, page.textContent!.includes("n'a pas de voix française")]).toEqual([true, true]);
+            synth.voices = [{ ...LOCALE, lang: 'en-US' }, { ...LOCALE, localService: false }];
+            synth.changed();
+            await wait();
+            expect(box()!.disabled).toBe(true);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(heard()).toEqual([]);
+
+            const quebec = { ...LOCALE, lang: 'fr_CA' };
+            synth.voices = [quebec];
+            synth.changed();
+            await wait();
+            expect([box()!.disabled, box()!.checked]).toEqual([false, true]);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(synth.speak.mock.lastCall![0]).toMatchObject({ voice: quebec, lang: 'fr-CA' });
+            synth.voices = [quebec, LOCALE, { ...LOCALE, name: 'Choisie', default: true }];
+            synth.changed();
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect(synth.speak.mock.lastCall![0]).toMatchObject({ voice: { name: 'Choisie' } });
+        });
+
+        it('un navigateur sans voix : tout marche, rien à cocher', async () => {
+            vi.unstubAllGlobals();
+            await reopen(true);
+            await open('/voix', APPRISE);
+            (await speak('Parler', `${URL}/ordre`)).flush(REPONSE);
+            await wait();
+            expect([box()!.disabled, box()!.checked, text('app-parler .heard')]).toEqual([true, false, 'Léa : « Il fait combien au salon ». Salon : 20 °C.']);
+        });
+    });
+
     it('écrit un WAV 16 bits, mono, 16 kHz', async () => {
         const wav = toWav(new Float32Array([0, 1, -1, 2]));
         expect([wav.type, wav.size]).toEqual(['audio/wav', 52]);

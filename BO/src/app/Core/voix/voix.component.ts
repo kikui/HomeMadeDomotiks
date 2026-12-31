@@ -2,6 +2,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { catchError, EMPTY, startWith, Subject, switchMap, timeout } from 'rxjs';
+import { ParoleService } from '../../Services/parole.service';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
 import { Action, TIMEOUT_MS } from '../action';
 import { MicroComponent } from './micro.component';
@@ -16,6 +17,7 @@ import { MicroComponent } from './micro.component';
 export class VoixComponent {
 
     private voixService = inject(VoixService);
+    readonly parole = inject(ParoleService);
     private readonly refresh = new Subject<void>();
     private action = new Action(inject(DestroyRef), () => { });
 

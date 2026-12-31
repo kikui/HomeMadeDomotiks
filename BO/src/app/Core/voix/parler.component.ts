@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -6,6 +6,7 @@ import { distinctUntilChanged, EMPTY, filter, map, retry, startWith, switchMap, 
 import { NOT_LOCKED } from '../../Models/porte.model';
 import { VoixOrder } from '../../Models/voix.model';
 import { HoraireService } from '../../Services/horaire.service';
+import { ParoleService } from '../../Services/parole.service';
 import { RegleService } from '../../Services/regle.service';
 import { ReveilService } from '../../Services/reveil.service';
 import { VOIX_TIMEOUT_MS, VoixService } from '../../Services/voix.service';
@@ -50,6 +51,7 @@ export class ParlerComponent {
     private reveilService = inject(ReveilService);
     private regleService = inject(RegleService);
     private horaireService = inject(HoraireService);
+    private parole = inject(ParoleService);
     readonly action = new Action(inject(DestroyRef), () => { });
 
     private readonly url = signal('');
@@ -73,6 +75,14 @@ export class ParlerComponent {
     readonly needsPhone = computed(() => !!this.voixService.reply()?.needsPhone && !this.url().startsWith('/porte'));
 
     constructor() {
+        // Lu à voix haute : ce qui est fait, sans répéter la phrase entendue, puis ce qui a manqué. À part, pour qu'une erreur ne fasse pas relire le reste.
+        for (const text of [() => this.confirmed() || this.voixService.reply()?.done || '', this.error]) {
+            const told = computed(text);
+            effect(() => {
+                const said = told();
+                untracked(() => this.parole.say(said));
+            });
+        }
         // La première page est déjà ouverte quand ce bouton naît, dans le menu : partir de l'adresse courante.
         const router = inject(Router);
         router.events.pipe(
@@ -90,16 +100,21 @@ export class ParlerComponent {
             takeUntilDestroyed()
         ).subscribe();
         // Déconnecté : rien ne reste pour le compte suivant.
-        inject(DestroyRef).onDestroy(() => this.voixService.reset());
+        inject(DestroyRef).onDestroy(() => {
+            this.parole.hush();
+            this.voixService.reset();
+        });
     }
 
     clear() {
+        this.parole.hush();
         this.action.clear();
         this.confirmed.set('');
         this.voixService.reply.set(null);
     }
 
     confirm(proposal: NonNullable<VoixOrder['proposal']>) {
+        this.parole.hush();
         this.action.run(this.send(proposal), ({ done }) => {
             // Fermée ou déjà suivie d'un autre ordre entre-temps : ne pas répondre à sa place.
             if (this.voixService.reply()?.proposal === proposal) this.confirmed.set(done);
