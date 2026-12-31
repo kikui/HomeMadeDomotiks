@@ -178,7 +178,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const entendu = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { present: null, vide: 0, arrivee: 0 }]));
     const echeances = [];
     const minuteries = [];
-    // Celles des prises : { id, cle, minutes, debut, at, vivante, flou }. flou : vue à l'arrêt depuis, elle s'en est peut-être allée.
+    // Celles des prises : { id, cle, minutes, debut, at, vivante, flou, lance, finieA }. flou : vue à l'arrêt depuis, elle s'en est peut-être allée ;
+    // lance : elle l'a aussi allumée ; finieA : annulée ou remplacée, à cet instant.
     const minuteriesPrises = [];
     const verifs = [];
     const heure = (at = t) => new Date(at).toLocaleString('sv-SE', { timeZone: 'Europe/Paris' });
@@ -632,12 +633,17 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             return;
         }
         const estDite = vu.dite >= vu.change;
-        dire(`${cle} éteinte par la maison (${estMain ? 'main' : estDite ? 'dite' : 'personne'})`);
+        // La carte coupe seule, dix secondes après l'heure dite, quand elle n'a pas pu joindre l'API : ce qu'elle n'a pas appris (annulée, remplacée) ne compte pas.
+        const parCarte = !estMain && !estDite && minuteriesPrises.some((m) => m.cle === cle && t >= m.at + 10 * S && t <= m.at + 10 * S + SUITE
+            && !calme(Math.min(m.at, m.finieA ?? m.at) - SUITE, 'api', lampe(cle).card));
+        dire(`${cle} éteinte par la maison (${estMain ? 'main' : estDite ? 'dite' : parCarte ? 'sa carte seule' : 'personne'})`);
         // Un geste pendant une panne : la maison ne l'a pas vu, elle finit ce qu'elle avait commencé.
-        if (!estMain && !estDite && calme(vu.change - SUITE, 'api', lampe(cle).card)) contredit('une prise ne s’éteint pas sans raison', `${cle}, allumée par ${[...vu.par].join(', ')}`);
+        if (!estMain && !estDite && !parCarte && calme(vu.change - SUITE, 'api', lampe(cle).card)) contredit('une prise ne s’éteint pas sans raison', `${cle}, allumée par ${[...vu.par].join(', ')}`);
         // Une minuterie est la volonté de quelqu'un : la règle ne la relance pas non plus.
         if (estMain || (estDite && vu.pourquoi === 'minuterie')) refuser(cle);
-        compter(`prise éteinte : ${!estMain ? vu.pourquoi : vu.ordre.parAmbiance ? 'ambiance' : 'main'}`);
+        // Rendue à la maison, l'API en fait un geste ; muette trop longtemps, elle ne l'a pas su.
+        if (parCarte) vu.peutEtreRefus = true;
+        compter(`prise éteinte : ${parCarte ? 'sa carte seule' : !estMain ? vu.pourquoi : vu.ordre.parAmbiance ? 'ambiance' : 'main'}`);
         Object.assign(vu, { par: new Set(), change: t });
     }
     // Éteinte par quelqu'un. Vue allumée, puis éteinte, sans panne autour : l'API le sait, tant qu'une règle demande la prise.
@@ -1031,8 +1037,12 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
 
     function surveillerMinuteriesPrises() {
         for (const m of minuteriesPrises) {
+            // Sans l'API non plus, elle ne tourne pas au-delà : la carte connaît l'heure depuis qu'elle a allumé la prise.
+            if (m.lance && !m.flou && !m.finieA && vraiePrise(m.cle).isActive && t > m.at + 10 * S + 2 * SUITE && t < m.at + H) contredit('une prise allumée pour un temps s’arrête à l’heure, même sans l’API', m.cle);
             if (!m.vivante) continue;
             if (t > m.at + RETARD + MIN) { m.vivante = false; continue; }
+            // L'ordre d'allumer est peut-être encore en route.
+            if (m.lance && t - m.debut <= SUITE && !vraiePrise(m.cle).isActive) continue;
             const [vu, sa] = [suiviPrises[m.cle], lampe(m.cle).card];
             if (!vraiePrise(m.cle).isActive) {
                 // Vue à l'arrêt par l'API, elle s'en va ; relancée avant, on ne peut pas savoir.
@@ -1041,7 +1051,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 continue;
             }
             // Rien n'excuse un ordre perdu : revenue, la carte doit encore l'arrêter, tant que le retard est permis.
-            if (m.flou || vu.change >= m.debut || t < m.at + 17 * S || t > m.at + RETARD - SUITE || !calme(t - 17 * S, 'api', sa)) continue;
+            if (m.flou || vu.change >= m.debut + (m.lance ? SUITE : 0) || t < m.at + 17 * S || t > m.at + RETARD - SUITE || !calme(t - 17 * S, 'api', sa)) continue;
             contredit('une minuterie éteint à l’heure', m.cle);
         }
     }
@@ -1141,6 +1151,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             Object.assign(vraie(cle), neuve);
             Object.assign(suivi[cle], { gout: { brightness: neuve.brightness, color: neuve.color }, coupure: t, change: t, par: new Set(), dues: [], aCouper: 0 });
         }
+        cartes[id].stops.clear();
         for (const { id: p } of PRISES[id]) {
             vraiePrise(`${id}/${p}`).isActive = false;
             Object.assign(suiviPrises[`${id}/${p}`], { coupure: t, change: t, par: new Set() });
@@ -1268,12 +1279,17 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             }));
         }
     });
-    const arreterDans = (cle, minutes) => demander(async () => {
-        const { id } = await api.Minuterie.create({ plug: lampe(cle), minutes });
-        compter('minuterie de prise');
-        dire(`minuterie : la prise ${cle} dans ${minutes} min`);
-        for (const m of minuteriesPrises) if (m.cle === cle) m.vivante = false;
-        const m = { id, cle, minutes, debut: t, at: t + minutes * MIN, vivante: true, flou: false };
+    const finir = (m) => { if (m.vivante) Object.assign(m, { vivante: false, finieA: t }); };
+    // lance : l'allumer du même geste.
+    const arreterDans = (cle, minutes, lance = false) => demander(async () => {
+        const vu = suiviPrises[cle];
+        if (lance) vu.voulueA = t;
+        const { id } = await api.Minuterie.create({ plug: lampe(cle), minutes, ...(lance && { turnsOn: true }) });
+        compter(lance ? 'prise allumée pour un temps' : 'minuterie de prise');
+        dire(`minuterie : la prise ${cle} ${lance ? 'pendant' : 'dans'} ${minutes} min`);
+        for (const m of minuteriesPrises) if (m.cle === cle) finir(m);
+        if (lance) Object.assign(vu, { ordre: { at: t, isActive: true }, geste: t, refus: false });
+        const m = { id, cle, minutes, debut: t, at: t + minutes * MIN, vivante: true, flou: false, lance };
         minuteriesPrises.push(m);
         prevoir(m.at, () => {});
         return m;
@@ -1878,11 +1894,28 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 else if (malheur < 0.5) prevoir(m.at - avance, () => redemarrer(longueur));
                 else if (malheur < 0.6) prevoir(t + minuteur.entre(0.2, 0.9) * minutes * MIN, () => demander(async () => {
                     if (!m.vivante) return;
-                    m.vivante = false;
+                    finir(m);
                     api.Minuterie.remove(m.id);
                     dire('minuterie de prise annulée');
                 }));
                 else if (malheur < 0.7) prevoir(t + minuteur.entre(0.2, 0.9) * minutes * MIN, () => appuyerPrise(cle));
+            });
+        }
+    }
+    // « Allume le ventilateur pendant… » : la carte se tait juste après l'ordre, ou l'une des deux manque à l'heure dite, des minutes ou plus d'un quart d'heure. Un tirage à part.
+    const presse = hasard(graine + 122949823);
+    for (let n = 0; n < jours; n++) {
+        for (let i = 0; i < 3; i++) {
+            const [cle, minutes, debut] = [presse.parmi(clesPrises), Math.ceil(presse.entre(1, 45)), a(n, presse.entre(0.5, 23))];
+            // Le premier jour, à coup sûr : la carte se tait avant l'heure dite, et longtemps après.
+            const [malheur, avance, longueur] = n === 0 && i < 2 ? [0.3, 5 * S, 3 * MIN] : [presse.nombre(), presse.entre(0, 40) * S, presse.parmi([presse.entre(5, 60) * S, presse.entre(1, 9) * MIN, presse.entre(10, 40) * MIN])];
+            chezLui(debut, async () => {
+                const m = await arreterDans(cle, minutes, true);
+                if (!m) return;
+                if (malheur < 0.2) prevoir(t + presse.parmi([0, 1, 2, 4, 6]) * S, () => debrancher(lampe(cle).card, longueur, false));
+                else if (malheur < 0.5) prevoir(m.at - avance, () => debrancher(lampe(cle).card, longueur, false));
+                else if (malheur < 0.7) prevoir(m.at - avance, () => redemarrer(longueur));
+                else if (malheur < 0.8) prevoir(t + presse.entre(0.2, 0.9) * minutes * MIN, () => appuyerPrise(cle));
             });
         }
     }
