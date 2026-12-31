@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
 import { Lumos, LumosSettings } from '../Models/lumos.model';
-import { Minuterie, MinuterieTarget } from '../Models/minuterie.model';
+import { Minuterie, MinuterieRequest } from '../Models/minuterie.model';
 import { Prise } from '../Models/prise.model';
 
 @Injectable({
@@ -28,8 +28,8 @@ export class LumosService {
     }
 
     // Éteint au bout de ce temps ; remplace la minuterie de cette lampe ou de cette pièce, s'il y en a une.
-    startTimer(target: MinuterieTarget, minutes: number): Observable<Minuterie> {
-        return this.httpClient.post<Minuterie>(API_URL + '/minuteries', { ...target, minutes });
+    startTimer(request: MinuterieRequest): Observable<Minuterie> {
+        return this.httpClient.post<Minuterie>(API_URL + '/minuteries', request);
     }
 
     cancelTimer(id: string): Observable<void> {

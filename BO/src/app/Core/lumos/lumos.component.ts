@@ -6,7 +6,7 @@ import {
     catchError, EMPTY, exhaustMap, fromEvent, merge, Observable, startWith, Subject, switchMap, timeout, timer
 } from 'rxjs';
 import { Lumos, LumosSettings } from '../../Models/lumos.model';
-import { Minuterie, MinuterieTarget } from '../../Models/minuterie.model';
+import { Minuterie, MinuterieRequest } from '../../Models/minuterie.model';
 import { Prise } from '../../Models/prise.model';
 import { LumosService } from '../../Services/lumos.service';
 import { VoixService } from '../../Services/voix.service';
@@ -126,8 +126,8 @@ export class LumosComponent {
         return this.timers().find(timer => timer.lamp !== null && keyOf(timer.lamp) === keyOf(lamp));
     }
 
-    startTimer(target: MinuterieTarget, minutes: number) {
-        this.sendTimer(this.lumosService.startTimer(target, minutes));
+    startTimer(request: MinuterieRequest) {
+        this.sendTimer(this.lumosService.startTimer(request));
     }
 
     cancelTimer(id: string) {

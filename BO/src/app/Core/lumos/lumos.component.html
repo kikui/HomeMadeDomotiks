@@ -24,7 +24,7 @@
                 </div>
                 @if (room.key !== null && (room.timer || room.lamps.length > 1 && anyOn(room.lamps))) {
                     <app-minuterie [name]="'toute la pièce ' + room.name" [timer]="room.timer" [disabled]="failed() || !room.isOnline"
-                        (chosen)="startTimer({ lamp: null, room: room.name, plug: null }, $event)" (cancelled)="cancelTimer($event)" />
+                        (chosen)="startTimer({ lamp: null, room: room.name, plug: null, minutes: $event })" (cancelled)="cancelTimer($event)" />
                 }
                 @if (!room.isOnline) {
                     <p class="offline">Hors ligne : dernier état connu.</p>
@@ -43,7 +43,7 @@
                             </button>
                             @if (shown.isActive) {
                                 <app-minuterie [name]="lamp.name" [timer]="timerOf(lamp)" [disabled]="!canOrder(lamp)"
-                                    (chosen)="startTimer({ lamp: { card: lamp.card, id: lamp.id }, room: null, plug: null }, $event)"
+                                    (chosen)="startTimer({ lamp: { card: lamp.card, id: lamp.id }, room: null, plug: null, minutes: $event })"
                                     (cancelled)="cancelTimer($event)" />
                             }
                             @if (shown.isActive && (shown.color !== null || shown.brightness !== null)) {
@@ -78,7 +78,7 @@
         }
         @if (prises().length > 0) {
             <app-prises [prises]="prises()" [timers]="timers()" [failed]="failed()" (ordered)="refreshPrises($event)"
-                (timed)="startTimer($event.target, $event.minutes)" (cancelled)="cancelTimer($event)" />
+                (timed)="startTimer($event)" (cancelled)="cancelTimer($event)" />
             <app-oubli />
         }
     } @else if (!failed()) {

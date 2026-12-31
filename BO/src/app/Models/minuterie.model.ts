@@ -5,6 +5,12 @@ export interface MinuterieTarget {
     plug: { card: string, id: string } | null;
 }
 
+// turnsOn : allumer aussi la prise, tout de suite. Jamais pour une lampe ni une pièce.
+export interface MinuterieRequest extends MinuterieTarget {
+    minutes: number;
+    turnsOn?: boolean;
+}
+
 export interface Minuterie extends MinuterieTarget {
     id: string;
     // Arrondi au-dessus. 0 : l'heure est passée, la carte ne répond pas encore.

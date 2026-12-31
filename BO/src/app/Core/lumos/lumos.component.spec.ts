@@ -514,7 +514,7 @@ describe('Page Lumos', () => {
         const enMarche: Prise = { ...VENTILATEUR, isActive: true };
         const plug = { card: 'demo', id: 'ventilateur' };
         const minuterie: Minuterie = { id: 'm1', lamp: null, room: null, plug, minutesLeft: 30 };
-        // À l'arrêt : rien à éteindre.
+        // À l'arrêt : rien à éteindre, la liste allume.
         await answerAll(VENTILATEUR, []);
         expect(list('Ventilateur')).toBeNull();
         await wait(1000);
@@ -543,5 +543,40 @@ describe('Page Lumos', () => {
         await wait(1000);
         await answerAll({ ...enMarche, isOnline: false }, [{ ...minuterie, minutesLeft: 0 }]);
         expect([timer('Ventilateur'), list('Ventilateur')!.disabled]).toEqual(['Attend la carte', true]);
+    });
+
+    it("prise à l'arrêt : l'allumer pour un temps choisi, en un seul geste, sans perdre la place du clavier", async () => {
+        const answerAll = async (prise: Prise, minuteries: Minuterie[]) => {
+            api.expectOne(URL).flush({ lumos: [PLAFOND], prises: [prise], minuteries });
+            await wait(0);
+        };
+        const plug = { card: 'demo', id: 'ventilateur' };
+        const starting = () => page.querySelector<HTMLSelectElement>('select[aria-label="Allumer pendant : Ventilateur"]');
+        await answerAll({ ...VENTILATEUR, isOnline: false }, []);
+        expect(starting()!.disabled).toBe(true);
+        await wait(1000);
+        await answerAll(VENTILATEUR, []);
+        // Les lampes n'en ont pas.
+        expect(page.querySelectorAll('select[aria-label^="Allumer pendant"]').length).toBe(1);
+        const list30 = starting()!;
+        expect([list30.disabled, list30.selectedOptions[0].textContent, [...list30.options][4].textContent]).toEqual([false, 'Allumer pendant…', '30 min']);
+
+        list30.focus();
+        list30.value = '30';
+        list30.dispatchEvent(new Event('change'));
+        await wait(0);
+        const demande = api.expectOne(TIMERS);
+        expect([demande.request.method, demande.request.body]).toEqual(['POST', { lamp: null, room: null, plug, minutes: 30, turnsOn: true }]);
+        const minuterie: Minuterie = { id: 'm1', lamp: null, room: null, plug, minutesLeft: 30 };
+        demande.flush(minuterie);
+        await wait(1);
+        await answerAll({ ...VENTILATEUR, wanted: { isActive: true } }, [minuterie]);
+        expect([...shown('Ventilateur'), timer('Ventilateur')]).toEqual(['true', 'Démarrage… (Salon)', "S'éteint dans 30 min"]);
+        expect(page.ownerDocument.activeElement).toBe(list('Ventilateur'));
+
+        // Arrêtée entre-temps : plus rien à annuler.
+        await wait(1000);
+        await answerAll(VENTILATEUR, [minuterie]);
+        expect([starting()!.selectedOptions[0].textContent, cancel('Ventilateur')]).toEqual(['Allumer pendant…', null]);
     });
 });

@@ -21,10 +21,8 @@
                     </span>
                     <span class="track"></span>
                 </button>
-                @if (target(prise)) {
-                    <app-minuterie [name]="prise.name" [timer]="timerOf(prise)" [disabled]="!canOrder(prise)"
-                        (chosen)="startTimer(prise, $event)" (cancelled)="cancelled.emit($event)" />
-                }
+                <app-minuterie [name]="prise.name" [isOn]="target(prise)" [timer]="timerOf(prise)" [disabled]="!canOrder(prise)"
+                    (chosen)="startTimer(prise, $event)" (cancelled)="cancelled.emit($event)" />
             </li>
         }
     </ul>

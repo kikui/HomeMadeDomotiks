@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timeout } from 'rxjs';
-import { Minuterie, MinuterieTarget } from '../../Models/minuterie.model';
+import { Minuterie, MinuterieRequest } from '../../Models/minuterie.model';
 import { Prise } from '../../Models/prise.model';
 import { PriseService } from '../../Services/prise.service';
 import { TIMEOUT_MS } from '../action';
@@ -30,8 +30,8 @@ export class PrisesComponent {
     readonly failed = input.required<boolean>();
     // L'ordre est parti, ou a été refusé : la page est à relire. updated : la prise rendue par l'API.
     readonly ordered = output<Prise | null>();
-    // Une minuterie à demander, ou à annuler (son id) : la page s'en charge, comme pour les lampes.
-    readonly timed = output<{ target: MinuterieTarget, minutes: number }>();
+    // Une minuterie à demander (à l'arrêt, elle allume aussi la prise), ou à annuler (son id) : la page s'en charge, comme pour les lampes.
+    readonly timed = output<MinuterieRequest>();
     readonly cancelled = output<string>();
 
     readonly error = signal('');
@@ -61,8 +61,11 @@ export class PrisesComponent {
         return this.timers().find(({ plug }) => !!plug && keyOf(plug) === keyOf(prise));
     }
 
-    startTimer({ card, id }: Prise, minutes: number) {
-        this.timed.emit({ target: { lamp: null, room: null, plug: { card, id } }, minutes });
+    startTimer(prise: Prise, minutes: number) {
+        const { card, id } = prise;
+        // Un ordre vient de partir par l'interrupteur : lui d'abord.
+        if (this.sending().has(keyOf(prise))) return;
+        this.timed.emit({ lamp: null, room: null, plug: { card, id }, minutes, ...(!this.target(prise) && { turnsOn: true }) });
     }
 
     toggle(prise: Prise) {
