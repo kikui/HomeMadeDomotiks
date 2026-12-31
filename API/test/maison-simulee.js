@@ -116,7 +116,8 @@ function hasard(graine) {
 
 // lundi : « AAAA-MM-JJ ». Rend { contradictions, vecu } : ce qui cloche, et combien de fois chaque chose est arrivée.
 // avecPassants : quelqu'un d'autre, ou un animal, passe pendant les absences. Sans, une graine rejoue la vie d'avant eux. avecFenetres : de même, une fenêtre s'ouvre chaque jour.
-exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true, avecFenetres = true }) {
+// scene : une vie écrite au lieu d'être tirée au sort, pour rejouer un cas précis ; il ne se passe alors que ce qu'elle prévoit, jusqu'à l'instant qu'elle rend.
+exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true, avecFenetres = true, scene = null }) {
     const de = hasard(graine);
     // Des délais et des heures différents d'une graine à l'autre.
     const soirees = hasard(graine + 86028121);
@@ -1553,13 +1554,16 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
             prevoirTout(e);
         }
     }
+    // Par réveil, les heures où il a pu être empêché (lampe déjà allumée, absence) : déplacé à une heure déjà passée, il n'a plus d'échéance pour le dire, mais
+    // la maison le sait encore, et remis à son heure par un autre fichier il ne recommence pas.
+    const empeches = {};
     function changerReveil(id, neuf) {
         const ancien = retirer(REVEILS, id);
         const reveil = neuf && { ...neuf, id };
         if (reveil) REVEILS.push(reveil);
         const vaut = (at) => reveil?.isEnabled && reveil.time === ancien.time && reveil.days.includes(Clock.weekday(Clock.momentOf(at).slice(0, 10)));
         // Déjà commencés, arrêtés ou empêchés, ce jour-là : ils ne recommencent pas.
-        const regles = [];
+        const regles = (empeches[id] ?? []).map((at) => ({ at, estSur: false }));
         for (const e of echeances.filter((x) => x.reveil?.id === id)) {
             const cle = nomDe(e.reveil.lamp);
             // Déjà retiré par un autre fichier : remis, il sonne.
@@ -1582,7 +1586,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
             }
             // Sa carte se tait depuis l'heure dite : il peut encore commencer.
             if (e.at <= t && t <= e.at + RETARD + 2 * MIN && vaut(e.at)) { e.reveil = reveil; continue; }
-            if (e.debut <= t && e.gene) regles.push({ at: e.at, estSur: false });
+            if (e.debut <= t && e.gene) {
+                compter('réveil empêché, puis changé');
+                regles.push({ at: e.at, estSur: false });
+                (empeches[id] ??= []).push(e.at);
+            }
             echeances.splice(echeances.indexOf(e), 1);
         }
         if (!reveil?.isEnabled) return;
@@ -2157,13 +2165,20 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
         prevoir(pireMoment(), () => { robot.capot = true; robot.block('brosse coincée'); prevoir(t + d, () => { robot.capot = false; robot.release(); robot.dock(); }); });
     }
 
+    let bout = fin;
+    if (scene) {
+        agenda.length = 0;
+        echeances.forEach(prevoirTout);
+        bout = scene({ prevoir, moment: (texte) => Clock.dateOf(texte), aller, appuyer, vraie, remettre: (changer) => demanderRemise(changer(structuredClone(fichierDeBase)), 99) });
+    }
+
     // ---- Le temps passe : à la seconde quand il se passe quelque chose, par pas de 4 s (moins qu'une carte hors ligne) sinon.
     const erreurs = mock.method(console, 'error', () => {});
     // La soirée simulée se tire au sort de là : la même graine doit rejouer la même.
     const tirage = mock.method(crypto, 'randomUUID', () => `soirée ${graine} ${t}`);
     let pas = 0;
     try {
-        while (t < fin) {
+        while (t < bout) {
             agenda.sort((x, y) => x.at - y.at);
             const suivant = agenda[0]?.at ?? Infinity;
             t = Math.max(t + S, Math.min(t + (t < agiteJusqua ? S : 4 * S), suivant));

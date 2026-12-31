@@ -470,7 +470,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/reglages -H 'Authorization: Bearer …'
 - Remettre **remplace** : ce que le fichier n'a pas est supprimé, sauf les réveils d'une seule fois et les seuils d'un capteur arrivé depuis. Ce qui est déjà pareil n'est pas touché, et un réveil ou un horaire changé garde ses jours sautés.
 - Remis pendant que la maison vit, il ne laisse rien à moitié fait et ne relance rien :
   - une lampe allumée par une règle que le fichier change ou retire s'éteint encore une fois la pièce vide ; une prise dont la règle est retirée s'éteint tout de suite ;
-  - un réveil qui monte finit s'il est encore réglé à cette heure-là ; retiré ou déplacé, il s'arrête, sa lampe s'éteint (carte muette : à son retour) et la nouvelle heure vaut dès ce matin ;
+  - un réveil qui monte finit s'il est encore réglé à cette heure-là ; retiré ou déplacé, il s'arrête, sa lampe s'éteint (carte muette : à son retour) et la nouvelle heure vaut dès ce matin. Déjà passé, arrêté à la main ou empêché ce matin (lampe déjà allumée), il ne recommence pas, même déplacé puis remis à son heure par un autre fichier ;
   - un horaire déjà parti ne repart pas. Changé mais toujours actif, il règle encore les lampes dont la carte se taisait ; en retard à la même heure (robot bloqué), il part encore.
 - Tout le fichier est vérifié avant le premier changement ; un refus dit quel élément est en cause (« Règle n° 2 du fichier : … ») et rien n'a bougé. Base en panne au milieu : le même fichier, remis, finit le travail.
 - `before` : les réglages d'avant, à renvoyer tels quels pour y revenir. 1 Mo au plus.

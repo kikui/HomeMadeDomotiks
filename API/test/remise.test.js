@@ -231,6 +231,21 @@ test('réveil arrêté à la main ce matin : le remettre ne le relance pas', asy
     assert.equal(lueur(), 0);
 });
 
+test('lampe déjà allumée à la première lueur, réveil déplacé à une heure passée, puis remis à la sienne : il ne recommence pas ce matin, mais demain', async () => {
+    await Reveil.create(REVEIL);
+    await jusqua('2030-01-15T05:29:00Z');
+    carte.press('bande');
+    await jusqua('2030-01-15T05:40:00Z');
+    await remettre((fichier) => ({ ...fichier, reveils: [{ ...fichier.reveils[0], time: '05:03' }] }));
+    await passer(5 * MINUTE);
+    carte.press('bande');
+    await passer(MINUTE);
+    await remettre((fichier) => ({ ...fichier, reveils: [{ ...fichier.reveils[0], time: REVEIL.time }] }));
+    assert.deepEqual(Reveil.findNext().map(({ moment }) => moment), ['2030-01-16 07:00']);
+    await jusqua('2030-01-15T06:05:00Z');
+    assert.equal(lueur(), 0);
+});
+
 test('réveil supprimé depuis la page, lampe encore allumée, API redémarrée : son intensité d’avant est rendue quand même', async () => {
     await monter();
     await Reveil.remove(Reveil.findAll()[0].id);
