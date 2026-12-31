@@ -47,9 +47,11 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, éteindre ses prises, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
 | `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week`, et quand les prises de la pièce ont tourné |
-| `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) les seuils de chaque pièce (`seuils`) et la durée des prises oubliées (`prises`) |
+| `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`), les seuils de chaque pièce (`seuils`), la durée des prises oubliées (`prises`) et les capteurs à ne pas écouter pendant une absence (`passages`) |
 | `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
 | `PUT /alertes/prises` | compte connecté | régler au bout de combien d'heures une prise est oubliée : `hours` |
+| `PUT /alertes/passages/:card/:id` | compte connecté | prévenir ou non quand ce capteur voit quelqu'un pendant une absence : `isWatched` |
+| `DELETE /alertes/passages/:card/:id` | compte connecté | « j'ai vu » : retirer l'alerte d'un passage |
 | `DELETE /alertes/:card/:id` | compte connecté | oublier un capteur qui ne répond plus |
 | `DELETE /alertes/:card` | compte connecté | oublier une carte de lampes qui ne répond plus |
 | `GET /regles`, `POST /regles` | compte connecté | lister (celles des prises dans `air`), créer les règles automatiques |
@@ -206,7 +208,7 @@ qui ne répond plus depuis 10, un robot bloqué depuis 2, une prise allumée par
 curl http://127.0.0.1:7000/api/v1/alertes -H 'Authorization: Bearer …'
 # {"alertes":[{"card":"demo","id":"salon","room":"Salon","kind":"humid","label":"trop humide","detail":"78 %, 70 % au plus","since":"…","canForget":false}],
 #  "seuils":[{"card":"demo","id":"salon","minTemperature":15,"maxTemperature":28,"maxHumidity":70}, …],
-#  "prises":{"hours":6}}
+#  "prises":{"hours":6},"passages":{"ignored":[]}}
 curl -X PUT http://127.0.0.1:7000/api/v1/alertes/demo/salon \
   -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"minTemperature":17,"maxTemperature":26,"maxHumidity":null}'
 curl -X PUT http://127.0.0.1:7000/api/v1/alertes/prises -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"hours":4}'
@@ -226,7 +228,9 @@ curl -X PUT http://127.0.0.1:7000/api/v1/alertes/prises -H 'Authorization: Beare
   Allumée à la main (`à la voix` sinon), jamais par une règle, elle tourne depuis `hours` heures (de 1 à 72, 6 par défaut ; `null` : ne pas prévenir). L'API prévient, elle n'arrête rien. `isAtLeast` : la prise tournait déjà quand l'API l'a
   découverte, à `since`. Carte muette, la prise ne prévient pas ; au retour de la carte, le temps du silence compte. Une fois la carte elle-même en alerte, celle de la prise se cache, puis reprend ou finit à son retour.
 
-Le début et la fin de chaque alerte vont au journal. Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
+- quelqu'un pendant une [absence](#quelquun-pendant-une-absence) : `{"card":"demo","id":"salon","room":"Salon","kind":"presence","label":"quelqu'un est là","detail":null,"since":"…","until":null,"canForget":false}`.
+
+Le début et la fin de chaque alerte vont au journal (d'un passage, une seule ligne). Seuils et alertes en cours sont en base : un redémarrage ne les oublie pas, ni un capteur
 ou une carte qui n'est jamais revenu. Les 10 et 30 minutes déjà comptées non plus, à une minute près ; mais dix minutes sans mesure, serveur arrêté compris, font repartir
 celles du froid, du chaud et de l'humidité. Une carte, un robot ou une serrure coupés en même temps que le serveur ont une minute pour revenir avant d'être dits muets. Rien n'est envoyé hors de l'application. Refus : `400` seuil mal formé, `404` capteur ou carte inconnus, `409` oublier un capteur ou une carte qui répond.
 
@@ -430,6 +434,25 @@ S'il ne peut pas, `robotProblem` dit pourquoi et il réessaie chaque minute.
 
 La porte se verrouille au départ. Si la serrure ne répond pas, `doorProblem` le dit et l'API réessaie toutes les 10 secondes.
 
+### Quelqu'un pendant une absence
+
+Un capteur de présence voit quelqu'un alors que la maison devait être vide : une alerte aussitôt, et cinq minutes après une ligne au journal, à l'heure où il a été vu
+(« Quelqu'un vu : Salon », `problem` : « La maison devait être vide »). Le résumé de l'absence la donne donc parmi les problèmes.
+
+```sh
+curl -X PUT http://127.0.0.1:7000/api/v1/alertes/passages/demo/chambre -H 'Authorization: Bearer …' -H 'Content-Type: application/json' -d '{"isWatched":false}'
+# {"ignored":[{"card":"demo","id":"chambre"}]}
+curl -X DELETE http://127.0.0.1:7000/api/v1/alertes/passages/demo/salon -H 'Authorization: Bearer …'
+```
+
+- Toutes les pièces préviennent, sauf celles qu'on retire (`isWatched: false`) : un animal, quelqu'un qui vient arroser. Un capteur ajouté plus tard prévient.
+- Les cinq premières minutes après le départ ne comptent pas, le temps de sortir. Un capteur ne prévient qu'après avoir vu sa pièce vide : quelqu'un qui n'est jamais parti n'est pas un visiteur.
+- Rentré et dit à l'appli dans les cinq minutes : c'était vous, le journal n'en garde rien. Vu depuis plus longtemps au moment du retour, la ligne y est.
+- L'alerte reste quand la personne s'en va : `label` devient « quelqu'un est passé » et `until` dit quand elle a été vue la dernière fois (`null` : elle est là). Elle s'efface au retour, ou par `DELETE`, qui laisse la
+  ligne du journal. Une pièce restée vide 30 minutes puis de nouveau occupée est une autre visite : nouvelle alerte, nouvelle ligne.
+- Tout est en base : un redémarrage n'oublie personne et n'annonce rien deux fois. Carte muette ou API arrêtée pendant le passage : rien n'est vu. Rien n'est envoyé hors de l'application.
+- Refus : `400` demande mal formée, `404` capteur inconnu, ou aucun passage à effacer.
+
 ## Garder et remettre les réglages
 
 ```sh
@@ -440,7 +463,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/reglages -H 'Authorization: Bearer …'
 # {"changes":{…},"before":{"type":"maison-reglages","version":1, …}}
 ```
 
-- **Dedans** : ambiances, règles de présence et de prises, horaires, réveils, seuils des capteurs, les deux choix du mode absence, le délai de verrouillage de la porte et la durée des prises oubliées (absente d'un fichier d'avant : elle ne change pas).
+- **Dedans** : ambiances, règles de présence et de prises, horaires, réveils, seuils des capteurs, les deux choix du mode absence, le délai de verrouillage de la porte, la durée des prises oubliées et les pièces qui ne préviennent pas pendant une absence (absentes d'un fichier d'avant : elles ne changent pas).
 - **Jamais dedans** : comptes, mots de passe, téléphones, voix, ouvertures de la porte, journal, position de la maison. Ni ce qui ne vaut qu'un moment : pauses, minuteries, jours sautés, réveils d'une seule fois.
 - Remettre **remplace** : ce que le fichier n'a pas est supprimé, sauf les réveils d'une seule fois et les seuils d'un capteur arrivé depuis. Ce qui est déjà pareil n'est pas touché, et un réveil ou un horaire changé garde ses jours sautés.
 - Remis pendant que la maison vit, il ne laisse rien à moitié fait et ne relance rien :
@@ -458,7 +481,7 @@ curl 'http://127.0.0.1:7000/api/v1/journal?limit=50' -H 'Authorization: Bearer �
 # {"events":[{"id":"…","at":"…","text":"Ambiance « Bonne nuit » lancée, porte verrouillée","how":"Horaire : 23:00","person":null,"problem":null}, …],"hasMore":true}
 ```
 
-Ambiances lancées, lampes et prises allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), alertes des capteurs, des cartes, des prises oubliées, du robot et de la serrure, et robot
+Ambiances lancées, lampes et prises allumées ou éteintes par une règle, départs et retours, porte (ouverture demandée, ouverte, verrouillée), passages pendant une absence, alertes des capteurs, des cartes, des prises oubliées, du robot et de la serrure, et robot
 lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampes commandées à la main n'y sont pas.
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;

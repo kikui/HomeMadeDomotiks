@@ -21,13 +21,14 @@ const Horaire = require('../src/models/horaire.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const Oubli = require('../src/models/oubli.model');
+const Passage = require('../src/models/passage.model');
 const Porte = require('../src/models/porte.model');
 const Regle = require('../src/models/regle.model');
 const Reveil = require('../src/models/reveil.model');
 const User = require('../src/models/user.model');
 const { SimulatedCard, PLUGS } = require('../scripts/carte-simulee');
 
-const MODELES = [Absence, Air, Alerte, Ambiance, Capteur, Horaire, Journal, Oubli, Porte, Regle, Reveil];
+const MODELES = [Absence, Air, Alerte, Ambiance, Capteur, Horaire, Journal, Oubli, Passage, Porte, Regle, Reveil];
 let mongo, server, url, chef, membre;
 
 before(async () => {
@@ -92,6 +93,7 @@ async function meubler() {
     await Absence.set({ isActive: false, simulates: false, cleans: false });
     await Porte.setLockAfter({ lockAfterMinutes: 12 }, false);
     await Oubli.replace({ hours: 9 });
+    await Passage.replace({ ignored: [SALON] });
     return { carte, nuit, film };
 }
 
@@ -128,6 +130,7 @@ test('le fichier contient tous les réglages, avec le nom des ambiances et aucun
         absence: { simulates: false, cleans: false },
         porte: { lockAfterMinutes: 12 },
         prises: { hours: 9 },
+        passages: { ignored: [SALON] },
     });
     assert.deepEqual(seuils.find(({ id }) => id === 'salon'), { ...SALON, room: 'Salon', minTemperature: 17.5, maxTemperature: null, maxHumidity: 60 });
     assert.deepEqual(seuils.map(({ id }) => id).sort(), ['chambre', 'salle-de-bain', 'salon']);
@@ -169,7 +172,7 @@ test('remis sur une base neuve, avant toute carte : tout revient, et tient à un
     assert.deepEqual(sansDate(await enregistrer()), sansDate(fichier));
 
     await Alerte.flush();
-    for (const modele of [Absence, Air, Alerte, Horaire, Oubli, Porte, Regle, Reveil]) await modele.load();
+    for (const modele of [Absence, Air, Alerte, Horaire, Oubli, Passage, Porte, Regle, Reveil]) await modele.load();
     assert.deepEqual(sansDate(await enregistrer()), sansDate(fichier));
     // L'horaire lance bien la nouvelle ambiance, pas l'identifiant de l'ancienne base.
     const [nuit] = await Ambiance.findAll();
@@ -255,6 +258,8 @@ test('un fichier abîmé est refusé en entier, en disant où : rien n’a boug�
         [{ ...bon, porte: { lockAfterMinutes: 0 } }, /lockAfterMinutes/],
         [{ ...bon, prises: { hours: 0 } }, /hours/],
         [{ ...bon, prises: null }, /hours/],
+        [{ ...bon, passages: null }, /ignored/],
+        [{ ...bon, passages: { ignored: [{ card: 'Démo', id: 'salon' }] } }, /ignored/],
     ];
     for (const [fichier, message] of cas) {
         // Une ambiance de moins : si quoi que ce soit était appliqué avant le refus, cela se verrait.
@@ -347,4 +352,13 @@ test('un fichier d’avant, sans la durée des prises oubliées, est accepté et
     assert.deepEqual((await enregistrer()).prises, prises);
     assert.deepEqual((await remettre({ ...ancien, prises: { hours: null } })).changes.prises, { same: 0, changed: 1, added: 0, removed: 0 });
     assert.deepEqual((await enregistrer()).prises, { hours: null });
+});
+
+test('un fichier d’avant, sans les pièces écoutées pendant une absence, est accepté et ne les change pas', async () => {
+    await meubler();
+    const { passages, ...ancien } = await enregistrer();
+    assert.deepEqual((await remettre(ancien)).changes.passages, { same: 1, changed: 0, added: 0, removed: 0 });
+    assert.deepEqual((await enregistrer()).passages, passages);
+    assert.deepEqual((await remettre({ ...ancien, passages: { ignored: [] } })).changes.passages, { same: 0, changed: 1, added: 0, removed: 0 });
+    assert.deepEqual((await enregistrer()).passages, { ignored: [] });
 });

@@ -3,6 +3,7 @@ const Capteur = require('../models/capteur.model');
 const Lumos = require('../models/lumos.model');
 const Marche = require('../models/marche.model');
 const Minuterie = require('../models/minuterie.model');
+const Passage = require('../models/passage.model');
 const Prise = require('../models/prise.model');
 const Regle = require('../models/regle.model');
 
@@ -26,6 +27,7 @@ exports.sync = function (req, res) {
 // Les ordres déposés ici partent à l'échange suivant de chaque carte.
 function automate(card, sensors) {
     const arrivals = Regle.notice(card, sensors);
+    Passage.notice(card, sensors);
     if (Absence.isActive()) {
         Regle.leave();
         Absence.run();

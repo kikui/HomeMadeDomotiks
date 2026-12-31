@@ -58,9 +58,10 @@ exports.flush = () => flushing ??= write().catch((err) => {
     }
 });
 
-exports.note = function ({ text, how = null, user = null, problem = null, isPrivate = false, isHowPrivate = false }) {
+// at : quand c'est arrivé, si on ne le note qu'après.
+exports.note = function ({ at = new Date(), text, how = null, user = null, problem = null, isPrivate = false, isHowPrivate = false }) {
     const _id = new mongoose.Types.ObjectId();
-    pending.set(String(_id), { _id, at: new Date(), text, how, user: user && String(user), problem, isPrivate, isHowPrivate });
+    pending.set(String(_id), { _id, at, text, how, user: user && String(user), problem, isPrivate, isHowPrivate });
     if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
     exports.flush();
 };

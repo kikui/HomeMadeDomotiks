@@ -57,6 +57,7 @@ async function main() {
     const Marche = require('../src/models/marche.model');
     const Minuterie = require('../src/models/minuterie.model');
     const Oubli = require('../src/models/oubli.model');
+    const Passage = require('../src/models/passage.model');
     const Pause = require('../src/models/pause.model');
     const Regle = require('../src/models/regle.model');
     const Robot = require('../src/models/robot.model');
@@ -73,6 +74,7 @@ async function main() {
     Pause.use({ minuteMs: 1000 });
     Air.use({ minuteMs: 1000 });
     Oubli.use({ minuteMs: 1000 });
+    Passage.use({ minuteMs: 1000 });
     const listening = require('../server');
     for (const { email, pseudo, isAdmin } of COMPTES) {
         await User.createUser(email, pseudo, await bcrypt.hash(MOT_DE_PASSE, 10), isAdmin);

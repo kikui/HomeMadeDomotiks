@@ -11,6 +11,7 @@ const Horaire = require('./horaire.model');
 const Journal = require('./journal.model');
 const Lumos = require('./lumos.model');
 const Oubli = require('./oubli.model');
+const Passage = require('./passage.model');
 const Porte = require('./porte.model');
 const Regle = require('./regle.model');
 const Reveil = require('./reveil.model');
@@ -84,6 +85,7 @@ function toFile(current) {
         absence: only(Absence.get(), ABSENCE_FIELDS),
         porte: Porte.getSettings(),
         prises: Oubli.getSettings(),
+        passages: Passage.getSettings(),
     });
 }
 
@@ -147,6 +149,8 @@ async function read(file) {
     wanted.porte = await Porte.readSettings(file.porte);
     // Absente des fichiers d'avant : la durée ne change pas.
     wanted.prises = file.prises === undefined ? Oubli.getSettings() : Oubli.readSettings(file.prises);
+    // De même : les pièces écoutées pendant une absence.
+    wanted.passages = file.passages === undefined ? Passage.getSettings() : Passage.readSettings(file.passages);
     return wanted;
 }
 
@@ -192,6 +196,7 @@ async function plan(file) {
     todo.absence = single(only(Absence.get(), ABSENCE_FIELDS), wanted.absence);
     todo.porte = single(Porte.getSettings(), wanted.porte);
     todo.prises = single(Oubli.getSettings(), wanted.prises);
+    todo.passages = single(Passage.getSettings(), wanted.passages);
     return { todo, before: toFile(current) };
 }
 
@@ -229,6 +234,7 @@ async function applyAll(todo) {
     for (const settings of todo.absence.changed) await Absence.set({ isActive: Absence.isActive(), ...settings });
     for (const settings of todo.porte.changed) await Porte.setLockAfter(settings, Absence.isActive());
     for (const settings of todo.prises.changed) await Oubli.replace(settings);
+    for (const settings of todo.passages.changed) await Passage.replace(settings);
 }
 
 // Remplace tous les réglages par ceux du fichier. Rend ce qui a changé, et before : les réglages d'avant, pour y revenir.
