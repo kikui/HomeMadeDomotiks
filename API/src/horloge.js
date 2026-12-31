@@ -6,6 +6,7 @@ const Alerte = require('./models/alerte.model');
 const Appareil = require('./models/appareil.model');
 const Carte = require('./models/carte.model');
 const Horaire = require('./models/horaire.model');
+const Marche = require('./models/marche.model');
 const Minuterie = require('./models/minuterie.model');
 const Oubli = require('./models/oubli.model');
 const Pause = require('./models/pause.model');
@@ -14,7 +15,7 @@ const Regle = require('./models/regle.model');
 const Reveil = require('./models/reveil.model');
 const User = require('./models/user.model');
 
-exports.load = () => Promise.all([Absence, Regle, Air, Porte, Horaire, Reveil, Minuterie, Pause, Alerte, Carte, Appareil, Oubli, User].map((model) => model.load()));
+exports.load = () => Promise.all([Absence, Regle, Air, Porte, Horaire, Reveil, Minuterie, Pause, Alerte, Carte, Appareil, Oubli, Marche, User].map((model) => model.load()));
 
 // Absence.handBack après les horaires et avant les réveils : une lampe oubliée ne doit ni reprendre ce qu'une ambiance vient d'allumer, ni passer pour
 // « déjà allumée » et faire manquer un réveil. Oubli.run juste après Air.run, qui lui dit quelles prises tournent.

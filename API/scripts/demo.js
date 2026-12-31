@@ -51,6 +51,7 @@ async function main() {
     const Capteur = require('../src/models/capteur.model');
     const Carte = require('../src/models/carte.model');
     const Horaire = require('../src/models/horaire.model');
+    const Marche = require('../src/models/marche.model');
     const Minuterie = require('../src/models/minuterie.model');
     const Oubli = require('../src/models/oubli.model');
     const Pause = require('../src/models/pause.model');
@@ -82,6 +83,13 @@ async function main() {
     await Air.create(AIR);
     const { SimulatedCard, SENSORS, PLUGS } = require('./carte-simulee');
     for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, read);
+    // Le déshumidificateur a tourné après chaque douche, comme sa règle le demande.
+    const { read } = SENSORS.find(({ id }) => id === AIR.sensor.id);
+    let isOn = false;
+    await Marche.fillPast('demo', PLUGS.find(({ id }) => id === AIR.plug.id), (date) => {
+        const { humidity } = read(date);
+        return isOn = isOn ? humidity > AIR.above - 5 : humidity > AIR.above;
+    });
 
     const { address, port } = (await listening).address();
     const host = address === '0.0.0.0' || address === '::' ? '127.0.0.1' : address;

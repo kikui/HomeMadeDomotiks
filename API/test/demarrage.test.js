@@ -159,6 +159,9 @@ test('demo.js : démarre sans base installée et ses comptes, sa carte, ses capt
         assert.deepEqual(mesures.capteurs.map((c) => c.room), ['Salon', 'Chambre', 'Salle de bain']);
         const semaine = await (await fetch(`${capteurs}/demo/salon/history?period=week`, { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.ok(semaine.points.length >= 336, `${semaine.points.length} points`);
+        const bain = await (await fetch(`${capteurs}/demo/salle-de-bain/history?period=week`, { headers: { Authorization: `Bearer ${token}` } })).json();
+        assert.deepEqual(bain.plugs.map(({ id }) => id), ['deshumidificateur']);
+        assert.ok(bain.plugs[0].runs.length >= 7, 'une marche après chaque douche');
         const { regles } = await (await fetch(lumos.replace('lumos', 'regles'), { headers: { Authorization: `Bearer ${token}` } })).json();
         assert.deepEqual(regles.map((r) => [r.sensor.id, r.lamp.id, r.isEnabled]), [['salon', 'plafond', true]]);
         const soleil = await (await fetch(lumos.replace('lumos', 'soleil'), { headers: { Authorization: `Bearer ${token}` } })).json();

@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'minuterie', 'oubli', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
+const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'marche', 'minuterie', 'oubli', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -715,12 +715,31 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (vu.par.size === 1 && vu.par.has('règle') !== (running.by === 'rule')) contredit('une prise dit qui l’a allumée', `${cle} : ${running.by} au lieu de ${[...vu.par]}`);
         if (running.minutes === null || Math.abs(running.minutes - (t - vu.change) / MIN) > 1.5) contredit('une prise dit depuis quand elle tourne', `${cle} : ${running.minutes} min au lieu de ${(t - vu.change) / MIN}`);
     }
+    // Les courbes de la page Capteurs : chaque allumage et chaque arrêt vus par l'API y sont, à l'heure, redémarrages compris.
+    const changementsVus = [];
+    async function verifierMarches() {
+        for (const cle of clesPrises) {
+            const { runs } = (await api.Marche.findInRoom(vraiePrise(cle).room, 0)).find((prise) => nomDe(prise) === cle);
+            runs.forEach((run, i) => {
+                if (run.from > run.to || (i > 0 && run.from < runs[i - 1].to)) contredit('les marches d’une prise se suivent', `${cle}, ${run.from}`);
+            });
+            for (const { at, isActive } of changementsVus.filter((un) => un.cle === cle)) {
+                compter(isActive ? 'marche commencée' : 'marche finie');
+                if (!runs.some((run) => Math.abs(Date.parse(isActive ? run.from : run.to) - at) <= 20 * S)) {
+                    contredit('les courbes disent quand une prise a tourné', `${cle} ${isActive ? 'allumée' : 'éteinte'} à ${new Date(at).toISOString()}`);
+                }
+            }
+        }
+    }
     function surveillerPrises() {
         jugerAir();
         for (const cle of clesPrises) {
             const [vu, sa, { isActive }] = [suiviPrises[cle], lampe(cle).card, vraiePrise(cle)];
             // L'API a-t-elle vu ce changement ? Un redémarrage après lui ne doit rien lui faire oublier.
-            if (vu.juge !== vu.change && t - vu.change >= 20 * S) Object.assign(vu, { juge: vu.change, estVue: calme(vu.change - 20 * S, 'api', sa) });
+            if (vu.juge !== vu.change && t - vu.change >= 20 * S) {
+                Object.assign(vu, { juge: vu.change, estVue: calme(vu.change - 20 * S, 'api', sa) });
+                if (vu.estVue && vu.change > 0) changementsVus.push({ cle, at: vu.change, isActive });
+            }
             if (!calme(t - 20 * S, 'api', sa)) continue;
             verifierPourquoi(cle);
             verifierOubli(cle);
@@ -1019,7 +1038,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length + minuteriesPrises.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length + minuteriesPrises.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Marche.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
@@ -1029,7 +1048,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         for (const a of airs) a.silenceNote = t - Math.max(a.connu, a.reprise) > MIN + MARGE;
         await poser();
         await new Promise((resolve) => setTimeout(resolve, 10));
-        await Promise.all([api.Journal.flush(), api.Capteur.flush()]);
+        await Promise.all([api.Journal.flush(), api.Capteur.flush(), api.Marche.flush()]);
         api = null;
     }
 
@@ -1479,7 +1498,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Minuterie, api.Oubli, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Marche, api.Minuterie, api.Oubli, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
     await api.Oubli.replace({ hours: PRISE_OUBLIEE });
     for (const regle of REGLES) regle.id = (await api.Regle.create(regle)).id;
@@ -1873,7 +1892,10 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             // Pendant une montée aussi : la base suit chaque marche.
             if (api && (t < agiteJusqua || ++pas % 50 === 0 || api.Reveil.findAll().some(({ isRising }) => isRising))) await poser();
         }
-        if (api) await arreter();
+        if (api) {
+            await verifierMarches();
+            await arreter();
+        }
     } finally {
         erreurs.mock.restore();
         tirage.mock.restore();

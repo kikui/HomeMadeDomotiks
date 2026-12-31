@@ -46,7 +46,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
-| `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week` |
+| `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week`, et quand les prises de la pièce ont tourné |
 | `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`) les seuils de chaque pièce (`seuils`) et la durée des prises oubliées (`prises`) |
 | `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
 | `PUT /alertes/prises` | compte connecté | régler au bout de combien d'heures une prise est oubliée : `hours` |
@@ -172,7 +172,8 @@ Autres refus : `400` ambiance mal formée, `404` ambiance inconnue, `409` nom d�
 curl http://127.0.0.1:7000/api/v1/capteurs -H 'Authorization: Bearer …'
 # {"capteurs":[{"card":"demo","id":"salon","room":"Salon","measures":{"presence":true,"temperature":20.4,"humidity":45},"presenceAt":"…","isOnline":true}, …]}
 curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H 'Authorization: Bearer …'
-# {"from":"…","to":"…","stepMinutes":30,"points":[{"at":"…","presence":false,"temperature":19.8,"humidity":46}, …]}
+# {"from":"…","to":"…","stepMinutes":30,"points":[{"at":"…","presence":false,"temperature":19.8,"humidity":46}, …],
+#  "plugs":[{"card":"demo","id":"ventilateur","name":"Ventilateur","runs":[{"from":"…","to":"…","isNow":false}]}]}
 ```
 
 - `measures` : une mesure absente n'existe pas sur ce capteur ; `null` : il n'arrive pas à la lire ;
@@ -180,7 +181,11 @@ curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H '
 - `points` : un toutes les 5 minutes sur un jour, toutes les 30 sur une semaine ; `at` en est le début, le dernier est encore
   en cours. `presence` y dit si quelqu'un est passé. Aucun point quand la carte se taisait.
 
-Les mesures sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
+- `plugs` : les prises de la même pièce que le capteur, et chaque fois qu'elles ont été vues en marche, allumées par une règle, à la main ou à la voix.
+  `from` peut être plus ancien que la période ; `isNow` : elle tourne encore. Carte muette ou API arrêtée plus de 5 minutes : un trou, on ne sait pas.
+  Une prise sans pièce n'y est jamais.
+
+Les mesures et ces marches sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
 une panne de la base, les points attendent en mémoire, un jour au plus. Refus : `400` période inconnue, `404` capteur inconnu.
 
 ## Alertes

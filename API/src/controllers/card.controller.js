@@ -1,6 +1,7 @@
 const Absence = require('../models/absence.model');
 const Capteur = require('../models/capteur.model');
 const Lumos = require('../models/lumos.model');
+const Marche = require('../models/marche.model');
 const Prise = require('../models/prise.model');
 const Regle = require('../models/regle.model');
 
@@ -11,6 +12,7 @@ exports.sync = function (req, res) {
     const plugs = Prise.read(message);
     const answer = Lumos.sync(message);
     const plugOrders = Prise.record(message.card, plugs);
+    Marche.record(message.card, plugs);
     // Seulement à une carte qui a des prises : les autres ne connaissent pas ce champ.
     if (plugs.length > 0) answer.plugOrders = plugOrders;
     Capteur.record(message.card, sensors);
