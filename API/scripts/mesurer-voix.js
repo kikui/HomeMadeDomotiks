@@ -287,6 +287,21 @@ const EXTREME_QUESTIONS = [
     ['Dans quelle pièce fait-il le plus froid ?', 'dɑ̃ kˈɛl pjˈɛs fɛt il lə ply fʁwˈa?', 'le plus:cold'],
     ['Quelle est la pièce la plus chaude de la maison ?', 'kˈɛl ɛ la pjˈɛs la ply ʃˈod də la mɛzˈɔ̃?', 'le plus:hot'],
 ];
+// Le plus bas et le plus haut de la nuit dernière ou d'aujourd'hui, dans une pièce.
+const PAST_QUESTIONS = [
+    ['Combien a-t-il fait cette nuit dans la chambre ?', 'kɔ̃bjˈɛ̃ a til fˈɛ sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?', 'night température:Chambre'],
+    ['Combien a-t-il fait aujourd’hui dans le salon ?', 'kɔ̃bjˈɛ̃ a til fˈɛ oʒuʁdyˈi dɑ̃ lə salˈɔ̃?', 'today température:Salon'],
+    ['Il a fait combien cette nuit dans la chambre ?', 'il a fˈɛ kɔ̃bjˈɛ̃ sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?', 'night température:Chambre'],
+    ['Combien il a fait la nuit dernière dans la chambre ?', 'kɔ̃bjˈɛ̃ il a fˈɛ la nyˈi dɛʁnjˈɛʁ dɑ̃ la ʃˈɑ̃bʁ?', 'night température:Chambre'],
+    ['Cette nuit, combien a-t-il fait dans le salon ?', 'sˈɛt nyˈi, kɔ̃bjˈɛ̃ a til fˈɛ dɑ̃ lə salˈɔ̃?', 'night température:Salon'],
+    ['Quelle température a-t-il fait cette nuit dans la chambre ?', 'kˈɛl tɑ̃peʁatˈyʁ a til fˈɛ sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?', 'night température:Chambre'],
+    ['Quelle a été la température de la chambre cette nuit ?', 'kˈɛl a etˈe la tɑ̃peʁatˈyʁ də la ʃˈɑ̃bʁ sˈɛt nyˈi?', 'night température:Chambre'],
+    ['Quelle était la température du salon la nuit dernière ?', 'kˈɛl etˈɛ la tɑ̃peʁatˈyʁ dy salˈɔ̃ la nyˈi dɛʁnjˈɛʁ?', 'night température:Salon'],
+    ['Quelle a été l’humidité de la salle de bain aujourd’hui ?', 'kˈɛl a etˈe lymiditˈe də la sˈal də bˈɛ̃ oʒuʁdyˈi?', 'today humidité:Salle de bain'],
+    ['Quelle a été la température la plus basse cette nuit dans la chambre ?', 'kˈɛl a etˈe la tɑ̃peʁatˈyʁ la ply bˈas sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?', 'night température:Chambre'],
+    ['Dis-moi combien il a fait cette nuit dans la salle de bain.', 'di mwˈa kɔ̃bjˈɛ̃ il a fˈɛ sˈɛt nyˈi dɑ̃ la sˈal də bˈɛ̃.', 'night température:Salle de bain'],
+    ['Combien a-t-il fait dans la maison aujourd’hui ?', 'kɔ̃bjˈɛ̃ a til fˈɛ dɑ̃ la mɛzˈɔ̃ oʒuʁdyˈi?', 'today température:Salon,Chambre,Salle de bain'],
+];
 // Mettre en pause ou reprendre les règles d'une pièce. L'effet : `pause:<minutes>:<pièces>` ou `reprise:<pièces>`.
 const PAUSE_ORDERS = [
     ['Pas d’automatismes au salon pendant deux heures.', 'pˈa dotomatˈism o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.', 'pause:120:Salon'],
@@ -408,6 +423,16 @@ const TRAPS = [
     ['Baisse la température du salon.', 'bˈɛs la tɑ̃peʁatˈyʁ dy salˈɔ̃.'], ['Quelle est la température dehors ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ dəˈɔʁ?'],
     ['La salle de bain est humide.', 'la sˈal də bˈɛ̃ ɛt ymˈid.'], ['Est-ce que le linge est humide ?', 'ɛs kə lə lˈɛ̃ʒ ɛt ymˈid?'], ['Est-ce que la cuisine est humide ?', 'ɛs kə la kɥizˈin ɛt ymˈid?'],
     ['Baisse l’humidité du salon.', 'bˈɛs lymiditˈe dy salˈɔ̃.'], ['Est-ce que le café est chaud ?', 'ɛs kə lə kafˈe ɛ ʃˈo?'], ['Est-ce qu’il fait froid dehors ?', 'ɛs kil fˈɛ fʁwˈa dəˈɔʁ?'],
+    ['Il a fait froid cette nuit dans la chambre.', 'il a fˈɛ fʁwˈa sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ.'],
+    ['Combien a-t-il fait cette nuit à Paris ?', 'kɔ̃bjˈɛ̃ a til fˈɛ sˈɛt nyˈi a paʁˈi?'],
+    ['Combien a-t-il fait hier dans la chambre ?', 'kɔ̃bjˈɛ̃ a til fˈɛ jˈɛʁ dɑ̃ la ʃˈɑ̃bʁ?'],
+    ['Combien fera-t-il cette nuit dans la chambre ?', 'kɔ̃bjˈɛ̃ fəʁa tˈil sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?'],
+    ['Combien a-t-il dormi cette nuit ?', 'kɔ̃bjˈɛ̃ a til dɔʁmˈi sˈɛt nyˈi?'],
+    ['J’ai bien dormi cette nuit dans la chambre.', 'ʒe bjˈɛ̃ dɔʁmˈi sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ.'],
+    ['La nuit dernière, j’ai éteint la chambre.', 'la nyˈi dɛʁnjˈɛʁ, ʒe etˈɛ̃ la ʃˈɑ̃bʁ.'],
+    ['Il a fait bon dans le salon aujourd’hui.', 'il a fˈɛ bˈɔ̃ dɑ̃ lə salˈɔ̃ oʒuʁdyˈi.'],
+    ['Quelle a été la meilleure nuit de la semaine ?', 'kˈɛl a etˈe la mɛjˈœʁ nyˈi də la səmˈɛn?'],
+    ['Combien a-t-il fait de photos aujourd’hui ?', 'kɔ̃bjˈɛ̃ a til fˈɛ də fotˈo oʒuʁdyˈi?'],
     ['Où est la télécommande ?', 'ˈu ɛ la telekɔmˈɑ̃d?'], ['Où fait-il le plus chaud en France ?', 'ˈu fɛt il lə ply ʃˈo ɑ̃ fʁˈɑ̃s?'], ['Quel est le mois le plus chaud ?', 'kˈɛl ɛ lə mwˈa lə ply ʃˈo?'],
     ['La chambre est la plus froide.', 'la ʃˈɑ̃bʁ ɛ la ply fʁwˈad.'], ['Quelle est la pièce la plus grande ?', 'kˈɛl ɛ la pjˈɛs la ply ɡʁˈɑ̃d?'], ['Éteins la pièce la plus chaude.', 'etˈɛ̃ la pjˈɛs la ply ʃˈod.'],
     ['Allume la pièce la plus froide.', 'alˈym la pjˈɛs la ply fʁwˈad.'], ['Il fait plus chaud dans le salon.', 'il fˈɛ ply ʃˈo dɑ̃ lə salˈɔ̃.'],
@@ -667,7 +692,7 @@ function effect(order) {
     if (order.type === 'question' && order.about === 'climate') {
         if (order.most) return `le plus:${order.most}`;
         const what = order.asked ?? order.measures.map((name) => ({ temperature: 'température', humidity: 'humidité' })[name]).join('+');
-        return `${what}:${order.sensors.map(({ room }) => room).join()}`;
+        return `${order.span ? `${order.span} ` : ''}${what}:${order.sensors.map(({ room }) => room).join()}`;
     }
     if (order.type === 'question') {
         const targets = order.plugs?.map(({ id }) => id).sort().join() ?? nameTargets(order.targets) ?? '';
@@ -725,8 +750,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, plugSpans, asked, planned, watched, devices, explained, aired, extremes, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(PLUG_SPAN_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...plugSpans, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, plugSpans, asked, planned, watched, devices, explained, aired, extremes, lived, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(PLUG_SPAN_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(PAST_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...plugSpans, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...lived, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -758,6 +783,7 @@ async function main() {
     report('Pourquoi une prise tourne', explained);
     report('L’air d’une pièce', aired);
     report('La pièce la plus chaude, froide ou humide', extremes);
+    report('La nuit dernière ou aujourd’hui dans une pièce', lived);
     report('Les réveils', alarms);
     report('Les pauses des règles', pauses);
     report('Les horaires sautés ou rétablis', skips);
@@ -794,4 +820,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };

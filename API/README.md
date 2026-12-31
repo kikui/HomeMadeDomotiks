@@ -542,6 +542,7 @@ Ce qui se dit :
 - partir et revenir : « je m'en vais », « on s'en va », « active le mode absence » ; « je suis rentré », « désactive le mode absence », comme les boutons de la page Règles ;
 - l'air d'une pièce : « il fait combien dans la chambre ? », « quelle est la température de la maison ? », « quelle est l'humidité du salon ? », « est-ce que la salle de bain est humide ? », « est-ce qu'il fait froid dans la chambre ? » ;
 - la pièce la plus chaude, la plus froide ou la plus humide : « où fait-il le plus chaud ? », « quelle est la pièce la plus humide ? », « dans quelle pièce fait-il le plus froid ? » ;
+- la nuit dernière ou aujourd'hui, dans une pièce : « combien a-t-il fait cette nuit dans la chambre ? », « quelle a été l'humidité de la salle de bain aujourd'hui ? », « quelle a été la température la plus basse cette nuit dans la chambre ? » ;
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
@@ -621,6 +622,10 @@ capteur ne répond plus depuis 12 h 01 (à la dernière mesure : 78 % d'humidit�
 « Où fait-il le plus chaud ? » compare les mesures de l'instant, dans toute la maison : « Chambre : 22,5 °C, la plus chaude des 2 pièces mesurées. Capteur laissé de côté : Salon (ne répond plus depuis 12 h 01). » Un capteur muet ou qui n'arrive pas à lire ne
 compte pas, même si sa dernière mesure était la plus haute : il est nommé, car la vraie réponse est peut-être chez lui. À égalité, toutes les pièces sont dites. Aucune mesure : « Je ne sais pas. » Un autre lieu (« en France », « dehors ») est refusé, comme « éteins la pièce la plus chaude ».
 
+« Combien a-t-il fait cette nuit dans la chambre ? » donne le plus bas et le plus haut, avec l'heure : « Cette nuit, de 22 h à 8 h. Chambre : au plus bas 16,2 °C (6 h 40), au plus haut 19,5 °C (23 h 05). Pas de mesure de 2 h à 3 h 30. » La nuit va de 22 h à 8 h ; avant 8 h, c'est celle en cours (« depuis 22 h »),
+ensuite la dernière. Aujourd'hui va de minuit à maintenant. Ce sont les moyennes de 5 minutes de la page Capteurs : un pic plus court y est adouci. Tout manque de 10 minutes ou plus est dit (les trois premiers, puis combien d'autres), car le plus froid y était peut-être. Aucune mesure : elle le dit. Une carte débranchée ou une API
+redémarrée n'efface pas le passé. « Hier », « il a fait froid cette nuit » et « est-ce qu'il a fait froid cette nuit ? » sont refusés.
+
 ### Erreurs mesurées
 
 `npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper) :
@@ -638,6 +643,7 @@ compte pas, même si sa dernière mesure était la plus haute : il est nommé, c
 | voix de synthèse, 192 questions sur les prises (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? »), mesurées à part | 94 % (181) | 6 % (11) | 0 |
 | voix de synthèse, 192 questions sur l'air d'une pièce (« il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? »), mesurées à part | 93 % (179) | 7 % (13) | 0 |
 | voix de synthèse, 144 questions sur la pièce la plus chaude, froide ou humide (« où fait-il le plus chaud ? », « quelle est la pièce la plus humide ? »), mesurées à part | 91 % (131) | 9 % (13) | 0 |
+| voix de synthèse, 144 questions sur la nuit dernière ou aujourd'hui (« combien a-t-il fait cette nuit dans la chambre ? », « quelle a été l'humidité de la salle de bain aujourd'hui ? »), mesurées à part | 93 % (134) | 7 % (10) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
@@ -676,6 +682,10 @@ d'avant est une réponse là où il y avait un refus. Les seize phrases de cette
 Pour la pièce la plus chaude, froide ou humide, une première mesure donnait 115 bonnes réponses sur 144 : « humide » s'entend « humaine », « quelle est la pièce » « elle est la pièce », « le plus » « du plus ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 131.
 32 phrases proches (« la chambre est la plus froide », « éteins la pièce la plus chaude », « où fait-il le plus chaud en France ? »), 128 enregistrements, n'ont rien déclenché. Sur 3 243 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse là où il y avait un refus, ou un refus qui ne laisse plus la seconde écoute donner un ordre. Les douze phrases de cette ligne ont
 servi à la mise au point ; les autres lignes n'ont pas été remesurées.
+
+Pour la nuit dernière ou aujourd'hui, une première mesure donnait 127 bonnes réponses sur 144 : « cette nuit » s'entend « sept nuit », « combien il a fait » « combien qu'il a fait ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 134. 10 phrases proches (« il a fait froid cette nuit dans la
+chambre », « la nuit dernière, j'ai éteint la chambre »), 80 enregistrements, n'ont rien déclenché. Sur 11 000 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse, ou un autre refus, là où il y avait un refus. Les douze phrases de cette ligne ont servi à la mise au point ; les autres
+lignes n'ont pas été remesurées.
 
 Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
 sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.
