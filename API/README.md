@@ -581,6 +581,7 @@ Ce qui se dit :
 - demander, sans rien changer : « qu'est-ce qui est allumé ? », « est-ce que le salon est éteint ? », « est-ce que la porte est verrouillée ? », « combien de temps reste-t-il à la minuterie ? », « dans combien de temps le salon s'éteint ? », « dans combien de temps le ventilateur s'arrête ? » ;
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
 - demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide »), « est-ce qu'une fenêtre est ouverte ? » ;
+- la fenêtre d'une pièce, d'après sa température : « est-ce que la fenêtre du salon est ouverte ? », « est-ce que la fenêtre de la chambre est fermée ? », « est-ce que j'ai oublié de fermer la fenêtre du salon ? » ;
 - demander des nouvelles d'un appareil : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? », « est-ce que l'aspirateur est en panne ? » ;
 - demander si une prise tourne, pourquoi et depuis quand : « pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? », « depuis quand le ventilateur tourne ? ».
 
@@ -641,7 +642,11 @@ demain » ou « mon réveil est à sept heures » ne demandent rien. Les horaire
 un capteur qui se tait depuis moins de dix minutes n'est pas encore une alerte : la réponse le nomme, au lieu de « oui ». Le robot et la serrure sont interrogés à l'instant : « Non, 2 alertes. Serrure : ne répond plus depuis 12 h 01. Robot aspirateur : bloqué depuis 12 h 01 (brosse coincée). » Au-delà de cinq, elle dit combien il en reste. « Tout va bien », sans « est-ce que », ne demande rien, et une pièce dite (« est-ce que tout va bien dans le salon ? ») est refusée : la réponse vaut pour toute la maison.
 
 « Est-ce qu'une fenêtre est restée ouverte ? » et « est-ce que les fenêtres sont fermées ? » répondent d'après les températures : « Peut-être : 1 alerte. Chambre : fenêtre peut-être ouverte depuis 12 h 12 (de 18 °C à 12,5 °C). » Sinon : « Je ne vois pas les fenêtres, mais aucune
-pièce ne s'est refroidie d'un coup », jamais « elles sont fermées ». Une pièce dite est refusée, comme pour les autres alertes ; « la fenêtre est ouverte » ne demande rien.
+pièce ne s'est refroidie d'un coup », jamais « elles sont fermées ». « La fenêtre est ouverte » ne demande rien.
+
+« Est-ce que la fenêtre du salon est ouverte ? » répond pour cette pièce : « Peut-être. Salon : la température a chuté à partir de 12 h 12 (de 20 °C à 16 °C) et n'est pas remontée. » (« Peut-être pas. » à « … est fermée ? »), et cite les autres pièces en alerte. Elle n'attend pas les dix minutes de l'alerte (« C'est récent : peut-être juste pour aérer »)
+et répond aussi à 19 °C ou plus, ou seuil coupé (celui par défaut sert alors) : là, une chute n'est suivie que 30 minutes. Sans chute : « Je ne vois pas les fenêtres, seulement la température. Salon : 20 °C, pas de chute ces 30 dernières minutes. » ; la réponse dit depuis quand si la température vient de remonter ou si rien n'était mesuré
+avant. Capteur muet ou illisible : « Je ne sais pas », et la chute vue avant, s'il y en a une. Une pièce sans capteur de température est refusée.
 
 « Est-ce que le robot est bloqué ? » et « est-ce que la serrure répond ? » interrogent l'appareil à l'instant, sans rien lui commander : « Oui, le robot aspirateur est bloqué depuis 12 h 01 (brosse coincée). Et 1 autre alerte : Serrure : ne répond plus depuis 12 h 01. » S'il ne
 répond pas, on ne sait pas s'il est bloqué, et la réponse le dit. « Le robot est bloqué », sans « est-ce que », ne demande rien. « Est-ce que la serrure est bloquée ? » (verrouillée ou coincée ?) et « est-ce que l'aspirateur marche ? » (répond-il, ou nettoie-t-il ?) sont refusés : la réponse tromperait une fois sur deux.
@@ -715,6 +720,7 @@ Jamais deux mesures à la fois. Les chiffres :
 | voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
 | voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 90 % (173) | 10 % (19) | 0 |
 | voix de synthèse, 96 questions sur une fenêtre restée ouverte (« est-ce qu'une fenêtre est ouverte ? », « est-ce que les fenêtres sont fermées ? »), mesurées à part | 93 % (89) | 7 % (7) | 0 |
+| voix de synthèse, 144 questions sur la fenêtre d'une pièce (« est-ce que la fenêtre du salon est ouverte ? », « est-ce que la fenêtre de la chambre est fermée ? »), mesurées à part | 99 % (142) | 1 % (2) | 0 |
 | voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 95 % (137) | 5 % (7) | 0 |
 | vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
 | voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 79 % (152) | 19 % (37) | 2 % (3) proposés, 0 réglé |
@@ -761,6 +767,11 @@ de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été
 Pour quelqu'un passé pendant l'absence, une première mesure donnait 129 bonnes réponses sur 144 : « y a-t-il eu quelqu'un » s'entend « y a-t-il quelqu'un », « est passé » « dépassé ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 135. Huit phrases proches
 (« quelqu'un est passé en mon absence », « est-ce que le facteur est passé ? », « en mon absence, éteins le salon »), 32 enregistrements, n'ont rien déclenché. Sur 29 017 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse, ou un autre refus, là où il y avait un refus.
 Les douze phrases de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
+
+Pour la fenêtre d'une pièce, une première mesure donnait 136 bonnes réponses sur 144 : « est-elle » s'entend « n'est-elle » ou « était-elle », « dis-moi si » « et moi, si ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 142. Huit phrases proches
+(« la fenêtre du salon est ouverte », « ferme la fenêtre de la chambre », « est-ce que la fenêtre de la voiture est ouverte ? »), 32 enregistrements, n'ont rien déclenché.
+Parmi 22 731 phrases écrites et bouts de phrase, 223 sont lus par ces nouvelles formes : la seule différence avec le code d'avant y est une réponse, ou un refus plus précis, là où il y avait un refus ; aucune différence sur 1 810 autres, une sur vingt-cinq. Les douze phrases de cette ligne ont servi à la mise au point ;
+les autres lignes n'ont pas été remesurées.
 
 Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
 sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.
