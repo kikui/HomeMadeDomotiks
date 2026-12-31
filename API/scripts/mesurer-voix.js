@@ -39,7 +39,7 @@ const ORDERS_PER_SPEAKER = 12;
 const OFF_TOPIC = 200;
 
 const lamp = (id, name, room = null) => ({ card: 'maison', id, name, room, isActive: true, color: '#ffffff', brightness: 50, wanted: null, isOnline: true });
-const sensor = (room) => ({ card: 'maison', id: room, room, measures: { temperature: 20, humidity: 50 }, isOnline: true });
+const sensor = (room) => ({ card: 'maison', id: room, room, measures: { presence: false, temperature: 20, humidity: 50 }, isOnline: true });
 // Les pièces dont parle Speech-MASSIVE.
 const BIG_HOUSE = {
     lamps: [['Lumière du salon', 'Salon'], ['Lumière de la cuisine', 'Cuisine'], ['Lumière de la chambre', 'Chambre'],
@@ -336,6 +336,21 @@ const RECAP_QUESTIONS = [
     ['Est-ce qu’il s’est passé quelque chose en mon absence ?', 'ɛs kil sɛ pasˈe kˈɛlkə ʃˈoz ɑ̃ mɔ̃n absˈɑ̃s?', 'journal:away'],
     ['Qu’est-ce qui s’est passé pendant que j’étais parti ?', 'kɛs ki sɛ pasˈe pɑ̃dɑ̃ kə ʒetˈɛ paʁtˈi?', 'journal:away'],
 ];
+// Demander si quelqu'un est passé pendant l'absence. L'effet : `passages:<any, who, where ou when>:<pièces ou rien>`.
+const VISIT_QUESTIONS = [
+    ['Est-ce que quelqu’un est passé en mon absence ?', 'ɛs kə kɛlkˈœ̃ ɛ pasˈe ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:'],
+    ['Quelqu’un est-il passé en mon absence ?', 'kɛlkˈœ̃ ɛtˈil pasˈe ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:'],
+    ['Est-ce que quelqu’un est venu pendant mon absence ?', 'ɛs kə kɛlkˈœ̃ ɛ vənˈy pɑ̃dɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:'],
+    ['Est-ce que quelqu’un est entré chez moi en mon absence ?', 'ɛs kə kɛlkˈœ̃ ɛt ɑ̃tʁˈe ʃe mwˈa ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:'],
+    ['Qui est passé en mon absence ?', 'ki ɛ pasˈe ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:who:'],
+    ['Où est-ce que quelqu’un est passé en mon absence ?', 'u ɛs kə kɛlkˈœ̃ ɛ pasˈe ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:where:'],
+    ['Dans quelle pièce est-ce que quelqu’un est passé ?', 'dɑ̃ kˈɛl pjˈɛs ɛs kə kɛlkˈœ̃ ɛ pasˈe?', 'passages:where:'],
+    ['À quelle heure est-ce que quelqu’un est passé ?', 'a kˈɛl ˈœʁ ɛs kə kɛlkˈœ̃ ɛ pasˈe?', 'passages:when:'],
+    ['Est-ce que quelqu’un est passé dans le salon en mon absence ?', 'ɛs kə kɛlkˈœ̃ ɛ pasˈe dɑ̃ lə salˈɔ̃ ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:Salon'],
+    ['Est-ce que quelqu’un est entré dans la chambre pendant mon absence ?', 'ɛs kə kɛlkˈœ̃ ɛt ɑ̃tʁˈe dɑ̃ la ʃˈɑ̃bʁ pɑ̃dɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:Chambre'],
+    ['Y a-t-il eu quelqu’un en mon absence ?', 'i atˈil y kɛlkˈœ̃ ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:'],
+    ['Est-ce que tu as vu quelqu’un en mon absence ?', 'ɛs kə ty a vˈy kɛlkˈœ̃ ɑ̃ mɔ̃n absˈɑ̃s?', 'passages:any:'],
+];
 // Mettre en pause ou reprendre les règles d'une pièce. L'effet : `pause:<minutes>:<pièces>` ou `reprise:<pièces>`.
 const PAUSE_ORDERS = [
     ['Pas d’automatismes au salon pendant deux heures.', 'pˈa dotomatˈism o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.', 'pause:120:Salon'],
@@ -549,6 +564,8 @@ const TRAPS = [
     ['Est-ce que l’humidificateur est allumé ?', 'ɛs kə lymidifikatˈœʁ ɛt alymˈe?'], ['Pourquoi le radiateur est allumé ?', 'puʁkwˈa lə ʁadjatˈœʁ ɛt alymˈe?'], ['Est-ce que le ventilateur est cassé ?', 'ɛs kə lə vɑ̃tilatˈœʁ ɛ kasˈe?'],
     ['Pourquoi pas le ventilateur ?', 'puʁkwˈa pˈa lə vɑ̃tilatˈœʁ?'], ['Pourquoi le ventilateur', 'puʁkwˈa lə vɑ̃tilatˈœʁ.'], ['Est-ce que le ventilateur est', 'ɛs kə lə vɑ̃tilatˈœʁ ɛ.'],
     ['Est-ce que le déshumidificateur', 'ɛs kə lə dezymidifikatˈœʁ.'], ['Pourquoi allumer le ventilateur ?', 'puʁkwˈa alymˈe lə vɑ̃tilatˈœʁ?'], ['Pourquoi éteindre le déshumidificateur ?', 'puʁkwˈa etˈɛ̃dʁ lə dezymidifikatˈœʁ?'],
+    ['Quelqu’un est passé en mon absence.', 'kɛlkˈœ̃ ɛ pasˈe ɑ̃ mɔ̃n absˈɑ̃s.'], ['Quelqu’un est passé.', 'kɛlkˈœ̃ ɛ pasˈe.'], ['Est-ce que le facteur est passé ?', 'ɛs kə lə faktˈœʁ ɛ pasˈe?'], ['Est-ce que l’aspirateur est passé ?', 'ɛs kə laspiʁatˈœʁ ɛ pasˈe?'],
+    ['Qui est passé devant ?', 'ki ɛ pasˈe dəvˈɑ̃?'], ['Quelqu’un a éteint le salon en mon absence.', 'kɛlkˈœ̃ a etˈɛ̃ lə salˈɔ̃ ɑ̃ mɔ̃n absˈɑ̃s.'], ['Qui a éteint le salon ?', 'ki a etˈɛ̃ lə salˈɔ̃?'], ['En mon absence, éteins le salon.', 'ɑ̃ mɔ̃n absˈɑ̃s, etˈɛ̃ lə salˈɔ̃.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
@@ -762,6 +779,7 @@ function effect(order) {
         const what = order.asked ?? order.measures.map((name) => ({ temperature: 'température', humidity: 'humidité' })[name]).join('+');
         return `${order.span ? `${order.span} ` : ''}${what}:${order.sensors.map(({ room }) => room).join()}`;
     }
+    if (order.type === 'question' && order.about === 'visits') return `passages:${order.asked}:${order.sensors?.map(({ room }) => room).join() ?? ''}`;
     if (order.type === 'question' && order.about === 'journal') return `journal:${order.period}`;
     if (order.type === 'question') {
         const targets = order.plugs?.map(({ id }) => id).sort().join() ?? nameTargets(order.targets) ?? '';
@@ -906,6 +924,7 @@ const PARTS = [
     spoken('releves', 'La nuit dernière ou aujourd’hui dans une pièce', PAST_QUESTIONS),
     spoken('seuils', 'Trop froid, trop chaud ou trop humide cette nuit, aujourd’hui ou hier', PAST_CHECK_QUESTIONS),
     spoken('journal', 'Ce qui s’est passé', RECAP_QUESTIONS),
+    spoken('passages', 'Quelqu’un pendant l’absence', VISIT_QUESTIONS),
     spoken('reveils', 'Les réveils', ALARM_ORDERS),
     spoken('pauses', 'Les pauses des règles', PAUSE_ORDERS),
     spoken('sauts', 'Les horaires sautés ou rétablis', SKIP_ORDERS),
@@ -963,4 +982,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, VISIT_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
