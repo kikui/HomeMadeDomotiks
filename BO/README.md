@@ -24,7 +24,7 @@ La page `/comptes`, ouverte depuis Infos, est réservée à l'administrateur : c
 
 La page `/porte` montre la porte simulée, la verrouille et règle au bout de combien de minutes elle se verrouille seule après une ouverture. Pour l'ouvrir : enregistrer son téléphone (en administrateur), dire « Ouvre la porte », puis confirmer avec l'empreinte, le visage ou le code. Sur un ordinateur, `http://localhost:4200` convient si le navigateur a un tel verrou (Touch ID, Windows Hello).
 
-Commander à la voix : installer d'abord les modèles (`cd API && npm run voix:installer`, puis relancer l'API). Un lien « Apprendre ma voix » apparaît alors dans `/lumos` et mène à `/voix`, où lire cinq phrases ; le bouton « Parler », en bas à droite de toutes les pages, écoute ensuite les ordres. Le navigateur ne donne le micro qu'en HTTPS ou sur `localhost`.
+Commander à la voix : installer d'abord les modèles (`cd API && npm run voix:installer`, puis relancer l'API). Un lien « Apprendre ma voix » apparaît alors dans `/lumos` et mène à `/voix`, où lire cinq phrases ; le bouton « Parler », en bas à droite de toutes les pages, écoute ensuite les ordres. Le navigateur ne donne le micro qu'en HTTPS ou sur `localhost`. Dans `/voix`, une case, décochée au départ et propre à chaque appareil, fait lire les réponses à voix haute par la voix française de l'appareil (jamais par un service sur Internet) ; elle se tait dès qu'un micro écoute.
 
 En développement, les appels à `/api` sont renvoyés vers `http://127.0.0.1:7000` (`proxy.conf.json`).
 

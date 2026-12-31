@@ -378,6 +378,10 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     suivi). Une page qui montre ce qu'un ordre peut changer joint `ordered` à ses relectures, comme `Core/robot/`.
   - Changer de page efface la réponse, mais ne coupe ni une phrase en cours ni un ordre parti. Sur `/voix`, « Parler » attend que la voix soit apprise : jamais deux micros.
   - Le bas des pages se dégage du bouton par `--sous-parler` (`menu.component.scss`). La réponse est en `aria-live`, sans `role=status` : les pages ont déjà le leur.
+  - Réponses lues à voix haute : `Services/parole.service.ts` (`speechSynthesis`), coupé au départ, case dans `/voix`, `readsAloud` dans `localStorage` (l'appareil, pas le compte : la déconnexion n'y touche pas).
+    Seulement une voix française `localService` : les autres envoient le texte sur Internet. Tout micro passe par `listen` avant de s'ouvrir et `release` après (`micro.component`) ; entre les deux, `say` ne dit rien et ne garde rien.
+    `parler.component` lit ce qui est fait (`done`), jamais la phrase entendue, puis l'erreur, à part. `toSpeech` dit en entier ce qui s'écrit court (« 2 h », « °C ») : une unité de plus dans une réponse de l'API s'y ajoute.
+    La phrase vide dite par `listen` est pour Safari, qui ne laisse parler qu'une page ayant commencé pendant un appui. Pas vu : une vraie voix de téléphone, ni un iPhone.
   - Dans les tests, `src/testing/providers.ts` le rend muet, comme les alertes ; un test de la voix ou de la porte reprend le vrai.
   `Services/micro.service.ts` rend le WAV 16 kHz qu'attend l'API ; les tests le remplacent. Essai réel : Chromium avec
   `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=phrase.wav%noloop`.
