@@ -625,6 +625,7 @@ capteur ne répond plus depuis 12 h 01 (à la dernière mesure : 78 % d'humidit�
 | voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 92 % (111) | 8 % (9) | 0 |
 | voix de synthèse, 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur »), mesurés à part | 91 % (175) | 9 % (17) | 0 |
 | voix de synthèse, 192 questions sur les prises (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? »), mesurées à part | 94 % (181) | 6 % (11) | 0 |
+| voix de synthèse, 192 questions sur l'air d'une pièce (« il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? »), mesurées à part | 93 % (179) | 7 % (13) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
@@ -654,6 +655,10 @@ a fait passer les bons ordres de 160 à 183 sur 192, sans un mauvais. Les seize 
 Pour les questions sur les prises, une première mesure donnait 166 bonnes réponses sur 192 : « tourne » s'entend « tombe » ou « tourront », « depuis quand » s'entend « depuis tant ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 181. Les mêmes sons
 ont redonné 177 ordres de prises sur 192, sans un mauvais, et 456 enregistrements de 38 phrases proches (« le ventilateur tourne », « pourquoi éteindre le déshumidificateur ? », « est-ce que l'humidificateur est allumé ? ») n'ont rien déclenché. Sur 4 870 phrases écrites et bouts
 de phrase de cette mesure, la seule différence avec le code d'avant est une réponse là où il y avait un refus. Les seize phrases de cette ligne ont servi à la mise au point.
+
+Pour l'air d'une pièce, une première mesure donnait 167 bonnes réponses sur 192 : « humidité » s'entend « humilité », « fait-il froid » s'entend « faites-y froid ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 179. « Fait-il froid dans la chambre ? » et « la chambre est-elle humide ? »
+passent moins bien que « est-ce que ». 28 phrases proches (« la salle de bain est humide », « baisse l'humidité du salon », « est-ce que le café est chaud ? »), 112 enregistrements, n'ont rien déclenché. Sur 3 087 phrases écrites et bouts de phrase, la seule différence avec le code
+d'avant est une réponse là où il y avait un refus. Les seize phrases de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
 
 Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
 sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.

@@ -267,7 +267,6 @@ const CLIMATE_QUESTIONS = [
     ['Fait-il froid dans la chambre ?', 'fɛt il fʁwˈa dɑ̃ la ʃˈɑ̃bʁ?', 'cold:Chambre'],
     ['Est-ce que le salon est trop chaud ?', 'ɛs kə lə salˈɔ̃ ɛ tʁo ʃˈo?', 'hot:Salon'],
     ['Quelle est la température et l’humidité de la chambre ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ e lymiditˈe də la ʃˈɑ̃bʁ?', 'température+humidité:Chambre'],
-    // Jamais écoutées pendant la mise au point.
     ['Est-ce que le salon est humide ?', 'ɛs kə lə salˈɔ̃ ɛt ymˈid?', 'humid:Salon'],
     ['Il y a combien d’humidité dans la chambre ?', 'il i a kɔ̃bjˈɛ̃ dymiditˈe dɑ̃ la ʃˈɑ̃bʁ?', 'humidité:Chambre'],
     ['Est-ce qu’il fait trop chaud dans la salle de bain ?', 'ɛs kil fˈɛ tʁo ʃˈo dɑ̃ la sˈal də bˈɛ̃?', 'hot:Salle de bain'],
