@@ -1,4 +1,4 @@
-// L'air d'une pièce : « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? », « où fait-il le plus chaud ? ». Des phrases entières, comme dans questions.js, et
+// L'air d'une pièce : « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? », « où fait-il le plus chaud ? », « combien a-t-il fait cette nuit dans la chambre ? ». Des phrases entières, comme dans questions.js, et
 // des pièces à leur nom exact : « le ballon » n'est pas « le salon ». Rien ici ne donne d'ordre ; la réponse est dans relever.js.
 const { list, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE } = require('./phrases');
@@ -21,6 +21,19 @@ const VALUES = [
     'il fait (?:combien|quele? temperature)', `(?:il y a|y a t il) quel (?:taux d )?${DAMP}`, `combien (?:de degres|d ${DAMP})`,
     `(?:(?:quele?s? (?:est|et|sont)|c est quoi|done[rsz]?(?: moi)?) )?${NOUNS}`, `quele?s? ${NOUNS}`,
 ].map((words) => whole(START, FIRST, `(?<asked>${words})`, PLACE, NOW));
+
+// Le passé : « combien a-t-il fait cette nuit dans la chambre ? ». Le moment se dit n'importe où dans la phrase : il en est retiré, et le reste se lit comme les autres.
+// Admis ici seulement : « sept nuit » (« cette nuit »), « combien qu'il a fait », « combien d'il a fait », « combien l'a-t-il fait ».
+const SPANS = [['night', '(?:cete|sept) nuit(?: la)?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'], ['today', '(?:(?:de|dans) la journe|aujourd hui)']]
+    .map(([span, words]) => [span, new RegExp(`(?:^| )(?:${words})(?= |$)`)]);
+const DID = '(?:(?:a t il|il a|est ce qu il a|y a t il|il y a) (?:fait|eu)|il (?:y )?(?:faisait|avait)|(?:faisait|y avait t) il|est ce qu il (?:faisait|y avait))';
+const LOWEST = '(?:(?:la |les |le )?plus (?:base?s?|haute?s?|faibles?|elevee?s?|froide?s?|chaude?s?)|mini(?:male?s?|mum)?|maxi(?:male?s?|mum)?)';
+const LOWESTS = `(?: ${LOWEST}(?: et ${LOWEST})?)?`;
+const PAST_VALUES = [
+    `quele?s? ${NOUNS}${LOWESTS} ${DID}`, `combien (?:de degres |d ${DAMP} |qu |d |l )?${DID}`, `(?:il a fait|il faisait|il y a eu|il y avait) (?:combien(?: de degres| d ${DAMP})?|quele? temperature)`,
+    `(?:(?:quele?s? (?:est|et|sont|etai(?:t|ent)|(?:a|ont) ete)|c (?:est|etait) quoi|done[rsz]?(?: moi)?) )?${NOUNS}${LOWESTS}`,
+].map((words) => whole(START, FIRST, `(?<asked>${words})`, PLACE, NOW));
+const TALKS_PAST = new RegExp(`(?:^| )${DID}(?= |$)`);
 
 // Une question à laquelle on répond par oui ou non, d'après les seuils de la page Capteurs : 'humid', 'hot' et 'cold' sont ceux d'alerte.model.js.
 const HOW = '(?:(?:trop|bien|tres|vraiment|asez|plutot|encore|toujours|un peu) )*';
@@ -76,14 +89,21 @@ const readPlaces = (place, sensors) => place.split(' et ').map((one) => sensorsA
 
 const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => found ?? pattern.exec(sentence), null)?.groups;
 
-function readAsked(sentence) {
-    const value = matchOne(VALUES, sentence);
+// { span, rest } : le moment passé dont parle la phrase, et ce qui reste sans lui ; null si elle n'en dit aucun.
+function readSpan(sentence) {
+    for (const [span, pattern] of SPANS) if (pattern.test(sentence)) return { span, rest: sentence.replace(pattern, '').trim() };
+    return null;
+}
+
+function readAsked(sentence, isPast) {
+    const value = (isPast && matchOne(PAST_VALUES, sentence)) || matchOne(VALUES, sentence);
     if (value) {
         const isHumidity = /humi[dl]ite|hygrometrie/.test(value.asked);
         const measures = [(!isHumidity || /temperature/.test(value.asked)) && 'temperature', isHumidity && 'humidity'].filter(Boolean);
         return { asked: null, measures, place: value.first && value.place ? `${value.first} ${value.place}` : value.first ?? value.place };
     }
-    const check = matchOne(CHECKS, sentence);
+    // « Est-ce qu'il fait froid cette nuit ? » : ni l'instant, ni une valeur.
+    const check = isPast ? null : matchOne(CHECKS, sentence);
     if (!check) return null;
     const asked = Object.keys(MEASURE_OF).find((kind) => check[kind]);
     return { asked, measures: [MEASURE_OF[asked]], place: check.first && check.place ? `${check.first} ${check.place}` : check.first ?? check.place };
@@ -97,7 +117,8 @@ const toTarget = ({ card, id, room }) => ({ card, id, room });
 /**
  * sensors : comme Capteur.findAll(), plus ceux qui n'ont rien dit depuis le démarrage (measures vide : on ne sait pas ce qu'ils mesurent).
  * Rend { type: 'question', about: 'climate', asked: null (combien ?), 'humid', 'hot' ou 'cold' (est-ce que… ?), measures: ['temperature', 'humidity'] ou l'une
- * des deux, sensors: [{ card, id, room }] }, la même avec most: 'humid', 'hot' ou 'cold' (quelle pièce l'est le plus ?) et tous les capteurs de la mesure, un refus, ou null si la phrase parle d'autre chose.
+ * des deux, sensors: [{ card, id, room }] }, la même avec most: 'humid', 'hot' ou 'cold' (quelle pièce l'est le plus ?) et tous les capteurs de la mesure,
+ * la même avec span: 'night' ou 'today' (combien a-t-il fait ?), un refus, ou null si la phrase parle d'autre chose.
  */
 exports.findClimate = function (text, sensors) {
     const sentence = wordsOf(text).join(' ');
@@ -109,8 +130,11 @@ exports.findClimate = function (text, sensors) {
         if (able.length === 0) return refuse(`Aucun capteur ${what(measures)} ne s'est annoncé.`);
         return { type: 'question', about: 'climate', asked: null, most, measures, sensors: able.map(toTarget) };
     }
-    const question = readAsked(sentence);
+    const past = readSpan(sentence);
+    const question = readAsked(past?.rest ?? sentence, past !== null);
     if (!question) {
+        // « Il a fait froid cette nuit dans la chambre » : un constat, ou une question mal entendue.
+        if (past && TALKS_PAST.test(past.rest) && sensors.length > 0) return refuse('Pour le savoir, demandez « combien a-t-il fait cette nuit », puis la pièce : « combien a-t-il fait cette nuit dans la chambre ? ».');
         const said = matchOne(SAID, sentence);
         const isRoom = said?.place && !readPlaces(said.place, sensors).includes(null);
         return isRoom && sensors.length > 0 ? refuse('Pour le savoir, demandez « est-ce que », puis la pièce : « est-ce que la salle de bain est humide ? ».') : null;
@@ -122,5 +146,5 @@ exports.findClimate = function (text, sensors) {
     if (!place) return refuse(`Dans quelle pièce ? Dites par exemple « quelle est ${THE[measures[0]]}, ${able[0].room} », ou « dans la maison ».`);
     const found = readPlaces(place, able);
     if (found.includes(null)) return refuse(`Pas de capteur ${what(measures)} de ce nom. Les pièces : ${[...new Set(able.map(({ room }) => room))].join(', ')}.`);
-    return { type: 'question', about: 'climate', asked, measures, sensors: [...new Set(found.flat())].map(toTarget) };
+    return { type: 'question', about: 'climate', asked, ...(past && { span: past.span }), measures, sensors: [...new Set(found.flat())].map(toTarget) };
 };

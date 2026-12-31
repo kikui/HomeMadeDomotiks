@@ -420,6 +420,40 @@ test('demander la pièce la plus chaude, la plus froide ou la plus humide', asyn
     assert.match(understand('quelle est la pièce la plus humide', { ...AIRS, sensors: [capteur('Chambre d’amis', 15)] }).reason, /Aucun capteur d'humidité/);
 });
 
+test('demander combien il a fait cette nuit ou aujourd’hui dans une pièce', async () => {
+    const passe = (phrase) => {
+        const ordre = understand(phrase, AIRS);
+        return ordre.type === 'refused' ? null : `${ordre.span} ${relever(phrase)}`;
+    };
+    for (const [attendu, phrases] of Object.entries({
+        'night temperature Chambre': ['Combien a-t-il fait cette nuit dans la chambre ?', 'combien a-t-il fait dans la chambre cette nuit', 'Cette nuit, combien a-t-il fait dans la chambre ?', 'dans la chambre, combien a-t-il fait cette nuit', 'combien il a fait cette nuit dans la chambre', 'il a fait combien cette nuit dans la chambre', 'il a fait combien dans la chambre la nuit dernière', 'quelle température a-t-il fait cette nuit dans la chambre', 'quelle température il a fait dans la chambre la nuit dernière', 'quelle a été la température de la chambre cette nuit', 'quelle était la température dans la chambre pendant la nuit dernière', 'quelle a été la température la plus basse cette nuit dans la chambre', 'quelle est la température minimale de la chambre cette nuit', 'température de la chambre la nuit passée', 'quelle était la température de la nuit dernière dans la chambre', 'dis-moi combien il a fait cette nuit dans la chambre', 'combien de degrés a-t-il fait cette nuit dans la chambre', 'combien est-ce qu’il a fait cette nuit dans la chambre', 'il faisait combien cette nuit dans la chambre', 'Il a fait combien sept nuit dans la chambre', 'Combien qu’il a fait la nuit dernière dans la chambre?', 'Combien d’il a fait la nuit dernière dans la chambre?', 'peux-tu me dire combien il a fait cette nuit dans la chambre, s’il te plaît'],
+        'today temperature Salon': ['Combien a-t-il fait aujourd’hui dans le salon ?', 'Combien l’a-t-il fait aujourd’hui dans le salon?', 'il a fait combien dans le salon aujourd’hui', 'quelle a été la température du salon aujourd’hui', 'quelles ont été la température la plus basse et la plus haute aujourd’hui dans le salon', 'quelle température a-t-il fait dans le salon dans la journée'],
+        'night humidity Salle de bain': ['Quelle a été l’humidité de la salle de bain cette nuit ?', 'combien d’humidité y a-t-il eu cette nuit dans la salle de bain', 'quel était le taux d’humidité dans la salle de bain la nuit dernière'],
+        'night temperature+humidity Chambre': ['quelles ont été la température et l’humidité de la chambre cette nuit'],
+        'night temperature Salon,Chambre': ['combien a-t-il fait cette nuit dans le salon et dans la chambre'],
+        'night temperature Salon,Chambre,Salle de bain,Chambre d’amis,Cellier': ['combien a-t-il fait cette nuit dans la maison'],
+    })) for (const phrase of phrases) assert.equal(passe(phrase), attendu, phrase);
+    assert.equal(understand('il fait combien dans la chambre', AIRS).span, undefined);
+
+    const oreilleQui = (premier, second) => ({ listen: async (samples, { isSecond = false } = {}) => ({ text: isSecond ? second : premier, print: LEA }) });
+    for (const phrase of [
+        'combien a-t-il fait cette nuit', 'combien a-t-il fait cette nuit dehors', 'combien a-t-il fait cette nuit à Paris', 'combien a-t-il fait cette nuit dans la cuisine', 'combien a-t-il fait hier dans la chambre', 'combien a-t-il fait dans la chambre', 'combien fera-t-il cette nuit dans la chambre',
+        'quelle sera la température de la chambre cette nuit', 'il a fait froid cette nuit dans la chambre', 'est-ce qu’il fait froid cette nuit dans la chambre', 'j’ai bien dormi cette nuit dans la chambre', 'combien de temps a-t-il dormi cette nuit dans la chambre', 'combien a-t-il fait de bruit cette nuit dans la chambre',
+        'combien a-t-il fait cette nuit dans la chambre et éteins le salon', 'cette nuit, éteins la chambre', 'combien a coûté le chauffage de la chambre cette nuit', 'la nuit dernière dans la chambre', 'combien a-t-il fait cette nuit dans l’entrée', 'quelle est l’humidité de la chambre d’amis cette nuit',
+    ]) {
+        const ordre = understand(phrase, AIRS);
+        if (phrase !== 'cette nuit, éteins la chambre') assert.equal(ordre.type, 'refused', `${phrase} : ${ordre.type}`);
+        const mots = phrase.split(' ');
+        if (!phrase.includes('éteins')) for (let fin = 1; fin < mots.length; fin++) relever(mots.slice(0, fin).join(' '));
+    }
+    for (const phrase of ['combien a-t-il fait cette nuit dans la', 'il a fait combien cette nuit dans la', 'cette nuit il a fait combien dans', 'il a fait froid cette nuit dans la chambre']) {
+        assert.equal((await hear(oreilleQui(phrase, 'éteins tout'), null, AIRS)).order.type, 'refused', phrase);
+        assert.equal((await hear(oreilleQui(phrase, 'combien a-t-il fait cette nuit dans la chambre'), null, AIRS)).order.span, 'night', phrase);
+    }
+    assert.match(understand('combien a-t-il fait cette nuit', AIRS).reason, /Dans quelle pièce/);
+    assert.match(understand('il a fait froid cette nuit dans la chambre', AIRS).reason, /combien a-t-il fait cette nuit/);
+});
+
 test('parler du temps qu’il fait, d’une autre pièce ou d’un réglage : ni réponse ni ordre', async () => {
     const refusees = [
         'quelle est la température', 'il fait combien', 'quelle est la température dehors', 'quelle est la température à Paris', 'quelle est la température de la cuisine', 'température du ballon',
@@ -2493,12 +2527,79 @@ test('« où fait-il le plus chaud ? » : la pièce de l’instant, les capteurs
     assert.equal((await dire('Où fait-il le plus chaud ?', INCONNU)).status, 403);
 });
 
+test('« combien a-t-il fait cette nuit dans la chambre ? » : le plus bas, le plus haut, leur heure, et les trous', async (t) => {
+    alHeure(t, '2030-01-15T10:02:00Z');
+    await apprendre(lea, LEA);
+    const demande = async (phrase) => {
+        const { status, done, missed, proposal } = await dire(phrase);
+        assert.deepEqual([status, missed, proposal], [202, [], undefined], phrase);
+        return done;
+    };
+    const aller = (date) => mock.timers.setTime(Date.parse(date));
+    // Un point toutes les 5 minutes, sauf dans les trous ; mesures(minutes depuis le début).
+    const noter = (id, de, a, mesures, trous = []) => {
+        const points = [];
+        for (let at = Date.parse(de); at < Date.parse(a); at += 300_000) {
+            if (!trous.some(([debut, fin]) => at >= Date.parse(debut) && at < Date.parse(fin))) points.push({ card: 'passe', id, at: new Date(at), ...mesures((at - Date.parse(de)) / 60_000) });
+        }
+        return mongoose.model('mesures').insertMany(points);
+    };
+    const envoyer = async () => {
+        const sensors = ['chambre', 'salon', 'cellier', 'grenier'].map((id) => ({ id, room: id[0].toUpperCase() + id.slice(1), temperature: 19, humidity: 50 }));
+        const res = await fetch(`${url}/api/v1/card/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Card-Key': KEY }, body: JSON.stringify({ protocol: 1, card: 'passe', lamps: [], sensors }) });
+        assert.equal(res.status, 200);
+    };
+    Lumos.clear();
+    Prise.clear();
+    await Capteur.clear();
+    // À Paris, une heure de plus : la nuit va de 21 h à 7 h en temps universel. Plus froid juste avant et plus chaud juste après : hors de la nuit.
+    const NUIT = ['2030-01-14T21:00:00Z', '2030-01-15T07:00:00Z'];
+    await noter('chambre', '2030-01-14T20:00:00Z', NUIT[0], () => ({ temperature: 5, humidity: 50 }));
+    await noter('chambre', ...NUIT, (m) => ({ temperature: m === 520 ? 16.2 : m === 65 ? 19.5 : 18, humidity: m < 300 ? 50 : 60 }));
+    await noter('chambre', NUIT[1], '2030-01-15T10:00:00Z', (m) => ({ temperature: m === 60 ? 25 : 18, humidity: 50 }));
+    await noter('salon', ...NUIT, () => ({ temperature: 20, humidity: null }), [['2030-01-15T01:00:00Z', '2030-01-15T02:30:00Z'], ['2030-01-15T04:00:00Z', '2030-01-15T04:05:00Z']]);
+    await noter('cellier', '2030-01-14T23:00:00Z', NUIT[1], (m) => ({ temperature: m < 60 ? 12 : 11, humidity: m < 120 ? null : 70 }));
+    await envoyer();
+
+    assert.equal(await demande('Combien a-t-il fait cette nuit dans la chambre ?'), 'Cette nuit, de 22 h à 8 h. Chambre : au plus bas 16,2 °C (6 h 40), au plus haut 19,5 °C (23 h 05).');
+    assert.equal(await demande('Quelle a été l’humidité de la chambre cette nuit ?'), "Cette nuit, de 22 h à 8 h. Chambre : au plus bas 50 % d'humidité (22 h), au plus haut 60 % d'humidité (3 h).");
+    // Un point manquant seul ne se dit pas, un vrai trou si.
+    assert.equal(await demande('Combien a-t-il fait cette nuit dans le salon ?'), 'Cette nuit, de 22 h à 8 h. Salon : toujours 20 °C. Pas de mesure de 2 h à 3 h 30.');
+    assert.equal(await demande('Température et humidité du salon cette nuit'), "Cette nuit, de 22 h à 8 h. Salon : toujours 20 °C ; aucune mesure d'humidité. Pas de mesure de température de 2 h à 3 h 30.");
+    assert.equal(await demande('Température et humidité du cellier cette nuit'), "Cette nuit, de 22 h à 8 h. Cellier : au plus bas 11 °C (1 h), au plus haut 12 °C (minuit) ; toujours 70 % d'humidité. Pas de mesure de température de 22 h à minuit. Pas de mesure d'humidité de 22 h à 2 h.");
+    assert.equal(await demande('Combien a-t-il fait cette nuit dans le grenier et dans la chambre ?'), 'Cette nuit, de 22 h à 8 h. Grenier : aucune mesure de température. Chambre : au plus bas 16,2 °C (6 h 40), au plus haut 19,5 °C (23 h 05).');
+    // Aujourd'hui, le point en cours compris.
+    assert.equal(await demande('Combien a-t-il fait aujourd’hui dans la chambre ?'), "Aujourd'hui, depuis minuit. Chambre : au plus bas 16,2 °C (6 h 40), au plus haut 25 °C (9 h).");
+    assert.match(await demande('Combien a-t-il fait aujourd’hui dans le grenier ?'), /Grenier : toujours 19 °C\. Pas de mesure de minuit à 11 h\.$/);
+
+    // L'API redémarre et la carte ne revient pas : le passé reste.
+    await Alerte.run();
+    for (const id of ['chambre', 'salon', 'cellier', 'grenier']) Capteur.forget('passe', id);
+    assert.match(await demande('Combien a-t-il fait cette nuit dans la chambre ?'), /Chambre : au plus bas 16,2 °C \(6 h 40\)/);
+
+    // À 23 h 30, la dernière nuit finie ; à 2 h, celle en cours, et la carte muette depuis.
+    aller('2030-01-15T22:30:00Z');
+    assert.match(await demande('Combien a-t-il fait la nuit dernière dans la chambre ?'), /^Cette nuit, de 22 h à 8 h\. Chambre : au plus bas 16,2 °C/);
+    await noter('chambre', '2030-01-15T21:00:00Z', '2030-01-16T00:00:00Z', () => ({ temperature: 17 }), ['21:10', '21:40', '22:10', '22:40'].map((debut) => [`2030-01-15T${debut}:00Z`, `2030-01-15T${debut.slice(0, 3)}${Number(debut.slice(3)) + 10}:00Z`]));
+    aller('2030-01-16T01:00:00Z');
+    assert.equal(await demande('Combien a-t-il fait cette nuit dans la chambre ?'), 'Cette nuit, depuis 22 h. Chambre : toujours 17 °C. Pas de mesure de 22 h 10 à 22 h 20, de 22 h 40 à 22 h 50, de 23 h 10 à 23 h 20 et 2 autres fois.');
+    aller('2030-01-16T02:00:00Z');
+    assert.match(await demande('Combien a-t-il fait aujourd’hui dans la chambre ?'), /^Aujourd'hui, depuis minuit\. Chambre : toujours 17 °C\. Pas de mesure depuis 1 h\.$/);
+
+    // Le passage à l'heure d'été : une nuit de neuf heures, sans trou inventé.
+    aller('2030-03-31T09:00:00Z');
+    await noter('chambre', '2030-03-30T21:00:00Z', '2030-03-31T06:00:00Z', () => ({ temperature: 18 }));
+    assert.equal(await demande('Combien a-t-il fait cette nuit dans la chambre ?'), 'Cette nuit, de 22 h à 8 h. Chambre : toujours 18 °C.');
+
+    assert.equal((await dire('Combien a-t-il fait cette nuit dans la chambre ?', INCONNU)).status, 403);
+});
+
 test('demander l’air d’une pièce n’allume ni n’éteint rien, prises comprises', async () => {
     await apprendre(lea, LEA);
     carte.feel('salle-de-bain', { humidity: 90 });
     await carte.sync();
     const avant = JSON.stringify([carte.lamps, carte.plugs]);
-    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?', 'Où fait-il le plus chaud ?', 'Quelle est la pièce la plus humide ?']) assert.equal((await dire(phrase)).status, 202, phrase);
+    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?', 'Où fait-il le plus chaud ?', 'Quelle est la pièce la plus humide ?', 'Combien a-t-il fait cette nuit dans la chambre ?', 'Combien a-t-il fait aujourd’hui dans le salon ?']) assert.equal((await dire(phrase)).status, 202, phrase);
     await carte.sync();
     assert.equal(JSON.stringify([carte.lamps, carte.plugs]), avant);
     assert.ok([...Lumos.findAll(), ...Prise.findAll()].every(({ wanted }) => wanted === null));

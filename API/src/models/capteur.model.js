@@ -12,6 +12,8 @@ const KEEP_DAYS = 8;
 // Base arrêtée : les points attendent en mémoire, pas plus longtemps.
 const MAX_WAIT_MS = DAY_MS;
 const RETRY_MS = MINUTE_MS;
+// Un point manquant seul est un redémarrage, ou le point en cours : pas un trou à annoncer.
+const MIN_GAP_MS = 2 * SLOT_MS;
 const MAX_SENSORS = 16;
 
 const inRange = (min, max) => (value) => typeof value === 'number' && value >= min && value <= max;
@@ -137,19 +139,39 @@ exports.forget = (card, id) => cards.get(card)?.delete(id);
 exports.findRoom = ({ card, id }) => cards.get(card)?.get(id)?.room;
 exports.roomOf = (sensor) => exports.findRoom(sensor) ?? `${sensor.id} (carte ${sensor.card})`;
 
+// Les points de 5 minutes d'un capteur depuis `from` (ms), du plus ancien au plus récent, celui en cours compris : [[at, { presence, temperature, humidity }]].
+async function readSince(card, id, from) {
+    // La mémoire d'abord : un point enregistré pendant la lecture de la base serait sinon perdu entre les deux.
+    const waiting = [...slots.values()].filter((slot) => slot.card === card && slot.id === id && slot.at >= from)
+        .map(({ at, values }) => ({ at, ...summarize(values) }));
+    const saved = await Point.find({ card, id, at: { $gte: new Date(from) } }).lean();
+    return [...new Map([...saved, ...waiting].map((point) => [Number(point.at), point]))].sort(([a], [b]) => a - b);
+}
+
+/**
+ * Le plus bas et le plus haut d'une mesure ('temperature' ou 'humidity') entre deux instants, en ms, et les trous : { min, max, gaps }.
+ * min, max : { at, value }, la première fois en cas d'égalité, null sans aucune mesure ; gaps : [{ from, to }], capteur muet ou qui n'arrive pas à lire.
+ * Un capteur pas encore réentendu depuis le démarrage a aussi un passé.
+ */
+exports.findExtremes = async function ({ card, id }, name, from, to) {
+    const points = (await readSince(card, id, from)).filter(([at, point]) => at < to && typeof point[name] === 'number').map(([at, point]) => ({ at, value: point[name] }));
+    const pick = (isBetter) => points.reduce((best, point) => (best === null || isBetter(point.value, best.value) ? point : best), null);
+    const gaps = [];
+    let end = from;
+    for (const at of [...points.map((point) => point.at), to]) {
+        if (at - end >= MIN_GAP_MS) gaps.push({ from: end, to: at });
+        end = at + SLOT_MS;
+    }
+    return { min: pick((a, b) => a < b), max: pick((a, b) => a > b), gaps };
+};
+
 exports.history = async function (card, id, period = 'day') {
     if (!Object.hasOwn(PERIODS, period)) fail(400, `period : ${Object.keys(PERIODS).join(' ou ')}`);
     if (!cards.get(card)?.has(id)) fail(404, 'Capteur inconnu');
     const { length, step } = PERIODS[period];
     const to = Date.now();
     const from = to - length;
-    // La mémoire d'abord : un point enregistré pendant la lecture de la base serait sinon perdu entre les deux.
-    const waiting = [...slots.values()].filter((slot) => slot.card === card && slot.id === id && slot.at >= from)
-        .map(({ at, values }) => ({ at, ...summarize(values) }));
-    const saved = await Point.find({ card, id, at: { $gte: new Date(from) } }).lean();
-    const points = new Map([...saved, ...waiting].map((point) => [Number(point.at), point]));
-
-    const groups = Map.groupBy([...points].sort(([a], [b]) => a - b), ([at]) => at - at % step);
+    const groups = Map.groupBy(await readSince(card, id, from), ([at]) => at - at % step);
     return {
         from: new Date(from).toISOString(),
         to: new Date(to).toISOString(),
