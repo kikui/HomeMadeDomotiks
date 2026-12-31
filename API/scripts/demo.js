@@ -25,8 +25,31 @@ const AMBIANCES = [
 const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 };
 // Une douche : le déshumidificateur se lance, puis s'arrête une fois l'air redevenu sec.
 const AIR = { sensor: { card: 'demo', id: 'salle-de-bain' }, plug: { card: 'demo', id: 'deshumidificateur' }, measure: 'humidity', above: 65 };
+// Le dernier matin, la fenêtre du salon est restée ouverte trois quarts d'heure : la température y perd 3,5 °C en un quart d'heure, et remonte en une demi-heure une fois refermée.
+const FENETRE = { sensor: 'salon', hour: 9, fall: 15, open: 45, rise: 30, degrees: 3.5 };
 // Tous les soirs, « Bonne nuit » part seule.
 const HORAIRE = { ambiance: 'Bonne nuit', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] };
+
+// Le passé du salon avec sa fenêtre ouverte : ses mesures (read : date → mesures) et le moment que la maison aurait retenu, de la chute à la remontée d'un degré.
+function airing(read) {
+    const { hour, fall, open, rise, degrees } = FENETRE;
+    const start = new Date();
+    start.setHours(hour, 0, 0, 0);
+    // Assez tôt pour que la carte, qui ne sait rien de cette fenêtre, reprenne une pièce revenue à sa température.
+    while (start.getTime() > Date.now() - 2 * 3_600_000) start.setDate(start.getDate() - 1);
+    const lost = (date) => {
+        const minutes = (date - start) / 60_000;
+        if (minutes < 0 || minutes > open + rise) return 0;
+        return degrees * (minutes < fall ? minutes / fall : minutes < open ? 1 : 1 - (minutes - open) / rise);
+    };
+    const measure = (date) => {
+        const measures = read(date);
+        return { ...measures, temperature: Math.round((measures.temperature - lost(date)) * 10) / 10 };
+    };
+    const at = (minutes) => new Date(start.getTime() + minutes * 60_000);
+    const low = Math.min(...Array.from({ length: open - fall + 1 }, (_, i) => measure(at(fall + i)).temperature));
+    return { measure, drop: { from: at(Math.ceil(0.5 / degrees * fall)), to: at(Math.ceil(open + rise / degrees)), high: read(start).temperature, low } };
+}
 
 // Rend la carte simulée : les essais y font entrer quelqu'un (walk).
 async function main() {
@@ -52,6 +75,7 @@ async function main() {
     const Ambiance = require('../src/models/ambiance.model');
     const Appareil = require('../src/models/appareil.model');
     const Capteur = require('../src/models/capteur.model');
+    const Fenetre = require('../src/models/fenetre.model');
     const Carte = require('../src/models/carte.model');
     const Horaire = require('../src/models/horaire.model');
     const Marche = require('../src/models/marche.model');
@@ -87,7 +111,9 @@ async function main() {
     await Regle.create(REGLE);
     await Air.create(AIR);
     const { SimulatedCard, SENSORS, PLUGS } = require('./carte-simulee');
-    for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, read);
+    const { measure, drop } = airing(SENSORS.find(({ id }) => id === FENETRE.sensor).read);
+    for (const { id, read } of SENSORS) await Capteur.fillPast('demo', id, id === FENETRE.sensor ? measure : read);
+    await Fenetre.fillPast('demo', FENETRE.sensor, [drop]);
     // Le déshumidificateur a tourné après chaque douche, comme sa règle le demande.
     const { read } = SENSORS.find(({ id }) => id === AIR.sensor.id);
     let isOn = false;
