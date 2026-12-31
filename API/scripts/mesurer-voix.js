@@ -1,13 +1,16 @@
 // Mesure les erreurs de la commande vocale, avec les vrais modèles et le vrai code, sur des voix d'exemple :
 //   - Speech-MASSIVE (FBK, CC BY-NC-SA 4.0) : de vraies personnes, chacune avec son micro, qui parlent à un assistant ;
 //   - Piper : trois modèles de voix de synthèse libres (CC0, CC BY, CC BY-SA) qui disent les ordres de cette maison.
-//   npm run voix:installer && npm run voix:mesurer      7 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
+//   npm run voix:installer && npm run voix:mesurer      tout : 7 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
+//   npm run voix:mesurer -- air pieges                  ces parties seulement (`--liste` les donne toutes)
+//   npm run voix:mesurer -- air --neufs                 redites d'abord : des sons que le code n'a jamais écoutés
+// Arrêtée avant la fin, la même commande reprend où elle en était, tant que le code n'a pas changé.
 // Rien de tout cela n'est dans le dépôt : Speech-MASSIVE n'est pas pour un usage commercial.
 const { execFile } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { promisify } = require('node:util');
+const { parseArgs, promisify } = require('node:util');
 
 process.env.TOKEN_SECRET ||= 'inutile';
 const config = require('../config');
@@ -16,6 +19,7 @@ const Voix = require('../src/models/voix.model');
 const { understand } = require('../src/voix/comprendre');
 const { hear } = require('../src/voix/entendre');
 const { LocalEar } = require('../src/voix/local');
+const Reprise = require('./reprise-mesure');
 
 const DATA = path.join(config.VOIX_MODELES, 'mesure');
 const MASSIVE = 'https://huggingface.co/datasets/FBK-MT/Speech-MASSIVE/resolve/ff792febc16187a21e5bca38fb02a55daf91dc05/fr-FR';
@@ -611,29 +615,42 @@ async function readMassive() {
     return all;
 }
 
-// Des phrases [texte, sons, effet attendu] dites par les voix de synthèse, `takes` fois chacune : { text, expected, file }.
-async function readSynthetic(list, takes = TAKES) {
-    const phrases = [];
-    for (const { name, sha256, speakers } of SYNTHETIC) {
-        const folder = path.join(DATA, name);
-        let tts = null;
-        for (let sid = 0; sid < speakers; sid++) {
-            for (const [text, sounds, expected = null] of list.flatMap((phrase) => Array(takes).fill(phrase))) {
-                // Les sons dans le nom : une phrase changée est redite.
-                const take = phrases.filter((phrase) => phrase.sid === `${name}-${sid}` && phrase.text === text).length;
-                const file = path.join('piper', `${name}-${sid}-${digest(sounds).slice(0, 8)}-${take}.wav`);
-                phrases.push({ text, expected, file, sid: `${name}-${sid}` });
-                if (fs.existsSync(path.join(DATA, file))) continue;
-                if (!fs.existsSync(folder)) await fetchPiper(name, sha256);
-                tts ??= createTts(name, folder);
-                fs.mkdirSync(path.join(DATA, 'piper'), { recursive: true });
-                fs.writeFileSync(path.join(DATA, file), toWav(to16k(tts.generate({
-                    text, sid, speed: 1, generationConfig: { sid, speed: 1, phonemeCodepoints: [Array.from(sounds.normalize('NFD'), (c) => c.codePointAt(0))] },
-                }))));
-            }
-        }
+// Des phrases [texte, sons, effet attendu], `takes` fois chacune par voix de synthèse : { text, sounds, expected, file, model, sid }.
+function listSynthetic(list, takes = TAKES) {
+    return SYNTHETIC.flatMap((model) => Array.from({ length: model.speakers }, (_, sid) => {
+        const said = new Map();
+        return list.flatMap((phrase) => Array(takes).fill(phrase)).map(([text, sounds, expected = null]) => {
+            const take = said.get(text) ?? 0;
+            said.set(text, take + 1);
+            // Les sons dans le nom : une phrase changée est redite.
+            return { text, sounds, expected, file: path.join('piper', `${model.name}-${sid}-${digest(sounds).slice(0, 8)}-${take}.wav`), model, sid };
+        });
+    })).flat();
+}
+
+// Les mêmes, une fois dites : seuls les sons qui manquent sont fabriqués.
+async function readSynthetic(list, takes = TAKES, load = loadTts) {
+    const phrases = listSynthetic(list, takes);
+    let loaded = {};
+    for (const { text, sounds, file, model, sid } of phrases) {
+        const target = path.join(DATA, file);
+        if (fs.existsSync(target)) continue;
+        // Un seul modèle en mémoire à la fois.
+        if (loaded.model !== model) loaded = { model, tts: await load(model) };
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        // Renommé une fois entier : un arrêt ne laisse pas un son coupé, que la reprise écouterait.
+        fs.writeFileSync(`${target}.partiel`, toWav(to16k(loaded.tts.generate({
+            text, sid, speed: 1, generationConfig: { sid, speed: 1, phonemeCodepoints: [Array.from(sounds.normalize('NFD'), (c) => c.codePointAt(0))] },
+        }))));
+        fs.renameSync(`${target}.partiel`, target);
     }
     return phrases;
+}
+
+async function loadTts({ name, sha256 }) {
+    const folder = path.join(DATA, name);
+    if (!fs.existsSync(folder)) await fetchPiper(name, sha256);
+    return createTts(name, folder);
 }
 
 async function fetchPiper(name, sha256) {
@@ -666,21 +683,28 @@ function createTts(name, folder) {
 }
 
 // Écoute toutes les phrases, sur deux processus. Celles qui ont une maison (`house`) comme un ordre, réécoute comprise ; les autres
-// pour l'empreinte seule.
-async function listenAll(phrases) {
-    const left = [...phrases];
-    const ears = [new LocalEar(), new LocalEar()];
+// pour l'empreinte seule. Chacune reçoit `seconds`, `heard`, et `done` et `isProposal` (l'ordre) ou `voice`. `progress` : ce qui est
+// déjà écouté (reprise-mesure.js). Rend le nombre de phrases écoutées cette fois, et les ms par phrase.
+async function listenAll(phrases, progress = new Map(), ears = [new LocalEar(), new LocalEar()]) {
+    const keyOf = ({ house, file }) => `${house ? 'ordre' : 'voix'}:${file}`;
+    const left = phrases.filter((phrase) => !progress.get(keyOf(phrase)));
+    const count = left.length;
     const started = Date.now();
-    await Promise.all(ears.flatMap((ear) => [ear, ear]).map(async (ear) => {
-        for (let phrase; (phrase = left.shift());) {
-            const samples = readWav(fs.readFileSync(path.join(DATA, phrase.file)).subarray(0, 44 + 10 * 2 * SAMPLE_RATE));
-            phrase.seconds = samples.length / SAMPLE_RATE;
-            const { text, print: voice, order } = phrase.house ? await hear(ear, samples, phrase.house) : await ear.listen(samples, { needsText: false });
-            Object.assign(phrase, { heard: text, voice, order });
-        }
-    }));
-    ears.forEach((ear) => ear.stop());
-    return (Date.now() - started) / phrases.length;
+    try {
+        await Promise.all(ears.flatMap((ear) => [ear, ear]).map(async (ear) => {
+            for (let phrase; (phrase = left.shift());) {
+                const samples = readWav(fs.readFileSync(path.join(DATA, phrase.file)).subarray(0, 44 + 10 * 2 * SAMPLE_RATE));
+                const seconds = samples.length / SAMPLE_RATE;
+                const { text, print: voice, order } = phrase.house ? await hear(ear, samples, phrase.house) : await ear.listen(samples, { needsText: false });
+                progress.set(keyOf(phrase), order ? { seconds, heard: text, done: effect(order), isProposal: isProposal(order) } : { seconds, voice: Array.from(voice) });
+            }
+        }));
+    } finally {
+        left.length = 0;
+        ears.forEach((ear) => ear.stop());
+    }
+    for (const phrase of phrases) Object.assign(phrase, progress.get(keyOf(phrase)));
+    return { count, pace: count && (Date.now() - started) / count };
 }
 
 const nameTargets = (targets) => targets?.map(({ lamp, room, plug }) => (plug ? `prise ${plug.id}` : room ?? lamp.id)).join();
@@ -746,78 +770,72 @@ const isProposal = ({ type, action }) => (type === 'alarm' && action !== 'stop')
 
 function report(title, phrases) {
     const results = phrases.map((phrase) => {
-        const done = effect(phrase.order);
-        return { ...phrase, outcome: done === phrase.wanted ? 'juste' : done === null ? 'rien' : isProposal(phrase.order) ? 'proposé' : 'faux' };
+        const { done, wanted } = phrase;
+        return { ...phrase, outcome: done === wanted ? 'juste' : done === null ? 'rien' : phrase.isProposal ? 'proposé' : 'faux' };
     });
     const count = (outcome) => percent(results.filter((r) => r.outcome === outcome).length, results.length);
     print(`\n${title}\n  mots faux : ${wordErrors(phrases)}`);
     print(`  bon ordre : ${count('juste')} ; rien fait, à redire : ${count('rien')} ; mauvais ordre : ${count('faux')}`);
-    if (phrases.some(({ order }) => isProposal(order))) print(`  mal entendu, montré et à ne pas confirmer : ${count('proposé')}`);
+    if (phrases.some((phrase) => phrase.isProposal)) print(`  mal entendu, montré et à ne pas confirmer : ${count('proposé')}`);
     for (const { text, heard, outcome } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »`);
 }
 
-async function main() {
-    fs.mkdirSync(DATA, { recursive: true });
-    if (!new LocalEar().isInstalled()) throw new Error("Modèles absents : npm run voix:installer d'abord");
+function reportUnwanted(title, phrases) {
+    const wrong = phrases.filter(({ done }) => done !== null);
+    print(`\n${title} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
+    for (const { text, heard } of wrong) print(`    « ${text} » entendu « ${heard} »`);
+}
+
+// Une partie : `prepare(fois)` rend les phrases à écouter, `tell(phrases)` écrit leur résultat une fois écoutées.
+// Des phrases dites par les voix de synthèse : `list`, et `times` si ce n'est pas TAKES.
+const spoken = (key, title, list, { times = TAKES, tell = (phrases) => report(title, phrases) } = {}) => ({
+    key, title, list, times, tell,
+    prepare: async (takes = times) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) })),
+});
+
+// Ce que de vraies personnes demandent à leur assistant. Un nom d'assistant au début n'est pas un ordre de cette maison : on y parle après avoir appuyé sur un bouton.
+const REAL = [
+    [/^iot_hue/, 'Phrases de lampes de Speech-MASSIVE, écrites', 'donnent un ordre ; les autres sont refusées'],
+    [/^iot_cleaning/, "Phrases d'aspirateur du même jeu, écrites", 'donnent un ordre'],
+    [/^alarm/, 'Phrases de réveil du même jeu, écrites', 'proposent quelque chose'],
+];
+async function preparePeople() {
     const massive = await readMassive();
-
-    // Un nom d'assistant au début n'est pas un ordre de cette maison : on y parle après avoir appuyé sur un bouton.
-    const said = (intents) => massive.filter(({ intent, text }) => intents.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
-        .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: effect(understand(phrase.text, BIG_HOUSE)) }));
-    const [lights, cleaning, waking] = [said(/^iot_hue/), said(/^iot_cleaning/), said(/^alarm/)];
-    const [clear, clearCleaning, clearWaking] = [lights, cleaning, waking].map((list) => list.filter(({ wanted }) => wanted !== null));
-    const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
-        .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
-    const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, plugSpans, asked, planned, watched, devices, explained, aired, extremes, lived, recaps, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(PLUG_SPAN_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(PAST_QUESTIONS), await say(RECAP_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...plugSpans, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...lived, ...recaps, ...alarms, ...pauses, ...skips, ...traps];
-    const pace = await listenAll(heard);
-    print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
-
-    print(`\nPhrases de lampes de Speech-MASSIVE, écrites : ${percent(clear.length, lights.length)} donnent un ordre ; les autres sont refusées.`);
-    // Sans écouter : toutes les phrases du jeu qui ne parlent pas d'objets de la maison.
-    const unrelated = massive.filter(({ intent }) => !/^(iot|alarm)/.test(intent));
-    const obeyed = unrelated.filter(({ text }) => understand(text, BIG_HOUSE).type !== 'refused');
-    print(`Phrases sans rapport, écrites : ${percent(obeyed.length, unrelated.length)} déclenchent un ordre`);
-    for (const { text } of obeyed) print(`    « ${text} »`);
-    report('Les mêmes, dites par de vraies personnes', clear);
-    print(`\nPhrases d'aspirateur du même jeu, écrites : ${percent(clearCleaning.length, cleaning.length)} donnent un ordre.`);
-    report('Les mêmes, dites par de vraies personnes', clearCleaning);
-    print(`\nPhrases de réveil du même jeu, écrites : ${percent(clearWaking.length, waking.length)} proposent quelque chose.`);
-    report('Les mêmes, dites par de vraies personnes', clearWaking);
-    report(`Ordres de la démo, dits ${TAKES} fois par quatre voix de synthèse`, spoken);
-    report('  dont la porte', spoken.filter(({ wanted }) => wanted.startsWith('porte')));
-    report('Les mêmes ordres, dits autrement', reworded);
-    report('Lancer une ambiance', launched);
-    report('Les pièces', inRooms);
-    report('Les prises', plugged);
-    report('Le robot, le départ, le retour et la température', inHouse);
-    report('Les minuteries', timed);
-    report('Les minuteries des prises', plugTimed);
-    report('Allumer une prise pour un temps', plugSpans);
-    report('Les questions', asked);
-    report('Le prochain réveil et le prochain horaire', planned);
-    report('Les alertes', watched);
-    report('Le robot et la serrure', devices);
-    report('Pourquoi une prise tourne', explained);
-    report('L’air d’une pièce', aired);
-    report('La pièce la plus chaude, froide ou humide', extremes);
-    report('La nuit dernière ou aujourd’hui dans une pièce', lived);
-    report('Ce qui s’est passé', recaps);
-    report('Les réveils', alarms);
-    report('Les pauses des règles', pauses);
-    report('Les horaires sautés ou rétablis', skips);
-    for (const [label, phrases] of [['Phrases sans rapport avec les lampes', others], ['Phrases pièges, proches d’un ordre', traps]]) {
-        const wrong = phrases.filter(({ order }) => order.type !== 'refused');
-        print(`\n${label} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
-        for (const { text, heard: h } of wrong) print(`    « ${text} » entendu « ${h} »`);
+    return REAL.flatMap(([intents], group) => massive.filter(({ intent, text }) => intents.test(intent) && !/\b(olly|alexa|siri|google)\b/.test(text))
+        .map((phrase) => ({ ...phrase, group, wanted: effect(understand(phrase.text, BIG_HOUSE)) })))
+        // Refusée même écrite : rien à écouter, elle ne fait que compter.
+        .map((phrase) => (phrase.wanted === null ? { ...phrase, isWritten: true } : { ...phrase, house: BIG_HOUSE }));
+}
+function tellPeople(phrases) {
+    for (const [group, [, title, result]] of REAL.entries()) {
+        const all = phrases.filter((phrase) => phrase.group === group);
+        const clear = all.filter(({ isWritten }) => !isWritten);
+        print(`\n${title} : ${percent(clear.length, all.length)} ${result}.`);
+        report('Les mêmes, dites par de vraies personnes', clear);
     }
+}
 
-    const bySpeaker = Map.groupBy(massive, ({ speaker }) => speaker);
+const isUnrelated = ({ intent }) => !/^(iot|alarm)/.test(intent);
+async function prepareUnrelated() {
+    const unrelated = (await readMassive()).filter(isUnrelated);
+    const said = new Set(unrelated.filter(({ text }) => text.split(' ').length <= 6).slice(0, OFF_TOPIC));
+    return unrelated.map((phrase) => (said.has(phrase) ? { ...phrase, house: BIG_HOUSE } : { ...phrase, isWritten: true }));
+}
+function tellUnrelated(phrases) {
+    const obeyed = phrases.filter(({ text }) => understand(text, BIG_HOUSE).type !== 'refused');
+    print(`\nPhrases sans rapport, écrites : ${percent(obeyed.length, phrases.length)} déclenchent un ordre`);
+    for (const { text } of obeyed) print(`    « ${text} »`);
+    reportUnwanted('Phrases sans rapport avec les lampes', phrases.filter(({ isWritten }) => !isWritten));
+}
+
+async function prepareVoices() {
+    const bySpeaker = Map.groupBy(await readMassive(), ({ speaker }) => speaker);
+    return [...bySpeaker.values()].filter((phrases) => phrases.length >= MIN_PHRASES).slice(TUNING_SPEAKERS)
+        .flatMap((phrases) => phrases.slice(0, Voix.PHRASES.length + ORDERS_PER_SPEAKER));
+}
+function tellVoices(phrases) {
     const lessons = Voix.PHRASES.length;
-    const people = [...bySpeaker.values()].filter((phrases) => phrases.length >= MIN_PHRASES).slice(TUNING_SPEAKERS)
-        .map((phrases) => phrases.slice(0, lessons + ORDERS_PER_SPEAKER));
-    await listenAll(people.flat());
+    const people = [...Map.groupBy(phrases, ({ speaker }) => speaker).values()];
     const trials = [];
     for (const [i, owner] of people.entries()) {
         const voices = [{ prints: owner.slice(0, lessons).map(({ voice }) => voice) }];
@@ -834,10 +852,87 @@ async function main() {
     }
 }
 
+// Tout ce qui se mesure, dans l'ordre du compte rendu. Une liste de phrases de plus : une ligne ici suffit.
+const PARTS = [
+    { key: 'personnes', title: 'Lampes, aspirateur et réveils, dits par de vraies personnes', prepare: preparePeople, tell: tellPeople },
+    spoken('demo', 'Ordres de la démo', ORDERS, {
+        tell(phrases) {
+            report('Ordres de la démo', phrases);
+            report('  dont la porte', phrases.filter(({ wanted }) => wanted.startsWith('porte')));
+        },
+    }),
+    spoken('autrement', 'Les mêmes ordres, dits autrement', OTHER_ORDERS),
+    spoken('ambiances', 'Lancer une ambiance', AMBIANCE_ORDERS),
+    spoken('pieces', 'Les pièces', ROOM_ORDERS),
+    spoken('prises', 'Les prises', PLUG_ORDERS),
+    spoken('maison', 'Le robot, le départ, le retour et la température', HOUSE_ORDERS),
+    spoken('minuteries', 'Les minuteries', TIMER_ORDERS),
+    spoken('minuteries-prises', 'Les minuteries des prises', PLUG_TIMER_ORDERS),
+    spoken('durees-prises', 'Allumer une prise pour un temps', PLUG_SPAN_ORDERS),
+    spoken('questions', 'Les questions', QUESTIONS),
+    spoken('prochains', 'Le prochain réveil et le prochain horaire', PLAN_QUESTIONS),
+    spoken('alertes', 'Les alertes', ALERT_QUESTIONS),
+    spoken('appareils', 'Le robot et la serrure', DEVICE_QUESTIONS),
+    spoken('pourquoi', 'Pourquoi une prise tourne', PLUG_QUESTIONS),
+    spoken('air', 'L’air d’une pièce', CLIMATE_QUESTIONS),
+    spoken('extremes', 'La pièce la plus chaude, froide ou humide', EXTREME_QUESTIONS),
+    spoken('releves', 'La nuit dernière ou aujourd’hui dans une pièce', PAST_QUESTIONS),
+    spoken('journal', 'Ce qui s’est passé', RECAP_QUESTIONS),
+    spoken('reveils', 'Les réveils', ALARM_ORDERS),
+    spoken('pauses', 'Les pauses des règles', PAUSE_ORDERS),
+    spoken('sauts', 'Les horaires sautés ou rétablis', SKIP_ORDERS),
+    { key: 'sans-rapport', title: 'Phrases sans rapport, dites par de vraies personnes', prepare: prepareUnrelated, tell: tellUnrelated },
+    spoken('pieges', 'Phrases pièges, proches d’un ordre', TRAPS, { times: 1, tell: (phrases) => reportUnwanted('Phrases pièges, proches d’un ordre', phrases) }),
+    { key: 'qui-parle', title: 'Reconnaître qui parle', prepare: prepareVoices, tell: tellVoices },
+];
+
+// La ligne de commande : { parts, takes (undefined : le nombre de chaque partie), isFresh, isList }. Mal écrite : une erreur, jamais une mesure de tout.
+function readArgs(args) {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { neufs: { type: 'boolean' }, fois: { type: 'string' }, liste: { type: 'boolean' } } });
+    const unknown = positionals.filter((key) => !PARTS.some((part) => part.key === key));
+    if (unknown.length) throw new Error(`Partie inconnue : ${unknown.join(', ')}. Les parties : ${PARTS.map(({ key }) => key).join(', ')}`);
+    if (values.fois !== undefined && !/^[1-9]\d?$/.test(values.fois)) throw new Error('--fois : un nombre de 1 à 99');
+    const parts = positionals.length ? PARTS.filter(({ key }) => positionals.includes(key)) : PARTS;
+    if ((values.neufs || values.fois) && !parts.some(({ list }) => list)) throw new Error('--neufs et --fois : pour les voix de synthèse seulement, pas pour de vraies personnes');
+    return { parts, takes: values.fois && Number(values.fois), isFresh: Boolean(values.neufs), isList: Boolean(values.liste) };
+}
+
+// Oublie les sons d'une partie : la mesure les redira, autrement (la synthèse tire sa prononciation au sort).
+function forgetSounds(parts, takes) {
+    for (const { list, times } of parts) {
+        for (const { file } of list ? listSynthetic(list, takes ?? times) : []) fs.rmSync(path.join(DATA, file), { force: true });
+    }
+}
+
+const CODE = ['../src/voix', '../src/helpers', './mesurer-voix.js'].map((file) => path.join(__dirname, file));
+
+async function measure({ parts, takes, isFresh }, ears) {
+    const request = { parts: parts.map(({ key }) => key), takes: takes ?? null, isFresh };
+    const progress = Reprise.open(DATA, request, Reprise.codeOf(CODE), () => isFresh && forgetSounds(parts, takes));
+    if (progress.isResumed) print(`Reprise d'une mesure arrêtée avant la fin : ${progress.size} phrases déjà écoutées`);
+    const prepared = [];
+    for (const part of parts) prepared.push({ part, phrases: await part.prepare(takes) });
+    const heard = prepared.flatMap(({ phrases }) => phrases.filter(({ isWritten }) => !isWritten));
+    const { count, pace } = await listenAll(heard, progress, ears);
+    print(`${count} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
+    for (const { part, phrases } of prepared) part.tell(phrases);
+    progress.close();
+}
+
+async function main() {
+    const options = readArgs(process.argv.slice(2));
+    if (options.isList) {
+        for (const { key, title, list, times } of options.parts) print(`${key.padEnd(18)} ${title}${list ? ` (${listSynthetic(list, options.takes ?? times).length} enregistrements)` : ''}`);
+        return;
+    }
+    if (!new LocalEar().isInstalled()) throw new Error("Modèles absents : npm run voix:installer d'abord");
+    await measure(options);
+}
+
 if (require.main === module) {
     main().catch((err) => {
         console.error(err.message);
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
