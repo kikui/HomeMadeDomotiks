@@ -452,6 +452,38 @@ test('à la voix : si quelqu’un est passé en mon absence, et où', async ({ p
     await expectToFit(page);
 });
 
+test('à la voix : s’il y a quelqu’un en ce moment, et un capteur muet n’est pas « personne »', async ({ page, maison }) => {
+    test.setTimeout(90_000);
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const answer = page.locator('.heard');
+    const sees = async (id) => (await maison.read('capteurs')).capteurs.find((sensor) => sensor.id === id).measures.presence;
+    const before = await sees('salon');
+    if (before) await maison.walks('salon');
+    await expect.poll(() => sees('salon')).toBe(false);
+    await say('Y a-t-il quelqu’un dans le salon ?');
+    await expect(answer).toContainText('Non. Je ne vois personne en ce moment : Salon.');
+    await maison.walks('salon');
+    await expect.poll(() => sees('salon')).toBe(true);
+    await say('Y a-t-il quelqu’un dans le salon ?');
+    await expect(answer).toContainText("Oui. Quelqu'un en ce moment : Salon.");
+    await say('Est-ce que la chambre est vide ?');
+    await expect(answer).toContainText("Ailleurs, quelqu'un en ce moment : Salon.");
+    await maison.plugs(false);
+    await expect.poll(async () => (await maison.read('capteurs')).capteurs.every(({ isOnline }) => !isOnline), { timeout: 20_000 }).toBe(true);
+    await say('Est-ce que la maison est vide ?');
+    await expect(answer).toContainText(/Je ne sais pas\. .*Salon.* : le capteur ne répond/);
+    await expect(answer).not.toContainText('Je ne vois personne');
+    await expect(answer).toBeInViewport({ ratio: 1 });
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('presence-voix.png') });
+});
+
 test('lire les réponses à voix haute : coupé au départ, coché une fois pour cet appareil, muet quand on parle', async ({ page, maison }) => {
     await page.addInitScript(lendVoice);
     await login(page, 'admin@exemple.test');
