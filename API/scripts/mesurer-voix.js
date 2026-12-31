@@ -306,6 +306,21 @@ const PAST_QUESTIONS = [
     ['Dis-moi combien il a fait cette nuit dans la salle de bain.', 'di mwˈa kɔ̃bjˈɛ̃ il a fˈɛ sˈɛt nyˈi dɑ̃ la sˈal də bˈɛ̃.', 'night température:Salle de bain'],
     ['Combien a-t-il fait dans la maison aujourd’hui ?', 'kɔ̃bjˈɛ̃ a til fˈɛ dɑ̃ la mɛzˈɔ̃ oʒuʁdyˈi?', 'today température:Salon,Chambre,Salle de bain'],
 ];
+// A-t-il fait trop froid, trop chaud ou trop humide, cette nuit, aujourd'hui ou hier ? Et combien a-t-il fait hier ?
+const PAST_CHECK_QUESTIONS = [
+    ['Est-ce qu’il a fait froid cette nuit dans la chambre ?', 'ɛs kil a fˈɛ fʁwˈa sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?', 'night cold:Chambre'],
+    ['Est-ce qu’il a fait trop froid cette nuit dans le salon ?', 'ɛs kil a fˈɛ tʁo fʁwˈa sˈɛt nyˈi dɑ̃ lə salˈɔ̃?', 'night cold:Salon'],
+    ['Est-ce qu’il a fait chaud hier dans le salon ?', 'ɛs kil a fˈɛ ʃˈo jˈɛʁ dɑ̃ lə salˈɔ̃?', 'yesterday hot:Salon'],
+    ['Est-ce qu’il a fait trop chaud aujourd’hui dans la chambre ?', 'ɛs kil a fˈɛ tʁo ʃˈo oʒuʁdˈɥi dɑ̃ la ʃˈɑ̃bʁ?', 'today hot:Chambre'],
+    ['A-t-il fait froid cette nuit dans la chambre ?', 'a til fˈɛ fʁwˈa sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?', 'night cold:Chambre'],
+    ['Cette nuit, est-ce qu’il a fait froid dans la chambre ?', 'sˈɛt nyˈi, ɛs kil a fˈɛ fʁwˈa dɑ̃ la ʃˈɑ̃bʁ?', 'night cold:Chambre'],
+    ['Est-ce que la salle de bain a été humide aujourd’hui ?', 'ɛs kə la sˈal də bˈɛ̃ a etˈe ymˈid oʒuʁdˈɥi?', 'today humid:Salle de bain'],
+    ['Est-ce que la salle de bain a été trop humide hier ?', 'ɛs kə la sˈal də bˈɛ̃ a etˈe tʁop ymˈid jˈɛʁ?', 'yesterday humid:Salle de bain'],
+    ['Est-ce que la chambre a été froide cette nuit ?', 'ɛs kə la ʃˈɑ̃bʁ a etˈe fʁwˈad sˈɛt nyˈi?', 'night cold:Chambre'],
+    ['Combien a-t-il fait hier dans le salon ?', 'kɔ̃bjˈɛ̃ a til fˈɛ jˈɛʁ dɑ̃ lə salˈɔ̃?', 'yesterday température:Salon'],
+    ['Quelle a été la température de la chambre hier ?', 'kˈɛl a etˈe la tɑ̃peʁatˈyʁ də la ʃˈɑ̃bʁ jˈɛʁ?', 'yesterday température:Chambre'],
+    ['Quelle a été l’humidité de la salle de bain hier ?', 'kˈɛl a etˈe lymiditˈe də la sˈal də bˈɛ̃ jˈɛʁ?', 'yesterday humidité:Salle de bain'],
+];
 // Ce que la maison a fait : aujourd'hui, hier ou pendant l'absence.
 const RECAP_QUESTIONS = [
     ['Qu’est-ce qui s’est passé aujourd’hui ?', 'kɛs ki sɛ pasˈe oʒuʁdˈɥi?', 'journal:today'],
@@ -877,6 +892,7 @@ const PARTS = [
     spoken('air', 'L’air d’une pièce', CLIMATE_QUESTIONS),
     spoken('extremes', 'La pièce la plus chaude, froide ou humide', EXTREME_QUESTIONS),
     spoken('releves', 'La nuit dernière ou aujourd’hui dans une pièce', PAST_QUESTIONS),
+    spoken('seuils', 'Trop froid, trop chaud ou trop humide cette nuit, aujourd’hui ou hier', PAST_CHECK_QUESTIONS),
     spoken('journal', 'Ce qui s’est passé', RECAP_QUESTIONS),
     spoken('reveils', 'Les réveils', ALARM_ORDERS),
     spoken('pauses', 'Les pauses des règles', PAUSE_ORDERS),
@@ -935,4 +951,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
