@@ -340,5 +340,5 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null, r
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
 const POLITE = new RegExp(`^${START}`);
 // « Est-il tout », au début, est « éteins tout » mal entendu, pas une question.
-const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou (?:en|est ce|fait il|il fait|il y a|y a t il) |dans quele? |pour ?quoi|depuis (?:quand|combien|quel)|(?:a|pour) quel|(?:ai|et) je |as tu |a t on |fait il |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont|repond|tourne|marche|fonctione) (?:t )?(?:il|ele)s?\b/;
+const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou (?:en|est ce|fait il|il fait|il y a|y a t il) |dans quele? |pour ?quoi|depuis (?:quand|combien|quel)|qui est (?:ce qui|pase|entre|rentre|venu)|(?:a|pour) quel|(?:ai|et) je |as tu |a t on |fait il |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont|repond|tourne|marche|fonctione) (?:t )?(?:il|ele)s?\b/;
 exports.soundsAsked = (words) => ASKS.test(words.join(' ').replace(POLITE, ''));

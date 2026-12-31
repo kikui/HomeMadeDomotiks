@@ -24,8 +24,9 @@ const WHAT = [
 const THE_DAY = `${BEFORE}(?:${TELL}(?:(?:le |un )?(?:resume|bilan) de )?|(?:(?:fais|faites|done[rz]?)(?: (?:moi|nous))? )?(?:le |un )?(?:resume|bilan) de )(?:la|ma|notre) journe(?<yesterday> d hier)?`;
 
 const GONE = '(?:(?:(?:j|je|on|nous) (?:n )?(?:etais|etait|etions)|je suis|on est|nous somes) (?:(?:pas|plus) (?:la|a la maison)|(?:partie?s?|sortie?s?|absente?s?|dehors)))';
+const AWAY = exports.AWAY = `(?:(?:en|pendant|durant|depuis|a) (?:(?:mon|notre|l) )?absence|depuis (?:mon|notre|le) depart|(?:pendant que?|quand|lorsque?|depuis que?|tant que?) ${GONE})`;
 const PERIODS = [
-    ['away', `(?:(?:en|pendant|durant|depuis|a) (?:(?:mon|notre|l) )?absence|depuis (?:mon|notre|le) depart|(?:pendant que?|quand|lorsque?|depuis que?|tant que?) ${GONE})`],
+    ['away', AWAY],
     ['yesterday', '(?:pendant |d )?(?:hier|la journe d hier|dans la journe d hier)'],
     ['today', '(?:aujourd hui|au jour de (?:lui|vie)|(?:dans|pendant) la journe|depuis ce matin)'],
 ];

@@ -2729,6 +2729,32 @@ test('demander ce qui s’est passé : aujourd’hui, hier ou en mon absence', (
     assert.equal(comprendre('Quoi de neuf aujourd’hui', { ...MAISON, ambiances: [{ id: 'neuf', name: 'Quoi de neuf aujourd’hui' }] }), 'neuf', 'le nom d’une ambiance passe avant');
 });
 
+test('demander si quelqu’un est passé, et où : une question sur l’absence, jamais un ordre', () => {
+    const maison = { ...CAPTEURS, sensors: [...CAPTEURS.sensors, capteur('Bureau', 20, { measures: {} })] };
+    const lire = (phrase) => {
+        const { type, about, asked, sensors, isAsked } = understand(phrase, maison);
+        return about === 'visits' ? [asked, ...(sensors ?? []).map(({ room }) => room)].join(' ') : type === 'refused' && isAsked ? 'à redire' : type;
+    };
+    for (const [attendu, phrases] of Object.entries({
+        any: ['Est-ce que quelqu’un est passé en mon absence ?', 'quelqu’un est-il passé en mon absence', 'est-ce que quelqu’un est venu pendant mon absence', 'est-ce que quelqu’un est entré chez moi en mon absence', 'en mon absence, est-ce que quelqu’un est passé',
+            'est-ce que quelqu’un est passé', 'est-ce que quelqu’un est passé en mon absence, et où', 'est-ce que quelqu’un est passé à la maison pendant que j’étais parti', 'dis-moi si quelqu’un est passé en mon absence', 'est-il passé quelqu’un en mon absence',
+            'est-ce qu’il y a eu quelqu’un en mon absence', 'y a-t-il eu du passage en mon absence', 'y a-t-il eu une visite pendant mon absence', 'est-ce que j’ai eu de la visite en mon absence', 'est-ce que tu as vu quelqu’un en mon absence', 'as-tu vu quelqu’un depuis mon départ',
+            'dis-moi s’il y a eu quelqu’un en mon absence', 'est-ce que des gens sont venus en mon absence', 'est-ce que quelqu’un est passé quand je n’étais pas là',
+            'Est-ce que quelqu’un est passé dans mon absence?', 'Est-ce que quelqu’un est passé en en absence?', 'Y a-t-il quelqu’un en mon absence', 'Est-il quelqu’un en mon absence'],
+        who: ['Qui est passé en mon absence ?', 'qui est venu pendant mon absence', 'qui est-ce qui est passé en mon absence', 'dis-moi qui est passé en mon absence'],
+        where: ['Où est-ce que quelqu’un est passé en mon absence ?', 'dans quelle pièce est-ce que quelqu’un est passé', 'dans quelles pièces quelqu’un est passé en mon absence', 'où quelqu’un est-il passé en mon absence', 'par où est passé quelqu’un', 'Dans quelle pièce est-ce que quelqu’un dépassé?', 'Dans quelle pièce est-ce que quelqu’un n’est passé?'],
+        when: ['À quelle heure est-ce que quelqu’un est passé ?', 'quand est-ce que quelqu’un est passé en mon absence', 'quand quelqu’un est-il venu', 'À quelle heure est-ce que quelqu’un de passait'],
+        'any Entrée': ['est-ce que quelqu’un est passé dans l’entrée en mon absence', 'est-ce que quelqu’un est passé en mon absence dans l’entrée', 'en mon absence, quelqu’un est-il passé dans l’entrée'],
+        'any Entrée Bureau': ['est-ce que quelqu’un est passé dans l’entrée et dans le bureau en mon absence'],
+        // Un autre moment, une pièce sans capteur de présence, un constat : la seconde écoute ne peut donner qu'une réponse.
+        'à redire': ['est-ce que quelqu’un est passé hier', 'est-ce que quelqu’un est passé cette nuit', 'est-ce que quelqu’un est passé dans le salon', 'est-ce que quelqu’un est passé au bureau de poste', 'quelqu’un est passé en mon absence', 'quelqu’un est passé',
+            'est-ce que quelqu’un est passé éteins tout', 'est-ce que le facteur est passé', 'y a-t-il quelqu’un', 'est-ce qu’il y a quelqu’un dans l’entrée', 'est-ce que quelqu’un va passer', 'est-ce que quelqu’un', 'qui est passé éteindre le salon', 'quelqu’un a éteint le salon'],
+        refused: ['en mon absence, éteins le salon', 'le facteur est passé', 'personne n’est passé en mon absence', 'je suis passé au salon', 'passe en mon absence'],
+    })) for (const phrase of phrases) assert.equal(lire(phrase), attendu, phrase);
+    assert.match(understand('est-ce que quelqu’un est passé dans le salon', maison).reason, /^Pas de capteur de présence de ce nom\. Les pièces : .*Entrée/);
+    assert.match(understand('est-ce que quelqu’un est passé hier', maison).reason, /que pendant une absence/);
+});
+
 test('demander l’air d’une pièce n’allume ni n’éteint rien, prises comprises', async () => {
     await apprendre(lea, LEA);
     carte.feel('salle-de-bain', { humidity: 90 });

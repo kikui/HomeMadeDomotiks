@@ -30,6 +30,7 @@ const Memoire = mongoose.model('passages', new mongoose.Schema({
     visits: { type: [mongoose.Schema.Types.Mixed], default: undefined },
 }, { versionKey: false }));
 
+exports.SEEN = "Quelqu'un vu : ";
 const keyOf = ({ card, id }) => `${card}/${id}`;
 function targetOf(key) {
     const [card, id] = key.split('/');
@@ -59,9 +60,12 @@ exports.load = async function () {
 // La démo passe une minute en une seconde, comme pour les alertes.
 exports.use = ({ minuteMs: ms }) => { minuteMs = ms; };
 
+exports.leaveMs = () => LEAVE_MINUTES * minuteMs;
+exports.backMs = () => BACK_MINUTES * minuteMs;
+
 function note(visit) {
     visit.isNoted = true;
-    Journal.note({ at: new Date(visit.since), text: `Quelqu'un vu : ${visit.room}`, problem: 'La maison devait être vide' });
+    Journal.note({ at: new Date(visit.since), text: `${exports.SEEN}${visit.room}`, problem: 'La maison devait être vide' });
 }
 
 // Suit les départs et les retours. Rend true pendant une absence.
@@ -144,6 +148,13 @@ exports.findAll = function () {
         card, id, room, kind: 'presence', label: busy.has(key) ? "quelqu'un est là" : "quelqu'un est passé", detail: null,
         since: new Date(since).toISOString(), until: busy.has(key) ? null : new Date(lastAt).toISOString(), canForget: false,
     }));
+};
+
+// Les visites de l'absence en cours, même vues ou pas encore au journal : [{ card, id, room, since, until }] en ms ; until : null, quelqu'un est là en ce moment.
+exports.findVisits = function () {
+    follow();
+    const busy = findBusy();
+    return [...state.visits].map(([key, { card, id, room, since, lastAt }]) => ({ card, id, room, since, until: busy.has(key) ? null : lastAt }));
 };
 
 // Quelqu'un l'a vue : elle ne se montre plus. Le journal la garde, et la visite suivante préviendra.

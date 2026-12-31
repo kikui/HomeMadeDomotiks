@@ -19,6 +19,7 @@ const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const Passage = require('../src/models/passage.model');
 const User = require('../src/models/user.model');
+const { tellVisits } = require('../src/voix/guetter');
 const { tellJournal } = require('../src/voix/raconter');
 const { tellAlerts } = require('../src/voix/signaler');
 const { SimulatedCard } = require('../scripts/carte-simulee');
@@ -288,6 +289,104 @@ test('le résumé du retour en parle, comme d’un problème, et « est-ce que t
     await Journal.flush();
     // Un compte simple l'apprend aussi : rien là de l'ouverture de la porte.
     assert.match(await tellJournal({ period: 'away' }, { isAdmin: false }), /dont 1 problème\.\n[^]*12 h 11 – Quelqu'un vu : Salon : La maison devait être vide\./);
+});
+
+const demander = (asked = 'any', ...ids) => tellVisits({ asked, sensors: ids.length === 0 ? null : ids.map((id) => ({ card: 'demo', id, room: id === 'salon' ? 'Salon' : 'Chambre' })) });
+const PENDANT = 'Depuis le départ, mardi 15 janvier à 12 h';
+
+test('« est-ce que quelqu’un est passé ? » : où et quand, pendant l’absence, au retour et après un redémarrage', async () => {
+    assert.match(await demander(), /^Aucune absence connue/);
+    await partir();
+    await passer(1);
+    assert.match(await demander(), /^Je ne sais pas\. .*trop court/);
+    la.salon = false;
+    await passer(9);
+    assert.equal(await demander(), `Non. ${PENDANT}, je n'ai vu passer personne.`);
+    assert.equal(await demander('who'), `Personne. ${PENDANT}, je n'ai vu passer personne.`);
+
+    // Avant même la ligne du journal, et une seule fois ensuite.
+    la.salon = true;
+    await passer(1);
+    const LA = `Oui. ${PENDANT}, quelqu'un est passé. Salon : à 12 h 11 (encore là en ce moment).`;
+    assert.equal(await demander(), LA);
+    await passer(9);
+    assert.equal(await demander(), LA);
+    la.salon = false;
+    await passer(20);
+    la.chambre = true;
+    await passer(1);
+    la.chambre = false;
+    await passer(30);
+    const LIEUX = 'Salon : à 12 h 11 (vu la dernière fois : 12 h 20). Chambre : à 12 h 41.';
+    assert.equal(await demander('where'), `${PENDANT}, quelqu'un est passé. ${LIEUX}`);
+    assert.equal(await demander('who'), `Je ne sais pas qui : un capteur ne reconnaît personne. ${PENDANT}, quelqu'un est passé. ${LIEUX}`);
+    // « J'ai vu » efface l'alerte, pas la réponse.
+    assert.equal((await appeler('DELETE', '/passages/demo/salon')).status, 204);
+    assert.equal(await demander('where'), `${PENDANT}, quelqu'un est passé. ${LIEUX}`);
+    // Une pièce.
+    assert.equal(await demander('any', 'chambre'), `Oui. ${PENDANT}, quelqu'un est passé. Chambre : à 12 h 41. Ailleurs, quelqu'un est passé. Salon : à 12 h 11 (vu la dernière fois : 12 h 20).`);
+
+    la.salon = true;
+    await passer(2);
+    // Celui qui rentre et le dit n'est pas un visiteur ; la première visite du salon reste.
+    await rentrer();
+    const FINI = "Oui. Pendant la dernière absence, mardi 15 janvier de 12 h à 13 h 13, quelqu'un est passé. Salon : à 12 h 11. Chambre : à 12 h 41.";
+    assert.equal(await demander(), FINI);
+    await Promise.all([Journal.flush(), Capteur.flush()]);
+    await redemarrer();
+    assert.equal(await demander(), FINI);
+});
+
+test('« est-ce que quelqu’un est passé ? » juste au retour : celui que le journal n’avait pas encore noté y est', async () => {
+    await partirPourDeBon();
+    la.chambre = true;
+    await passer(4);
+    mock.timers.tick(2 * MINUTE);
+    await Absence.set({ isActive: false }, { how: 'Au doigt' });
+    assert.match(await demander('any', 'chambre'), /^Oui\. .*Chambre : à 12 h 11\.$/);
+    assert.match(await demander('any', 'salon'), /^Non\. .*personne \(Salon\)\. Ailleurs, quelqu'un est passé\. Chambre : à 12 h 11\.$/);
+});
+
+test('« est-ce que quelqu’un est passé ? » : jamais « non » quand un capteur n’a pas tout vu', async () => {
+    await partirPourDeBon();
+    await passer(20, { echange: false });
+    await passer(20);
+    const TROU = /^Pas d'après les capteurs\. .*je n'ai vu passer personne\. Capteur sans réponse : Salon, Chambre, de 12 h 1[05] à 12 h 30\.$/;
+    assert.match(await demander(), TROU);
+    // Pas réentendu depuis le démarrage : son passé dit encore qu'il voyait les gens.
+    await Capteur.flush();
+    await redemarrer();
+    assert.match(await demander(), /^Pas d'après les capteurs\. .*Capteur sans réponse : Salon, Chambre, /);
+    await passer(1);
+    assert.equal((await appeler('PUT', '/passages/demo/chambre', { isWatched: false })).status, 200);
+    assert.match(await demander(), /^Pas d'après les capteurs\. .*Capteur sans réponse : Salon, de .*\. Pas guetté, d'après la page Règles : Chambre\.$/);
+    assert.match(await demander('any', 'chambre'), /^Pas d'après les capteurs\. .*personne \(Chambre\)\. Pas guetté, d'après la page Règles : Chambre\.$/);
+});
+
+test('« est-ce que quelqu’un est passé ? » : quelqu’un resté là au départ se dit, sans être un visiteur', async () => {
+    await partir();
+    await passer(30);
+    assert.match(await demander(), /^Pas d'après les capteurs\. .*Salon : déjà quelqu'un à la première mesure, jusqu'à 12 h 25 au moins ; peut-être resté là au départ\.$/);
+    la.salon = false;
+    await passer(60);
+    await rentrer();
+    assert.match(await demander(), /^Pas d'après les capteurs\. .*Salon : déjà quelqu'un à la première mesure, jusqu'à 12 h 35 au moins/);
+});
+
+test('« est-ce que quelqu’un est passé ? » : une longue absence donne les jours, et le journal s’arrête à huit', async () => {
+    await partirPourDeBon();
+    for (let i = 0; i < 6; i++) {
+        la.salon = true;
+        await passer(1);
+        la.salon = false;
+        await passer(39);
+    }
+    mock.timers.tick(24 * 60 * MINUTE);
+    await passer(1);
+    assert.match(await demander(), /Salon : mardi 15 à 12 h 11, mardi 15 à 12 h 51, mardi 15 à 13 h 31, mardi 15 à 14 h 11 et 2 autres fois\. Capteur sans réponse : Salon, Chambre, de mardi 15 à 16 h 15 à mercredi 16 à 16 h 10\.$/);
+    mock.timers.tick(9 * 24 * 60 * MINUTE);
+    await passer(1);
+    assert.match(await demander(), /Le journal ne garde que huit jours\.$/);
 });
 
 test('refus : sans connexion, capteur inconnu, demande mal formée', async () => {

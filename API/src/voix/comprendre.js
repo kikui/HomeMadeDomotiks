@@ -11,6 +11,7 @@ const { findPlugOrder, readPlugs } = require('./prises');
 const { findQuestion, soundsAsked } = require('./questions');
 const { findAlarm, soundsAlarm, soundsNoAlarm } = require('./reveils');
 const { findSkip } = require('./sauts');
+const { findVisits } = require('./visites');
 
 // Ce qui n'ajoute rien à l'ordre.
 const FILLER = list(`le la les l un une des du de d au aux a en dans sur et ma mon mes sa ses ta ton tes notre nos ce cette cet ces s y
@@ -427,7 +428,7 @@ function readAsked(words, lamps) {
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
  * { type: 'timer', action: 'set', minutes, turnsOn, targets: [{ lamp, room, plug }] } (turnsOn : allumer ces prises tout de suite, pour ce temps ; sinon, éteindre à la fin seulement) ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
- * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence), findQuestion, findClimate, findRecap, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
+ * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence), findQuestion, findClimate, findRecap, findVisits, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;
  * isAlarm : on a parlé d'un réveil, elle ne peut donner que cela ; isNoAlarm : avec un « pas », que l'annuler ;
@@ -443,7 +444,7 @@ exports.understand = function (said, house) {
     // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
     const readPlace = (target) => readAsked(target, house.lamps);
     const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE, { isOrder: false });
-    const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance, (target) => readPlugs(target, house)) ?? findClimate(text, house.sensors ?? []) ?? findRecap(text);
+    const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance, (target) => readPlugs(target, house)) ?? findClimate(text, house.sensors ?? []) ?? findRecap(text) ?? findVisits(text, house.sensors ?? []);
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
     const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findTimedOn(text, house) ?? findCancel(text, house))) || readCorrected(text, house));

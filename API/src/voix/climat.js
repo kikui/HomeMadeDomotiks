@@ -102,7 +102,7 @@ const WHOLE_HOUSE = whole('(?:(?:dans|de|a) )?(?:(?:toute? )?(?:la|l|ma|notre) )
 const refuse = (reason) => ({ type: 'refused', reason, isAsked: true });
 
 // Les capteurs du lieu dit (« dans le salon »), ou null s'il n'y en a pas de ce nom exact.
-function sensorsAt(words, sensors) {
+const sensorsAt = exports.sensorsAt = function (words, sensors) {
     if (WHOLE_HOUSE.test(words.join(' '))) return sensors;
     for (let at = 0; at < words.length; at++) {
         const key = roomKey(words.slice(at));
@@ -111,7 +111,7 @@ function sensorsAt(words, sensors) {
         if (!TO_PLACE.has(words[at])) return null;
     }
     return null;
-}
+};
 const readPlaces = (place, sensors) => place.split(' et ').map((one) => sensorsAt(one.split(' '), sensors));
 
 const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => found ?? pattern.exec(sentence), null)?.groups;

@@ -12,7 +12,7 @@ const timeAt = (date) => tellTime(momentOf(date).slice(11));
 const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`;
 
 // { from, to, name } en ms, ou null si aucune absence n'est connue.
-function periodOf(asked) {
+const periodOf = exports.periodOf = function (asked) {
     const today = dayAt(Date.now());
     if (asked === 'today') return { from: dateOf(`${today} 00:00`), to: Date.now(), name: "Aujourd'hui" };
     if (asked === 'yesterday') {
@@ -26,7 +26,7 @@ function periodOf(asked) {
     if (to === null) return { from, to: Date.now(), name: `Depuis le départ, ${start} à ${timeAt(from)}` };
     const when = start === end ? `${start} de ${timeAt(from)} à ${timeAt(to)}` : `du ${start} à ${timeAt(from)} au ${end} à ${timeAt(to)}`;
     return { from, to, name: `Pendant la dernière absence, ${when}` };
-}
+};
 
 // Une lampe ou une prise qu'une règle allume et éteint toute la journée : à dire en dernier.
 const isRoutine = ({ text }) => /^(?:Allumé|Éteint) : /.test(text);

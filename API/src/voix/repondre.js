@@ -6,6 +6,7 @@ const Prise = require('../models/prise.model');
 const { tellMinutes } = require('./durees');
 const { tellPlugs } = require('./expliquer');
 const { tellJournal } = require('./raconter');
+const { tellVisits } = require('./guetter');
 const { tellClimate } = require('./relever');
 const { tellAlarms, tellSchedules } = require('./prevoir');
 const { tellAlerts, tellDevice } = require('./signaler');
@@ -99,6 +100,6 @@ function tellTimers({ targets }) {
     return `${tell(chosen)}.`;
 }
 
-const TELL = { lamps: tellLamps, door: tellDoor, timers: tellTimers, alarms: tellAlarms, schedules: tellSchedules, alerts: tellAlerts, device: tellDevice, plugs: tellPlugs, climate: tellClimate, journal: tellJournal };
+const TELL = { lamps: tellLamps, door: tellDoor, timers: tellTimers, alarms: tellAlarms, schedules: tellSchedules, alerts: tellAlerts, device: tellDevice, plugs: tellPlugs, climate: tellClimate, journal: tellJournal, visits: tellVisits };
 // isAdmin : la réponse peut dire ce qui est réservé à un administrateur.
 exports.answer = async (question, { isAdmin }) => ({ done: await TELL[question.about](question, { isAdmin }) });

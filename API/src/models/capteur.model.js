@@ -178,6 +178,17 @@ function extremesOf(points, name, from, to) {
 exports.findExtremes = async ({ card, id }, name, from, to) =>
     extremesOf((await readSince(card, id, from)).filter(([at]) => at < to), name, from, to);
 
+// La présence entre deux instants, en ms : { points: [{ from, to, value }], gaps }, un point toutes les 5 minutes, value : quelqu'un est passé ou non.
+exports.findPresence = async function ({ card, id }, from, to) {
+    const points = (await readSince(card, id, from)).filter(([at]) => at < to);
+    return {
+        points: points.filter(([, { presence }]) => typeof presence === 'boolean').map(([at, { presence }]) => ({ from: at, to: at + SLOT_MS, value: presence })),
+        gaps: extremesOf(points, 'presence', from, to).gaps,
+    };
+};
+// Un capteur pas réentendu depuis le démarrage : son passé dit s'il voit les gens.
+exports.hasPresence = async ({ card, id }) => Boolean(await Point.exists({ card, id, presence: { $type: 'bool' } }));
+
 // Les instants d'extremesOf en texte, pour une réponse de l'API.
 function toExtremes({ min, max, gaps }) {
     const iso = (at) => new Date(at).toISOString();
