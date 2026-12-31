@@ -103,6 +103,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   5 min, effacé après 8 jours). `card.controller.js` vérifie tout le message (`Capteur.read`, puis `Lumos.sync`) avant de noter
   (`Capteur.record`, appelé à chaque échange, chaque seconde). Une mesure de
   plus : `MEASURES`, `pointSchema`, `summarize`, et `mesures.ts` côté back-office. Une base en panne ne doit jamais faire échouer un échange.
+  `extremesOf` : le plus bas, le plus haut et les trous d'une mesure (10 min au moins : un seul point manquant n'en est pas un), sur les points de 5 min quelle que soit la période.
 - Marches des prises : `src/models/marche.model.js` (`marches`, effacées après 8 jours), une ligne par mise en marche, notée par `card.controller.js` d'après ce que la carte annonce, quel que soit qui l'a allumée. `findInRoom` les joint à
   l'historique d'un capteur (`plugs`), par la pièce où la prise était alors. `until` : la dernière fois vue en marche, écrite chaque minute ; un silence ou un arrêt de l'API de moins de 5 min (`GAP_MS`) ne coupe rien, plus long laisse un trou.
   Rien à voir avec `running` d'`air.model.js`, qui dit seulement pourquoi elle tourne en ce moment. La semaine en accéléré les compare à la fin aux changements que l'API a vus (`verifierMarches`).
@@ -346,6 +347,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
+  Le plus bas, le plus haut et les trous (`facts`) viennent de l'API (`extremes` de l'historique, points de 5 min), jamais des points montrés : sur une semaine, des moyennes de 30 min lissent une douche
+  et cachent un trou court. Un historique inventé dans un test passe par `src/testing/extremes.ts`.
   Prises sous les courbes : `marches.ts` (`moments`, puis le texte), une bande par prise qui a tourné (`lanes`), sur le même axe ; hauteur `--bande`, nombre `--bandes`. Jamais sous la présence. « humidité de 83 % à 61 % » : premier et dernier points de la dernière
   marche, rien s'il y en a moins de deux.
   Seuils sur les courbes : `overruns` (`mesures.ts`) calcule les moments dépassés d'après les points montrés et les seuils d'aujourd'hui, pas d'après les alertes : une douche de 10 min s'y voit sans avoir

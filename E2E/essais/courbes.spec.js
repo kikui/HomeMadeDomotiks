@@ -80,3 +80,37 @@ test('les courbes de la page Capteurs montrent quand les prises de la pièce ont
     await expect(run).toHaveCount(2);
     await expectToFit(page);
 });
+
+test('les courbes de la page Capteurs disent le plus bas, le plus haut et les trous de mesure, comme l\'API', async ({ page, maison }) => {
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Capteurs');
+    await page.getByRole('button', { name: /^Salle de bain/ }).click();
+    const humidite = page.getByRole('list', { name: 'Mesures : Humidité' }).getByRole('listitem');
+    await expect(humidite).toHaveText([/Le plus bas : \d+\s% à \d\d:\d\d/, /Le plus haut : \d+\s% à \d\d:\d\d/, /Sans mesure : jamais/]);
+    await expect(page.getByRole('list', { name: 'Mesures : Présence' }).getByRole('listitem')).toHaveText([/Sans mesure : jamais/]);
+    await expectToFit(page);
+
+    // La semaine : la douche la plus humide, que les moyennes de la courbe lissent.
+    await page.getByRole('button', { name: '7 jours' }).click();
+    const { points, extremes } = await maison.read('capteurs/demo/salle-de-bain/history?period=week');
+    const { max } = extremes.humidity;
+    expect(max.value).toBeGreaterThan(Math.max(...points.map(({ humidity }) => humidity)));
+    await expect(humidite.nth(1)).toHaveText(new RegExp(`Le plus haut : ${Math.round(max.value)}\\s%, \\S+ \\d\\d:\\d\\d`));
+    await expect(page.getByRole('heading', { name: /^Humidité/ })).toContainText('moyennes de 30');
+    await expectToFit(page);
+
+    // Une carte muette deux heures la nuit : la démo n'en a pas, la réponse de l'API est changée en route.
+    await page.route('**/history?period=day', async (route) => {
+        const response = await route.fetch();
+        const history = await response.json();
+        const at = (hours) => new Date(Date.parse(history.to) - hours * 3_600_000).toISOString();
+        const gap = { from: at(10), to: at(8) };
+        history.points = history.points.filter((point) => point.at < gap.from || point.at >= gap.to);
+        for (const one of Object.values(history.extremes)) one.gaps = [gap];
+        await route.fulfill({ response, json: history });
+    });
+    await page.getByRole('button', { name: '24 heures' }).click();
+    await expect(humidite.nth(2)).toHaveText(/Sans mesure : 1 fois, 2\sh, de \d\d:\d\d à \d\d:\d\d/);
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('extremes.png'), fullPage: true });
+});
