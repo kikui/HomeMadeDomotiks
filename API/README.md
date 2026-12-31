@@ -535,7 +535,7 @@ Ce qui se dit :
 - la porte : « ouvre la porte », puis confirmer sur son téléphone ; « verrouille la porte », « ferme la porte » ;
 - le robot : « lance l'aspirateur », « arrête l'aspirateur », « renvoie l'aspirateur à sa base », « fais le ménage » ;
 - partir et revenir : « je m'en vais », « on s'en va », « active le mode absence » ; « je suis rentré », « désactive le mode absence », comme les boutons de la page Règles ;
-- la température : « quelle est la température du salon ? », « il fait combien dans la chambre ? », « quelle est la température de la maison ? » ;
+- l'air d'une pièce : « il fait combien dans la chambre ? », « quelle est la température de la maison ? », « quelle est l'humidité du salon ? », « est-ce que la salle de bain est humide ? », « est-ce qu'il fait froid dans la chambre ? » ;
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
@@ -602,10 +602,13 @@ un capteur qui se tait depuis moins de dix minutes n'est pas encore une alerte :
 « Est-ce que le robot est bloqué ? » et « est-ce que la serrure répond ? » interrogent l'appareil à l'instant, sans rien lui commander : « Oui, le robot aspirateur est bloqué depuis 12 h 01 (brosse coincée). Et 1 autre alerte : Serrure : ne répond plus depuis 12 h 01. » S'il ne
 répond pas, on ne sait pas s'il est bloqué, et la réponse le dit. « Le robot est bloqué », sans « est-ce que », ne demande rien. « Est-ce que la serrure est bloquée ? » (verrouillée ou coincée ?) et « est-ce que l'aspirateur marche ? » (répond-il, ou nettoie-t-il ?) sont refusés : la réponse tromperait une fois sur deux.
 
-Le robot, le départ et la température se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
+Le robot, le départ et l'air d'une pièce se demandent par une phrase entière, sans rien autour : « j'ai passé l'aspirateur », « je m'en vais me coucher » ou « lance
 l'aspirateur demain » ne font rien. « Quelle est la température ? », sans pièce, demande laquelle. Une ambiance du même nom (« Je m'en vais ») passe avant.
 « Je pars » est refusé : « je parle » s'entend pareil.
 Un robot qui ne peut pas partir (batterie, bloqué, injoignable) : `409`, et pourquoi.
+
+« Est-ce que la salle de bain est humide ? » compare la mesure au seuil réglé pour ce capteur, à l'instant : « Oui, Salle de bain : 78 % d'humidité, trop humide (seuil : 70 %). » Une alerte, elle, attend 30 minutes. Seuil coupé : la mesure seule. Capteur muet : « Je ne sais pas. Salle de bain : le
+capteur ne répond plus depuis 12 h 01 (à la dernière mesure : 78 % d'humidité). », ou sans mesure si l'API a redémarré entre-temps. « La salle de bain est humide », sans « est-ce que », ne demande rien.
 
 ### Erreurs mesurées
 

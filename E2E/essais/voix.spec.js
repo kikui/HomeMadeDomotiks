@@ -348,3 +348,35 @@ test('à la voix : « est-ce que tout va bien ? » suit les alertes, sans rien y
     await say('Est-ce que les lampes répondent ?');
     await expect(page.getByText('Oui, aucune carte de lampes muette.')).toBeVisible();
 });
+
+test('à la voix : la température et l’humidité d’une pièce, puis sa carte débranchée', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await expect(page.getByText(/Est-ce que la salle de bain est humide \?/)).toBeVisible();
+    await expectToFit(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const lamps = await maison.lamps();
+    await maison.feels('salle-de-bain', { humidity: 82 });
+    await maison.feels('chambre', { temperature: 18.5 });
+    await expect(async () => {
+        await say('Est-ce que la salle de bain est humide ?');
+        await expect(page.getByText("Oui, Salle de bain : 82 % d'humidité, trop humide (seuil : 70 %).")).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await expectToFit(page);
+    await say('Il fait combien dans la chambre ?');
+    await expect(page.getByText('Chambre : 18,5 °C.')).toBeVisible();
+    await say('La salle de bain est humide');
+    await expect(page.getByRole('alert')).toContainText('est-ce que');
+    expect(await maison.lamps()).toEqual(lamps);
+
+    await maison.plugs(false);
+    await expect(async () => {
+        await say('Est-ce que la salle de bain est humide ?');
+        await expect(page.getByText(/Je ne sais pas\. Salle de bain : le capteur ne répond .*à la dernière mesure : 82 % d'humidité/)).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await expectToFit(page);
+});
