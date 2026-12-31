@@ -2599,13 +2599,14 @@ test('demander ce qui s’est passé : aujourd’hui, hier ou en mon absence', (
     for (const [attendu, phrases] of Object.entries({
         today: ['Qu’est-ce qui s’est passé aujourd’hui ?', 'qu’est-ce qu’il s’est passé aujourd’hui', 'que s’est-il passé aujourd’hui', 'Qu’est-ce qui c’est passé aujourd’hui ?', 'dis-moi ce qui s’est passé aujourd’hui', 'raconte-moi ce qui s’est passé aujourd’hui',
             'qu’est-ce que la maison a fait aujourd’hui', 'qu’a fait la maison aujourd’hui', 'quoi de neuf aujourd’hui', 'est-ce qu’il s’est passé quelque chose aujourd’hui', 'aujourd’hui, qu’est-ce qui s’est passé', 'qu’est-ce qui s’est passé dans la maison aujourd’hui',
-            'raconte-moi la journée', 'résume la journée', 'fais-moi le résumé de la journée', 'qu’est-ce qui s’est passé dans la journée', 'qu’est-ce que tu as fait aujourd’hui'],
-        yesterday: ['Qu’est-ce qui s’est passé hier ?', 'que s’est-il passé à la maison hier', 'raconte-moi la journée d’hier'],
+            'raconte-moi la journée', 'résume la journée', 'fais-moi le résumé de la journée', 'qu’est-ce qui s’est passé dans la journée', 'qu’est-ce que tu as fait aujourd’hui',
+            'Et ce qui s’est passé au jour de lui', 'est-ce qui s’est passé quelque chose aujourd’hui', 'Qu’est-ce que la maison à faire aujourd’hui'],
+        yesterday: ['Qu’est-ce qui s’est passé hier ?', 'que s’est-il passé à la maison hier', 'raconte-moi la journée d’hier', 'Qu’est-ce qui s’est passé d’hier'],
         away: ['Qu’est-ce qui s’est passé en mon absence ?', 'que s’est-il passé pendant mon absence', 'qu’est-ce que la maison a fait en mon absence', 'qu’est-ce qui s’est passé pendant que j’étais parti', 'qu’est-ce qui s’est passé quand je n’étais pas là',
-            'quoi de neuf depuis mon départ', 'en mon absence, que s’est-il passé', 's’est-il passé quelque chose en notre absence', 'qu’est-il arrivé pendant notre absence'],
+            'quoi de neuf depuis mon départ', 'en mon absence, que s’est-il passé', 's’est-il passé quelque chose en notre absence', 'qu’est-il arrivé pendant notre absence', 'Que s’était passé pendant mon absence', 'qu’est-ce qui s’est passé à mon absence', 'Est-ce que la maison a fait en mon absence'],
         // Rien de dit, un autre moment ou un autre lieu : pas de réponse à côté, et la seconde écoute ne peut donner qu'une réponse.
         'à redire': ['Qu’est-ce qui s’est passé ?', 'qu’est-ce qui s’est passé au travail aujourd’hui', 'que s’est-il passé lundi', 'qu’est-ce qui s’est passé avant-hier', 'quoi de neuf', 'qu’est-ce qui s’est passé en mon absence au bureau'],
-        refused: ['il s’est passé quelque chose', 'la journée', 'j’ai passé une bonne journée', 'aujourd’hui', 'en mon absence', 'raconte-moi une histoire', 'ça s’est bien passé aujourd’hui', 'la maison a fait des travaux', 'pendant que j’étais parti'],
+        refused: ['il s’est passé quelque chose', 'la journée', 'j’ai passé une bonne journée', 'aujourd’hui', 'en mon absence', 'raconte-moi une histoire', 'ça s’est bien passé aujourd’hui', 'la maison a fait des travaux', 'c’était hier', 'la maison a fait du bruit aujourd’hui', 'mode absence hier', 'pendant que j’étais parti'],
     })) for (const phrase of phrases) assert.equal(periode(phrase), attendu, phrase);
     assert.equal(comprendre('Quoi de neuf aujourd’hui', { ...MAISON, ambiances: [{ id: 'neuf', name: 'Quoi de neuf aujourd’hui' }] }), 'neuf', 'le nom d’une ambiance passe avant');
 });

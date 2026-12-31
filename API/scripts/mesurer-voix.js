@@ -302,6 +302,21 @@ const PAST_QUESTIONS = [
     ['Dis-moi combien il a fait cette nuit dans la salle de bain.', 'di mwˈa kɔ̃bjˈɛ̃ il a fˈɛ sˈɛt nyˈi dɑ̃ la sˈal də bˈɛ̃.', 'night température:Salle de bain'],
     ['Combien a-t-il fait dans la maison aujourd’hui ?', 'kɔ̃bjˈɛ̃ a til fˈɛ dɑ̃ la mɛzˈɔ̃ oʒuʁdyˈi?', 'today température:Salon,Chambre,Salle de bain'],
 ];
+// Ce que la maison a fait : aujourd'hui, hier ou pendant l'absence.
+const RECAP_QUESTIONS = [
+    ['Qu’est-ce qui s’est passé aujourd’hui ?', 'kɛs ki sɛ pasˈe oʒuʁdˈɥi?', 'journal:today'],
+    ['Que s’est-il passé aujourd’hui ?', 'kə sɛt il pasˈe oʒuʁdˈɥi?', 'journal:today'],
+    ['Qu’est-ce que la maison a fait aujourd’hui ?', 'kɛs kə la mɛzˈɔ̃ a fˈɛ oʒuʁdˈɥi?', 'journal:today'],
+    ['Quoi de neuf aujourd’hui ?', 'kwˈa də nˈœf oʒuʁdˈɥi?', 'journal:today'],
+    ['Raconte-moi la journée.', 'ʁakˈɔ̃t mwˈa la ʒuʁnˈe.', 'journal:today'],
+    ['Dis-moi ce qui s’est passé aujourd’hui.', 'di mwˈa sə ki sɛ pasˈe oʒuʁdˈɥi.', 'journal:today'],
+    ['Qu’est-ce qui s’est passé hier ?', 'kɛs ki sɛ pasˈe jˈɛʁ?', 'journal:yesterday'],
+    ['Qu’est-ce qui s’est passé en mon absence ?', 'kɛs ki sɛ pasˈe ɑ̃ mɔ̃n absˈɑ̃s?', 'journal:away'],
+    ['Que s’est-il passé pendant mon absence ?', 'kə sɛt il pasˈe pɑ̃dɑ̃ mɔ̃n absˈɑ̃s?', 'journal:away'],
+    ['Qu’est-ce que la maison a fait en mon absence ?', 'kɛs kə la mɛzˈɔ̃ a fˈɛ ɑ̃ mɔ̃n absˈɑ̃s?', 'journal:away'],
+    ['Est-ce qu’il s’est passé quelque chose en mon absence ?', 'ɛs kil sɛ pasˈe kˈɛlkə ʃˈoz ɑ̃ mɔ̃n absˈɑ̃s?', 'journal:away'],
+    ['Qu’est-ce qui s’est passé pendant que j’étais parti ?', 'kɛs ki sɛ pasˈe pɑ̃dɑ̃ kə ʒetˈɛ paʁtˈi?', 'journal:away'],
+];
 // Mettre en pause ou reprendre les règles d'une pièce. L'effet : `pause:<minutes>:<pièces>` ou `reprise:<pièces>`.
 const PAUSE_ORDERS = [
     ['Pas d’automatismes au salon pendant deux heures.', 'pˈa dotomatˈism o salˈɔ̃ pɑ̃dɑ̃ dˈøz ˈœʁ.', 'pause:120:Salon'],
@@ -436,6 +451,9 @@ const TRAPS = [
     ['Où est la télécommande ?', 'ˈu ɛ la telekɔmˈɑ̃d?'], ['Où fait-il le plus chaud en France ?', 'ˈu fɛt il lə ply ʃˈo ɑ̃ fʁˈɑ̃s?'], ['Quel est le mois le plus chaud ?', 'kˈɛl ɛ lə mwˈa lə ply ʃˈo?'],
     ['La chambre est la plus froide.', 'la ʃˈɑ̃bʁ ɛ la ply fʁwˈad.'], ['Quelle est la pièce la plus grande ?', 'kˈɛl ɛ la pjˈɛs la ply ɡʁˈɑ̃d?'], ['Éteins la pièce la plus chaude.', 'etˈɛ̃ la pjˈɛs la ply ʃˈod.'],
     ['Allume la pièce la plus froide.', 'alˈym la pjˈɛs la ply fʁwˈad.'], ['Il fait plus chaud dans le salon.', 'il fˈɛ ply ʃˈo dɑ̃ lə salˈɔ̃.'],
+    ['Il s’est passé quelque chose.', 'il sɛ pasˈe kˈɛlkə ʃˈoz.'], ['J’ai passé une bonne journée.', 'ʒe pasˈe yn bˈɔn ʒuʁnˈe.'], ['Qu’est-ce qui s’est passé au travail ?', 'kɛs ki sɛ pasˈe o tʁavˈaj?'],
+    ['Raconte-moi une histoire.', 'ʁakˈɔ̃t mwˈa yn istwˈaʁ.'], ['La maison a fait du bruit aujourd’hui.', 'la mɛzˈɔ̃ a fˈɛ dy bʁɥˈi oʒuʁdˈɥi.'], ['Qu’est-ce qu’on mange aujourd’hui ?', 'kɛs kɔ̃ mˈɑ̃ʒ oʒuʁdˈɥi?'],
+    ['Pendant mon absence, arrose les plantes.', 'pɑ̃dɑ̃ mɔ̃n absˈɑ̃s, aʁˈoz le plˈɑ̃t.'], ['Tout s’est bien passé aujourd’hui.', 'tu sɛ bjˈɛ̃ pasˈe oʒuʁdˈɥi.'],
     ['Est-ce que la chambre est propre ?', 'ɛs kə la ʃˈɑ̃bʁ ɛ pʁˈɔpʁ?'], ['Est-ce que le salon est grand ?', 'ɛs kə lə salˈɔ̃ ɛ ɡʁˈɑ̃?'], ['Il fait froid dans la chambre.', 'il fˈɛ fʁwˈa dɑ̃ la ʃˈɑ̃bʁ.'],
     ['Est-ce que la chambre est', 'ɛs kə la ʃˈɑ̃bʁ ɛ.'], ['Combien de lits dans la chambre ?', 'kɔ̃bjˈɛ̃ də lˈi dɑ̃ la ʃˈɑ̃bʁ?'],
     ['Quelle est la température de la cuisine ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ də la kɥizˈin?'], ['Il fait chaud dans le salon.', 'il fˈɛ ʃˈo dɑ̃ lə salˈɔ̃.'],
@@ -694,6 +712,7 @@ function effect(order) {
         const what = order.asked ?? order.measures.map((name) => ({ temperature: 'température', humidity: 'humidité' })[name]).join('+');
         return `${order.span ? `${order.span} ` : ''}${what}:${order.sensors.map(({ room }) => room).join()}`;
     }
+    if (order.type === 'question' && order.about === 'journal') return `journal:${order.period}`;
     if (order.type === 'question') {
         const targets = order.plugs?.map(({ id }) => id).sort().join() ?? nameTargets(order.targets) ?? '';
         const plan = order.about === 'schedules' ? `:${order.what?.id ?? order.what?.action ?? ''}` : order.about === 'alerts' ? `:${order.only ?? ''}` : order.about === 'device' ? `:${order.device}` : '';
@@ -750,8 +769,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, plugSpans, asked, planned, watched, devices, explained, aired, extremes, lived, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(PLUG_SPAN_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(PAST_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...plugSpans, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...lived, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, plugSpans, asked, planned, watched, devices, explained, aired, extremes, lived, recaps, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(PLUG_SPAN_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(PAST_QUESTIONS), await say(RECAP_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...plugSpans, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...lived, ...recaps, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -784,6 +803,7 @@ async function main() {
     report('L’air d’une pièce', aired);
     report('La pièce la plus chaude, froide ou humide', extremes);
     report('La nuit dernière ou aujourd’hui dans une pièce', lived);
+    report('Ce qui s’est passé', recaps);
     report('Les réveils', alarms);
     report('Les pauses des règles', pauses);
     report('Les horaires sautés ou rétablis', skips);
@@ -820,4 +840,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };

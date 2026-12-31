@@ -459,6 +459,7 @@ lancé au départ ou à heure fixe, la ligne la plus récente d'abord. Les lampe
 
 - `how` : « Au doigt », « À la voix », « Horaire : 23:00 », « Règle : … » ; `person` : qui, si l'API le sait (jamais en connexion automatique) ;
 - `problem` : ce qui n'a pas suivi, ou `null` ; `?failed=1` ne rend que ces lignes-là ;
+- un compte simple ne voit ni l'ouverture de la porte, ni que la porte s'est verrouillée « après une ouverture » (`how` vaut alors `null`) ;
 - `limit` : 100 par défaut, 2 000 au plus ; `hasMore` : il y en a de plus anciennes.
 
 Les lignes sont en base et s'effacent au bout de 8 jours. Refus : `400` paramètre mal formé.
@@ -543,6 +544,7 @@ Ce qui se dit :
 - l'air d'une pièce : « il fait combien dans la chambre ? », « quelle est la température de la maison ? », « quelle est l'humidité du salon ? », « est-ce que la salle de bain est humide ? », « est-ce qu'il fait froid dans la chambre ? » ;
 - la pièce la plus chaude, la plus froide ou la plus humide : « où fait-il le plus chaud ? », « quelle est la pièce la plus humide ? », « dans quelle pièce fait-il le plus froid ? » ;
 - la nuit dernière ou aujourd'hui, dans une pièce : « combien a-t-il fait cette nuit dans la chambre ? », « quelle a été l'humidité de la salle de bain aujourd'hui ? », « quelle a été la température la plus basse cette nuit dans la chambre ? » ;
+- ce que la maison a fait : « qu'est-ce qui s'est passé aujourd'hui ? », « que s'est-il passé hier ? », « qu'est-ce qui s'est passé en mon absence ? », « raconte-moi la journée » ;
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
@@ -626,6 +628,10 @@ compte pas, même si sa dernière mesure était la plus haute : il est nommé, c
 ensuite la dernière. Aujourd'hui va de minuit à maintenant. Ce sont les moyennes de 5 minutes de la page Capteurs : un pic plus court y est adouci. Tout manque de 10 minutes ou plus est dit (les trois premiers, puis combien d'autres), car le plus froid y était peut-être. Aucune mesure : elle le dit. Une carte débranchée ou une API
 redémarrée n'efface pas le passé. « Hier », « il a fait froid cette nuit » et « est-ce qu'il a fait froid cette nuit ? » sont refusés.
 
+« Qu'est-ce qui s'est passé aujourd'hui ? » résume le [journal](#journal), une chose par ligne : « Aujourd'hui : 4 lignes au journal, dont 1 problème. 12 h – Allumé : Plafonnier (3 fois, la dernière à 12 h 20). 12 h 30 – Robot aspirateur pas lancé (horaire : 12:30) : Batterie trop faible. » Cinq choses au plus,
+les problèmes d'abord, les lampes et prises allumées par une règle en dernier ; ce qui se répète ne prend qu'une ligne, et la réponse dit combien il en reste. « En mon absence » : du dernier départ au retour en mode absence, ou jusqu'à maintenant. Sans moment, avec un autre (« lundi ») ou un autre lieu (« au travail »), la phrase est refusée.
+Ce qui touche à l'ouverture de la porte n'est dit que si la voix **et** le compte connecté sont d'un administrateur : une voix s'enregistre, et la réponse s'affiche chez ce compte. Sinon la réponse le rappelle toujours, qu'il y ait eu une ouverture ou non. Elle ne dit jamais qui a fait quoi.
+
 ### Erreurs mesurées
 
 `npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper) :
@@ -644,6 +650,7 @@ redémarrée n'efface pas le passé. « Hier », « il a fait froid cette nuit �
 | voix de synthèse, 192 questions sur l'air d'une pièce (« il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? »), mesurées à part | 93 % (179) | 7 % (13) | 0 |
 | voix de synthèse, 144 questions sur la pièce la plus chaude, froide ou humide (« où fait-il le plus chaud ? », « quelle est la pièce la plus humide ? »), mesurées à part | 91 % (131) | 9 % (13) | 0 |
 | voix de synthèse, 144 questions sur la nuit dernière ou aujourd'hui (« combien a-t-il fait cette nuit dans la chambre ? », « quelle a été l'humidité de la salle de bain aujourd'hui ? »), mesurées à part | 93 % (134) | 7 % (10) | 0 |
+| voix de synthèse, 144 questions sur ce qui s'est passé (« qu'est-ce qui s'est passé aujourd'hui ? », « que s'est-il passé pendant mon absence ? »), mesurées à part | 90 % (129) | 10 % (15) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
@@ -686,6 +693,10 @@ servi à la mise au point ; les autres lignes n'ont pas été remesurées.
 Pour la nuit dernière ou aujourd'hui, une première mesure donnait 127 bonnes réponses sur 144 : « cette nuit » s'entend « sept nuit », « combien il a fait » « combien qu'il a fait ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 134. 10 phrases proches (« il a fait froid cette nuit dans la
 chambre », « la nuit dernière, j'ai éteint la chambre »), 80 enregistrements, n'ont rien déclenché. Sur 11 000 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse, ou un autre refus, là où il y avait un refus. Les douze phrases de cette ligne ont servi à la mise au point ; les autres
 lignes n'ont pas été remesurées.
+
+Pour ce qui s'est passé, une première mesure donnait 119 bonnes réponses sur 144 : « qu'est-ce qui » s'entend « et ce qui », « aujourd'hui » « au jour de lui », « en mon absence » « à mon absence ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 129. « Raconte-moi la journée » est la plus mal
+entendue. Huit phrases proches (« il s'est passé quelque chose », « pendant mon absence, arrose les plantes »), 128 enregistrements, n'ont rien déclenché. Sur 11 597 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse ou un refus plus précis là où il y avait un refus. Les douze phrases
+de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
 
 Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
 sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.

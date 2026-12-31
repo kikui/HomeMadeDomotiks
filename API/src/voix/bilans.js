@@ -5,16 +5,18 @@ const { BEFORE } = require('./phrases');
 const { NOW, START } = require('./questions');
 
 const TELL = '(?:(?:me |nous )?(?:dis|dites|dire|montre[rz]?|raconte[rz]?|resume[rz]?)(?: moi| nous)? )';
-// « S'est passé » s'entend « c'est passé ».
-const HAPPENED = '(?:[sc] est|c etait) (?:t )?(?:il )?(?:pase|arive|produit)[ersz]*';
+// Admis ici seulement, car une question ne change rien : « c'est passé », « s'était passé » (« s'est passé »), « et ce qui » ou « est-ce qui » (« qu'est-ce qui »), « à faire » (« a fait »),
+// « au jour de lui » ou « au jour de vie » (« aujourd'hui »), « à mon absence », « en absence », « d'hier ».
+const ASK = '(?:qu est|est|et|et est)';
+const HAPPENED = '[sc] (?:est|etait) (?:t )?(?:il )?(?:pase|arive|produit)[ersz]*';
 const HOUSE = '(?:la|ma|notre) maison';
 const IN_HOUSE = `(?: (?:a|dans|chez) (?:${HOUSE}|l apartement|moi|nous))?`;
 const WHAT = [
-    `(?:${START}qu est |${BEFORE}${TELL})ce (?:qui|qu il) ${HAPPENED}`,
+    `(?:${START}${ASK} |${BEFORE}${TELL})ce (?:qui|qu il) ${HAPPENED}`,
     `${START}(?:que|qu est ce que?) ${HAPPENED}`, `${START}qu est il arive`,
-    `${START}est ce qu il ${HAPPENED} quelque chose`,
+    `${START}(?:est|et) ce (?:qu il|qui) ${HAPPENED} quelque chose`,
     `${START}[sc] est il pase quelque chose`,
-    `(?:${START}qu est |${BEFORE}${TELL})ce que? (?:${HOUSE} a|tu as) fait`,
+    `(?:${START}${ASK} |${BEFORE}${TELL})ce que? (?:${HOUSE} a|tu as) fai(?:t|re)`,
     `${START}(?:qu|que) (?:a fait ${HOUSE}|a t ele fait ${HOUSE}|as tu fait)`,
     `${START}(?:quoi de (?:neuf|nouveau)|quele?s? (?:sont les )?nouveles)`,
 ].join('|');
@@ -23,9 +25,9 @@ const THE_DAY = `${BEFORE}(?:${TELL}(?:(?:le |un )?(?:resume|bilan) de )?|(?:(?:
 
 const GONE = '(?:(?:(?:j|je|on|nous) (?:n )?(?:etais|etait|etions)|je suis|on est|nous somes) (?:(?:pas|plus) (?:la|a la maison)|(?:partie?s?|sortie?s?|absente?s?|dehors)))';
 const PERIODS = [
-    ['away', `(?:(?:en|pendant|durant|depuis) (?:mon|notre|l) absence|depuis (?:mon|notre|le) depart|(?:pendant que?|quand|lorsque?|depuis que?|tant que?) ${GONE})`],
-    ['yesterday', '(?:pendant )?(?:hier|la journe d hier|dans la journe d hier)'],
-    ['today', '(?:aujourd hui|(?:dans|pendant) la journe|depuis ce matin)'],
+    ['away', `(?:(?:en|pendant|durant|depuis|a) (?:(?:mon|notre|l) )?absence|depuis (?:mon|notre|le) depart|(?:pendant que?|quand|lorsque?|depuis que?|tant que?) ${GONE})`],
+    ['yesterday', '(?:pendant |d )?(?:hier|la journe d hier|dans la journe d hier)'],
+    ['today', '(?:aujourd hui|au jour de (?:lui|vie)|(?:dans|pendant) la journe|depuis ce matin)'],
 ];
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 const ASKED = PERIODS.map(([period, words]) => [period, [
