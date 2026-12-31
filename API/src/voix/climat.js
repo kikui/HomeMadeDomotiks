@@ -1,4 +1,4 @@
-// L'air d'une pièce : « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? », « où fait-il le plus chaud ? », « combien a-t-il fait cette nuit dans la chambre ? ». Des phrases entières, comme dans questions.js, et
+// L'air d'une pièce : « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? », « où fait-il le plus chaud ? », « combien a-t-il fait cette nuit dans la chambre ? », « est-ce qu'il a fait froid hier dans le salon ? ». Des phrases entières, comme dans questions.js, et
 // des pièces à leur nom exact : « le ballon » n'est pas « le salon ». Rien ici ne donne d'ordre ; la réponse est dans relever.js.
 const { list, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE } = require('./phrases');
@@ -22,9 +22,15 @@ const VALUES = [
     `(?:(?:quele?s? (?:est|et|sont)|c est quoi|done[rsz]?(?: moi)?) )?${NOUNS}`, `quele?s? ${NOUNS}`,
 ].map((words) => whole(START, FIRST, `(?<asked>${words})`, PLACE, NOW));
 
+// « Est-ce qu'il fait… », « dis-moi s'il fait… ».
+const WHETHER_IT = `(?:${WHETHER}|${BEFORE}${TELL}s )il`;
+
 // Le passé : « combien a-t-il fait cette nuit dans la chambre ? ». Le moment se dit n'importe où dans la phrase : il en est retiré, et le reste se lit comme les autres.
 // Admis ici seulement : « sept nuit » (« cette nuit »), « combien qu'il a fait », « combien d'il a fait », « combien l'a-t-il fait ».
-const SPANS = [['night', '(?:cete|sept) nuit(?: la)?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'], ['today', '(?:(?:de|dans) la journe|aujourd hui)']]
+const SPANS = [['night', '(?:cete|sept) nuit(?: la)?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'],
+    // « Hier soir » et « avant-hier » sont d'autres moments : jamais lus comme « hier ».
+    ['yesterday', '(?<!avant )(?:(?:pendant |dans |de )?la journe d |d )?hier(?! (?:soir|matin|midi|apres|nuit|dans la nuit))'],
+    ['today', '(?:(?:de|dans) la journe|aujourd hui)']]
     .map(([span, words]) => [span, new RegExp(`(?:^| )(?:${words})(?= |$)`)]);
 const DID = '(?:(?:a t il|il a|est ce qu il a|y a t il|il y a) (?:fait|eu)|il (?:y )?(?:faisait|avait)|(?:faisait|y avait t) il|est ce qu il (?:faisait|y avait))';
 const LOWEST = '(?:(?:la |les |le )?plus (?:base?s?|haute?s?|faibles?|elevee?s?|froide?s?|chaude?s?)|mini(?:male?s?|mum)?|maxi(?:male?s?|mum)?)';
@@ -41,6 +47,7 @@ const STATE = `${HOW}(?:(?<humid>humides?)|(?<hot>chaude?s?)|(?<cold>froide?s?))
 const IS = '(?:est|et|sont|son|reste)';
 const CHECKS = [
     whole(WHETHER, FIRST, `(?:il fait|c est) ${STATE}`, PLACE, NOW),
+    whole(WHETHER_IT, ` fait ${STATE}`, PLACE, NOW),
     whole(START, FIRST, `(?:fait il|faites (?:il|y)) ${STATE}`, PLACE, NOW),
     whole(`(?:${WHETHER}il y a|${START}y a t il) (?:(?:trop|beaucoup|encore) )*(?:d |de l )(?<humid>${DAMP})`, PLACE, NOW),
     whole(WHETHER, `(?<place>.+?) ${IS} ${STATE}`, NOW),
@@ -48,6 +55,17 @@ const CHECKS = [
 ];
 // « La salle de bain est humide » : un constat, ou une question dont le début s'est perdu.
 const SAID = [whole(BEFORE, `(?:il fait|c est) ${STATE}`, PLACE, AFTER), whole(BEFORE, `(?<place>.+?) ${IS} ${STATE}`, AFTER)];
+
+// Les mêmes, au passé : « est-ce qu'il a fait froid cette nuit dans la chambre ? », le moment déjà retiré.
+const WAS = '(?:(?:a|ont) ete|etai(?:t|ent)|(?:est|sont) restee?s?)';
+const PAST_CHECKS = [
+    whole(WHETHER_IT, ` (?:a fait|faisait) ${STATE}`, PLACE, NOW),
+    whole(WHETHER, FIRST, `(?:il a fait|il faisait|c etait|(?:c|ca) a ete) ${STATE}`, PLACE, NOW),
+    whole(START, FIRST, `(?:a t il fait|faisait il|etait ce) ${STATE}`, PLACE, NOW),
+    whole(`(?:${WHETHER_IT} y (?:a eu|avait)|${START}y (?:a t il eu|avait (?:t )?il)) (?:(?:trop|beaucoup) )*(?:d |de l )(?<humid>${DAMP})`, PLACE, NOW),
+    whole(WHETHER, `(?<place>.+?) ${WAS} ${STATE}`, NOW),
+    whole(START, `(?<place>.+?) (?:(?:a|ont) (?:t )?(?:il|ele)s? ete|etai(?:t|ent) (?:t )?(?:il|ele)s?) ${STATE}`, NOW),
+];
 
 // La pièce la plus chaude, la plus froide ou la plus humide : toute la maison, toujours. Une pièce ou un autre lieu dit après : refusé, pas ignoré.
 // Admis ici seulement : « humaine » (« humide »), « du plus », « eu plus » (« le plus »), « elle est la pièce » (« quelle est »), « vous fait-il » et « où va-t-il fait » (« où fait-il », « où est-ce qu'il fait »).
@@ -102,8 +120,8 @@ function readAsked(sentence, isPast) {
         const measures = [(!isHumidity || /temperature/.test(value.asked)) && 'temperature', isHumidity && 'humidity'].filter(Boolean);
         return { asked: null, measures, place: value.first && value.place ? `${value.first} ${value.place}` : value.first ?? value.place };
     }
-    // « Est-ce qu'il fait froid cette nuit ? » : ni l'instant, ni une valeur.
-    const check = isPast ? null : matchOne(CHECKS, sentence);
+    // « Est-ce qu'il fait froid cette nuit ? » : ni l'instant, ni le passé.
+    const check = matchOne(isPast ? PAST_CHECKS : CHECKS, sentence);
     if (!check) return null;
     const asked = Object.keys(MEASURE_OF).find((kind) => check[kind]);
     return { asked, measures: [MEASURE_OF[asked]], place: check.first && check.place ? `${check.first} ${check.place}` : check.first ?? check.place };
@@ -118,7 +136,7 @@ const toTarget = ({ card, id, room }) => ({ card, id, room });
  * sensors : comme Capteur.findAll(), plus ceux qui n'ont rien dit depuis le démarrage (measures vide : on ne sait pas ce qu'ils mesurent).
  * Rend { type: 'question', about: 'climate', asked: null (combien ?), 'humid', 'hot' ou 'cold' (est-ce que… ?), measures: ['temperature', 'humidity'] ou l'une
  * des deux, sensors: [{ card, id, room }] }, la même avec most: 'humid', 'hot' ou 'cold' (quelle pièce l'est le plus ?) et tous les capteurs de la mesure,
- * la même avec span: 'night' ou 'today' (combien a-t-il fait ?), un refus, ou null si la phrase parle d'autre chose.
+ * la même que les deux premières avec span: 'night', 'today' ou 'yesterday' (combien a-t-il fait ? est-ce qu'il a fait froid ?), un refus, ou null si la phrase parle d'autre chose.
  */
 exports.findClimate = function (text, sensors) {
     const sentence = wordsOf(text).join(' ');
@@ -134,7 +152,10 @@ exports.findClimate = function (text, sensors) {
     const question = readAsked(past?.rest ?? sentence, past !== null);
     if (!question) {
         // « Il a fait froid cette nuit dans la chambre » : un constat, ou une question mal entendue.
-        if (past && TALKS_PAST.test(past.rest) && sensors.length > 0) return refuse('Pour le savoir, demandez « combien a-t-il fait cette nuit », puis la pièce : « combien a-t-il fait cette nuit dans la chambre ? ».');
+        if (past && TALKS_PAST.test(past.rest) && sensors.length > 0) {
+            return refuse('Pour le savoir, demandez « combien a-t-il fait cette nuit dans la chambre ? » ou « est-ce qu’il a fait froid cette nuit dans la chambre ? ».');
+        }
+        if (!past && sensors.length > 0 && matchOne([...PAST_CHECKS, ...PAST_VALUES], sentence)) return refuse('À quel moment ? Dites « cette nuit », « aujourd’hui » ou « hier ».');
         const said = matchOne(SAID, sentence);
         const isRoom = said?.place && !readPlaces(said.place, sensors).includes(null);
         return isRoom && sensors.length > 0 ? refuse('Pour le savoir, demandez « est-ce que », puis la pièce : « est-ce que la salle de bain est humide ? ».') : null;

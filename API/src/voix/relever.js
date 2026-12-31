@@ -1,8 +1,9 @@
 // La réponse à « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? » et « où fait-il le plus chaud ? » : les mesures à l'instant même, jugées d'après les seuils
-// de la page Capteurs ; et à « combien a-t-il fait cette nuit dans la chambre ? », d'après l'historique. Rien ici ne donne d'ordre.
+// de la page Capteurs ; et à « combien a-t-il fait cette nuit dans la chambre ? » ou « est-ce qu'il a fait froid hier dans le salon ? », d'après l'historique. Rien ici ne donne d'ordre.
 const { dateOf, momentOf, shiftDay } = require('../helpers/clock');
 const Alerte = require('../models/alerte.model');
 const Capteur = require('../models/capteur.model');
+const { tellMinutes } = require('./durees');
 const { roomKey, wordsOf } = require('./mots');
 const { tellTime } = require('./reveiller');
 const { tellSince } = require('./signaler');
@@ -81,15 +82,21 @@ const tellClock = (at) => {
 function readSpan(span) {
     const now = Date.now();
     const today = momentOf(now).slice(0, 10);
-    const [from, end] = span === 'night' ? [dateOf(`${shiftDay(today, -1)} ${NIGHT_FROM}`), dateOf(`${today} ${NIGHT_TO}`)] : [dateOf(`${today} 00:00`), Infinity];
+    const yesterday = shiftDay(today, -1);
+    const [name, from, end] = {
+        night: ['Cette nuit', dateOf(`${yesterday} ${NIGHT_FROM}`), dateOf(`${today} ${NIGHT_TO}`)],
+        today: ["Aujourd'hui", dateOf(`${today} 00:00`), Infinity],
+        yesterday: ['Hier', dateOf(`${yesterday} 00:00`), dateOf(`${today} 00:00`)],
+    }[span];
     const isOver = end <= now;
-    const start = `${span === 'night' ? 'Cette nuit' : "Aujourd'hui"}, ${isOver ? `de ${tellClock(from)} à ${tellClock(end)}` : `depuis ${tellClock(from)}`}.`;
+    const start = `${name}, ${isOver ? `de ${tellClock(from)} à ${tellClock(end)}` : `depuis ${tellClock(from)}`}.`;
     return { from, to: isOver ? end : now, isOver, start };
 }
 
-function tellGaps(gaps, { to, isOver }) {
-    const told = gaps.slice(0, MAX_GAPS).map((gap) => (gap.to === to && !isOver ? `depuis ${tellClock(gap.from)}` : `de ${tellClock(gap.from)} à ${tellClock(gap.to)}`));
-    const left = gaps.length - told.length;
+// Des moments, trous ou dépassements : « de 2 h à 3 h 30 et depuis 9 h ».
+function tellTimes(times, { to, isOver }) {
+    const told = times.slice(0, MAX_GAPS).map((gap) => (gap.to === to && !isOver ? `depuis ${tellClock(gap.from)}` : `de ${tellClock(gap.from)} à ${tellClock(gap.to)}`));
+    const left = times.length - told.length;
     return joinNames(left > 0 ? [...told, `${left} autre${left > 1 ? 's' : ''} fois`] : told);
 }
 
@@ -104,15 +111,42 @@ async function tellPast({ span: asked, measures: names, sensors }) {
             return low === high ? `toujours ${low}` : `au plus bas ${low} (${tellClock(min.at)}), au plus haut ${high} (${tellClock(max.at)})`;
         });
         // Carte muette : les deux mesures manquent aux mêmes moments, dits une seule fois.
-        const missing = Map.groupBy(found.filter(({ min, gaps }) => min !== null && gaps.length > 0), ({ gaps }) => tellGaps(gaps, span));
+        const missing = Map.groupBy(found.filter(({ min, gaps }) => min !== null && gaps.length > 0), ({ gaps }) => tellTimes(gaps, span));
         const holes = [...missing].map(([when, list]) => ` Pas de mesure${list.length < names.length ? ` ${OF[list[0].name]}` : ''} ${when}.`);
         return `${readNow(sensor).room} : ${values.join(' ; ')}.${holes.join('')}`;
     }));
     return [span.start, ...rooms].join(' ');
 }
 
+// Trop froid, trop chaud ou trop humide pendant ce moment ? Les points passés, jugés d'après le seuil d'aujourd'hui.
+async function tellPastCheck({ span: when, asked, measures: [name], sensors }) {
+    const span = readSpan(when);
+    const rooms = await Promise.all(sensors.map(async (sensor) => {
+        const { room } = readNow(sensor);
+        const { min, max, gaps } = await Capteur.findExtremes(sensor, name, span.from, span.to);
+        const worst = asked === 'cold' ? min : max;
+        if (worst === null) return { told: `${room} : aucune mesure ${OF[name]}.`, yes: null, isMeasured: false };
+        const extreme = `au plus ${asked === 'cold' ? 'bas' : 'haut'} ${tellValues([name], { [name]: worst.value })} (${tellClock(worst.at)})`;
+        const hole = gaps.length > 0 ? ` Pas de mesure ${tellTimes(gaps, span)}.` : '';
+        const verdict = Alerte.judge(asked, sensor, worst.value);
+        if (!verdict) return { told: `${room} : ${extreme}, aucun seuil réglé.${hole}`, yes: null, isMeasured: true };
+        const limit = `seuil : ${verdict.limit}`;
+        if (!verdict.isOver) return { told: `${room} : ${extreme}, ${limit}.${hole}`, yes: false, isMeasured: true, hasHole: gaps.length > 0 };
+        const times = await Capteur.findTimes(sensor, name, (value) => Alerte.judge(asked, sensor, value)?.isOver, span.from, span.to);
+        const total = times.reduce((sum, { from, to }) => sum + to - from, 0);
+        const count = times.length > 1 ? ` ${times.length} fois, ${tellMinutes(Math.round(total / 60_000))} en tout :` : '';
+        return { told: `${room} : ${verdict.label}${count} ${tellTimes(times, span)}, ${extreme}, ${limit}.${hole}`, yes: true, isMeasured: true };
+    }));
+    let start = '';
+    if (rooms.some(({ yes }) => yes)) start = 'Oui. ';
+    else if (rooms.every(({ isMeasured }) => !isMeasured)) start = 'Je ne sais pas. ';
+    // Jamais un « non » franc s'il manque des mesures : le plus froid y était peut-être.
+    else if (rooms.every(({ yes, isMeasured }) => yes === false || !isMeasured)) start = rooms.some(({ isMeasured, hasHole }) => !isMeasured || hasHole) ? "Pas d'après les mesures. " : 'Non. ';
+    return `${start}${[span.start, ...rooms.map(({ told }) => told)].join(' ')}`;
+}
+
 exports.tellClimate = function (question) {
-    if (question.span) return tellPast(question);
+    if (question.span) return question.asked === null ? tellPast(question) : tellPastCheck(question);
     if (question.most) return tellMost(question);
     const rooms = question.sensors.map((sensor) => tellOne(sensor, question));
     let start = '';

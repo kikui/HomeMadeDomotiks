@@ -206,6 +206,22 @@ exports.fillPast = async function (card, id, measure) {
     await Point.insertMany(points);
 };
 
+// Les moments, en ms, où une mesure est comme on le demande (isSo : valeur → vrai ou faux) entre deux instants : [{ from, to }]. Un point manquant seul ne coupe pas un moment, un vrai trou si.
+exports.findTimes = async function ({ card, id }, name, isSo, from, to) {
+    const times = [];
+    let isRunning = false;
+    for (const [at, point] of await readSince(card, id, from)) {
+        if (at >= to || typeof point[name] !== 'number') continue;
+        const last = times.at(-1);
+        const end = Math.min(at + SLOT_MS, to);
+        const isOn = isSo(point[name]);
+        if (isOn && isRunning && at - last.to < MIN_GAP_MS) last.to = end;
+        else if (isOn) times.push({ from: at, to: end });
+        isRunning = isOn;
+    }
+    return times;
+};
+
 exports.init = () => Point.init();
 exports.clear = async function () {
     await flushing;
