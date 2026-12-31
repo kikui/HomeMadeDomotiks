@@ -19,4 +19,4 @@ exports.load = () => Promise.all([Absence, Regle, Air, Porte, Horaire, Reveil, M
 
 // Absence.handBack après les horaires et avant les réveils : une lampe oubliée ne doit ni reprendre ce qu'une ambiance vient d'allumer, ni passer pour
 // « déjà allumée » et faire manquer un réveil. Oubli.run juste après Air.run, qui lui dit quelles prises tournent.
-exports.RUNS = [Porte.run, Horaire.run, Absence.handBack, Reveil.run, Minuterie.run, Pause.run, Alerte.run, Carte.run, Appareil.run, () => Air.run(Absence.isActive()), Oubli.run];
+exports.RUNS = [Porte.run, Horaire.run, Absence.handBack, Reveil.run, Minuterie.run, Pause.run, Regle.followPauses, Alerte.run, Carte.run, Appareil.run, () => Air.run(Absence.isActive()), Oubli.run];

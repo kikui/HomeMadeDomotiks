@@ -61,9 +61,9 @@ const refused = new Set();
 // « card/id » → réglage → { given, before } : ce qu'une règle a changé en allumant. Rendu une fois la lampe éteinte, sinon la
 // lumière douce de la nuit resterait celle du jour.
 const borrowed = new Map();
-// « card/id » d'une lampe de lit → 0 tant qu'une pause la retient, puis l'heure de la fin : la pièce compte comme vide à partir de
-// là. Sinon, tout s'éteindrait d'un coup sur des gens immobiles devant un film.
-const held = new Map();
+// pièce (Lumos.roomKey) → 0 tant que ses règles sont en pause, puis l'heure de la fin : elle compte comme vide à partir de là. Sinon, tout
+// s'éteindrait d'un coup sur des gens immobiles devant un film. Par pièce et pas par lampe : la carte d'une lampe peut se taire pendant toute la pause.
+const resumed = new Map();
 // « card/id » d'une lampe de lit → les règles changées ou retirées depuis par des réglages remis : s'il n'en reste aucune pour elle, elles
 // l'éteignent encore, une dernière fois. Sinon elle brillerait pour toujours.
 const owed = new Map();
@@ -125,7 +125,7 @@ const remembered = () => ({
     leaving: [...leaving],
     refused: [...refused],
     borrowed: [...borrowed],
-    held: [...held],
+    resumed: [...resumed],
     owed: [...owed],
     empty: [...rooms].filter(([, { isPresent }]) => !isPresent).map(([key, { presentAt }]) => [key, presentAt]),
 });
@@ -138,8 +138,8 @@ function recall(memory) {
     }
     borrowed.clear();
     for (const [key, settings] of memory?.borrowed ?? []) borrowed.set(key, settings);
-    held.clear();
-    for (const [key, endedAt] of memory?.held ?? []) held.set(key, endedAt);
+    resumed.clear();
+    for (const [room, endedAt] of memory?.resumed ?? []) resumed.set(room, endedAt);
     owed.clear();
     for (const [key, mine] of memory?.owed ?? []) owed.set(key, mine);
     rooms.clear();
@@ -241,6 +241,23 @@ const isPaused = (regle, lamps) => roomsOf(regle, lamps).some(Pause.isPaused);
 // Après un redémarrage, un capteur pas encore revenu ne dit pas sa pièce : c'est peut-être celle en pause, ne rien éteindre.
 const mayBePaused = (regle, lamps) =>
     isPaused(regle, lamps) || (Capteur.findRoom(regle.sensor) === undefined && Pause.findAll().length > 0);
+
+// Appelé aussi chaque seconde (horloge.js) : une pause peut commencer et finir sans qu'aucune carte ne parle, ou pendant une absence.
+exports.followPauses = function () {
+    const now = Date.now();
+    for (const { room } of Pause.findAll()) resumed.set(Lumos.roomKey(room), 0);
+    for (const [room, endedAt] of resumed) {
+        if (endedAt === 0 && !Pause.isPaused(room)) resumed.set(room, now);
+        // Plus aucune règle n'attend si longtemps.
+        else if (endedAt !== 0 && now - endedAt > MAX_OFF_MINUTES * MINUTE_MS) resumed.delete(room);
+    }
+};
+
+// La fin de la dernière pause d'une règle, ou 0. Un capteur pas entendu depuis le démarrage ne dit pas sa pièce : c'était peut-être celle en pause.
+function resumedAt(regle, lamps) {
+    const rooms = Capteur.findRoom(regle.sensor) === undefined ? [...resumed.keys()] : roomsOf(regle, lamps).map(Lumos.roomKey);
+    return Math.max(0, ...rooms.map((room) => resumed.get(room) ?? 0));
+}
 
 const knownLamps = () => new Map(Lumos.findAll().map((lamp) => [keyOf(lamp), lamp]));
 
@@ -369,20 +386,16 @@ function turnOff(lamps) {
         if ((!lamp.isActive && !lamp.wanted?.isActive) || !mine.some((regle) => regle.offAfterMinutes !== null)) {
             lit.delete(key);
             leaving.delete(key);
-            held.delete(key);
             owed.delete(key);
             continue;
         }
         // Une autre règle, hors de la pause, peut encore l'éteindre.
-        if (!mine.some((regle) => regle.offAfterMinutes !== null && !mayBePaused(regle, lamps))) {
-            held.set(key, 0);
-            continue;
-        }
-        if (held.get(key) === 0) held.set(key, Date.now());
-        const isOver = mine.every(({ sensor, offAfterMinutes }) => {
+        if (!mine.some((regle) => regle.offAfterMinutes !== null && !mayBePaused(regle, lamps))) continue;
+        const isOver = mine.every((regle) => {
+            const { sensor, offAfterMinutes } = regle;
             const room = rooms.get(keyOf(sensor));
             // Pas encore entendu : sa carte revient peut-être après celle de la lampe, et quelqu'un peut être entré entre-temps.
-            const leftAt = Math.max(room?.seenAt ? room.presentAt : startedAt, held.get(key) ?? 0);
+            const leftAt = Math.max(room?.seenAt ? room.presentAt : startedAt, resumedAt(regle, lamps));
             return !room?.isPresent && Date.now() >= leftAt + (offAfterMinutes ?? 0) * MINUTE_MS;
         });
         if (!isOver || !isOn(lamp)) continue;
@@ -398,6 +411,7 @@ function turnOff(lamps) {
 // À chaque échange avec une carte, donc environ chaque seconde. arrivals : rendu par notice().
 exports.run = function (arrivals) {
     const lamps = knownLamps();
+    exports.followPauses();
     noticeRefusals(lamps);
     turnOff(lamps);
     giveBack(lamps);
@@ -408,7 +422,7 @@ exports.run = function (arrivals) {
 // Pendant une absence, plus aucune lampe n'appartient aux règles ; au retour, elles rallument tout. Les réglages (borrowed)
 // seront rendus au retour.
 exports.leave = () => {
-    for (const known of [lit, leaving, shining, refused, held, owed]) known.clear();
+    for (const known of [lit, leaving, shining, refused, owed]) known.clear();
     exports.flush();
 };
 

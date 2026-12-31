@@ -136,7 +136,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   redémarrée avec l'API revient éteinte sans que personne y ait touché. Un capteur relu (`seenAt: 0`) ne vaut ni arrivée ni pièce vide avant d'avoir été entendu.
   - Pause d'une pièce : `src/models/pause.model.js` ne tient que les pauses (en base, une par pièce, `load`, effacées par un index TTL) ; `regle.model.js` décide de l'effet (`isPaused` : la pièce du
     capteur ou celle de la lampe). Elle finit à l'heure par simple comparaison ; `Pause.run()`, appelé chaque seconde par `server.js`, ne fait que l'écrire au journal.
-    `held` (retenu en base) : les lampes qu'une pause empêche d'éteindre, puis l'heure de sa fin, d'où repart le compte de la pièce vide.
+    `resumed` (retenu en base) : par pièce, l'heure de la fin de sa pause, d'où repart le compte de la pièce vide. Par pièce et pas par lampe : la carte d'une lampe peut se taire toute la pause.
+    `followPauses` le tient, à chaque échange et chaque seconde. `mayBePaused` (capteur pas encore réentendu) fait attendre, sans jamais relancer le compte.
     `Regle.leave()` est autre chose : le départ en mode absence, à chaque échange.
   Toute heure affichée ou comparée passe par `helpers/clock.js` (`TIME_ZONE`), jamais par `getHours()`.
 - Soleil : `src/helpers/soleil.js`, calculé d'après `POSITION` (`config.js` ; `null` : pas réglée, mal écrite : l'API ne démarre pas). Un moment

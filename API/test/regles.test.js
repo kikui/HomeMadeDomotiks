@@ -1289,6 +1289,69 @@ test('pause après un redémarrage : la carte de la lampe revient avant celle du
     assert.deepEqual(allumees(garage), ['mur']);
 });
 
+test('pause d’une autre pièce, API redémarrée : le compte de la pièce vide ne repart pas de zéro', async () => {
+    const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [], lamps: [{ id: 'mur', name: 'Mur', room: 'Entrée', isActive: false }] });
+    const echanger = async () => { for (let i = 0; i < 3; i++) await garage.sync(); };
+    await garage.sync();
+    await creer({ lamp: { card: 'garage', id: 'mur' } });
+    await creer({ ...CHAMBRE, lamp: { card: 'demo', id: 'chevet' } });
+    await pauser(120, 'Chambre');
+    await occuper('salon', true);
+    await echanger();
+    assert.deepEqual(allumees(garage), ['mur']);
+    await occuper('salon', false);
+    await passer(3 * MINUTE);
+    Capteur.clear();
+    await redemarrer();
+    // La carte de la lampe revient avant celle du capteur : la pièce en pause pourrait être la sienne.
+    await echanger();
+    assert.deepEqual(allumees(garage), ['mur']);
+    await passer(2 * MINUTE);
+    await echanger();
+    assert.deepEqual(allumees(garage), [], 'cinq minutes en tout, pas cinq de plus');
+});
+
+test('pause finie pendant que la carte de la lampe se taisait : le compte part quand même de sa fin, redémarrage compris', async () => {
+    for (const estRedemarree of [false, true]) {
+        await Regle.clear();
+        presence.salon = false;
+        const garage = new SimulatedCard({ url, key: KEY, id: 'garage', sensors: [], lamps: [{ id: 'mur', name: 'Mur', room: 'Entrée', isActive: false }] });
+        const echanger = async () => { for (let i = 0; i < 3; i++) await garage.sync(); };
+        await garage.sync();
+        await passer();
+        await creer({ lamp: { card: 'garage', id: 'mur' } });
+        await occuper('salon', true);
+        await echanger();
+        assert.deepEqual(allumees(garage), ['mur']);
+        await occuper('salon', false);
+        // La carte de la lampe se tait avant la pause, jusqu'après sa fin.
+        await pauser(30);
+        for (let i = 0; i < 32; i++) await passer(MINUTE);
+        if (estRedemarree) await redemarrer();
+        await passer();
+        await echanger();
+        assert.deepEqual(allumees(garage), ['mur'], 'finie depuis deux minutes seulement');
+        await passer(3 * MINUTE);
+        await echanger();
+        assert.deepEqual(allumees(garage), []);
+    }
+});
+
+test('pause commencée et finie sans qu’aucune carte ne parle : elle compte aussi', async () => {
+    await creer();
+    await occuper('salon', true);
+    await occuper('salon', false);
+    await pauser(10);
+    Regle.followPauses();
+    mock.timers.tick(10 * MINUTE);
+    Regle.followPauses();
+    mock.timers.tick(2 * MINUTE);
+    await passer();
+    assert.deepEqual(allumees(), ['plafond']);
+    await passer(3 * MINUTE);
+    assert.deepEqual(allumees(), []);
+});
+
 test('pause pendant une absence : l’heure tourne, le départ éteint quand même', async () => {
     await creer();
     await occuper('salon', true);
