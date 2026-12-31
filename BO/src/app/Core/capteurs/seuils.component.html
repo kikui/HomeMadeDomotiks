@@ -6,17 +6,17 @@
                 <div class="field">
                     <label>
                         <input #on type="checkbox" [checked]="draft()[field.name].isOn" (change)="change(field.name, { isOn: on.checked })">
-                        {{ field.label }} : {{ field.isMin ? 'moins de' : 'plus de' }}
+                        {{ field.label }} : {{ field.bound }}
                     </label>
                     <span class="number">
-                        <input #value type="number" inputmode="decimal" [attr.aria-label]="field.label + ' : ' + (field.isMin ? 'moins de' : 'plus de') + ' (' + field.unit + ')'" [min]="field.min" [max]="field.max"
+                        <input #value type="number" inputmode="decimal" [attr.aria-label]="field.label + ' : ' + field.bound + ' (' + field.unit + ')'" [min]="field.min" [max]="field.max"
                             [step]="field.step" [value]="draft()[field.name].value" [disabled]="!draft()[field.name].isOn"
                             (input)="change(field.name, { value: value.value })">
                         {{ field.unit }}
                     </span>
                 </div>
             }
-            <p class="hint">Prévient quand cela dure depuis 30 minutes. Un capteur muet depuis 10 minutes prévient toujours.</p>
+            <p class="hint">Prévient quand cela dure depuis 30 minutes ; pour une fenêtre peut-être ouverte, 10 minutes après la chute, si la pièce est à moins de 22 °C. Un capteur muet depuis 10 minutes prévient toujours.</p>
             @if (isCrossed()) {
                 <p class="error" role="alert">« Trop froid » doit être plus bas que « trop chaud ».</p>
             }

@@ -42,6 +42,34 @@ test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, et 
     await expect(page.getByRole('banner').getByRole('link', { name: 'Capteurs', exact: true })).toBeVisible();
 });
 
+// La chute se voit sur trente secondes, et prévient dix secondes après.
+test('une pièce qui se refroidit d’un coup prévient, et à la voix, jusqu’à ce que la température remonte', async ({ page, maison }) => {
+    test.setTimeout(120_000);
+    await login(page, 'membre@exemple.test');
+    await learnVoice(page);
+    await maison.hears('Est-ce qu’une fenêtre est ouverte ?');
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Je ne vois pas les fenêtres, mais aucune pièce ne s'est refroidie d'un coup\./)).toBeVisible();
+    await open(page, 'Capteurs');
+    await maison.feels('salon', { temperature: 20.5 });
+    await page.waitForTimeout(4000);
+    await maison.feels('salon', { temperature: 16.8 });
+    const alertes = page.getByRole('list', { name: 'Alertes' });
+    await expect(alertes).toContainText(/Salon : fenêtre peut-être ouverte \(de 20,5\s°C à 16,8\s°C\), depuis/, { timeout: 60_000 });
+    await expect(page.getByRole('button', { name: /^Salon/ })).toContainText('fenêtre peut-être ouverte');
+    await expect(page.getByRole('banner').getByRole('link', { name: /Capteurs 1 alerte/ })).toBeVisible();
+    await speak(page, 'Parler');
+    await expect(page.getByText(/Peut-être : 1 alerte\. Salon : fenêtre peut-être ouverte depuis \d+ h[^(]* \(de 20,5\s°C à 16,8\s°C\)\.$/)).toBeVisible();
+    await page.getByText(/^Prévenir/).click();
+    await expect(page.getByRole('spinbutton', { name: /^Fenêtre ouverte/ })).toHaveValue('3');
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('fenetre.png'), fullPage: true });
+
+    await maison.feels('salon', { temperature: 18 });
+    await expect(alertes).toHaveCount(0, { timeout: 30_000 });
+    expect((await maison.read('journal')).events.map(({ text }) => text)).toEqual(['Salon : la température remonte', 'Salon : fenêtre peut-être ouverte']);
+});
+
 // Dix secondes de silence au lieu de dix minutes.
 test('une carte débranchée prévient sur toutes les pages, avec ses lampes, jusqu’à son retour', async ({ page, maison }) => {
     test.setTimeout(120_000);

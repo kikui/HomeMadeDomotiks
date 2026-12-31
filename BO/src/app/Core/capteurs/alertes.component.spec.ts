@@ -37,7 +37,7 @@ const PASSAGE: AlertePassage = {
     card: 'demo', id: 'salon', room: 'Salon', kind: 'presence', label: "quelqu'un est là", detail: null, since: new Date(Date.now() - 3 * 60_000).toISOString(), until: null, canForget: false
 };
 const SEUILS: Seuils[] = [
-    { card: 'demo', id: 'salon', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxTemperature: null, maxHumidity: 65 }
+    { card: 'demo', id: 'salon', minTemperature: 15, maxTemperature: 28, maxHumidity: 70, maxDrop: null }, { card: 'demo', id: 'cave', minTemperature: null, maxTemperature: null, maxHumidity: 65, maxDrop: null }
 ];
 
 // Les alertes dans l'application, avec le vrai service ; l'API et l'horloge sont simulées.
@@ -170,12 +170,12 @@ describe('Alertes', () => {
         await wait(10_000);
         await answer();
         await answerPage(SALON, CAVE);
-        expect(inputs('number').map(({ value, disabled }) => [value, disabled])).toEqual([['15', true], ['28', false], ['65', false]]);
+        expect(inputs('number').map(({ value, disabled }) => [value, disabled])).toEqual([['15', true], ['28', false], ['65', false], ['3', true]]);
 
         button('Enregistrer').click();
         const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/salon` });
-        expect(request.request.body).toEqual({ minTemperature: null, maxTemperature: 28, maxHumidity: 65 });
-        const saved = { card: 'demo', id: 'salon', minTemperature: null, maxTemperature: 28, maxHumidity: 65 };
+        expect(request.request.body).toEqual({ minTemperature: null, maxTemperature: 28, maxHumidity: 65, maxDrop: null });
+        const saved = { card: 'demo', id: 'salon', minTemperature: null, maxTemperature: 28, maxHumidity: 65, maxDrop: null };
         request.flush(saved);
         await wait(1);
         await answer([], [saved, SEUILS[1]]);
@@ -192,7 +192,7 @@ describe('Alertes', () => {
         await wait(1);
         await answerPage(SALON, CAVE);
         expect(text('app-seuils summary')).toEqual(['Prévenir seulement si le capteur est muet']);
-        expect(inputs('number').map(({ value }) => value), 'rien de ce qui était écrit pour le salon').toEqual(['15', '28']);
+        expect(inputs('number').map(({ value }) => value), 'rien de ce qui était écrit pour le salon').toEqual(['15', '28', '3']);
         await write(inputs('checkbox')[0], true);
         for (const wrong of ['', '36', '-11']) {
             await write(inputs('number')[0], wrong);
@@ -201,7 +201,7 @@ describe('Alertes', () => {
         await write(inputs('number')[0], '8.5');
         button('Enregistrer').click();
         const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/cave` });
-        expect(request.request.body).toEqual({ minTemperature: 8.5, maxTemperature: null, maxHumidity: 65 });
+        expect(request.request.body).toEqual({ minTemperature: 8.5, maxTemperature: null, maxHumidity: 65, maxDrop: null });
         request.flush({ message: 'Seuil refusé' }, { status: 400, statusText: 'Bad Request' });
         await wait(1);
         expect(text('app-seuils [role=alert]')).toEqual(['Seuil refusé']);
@@ -234,11 +234,33 @@ describe('Alertes', () => {
         // Des seuils changés, lus au tour suivant : les courbes suivent sans relire l'historique. Trop loin, un seuil se dit sans aplatir la courbe.
         await wait(10_000);
         for (const request of api.match('api/v1/capteurs').filter(({ cancelled }) => !cancelled)) request.flush({ capteurs: [SALON, CAVE] });
-        await answer([], [{ ...SEUILS[0], minTemperature: -5, maxTemperature: 19, maxHumidity: null }]);
+        await answer([], [{ ...SEUILS[0], minTemperature: -5, maxTemperature: 19, maxHumidity: null, maxDrop: null }]);
         expect(text('app-courbe .limit')).toEqual(['Trop chaud']);
         expect(text('app-courbe ul[aria-label^=Seuils] li')[0]).toBe('Trop froid (moins de -5,0 °C, hors de la courbe) : jamais');
         expect(text('app-courbe ul[aria-label^=Seuils] li')[1]).toMatch(/^Trop chaud \(plus de 19,0 °C\) : 1 fois, 20 min, en ce moment, depuis/);
         expect(text('app-courbe ul[aria-label^=Seuils] li').length).toBe(2);
+    });
+
+    it('une fenêtre peut-être ouverte : se dit, se marque sur la pièce, et la chute se règle', async () => {
+        await open('/capteurs');
+        const seuils = { ...SEUILS[0], maxDrop: 3 };
+        await answer([{ ...HUMIDE, kind: 'drop', label: 'fenêtre peut-être ouverte', detail: 'de 20,5 °C à 16,8 °C' }], [seuils, SEUILS[1]]);
+        await answerPage(SALON, CAVE);
+        expect(text('nav a[href$=capteurs] .badge')).toEqual(['1 alerte']);
+        expect(text('app-alertes li p')).toEqual(['Salon : fenêtre peut-être ouverte (de 20,5 °C à 16,8 °C), depuis 45 min.']);
+        expect(text('.room .warning')).toEqual(['fenêtre peut-être ouverte']);
+        expect(text('app-seuils summary')).toEqual(['Prévenir moins de 15,0 °C, plus de 28,0 °C, plus de 70 %, chute de 3,0 °C en 30 min']);
+        for (const wrong of ['0.5', '10.5', '']) {
+            await write(inputs('number')[3], wrong);
+            expect(button('Enregistrer').disabled).toBe(true);
+        }
+        await write(inputs('number')[3], '4.5');
+        button('Enregistrer').click();
+        const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/salon` });
+        expect(request.request.body).toEqual({ minTemperature: 15, maxTemperature: 28, maxHumidity: 70, maxDrop: 4.5 });
+        request.flush({ card: 'demo', id: 'salon', ...request.request.body as object });
+        await wait(1);
+        await answer();
     });
 
     it('trop chaud : se dit, se marque sur la pièce et se règle, jamais plus bas que trop froid', async () => {
@@ -257,7 +279,7 @@ describe('Alertes', () => {
         await write(inputs('number')[1], '32.5');
         button('Enregistrer').click();
         const request = api.expectOne({ method: 'PUT', url: `${URL}/demo/salon` });
-        expect(request.request.body).toEqual({ minTemperature: 15, maxTemperature: 32.5, maxHumidity: 70 });
+        expect(request.request.body).toEqual({ minTemperature: 15, maxTemperature: 32.5, maxHumidity: 70, maxDrop: null });
         request.flush({ card: 'demo', id: 'salon', ...request.request.body as object });
         await wait(1);
         await answer();

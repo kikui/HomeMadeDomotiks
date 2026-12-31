@@ -13,6 +13,9 @@ export const LIMITS = [
 
 export type Limit = (typeof LIMITS)[number];
 
+// À part : de combien la température chute, et pas où elle est. Aucune ligne à tracer sur une courbe.
+export const DROP = { name: 'maxDrop', measure: 'temperature', label: 'Fenêtre ouverte', unit: '°C', min: 1, max: 10, step: 0.5, value: 3 } as const;
+
 // Juste au seuil, rien n'est dépassé, comme pour l'API.
 export const isOver = ({ isMin }: Limit, value: number, threshold: number) => isMin ? value < threshold : value > threshold;
 

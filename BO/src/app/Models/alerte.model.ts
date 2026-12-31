@@ -6,8 +6,8 @@ export interface AlerteCapteur {
     card: string;
     id: string;
     room: string;
-    kind: 'silent' | 'cold' | 'hot' | 'humid';
-    // « trop humide »
+    kind: 'silent' | 'drop' | 'cold' | 'hot' | 'humid';
+    // « trop humide », « fenêtre peut-être ouverte »
     label: string;
     // « 78 %, 70 % au plus », ou null.
     detail: string | null;
@@ -88,6 +88,8 @@ export interface Seuils {
     maxTemperature: number | null;
     // En %.
     maxHumidity: number | null;
+    // En °C perdus en 30 minutes, comme fenêtre restée ouverte.
+    maxDrop: number | null;
 }
 
 // Au bout de combien d'heures une prise allumée par quelqu'un est oubliée ; null : ne pas prévenir.
