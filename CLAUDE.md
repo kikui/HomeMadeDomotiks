@@ -27,7 +27,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 ## API
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
   mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les prises `ventilateur` et `deshumidificateur`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures, deux ambiances, une règle salon → plafond, une règle salle de bain trop humide → déshumidificateur, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, des minuteries et des pauses, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
-- Tester : `npm test` (`node:test`, environ 30 s, dont 20 pour `semaine.test.js` ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
+- Tester : `npm test` (`node:test`, 1 à 2 min, le temps de `semaine.test.js` ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - Semaine en accéléré : `npm run semaine -- [nombre] [graine]` (environ une minute par semaine). À lancer après tout changement des règles, horaires, réveils, minuteries ou de l'absence.
   `test/maison-simulee.js` tire au sort une vie et des pannes, et son arbitre relève ce qui contredit les promesses du README, d'après les lampes et le journal seulement. Chaque
   redémarrage y recharge tous les modules de `src/` : ce qui n'est pas en base est vraiment perdu. Une chose de plus que la maison fait seule : lui donner une raison dans
@@ -41,6 +41,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Les réglages remis d'un fichier (`remises`) : `remettre` suit chaque `create`, `replace` et `remove` à l'instant où il se fait (`SUIVRE`), et la maison vit une seconde au milieu (`apres`). `REGLES`, `HORAIRES`, `REVEILS`,
   `AMBIANCES` et `airs` sont donc ce qui est réglé en ce moment, par identifiant. `autreFichier` tire un fichier différent ; `viser` retire la règle ou le réveil qui vient d'allumer une lampe. Une sorte de réglage de plus : une ligne dans `SUIVRE`.
   Quelqu'un pendant une absence : `passant` (à part de `habitant`), tiré à chaque départ par `prevoirPassants` ; `ecouterPassages`, `lignePassage` et `surveillerPassages` jugent, `ignores` suit les pièces pas écoutées, fichier remis compris.
+  Les passages pendant une absence ont leur propre vie d'un jour (`semaine-passages.test.js`) ; `semaine.test.js` se joue sans eux (`avecPassants: false`), sinon sa graine ne montre plus tout ce qu'elle doit montrer. Un nouvel ajout : son tirage à part, sans jamais
+  tirer dans celui d'un autre (`remises`, `soirees`…). `ecouterPassages`, `lignePassage` et `surveillerPassages` jugent, `prevoirPassants` fait passer.
   Le changement d'heure en deux jours : `LUNDI=2030-10-26 npm run semaine -- 1 40 2` (été : `2030-03-30`).
 - `src/horloge.js` : ce qui se relit au démarrage (`load`) et ce qui tourne chaque seconde (`RUNS`), partagé par `server.js` et la semaine simulée. Un nouveau modèle à charger ou à faire tourner s'ajoute là.
 - `server.js` : connexion à MongoDB puis écoute ; `src/app.js` : l'application Express seule, celle que les tests utilisent.

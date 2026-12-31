@@ -23,7 +23,8 @@ after(async () => {
 });
 
 test('deux jours de vie en accéléré, réglages remis au milieu : règles, prises, horaires, réveils, minuteries et absence ne se contredisent jamais, tout arrive comme annoncé, et les alertes sont justes', async () => {
-    const { contradictions, vecu } = await vivre({ graine: 26, lundi: '2030-10-26', jours: 2 });
+    // Les passants ont leur propre vie, dans semaine-passages.test.js.
+    const { contradictions, vecu } = await vivre({ graine: 26, lundi: '2030-10-26', jours: 2, avecPassants: false });
     assert.deepEqual(contradictions.map(({ quand, promesse, detail }) => `${quand} ${promesse} : ${detail}`), []);
     // Sans quoi il ne prouverait rien.
     for (const quoi of ['redémarrage', 'carte débranchée', 'coupure de courant', 'horaire lancé', 'réveil jugé', 'réveil dicté', 'départ', 'retour', 'minuterie', 'pause',

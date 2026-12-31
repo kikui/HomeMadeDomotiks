@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'marche', 'minuterie', 'oubli', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
+const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'marche', 'minuterie', 'oubli', 'passage', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -32,6 +32,11 @@ const LECTURE = 30 * S + MARGE;
 const OUBLI = 12 * H;
 // Ce qui peut leur arriver, et l'attente avant de prévenir.
 const SOUCIS = { 'ne répond plus': { attente: 10 * MIN, fin: 'répond à nouveau' }, bloqué: { attente: 2 * MIN, fin: 'débloqué' } };
+
+// Une absence : le temps de sortir, celui de rentrer et de le dire, et une pièce restée vide assez longtemps pour que la fois d'après soit une autre visite.
+const SORTIR = 5 * MIN;
+const RENTRER = 5 * MIN;
+const ENTRE_VISITES = 30 * MIN;
 
 const TOUS = [1, 2, 3, 4, 5, 6, 7];
 const LAMPES = {
@@ -108,7 +113,8 @@ function hasard(graine) {
 }
 
 // lundi : « AAAA-MM-JJ ». Rend { contradictions, vecu } : ce qui cloche, et combien de fois chaque chose est arrivée.
-exports.vivre = async function ({ graine, lundi, jours = 7 }) {
+// avecPassants : quelqu'un d'autre, ou un animal, passe pendant les absences. Sans, une graine rejoue la vie d'avant eux.
+exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true }) {
     const de = hasard(graine);
     // Des délais et des heures différents d'une graine à l'autre.
     const soirees = hasard(graine + 86028121);
@@ -141,7 +147,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const clesPrises = Object.entries(PRISES).flatMap(([card, l]) => l.map(({ id }) => `${card}/${id}`));
     const vraiePrise = (cle) => cartes[lampe(cle).card].plugs.find(({ id }) => id === lampe(cle).id);
     const habitant = { piece: 'salon', oubli: null };
-    const present = (capteur) => habitant.piece === capteur && habitant.oubli !== capteur;
+    // Quelqu'un d'autre, ou un animal, pendant une absence.
+    const passant = { piece: null };
+    const present = (capteur) => (habitant.piece === capteur && habitant.oubli !== capteur) || passant.piece === capteur;
     // Le temps qu'il fait dans chaque pièce, et les sondes qui ne se lisent plus.
     const climat = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { temperature: 20, humidity: 50, cassees: new Set() }]));
     const mesurer = (id, nom) => (climat[id].cassees.has(nom) ? null : climat[id][nom]);
@@ -162,6 +170,12 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     // Rien n'a manqué à ceux-là depuis cet instant.
     const calme = (depuis, ...qui) => !pannes.some((p) => qui.includes(p.qui) && p.fin > depuis);
     const absence = { active: false, depuis: 0, finie: 0, robots: 0 };
+    // Ce que l'API a pu entendre pendant l'absence, capteur par capteur. vide : sa pièce a été vue vide depuis le départ ; visite : { debut, dernier, dite, vue } ou null.
+    // aDire : les visites dont la ligne peut encore venir, celle en cours comprise ; ignores : les capteurs qu'on n'écoute pas.
+    const passages = Object.fromEntries(Object.keys(CARTE_DE).map((id) => [id, { vide: false, visite: null, aDire: [] }]));
+    let ignores = new Set();
+    // Un tirage à part.
+    const passants = hasard(graine + 141650939);
     const suivi = Object.fromEntries(cles.map((cle) => [cle, {
         // Qui a pu l'allumer.
         // su : l'état que l'API a entendu en dernier, null si elle a redémarré depuis.
@@ -545,6 +559,56 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         }
     }
 
+    // ---- Quelqu'un pendant une absence
+    function ecouterPassages(card) {
+        if (!absence.active) return;
+        for (const id of CAPTEURS[card]) {
+            const p = passages[id];
+            if (!present(id)) { p.vide = true; continue; }
+            if (t - absence.depuis < SORTIR) { p.vide = false; continue; }
+            if (!p.vide) continue;
+            if (ignores.has(id)) { compter('passage d’un animal, pas écouté'); continue; }
+            if (p.visite && t - p.visite.dernier < ENTRE_VISITES) { p.visite.dernier = t; continue; }
+            if (p.visite) compter('autre visite dans la même pièce');
+            p.visite = { debut: t, dernier: t, dite: false, vue: false };
+            p.aDire.push(p.visite);
+            compter('passage pendant une absence');
+        }
+    }
+    function lignePassage(text, problem, at) {
+        const id = text.startsWith('Quelqu\'un vu : ') && text.slice('Quelqu\'un vu : '.length);
+        if (!id) return;
+        const visite = passages[id].aDire.find(({ debut }) => debut === at?.getTime());
+        if (!visite) return contredit('le journal ne parle que de vrais passages, à leur heure', `${text}, ${at && heure(at.getTime())}`);
+        compter('passage au journal');
+        if (visite.debut < apiDepuis) compter('passage au journal malgré un redémarrage');
+        if (visite.dite) contredit('un passage est noté une seule fois', text);
+        if ((visite.fin ?? t) - visite.debut < RENTRER) contredit('qui rentre a le temps de le dire', text);
+        if (!problem) contredit('un passage est noté comme un problème', text);
+        visite.dite = true;
+    }
+    function surveillerPassages() {
+        const liste = new Map(api.Passage.findAll().map((un) => [un.id, un]));
+        for (const [id, p] of Object.entries(passages)) {
+            const [{ visite }, lue] = [p, liste.get(id)];
+            if (Boolean(lue) !== Boolean(visite && !visite.vue)) contredit('la page montre ceux qui sont passés, et eux seuls', id);
+            // Un redémarrage peut faire perdre une minute sur la fin d'une visite, pas sur son début.
+            else if (lue && Date.parse(lue.since) !== visite.debut) contredit('la page dit quand quelqu’un est passé', id);
+            else if (lue?.until && Math.abs(Date.parse(lue.until) - visite.dernier) > MIN + MARGE) contredit('la page dit quand quelqu’un est passé', `${id}, la dernière fois`);
+            else if (lue?.until && calme(t - MARGE, 'api', CARTE_DE[id]) && present(id) && entendu[id].present && t - visite.dernier < 4 * S) contredit('la page dit si quelqu’un est là', id);
+            for (const une of p.aDire) if (!une.dite && (une.fin ?? t) - une.debut >= RENTRER + MARGE && t - apiDepuis > MARGE) contredit('un passage finit au journal', id);
+            p.aDire = p.aDire.filter((une) => !une.dite && !une.fin);
+        }
+    }
+    // Rentré, ou reparti : chaque visite de cette absence est jugée une dernière fois.
+    function finirPassages() {
+        for (const p of Object.values(passages)) {
+            for (const une of p.aDire) une.fin = t;
+            if (p.aDire.some(({ debut }) => t - debut < RENTRER)) compter('rentré, et rien au journal');
+            Object.assign(p, { vide: false, visite: null });
+        }
+    }
+
     // ---- Les prises et leurs règles, d'après ce que l'API a pu entendre
     // peut : la règle demande peut-être sa prise ; sur : elle la demande à coup sûr. Entre les deux, un trou ou un redémarrage a pu décaler le compte.
     // haut, bas : depuis quand la mesure dit « trop », ou « plus trop », au plus tôt et au plus tard.
@@ -786,12 +850,13 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
 
     // Une ligne du journal de la maison.
-    function ligne({ text, how, problem }) {
+    function ligne({ text, how, problem, at }) {
         dire(`journal : ${text} | ${how}${problem ? ` | ${problem}` : ''}`);
         ligneAlerte(text);
         ligneAppareil(text);
         lignePrise(text, how);
         ligneOubli(text);
+        lignePassage(text, problem, at);
         if (how?.startsWith('Horaire : ')) {
             const e = echeances.find(({ horaire, at }) => horaire && `Horaire : ${api.Soleil.textOf(horaire.time)}` === how && t >= at && t <= at + RETARD + MIN);
             if (text.includes('rattrapée')) {
@@ -969,6 +1034,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         surveillerMinuteries();
         surveillerMinuteriesPrises();
         surveillerAlertes();
+        surveillerPassages();
         surveillerPrises();
         if (t < agiteJusqua || Math.floor(t / MIN) !== minuteLue) lireAnnonce();
     }
@@ -1038,7 +1104,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     function surveillerMinuteriesPrises() {
         for (const m of minuteriesPrises) {
             // Sans l'API non plus, elle ne tourne pas au-delà : la carte connaît l'heure depuis qu'elle a allumé la prise.
-            if (m.lance && !m.flou && !m.finieA && vraiePrise(m.cle).isActive && t > m.at + 10 * S + 2 * SUITE && t < m.at + H) contredit('une prise allumée pour un temps s’arrête à l’heure, même sans l’API', m.cle);
+            // Rallumée depuis, l'API arrêtée : c'est quelqu'un.
+            if (m.lance && !m.flou && !m.finieA && vraiePrise(m.cle).isActive && suiviPrises[m.cle].change < m.at && t > m.at + 10 * S + 2 * SUITE && t < m.at + H) contredit('une prise allumée pour un temps s’arrête à l’heure, même sans l’API', m.cle);
             if (!m.vivante) continue;
             if (t > m.at + RETARD + MIN) { m.vivante = false; continue; }
             // L'ordre d'allumer est peut-être encore en route.
@@ -1080,7 +1147,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length + minuteriesPrises.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Marche.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length + minuteriesPrises.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Passage.flush(), api.Marche.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
@@ -1103,6 +1170,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             ecouter(this.id);
             ecouterClimat(message);
             ecouterAir(message);
+            ecouterPassages(this.id);
             for (const { id, isActive } of message.lamps) {
                 const vu = suivi[`${this.id}/${id}`];
                 vu.su = { isActive };
@@ -1314,6 +1382,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (i >= 0) echeances.splice(i, 1);
         if (!isSkipped) echeances.push(e);
         sautes[isSkipped ? 'add' : 'delete'](e);
+        (sautesDe[e.horaire.id] ??= new Set())[isSkipped ? 'add' : 'delete'](e.jour);
     });
     // « Réveille-moi demain à… », « pas de réveil demain » : ce qui était prévu ce jour-là ne l'est plus. time null : aucun réveil.
     const dicterReveil = (jour, cle, time) => {
@@ -1382,6 +1451,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     // Ce que l'horloge lui promet à partir d'ici, sans ce qui a déjà eu lieu.
     const resteAVivre = (at) => at <= fin - 15 * MIN;
+    // Les jours sautés de chaque horaire, même un jour qu'un fichier vient de lui retirer : rendu par un autre, il est encore sauté.
+    const sautesDe = {};
     function changerHoraire(id, neuf) {
         const ancien = retirer(HORAIRES, id);
         const horaire = neuf && { ...neuf, id, ambiance: neuf.ambiance && Object.keys(idDe).find((nom) => idDe[nom] === neuf.ambiance) };
@@ -1391,7 +1462,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         // À la même heure, en retard ou à l'instant : il part encore.
         const enAttente = miens.filter((e) => e.lancements === 0 && !sautes.has(e) && e.at <= t && t <= e.at + RETARD && !(e.at <= absence.finie)
             && horaire?.isEnabled && horaire.time === ancien.time && horaire.days.includes(Clock.weekday(e.jour)));
-        const joursSautes = new Set(miens.filter((e) => sautes.has(e)).map(({ jour }) => jour));
+        const joursSautes = sautesDe[id] ?? new Set();
         for (const e of miens) {
             if (lances.includes(e)) { if (!horaire?.isEnabled) e.estAbandonne = true; continue; }
             if (enAttente.includes(e)) { e.horaire = horaire; compter('horaire en retard gardé'); continue; }
@@ -1463,6 +1534,12 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     }
     const SUIVRE = { Regle: changerRegle, Air: changerPrise, Ambiance: changerAmbiance, Horaire: changerHoraire, Reveil: changerReveil };
 
+    // Une pièce qu'on n'écoute plus : ce qui s'y passait ne se dira pas.
+    function ignorer(liste) {
+        ignores = new Set(liste.map(({ id }) => id));
+        for (const id of ignores) Object.assign(passages[id], { visite: null, aDire: passages[id].aDire.filter(({ fin }) => fin) });
+    }
+
     // Un fichier d'un autre jour : celui du début, avec des choses en moins et d'autres réglées autrement.
     function autreFichier(tirer) {
         const f = structuredClone(fichierDeBase);
@@ -1480,6 +1557,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             ...r, ...(tirer.chance(0.4) && { time: r.time === '00:10' ? '00:05' : tirer.parmi(['06', '07', '08']) + r.time.slice(2, 4) + (r.days.includes(1) ? '5' : '3') }),
             ...(tirer.chance(0.3) && { brightness: tirer.parmi([60, 77, 90]) }), ...(tirer.chance(0.2) && { minutes: tirer.parmi([5, 20, 60]) }),
         }));
+        // Un tirage à part.
+        f.passages = { ignored: Object.entries(CARTE_DE).filter(() => passants.chance(0.3)).map(([id, card]) => ({ card, id })).sort((x, y) => (nomDe(x) < nomDe(y) ? -1 : 1)) };
         f.porte = { lockAfterMinutes: tirer.parmi([null, 2, 15]) };
         return f;
     }
@@ -1509,6 +1588,13 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 };
             }
         }
+        const remplacer = api.Passage.replace;
+        vrais.push(() => { api.Passage.replace = remplacer; });
+        api.Passage.replace = async (reglages) => {
+            const rendu = await remplacer(reglages);
+            ignorer(rendu.ignored);
+            return rendu;
+        };
         try {
             await api.Reglages.restore(structuredClone(fichier), { how: 'Au doigt' });
         } finally {
@@ -1531,9 +1617,42 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             suivi[cle].estRendue = false;
             if (suivi[cle].aRendre) compter(enPanne(lampe(cle).card) ? 'lampe simulée au retour, carte muette' : 'lampe simulée au retour');
         }
+        finirPassages();
+        if (isActive) prevoirPassants();
         Object.assign(absence, isActive ? { active: true, depuis: t, robots: 0 } : { active: false, finie: t });
         await demander(() => api.Absence.set({ isActive, simulates: true, cleans: true }));
         return undefined;
+    }
+    // Pendant l'absence qui commence : un cambrioleur, un animal, quelqu'un qui arrose, dès les premières minutes ou des heures après ; il change de pièce, revient, et
+    // l'API ou la carte s'arrête parfois à ce moment.
+    function prevoirPassants() {
+        if (!avecPassants) return;
+        const depuis = t;
+        const siAbsent = (at, faire) => prevoir(at, () => { if (absence.active && absence.depuis === depuis) return faire(); });
+        // La première absence, à coup sûr : l'API s'arrête juste après un passage, pas encore au journal, puis quelqu'un revient dans la même pièce bien plus tard.
+        const ecoutees = Object.keys(CARTE_DE).filter((id) => !ignores.has(id));
+        const pieceDite = vecu.départ === 1 && ecoutees.length > 0 ? passants.parmi(ecoutees) : null;
+        for (const [k, debut] of [passants.entre(0.5, 9), passants.entre(6, 50), passants.entre(40, 300), passants.entre(300, 2000)].entries()) {
+            const pieceSure = k === 1 ? pieceDite : null;
+            let at = depuis + (pieceSure ? Math.max(debut, 15) : debut) * MIN;
+            for (let i = 0; i < 2; i++) {
+                const [auHasard, duree] = [passants.parmi(Object.keys(CARTE_DE)), passants.parmi([passants.entre(2, 50) * S, passants.entre(1, 20) * MIN, passants.entre(20, 70) * MIN])];
+                const piece = pieceSure ?? auHasard;
+                siAbsent(at, () => { passant.piece = piece; dire(`passant : ${piece}`); });
+                prevoir(at + duree, () => { if (passant.piece === piece) { passant.piece = null; dire('passant : parti'); } });
+                const [malheur, milieu, longueur] = [passants.nombre(), at + passants.entre(0, 1.2) * duree, passants.parmi([passants.entre(2, 60) * S, passants.entre(1, 12) * MIN])];
+                if (pieceSure && i === 0) siAbsent(at + 2 * MIN, () => redemarrer(20 * S));
+                else if (malheur < 0.25) siAbsent(milieu, () => redemarrer(longueur));
+                else if (malheur < 0.45) siAbsent(milieu, () => debrancher(CARTE_DE[piece], longueur, false));
+                if (passants.chance(0.5)) siAbsent(at + passants.parmi([passants.entre(0.05, 0.5), passants.entre(0.5, 40)]) * MIN, () => demander(() => {
+                    api.Passage.dismiss(CARTE_DE[piece], piece);
+                    passages[piece].visite.vue = true;
+                    compter('passage vu');
+                    dire(`appli : passage vu, ${piece}`);
+                }));
+                at += duree + (pieceSure ? 40 : passants.parmi([passants.entre(0.1, 5), passants.entre(20, 45)])) * MIN;
+            }
+        }
     }
     const aller = (piece) => { habitant.piece = piece; dire(`habitant : ${piece ?? 'sorti'}`); };
 
@@ -1549,9 +1668,12 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Marche, api.Minuterie, api.Oubli, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Marche, api.Minuterie, api.Oubli, api.Passage, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
     await api.Oubli.replace({ hours: PRISE_OUBLIEE });
+    // Un animal vit dans l'une des pièces.
+    const animal = passants.parmi(Object.keys(CARTE_DE));
+    ignorer((await api.Passage.replace({ ignored: [{ card: CARTE_DE[animal], id: animal }] })).ignored);
     for (const regle of REGLES) regle.id = (await api.Regle.create(regle)).id;
     for (const a of airs) a.id = (await api.Air.create(a)).id;
     for (const [name, reste] of Object.entries(AMBIANCES)) idDe[name] = (await api.Ambiance.create({ name, ...reste })).id;
@@ -1600,9 +1722,18 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (de.chance(0.6)) chezLui(lever + de.entre(1, 20) * MIN, () => { if (vraie('haut/chevet').isActive) appuyer('haut/chevet'); });
         const sortie = a(n, de.entre(10, 13));
         const rentree = a(n, de.entre(16, 19));
-        const dit = de.chance(0.3);
+        const dit = de.chance(0.3) || (avecPassants && n === 0);
         chezLui(sortie, async () => { if (dit) await absenter(true); aller(null); });
-        chezLui(rentree, async () => { aller('couloir'); if (dit) await absenter(false); });
+        // Le premier jour, à coup sûr : il rentre par une pièce écoutée, vide depuis longtemps, et le dit assez vite pour que le journal n'en dise rien.
+        const neuve = (id) => !ignores.has(id) && !enPanne(CARTE_DE[id]) && passages[id].vide && !(t - passages[id].visite?.dernier < ENTRE_VISITES);
+        const rentrer = () => {
+            const piece = Object.keys(CARTE_DE).find(neuve);
+            if ((!api || !piece) && t < rentree + 2 * H) return prevoir(t + MIN, rentrer);
+            aller(piece ?? 'couloir');
+            return prevoir(t + 2 * MIN, () => absenter(false));
+        };
+        if (avecPassants && n === 0) chezLui(rentree, rentrer);
+        else chezLui(rentree, async () => { aller('couloir'); if (dit) await absenter(false); });
         if (dit && enVoyage(rentree) && !enVoyage(sortie)) prevoir(retour, () => absenter(false));
         for (let i = 0, at = rentree; i < 14; i++) {
             at += de.entre(0.5, 40) * MIN;
@@ -1690,7 +1821,13 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         });
         if (arretAvant) chezLui(rentree - arret - 2 * S, () => redemarrer(arret));
         if (arretPendant) chezLui(rentree + milieu * d, () => redemarrer(arret));
-        chezLui(rentree, async () => { aller(soirees.parmi(['salon', 'couloir', 'chambre'])); await absenter(false); });
+        // Le plus souvent, il ne le dit à l'appli qu'après quelques minutes.
+        const oubli = avecPassants && passants.chance(0.75) ? passants.entre(0.2, 7) * MIN : 0;
+        chezLui(rentree, async () => {
+            aller(soirees.parmi(['salon', 'couloir', 'chambre']));
+            if (oubli > 0) prevoir(t + oubli, () => absenter(false));
+            else await absenter(false);
+        });
     }
 
     // Un fichier de réglages remis au milieu de la semaine, puis celui du début, ou un autre : souvent au pire moment, pendant une montée, à l'heure d'un
