@@ -49,6 +49,8 @@ beforeEach(async () => {
     carte = new SimulatedCard({ url, key: KEY, id: 'demo', sensors: [{ id: 'cave', room: 'Cave', read: () => ({ ...mesures }) }] });
     await carte.sync();
     await Alerte.run();
+    // Le froid arrive ici d'un coup : les chutes de température ont leurs propres essais (chutes.test.js).
+    await Alerte.replace('demo', 'cave', { minTemperature: 15, maxTemperature: 28, maxHumidity: 70, maxDrop: null });
 });
 
 const appeler = (method = 'GET', chemin = '', corps, connecte = true) => fetch(`${url}/api/v1/alertes${chemin}`, {
@@ -86,7 +88,7 @@ async function redemarrer() {
 
 test('une pièce ordinaire : aucune alerte, des seuils par défaut', async () => {
     await passer(60);
-    assert.deepEqual(await lire(), { alertes: [], seuils: [{ card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }], prises: { hours: 6 }, passages: { ignored: [] } });
+    assert.deepEqual(await lire(), { alertes: [], seuils: [{ card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 28, maxHumidity: 70, maxDrop: null }], prises: { hours: 6 }, passages: { ignored: [] } });
     assert.deepEqual(await lignes(), []);
 });
 
@@ -152,7 +154,7 @@ test('trop chaud : prévient après 30 minutes, ne clignote pas, et le seuil se 
     assert.deepEqual(await lignes(), [
         ['Cave : trop chaud', '31,2 °C, 28 °C au plus', null], ['Cave : température redescendue à la normale', '27,5 °C', null],
     ]);
-    assert.deepEqual(await (await regler(15, 70, 25)).json(), { card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 25, maxHumidity: 70 });
+    assert.deepEqual(await (await regler(15, 70, 25)).json(), { card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 25, maxHumidity: 70, maxDrop: null });
     await passer(31);
     assert.deepEqual(await alertes(), [['hot', '27,5 °C, 25 °C au plus']]);
     await redemarrer();
@@ -177,7 +179,7 @@ test('un capteur enregistré avant le seuil « trop chaud » prend celui par dé
     await Alerte.flush();
     await mongoose.model('surveillances').updateOne({ id: 'cave' }, { $set: { minTemperature: 12, maxHumidity: null }, $unset: { maxTemperature: '' } });
     await redemarrer();
-    assert.deepEqual((await lire()).seuils, [{ card: 'demo', id: 'cave', minTemperature: 12, maxTemperature: 28, maxHumidity: null }]);
+    assert.deepEqual((await lire()).seuils, [{ card: 'demo', id: 'cave', minTemperature: 12, maxTemperature: 28, maxHumidity: null, maxDrop: null }]);
 });
 
 test('carte muette : prévient après 10 minutes, puis dit que le capteur répond', async () => {
@@ -224,7 +226,7 @@ test('un redémarrage garde les seuils, l’alerte en cours et un capteur jamais
     assert.deepEqual(await alertes(), [['humid', '65 %, 60 % au plus']]);
     await passer(5);
     assert.equal((await lignes()).length, 1, 'pas notée deux fois');
-    assert.deepEqual((await lire()).seuils, [{ card: 'demo', id: 'cave', minTemperature: null, maxTemperature: 28, maxHumidity: 60 }]);
+    assert.deepEqual((await lire()).seuils, [{ card: 'demo', id: 'cave', minTemperature: null, maxTemperature: 28, maxHumidity: 60, maxDrop: null }]);
 
     await redemarrer();
     await passer(9, { echange: false });
@@ -306,7 +308,7 @@ test('une sonde en panne, et la carte se tait un instant : l’alerte de l’aut
 test('changer un seuil : l’alerte suit, sans rien dire de faux au journal', async () => {
     mesures = { temperature: 12, humidity: 75 };
     await passer(31);
-    assert.deepEqual(await (await regler(10, 80)).json(), { card: 'demo', id: 'cave', minTemperature: 10, maxTemperature: 28, maxHumidity: 80 });
+    assert.deepEqual(await (await regler(10, 80)).json(), { card: 'demo', id: 'cave', minTemperature: 10, maxTemperature: 28, maxHumidity: 80, maxDrop: null });
     assert.deepEqual(await alertes(), []);
     await regler(12.5, 72);
     assert.deepEqual(await alertes(), [], '30 minutes de nouveau');
@@ -354,7 +356,7 @@ test('oublier un capteur : refusé tant qu’il répond ; ensuite il disparaît,
     assert.deepEqual(Capteur.findAll(), []);
     assert.equal(await mongoose.model('surveillances').countDocuments(), 0);
     await passer(1);
-    assert.deepEqual((await lire()).seuils, [{ card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }]);
+    assert.deepEqual((await lire()).seuils, [{ card: 'demo', id: 'cave', minTemperature: 15, maxTemperature: 28, maxHumidity: 70, maxDrop: 3 }]);
 });
 
 test('base en panne : les alertes marchent, et s’enregistrent à son retour', async (t) => {

@@ -148,6 +148,13 @@ async function readSince(card, id, from) {
     return [...new Map([...saved, ...waiting].map((point) => [Number(point.at), point]))].sort(([a], [b]) => a - b);
 }
 
+// Une mesure de tous les capteurs, telle qu'en base depuis `from` (ms) : Map(« card/id » → [{ at, length, value }]), at et length en ms. Au démarrage, la mémoire est vide.
+exports.findSaved = async function (name, from) {
+    const saved = await Point.find({ at: { $gte: new Date(from - SLOT_MS) }, [name]: { $type: 'number' } }).lean();
+    const points = saved.map((point) => ({ key: `${point.card}/${point.id}`, at: point.at.getTime(), length: SLOT_MS, value: point[name] }));
+    return Map.groupBy(points, ({ key }) => key);
+};
+
 // Le plus bas et le plus haut d'une mesure sur des points de 5 minutes, et les trous : capteur muet, ou qui n'arrive pas à lire.
 // min, max : la première fois en cas d'égalité ; null sans aucune mesure, et toujours pour la présence.
 function extremesOf(points, name, from, to) {

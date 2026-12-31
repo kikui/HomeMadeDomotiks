@@ -15,6 +15,8 @@ const MAX_TOLD = 5;
 const NONE = {
     card: 'aucune carte de lampes muette', silent: 'aucun capteur muet', cold: 'aucune pièce signalée trop froide', hot: 'aucune pièce signalée trop chaude',
     humid: 'aucune pièce signalée trop humide',
+    // Personne ne voit les fenêtres : ne jamais dire qu'elles sont fermées.
+    drop: "je ne vois pas les fenêtres, mais aucune pièce ne s'est refroidie d'un coup",
 };
 
 // Quelqu'un dans une maison vide passe avant tout le reste.
@@ -75,12 +77,12 @@ exports.tellAlerts = async function ({ asked, only }) {
     const others = all.filter((alert) => !chosen.includes(alert));
     const rest = [tellOthers(others, chosen.length > 0), quiet].filter(Boolean).join(' ');
     if (chosen.length > 0) {
-        const start = { well: 'Non, ', any: 'Oui, ' }[asked] ?? '';
+        const start = (only === 'drop' ? { well: 'Peut-être pas : ', any: 'Peut-être : ' } : { well: 'Non, ', any: 'Oui, ' })[asked] ?? '';
         return [`${start}${count(chosen)}. ${tellEach(chosen)}`, rest].filter(Boolean).join(' ');
     }
     const none = NONE[only] ?? 'aucune alerte';
     // « Oui, tout va bien » seulement si tout répond.
-    const yes = asked === 'any' ? 'Non, ' : asked === 'well' && !quiet ? 'Oui, ' : '';
+    const yes = only === 'drop' ? '' : asked === 'any' ? 'Non, ' : asked === 'well' && !quiet ? 'Oui, ' : '';
     return [capital(`${yes}${none}.`), rest].filter(Boolean).join(' ');
 };
 

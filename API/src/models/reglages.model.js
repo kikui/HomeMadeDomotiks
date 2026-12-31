@@ -56,7 +56,7 @@ const LISTS = {
         isNear: (a, b) => a.time === b.time,
     },
 };
-const SENSOR_FIELDS = ['card', 'id', 'room', 'minTemperature', 'maxTemperature', 'maxHumidity'];
+const SENSOR_FIELDS = ['card', 'id', 'room', 'minTemperature', 'maxTemperature', 'maxHumidity', 'maxDrop'];
 const ABSENCE_FIELDS = ['simulates', 'cleans'];
 const PARTS = [...Object.keys(LISTS), 'seuils', 'absence', 'porte'];
 

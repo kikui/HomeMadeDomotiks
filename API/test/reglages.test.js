@@ -89,7 +89,7 @@ async function meubler() {
     await Horaire.create({ ambiance: nuit.id, time: '23:00', days: TOUS });
     await Horaire.create({ action: 'robot', time: 'sunrise-30', days: [1, 3], isEnabled: false });
     await Reveil.create({ lamp: { card: 'demo', id: 'bande' }, brightness: 80, minutes: 20, time: '07:00', days: [1, 2, 3, 4, 5] });
-    await Alerte.replace('demo', 'salon', { minTemperature: 17.5, maxTemperature: null, maxHumidity: 60 });
+    await Alerte.replace('demo', 'salon', { minTemperature: 17.5, maxTemperature: null, maxHumidity: 60, maxDrop: 4.5 });
     await Absence.set({ isActive: false, simulates: false, cleans: false });
     await Porte.setLockAfter({ lockAfterMinutes: 12 }, false);
     await Oubli.replace({ hours: 9 });
@@ -132,7 +132,7 @@ test('le fichier contient tous les réglages, avec le nom des ambiances et aucun
         prises: { hours: 9 },
         passages: { ignored: [SALON] },
     });
-    assert.deepEqual(seuils.find(({ id }) => id === 'salon'), { ...SALON, room: 'Salon', minTemperature: 17.5, maxTemperature: null, maxHumidity: 60 });
+    assert.deepEqual(seuils.find(({ id }) => id === 'salon'), { ...SALON, room: 'Salon', minTemperature: 17.5, maxTemperature: null, maxHumidity: 60, maxDrop: 4.5 });
     assert.deepEqual(seuils.map(({ id }) => id).sort(), ['chambre', 'salle-de-bain', 'salon']);
 });
 
@@ -193,6 +193,15 @@ test('le même fichier deux fois : rien ne bouge, rien au journal', async () => 
     assert.ok(!(await lignes()).some(({ text }) => text.startsWith('Réglages')));
 });
 
+test('un fichier d’avant l’alerte « fenêtre peut-être ouverte » laisse ce seuil comme il est', async () => {
+    await meubler();
+    const fichier = await enregistrer();
+    for (const seuil of fichier.seuils) delete seuil.maxDrop;
+    const { changes } = await remettre(fichier);
+    assert.deepEqual(changes.seuils, { same: 3, changed: 0, added: 0, removed: 0 });
+    assert.equal((await enregistrer()).seuils.find(({ id }) => id === 'salon').maxDrop, 4.5);
+});
+
 test('l’aperçu annonce exactement ce qui change, sans rien changer ; puis revenir en arrière', async () => {
     const { nuit, film } = await meubler();
     const fichier = await enregistrer();
@@ -204,7 +213,7 @@ test('l’aperçu annonce exactement ce qui change, sans rien changer ; puis rev
     const [reveil] = Reveil.findAll();
     await Reveil.replace(reveil.id, { ...reveil, time: '06:30' });
     await Regle.create({ sensor: { card: 'demo', id: 'chambre' }, lamp: { card: 'demo', id: 'chevet' } });
-    await Alerte.replace('demo', 'salon', { minTemperature: null, maxTemperature: null, maxHumidity: null });
+    await Alerte.replace('demo', 'salon', { minTemperature: null, maxTemperature: null, maxHumidity: null, maxDrop: null });
     const depuis = await enregistrer();
 
     const { corps: { changes: annonce } } = await appeler('POST', '/apercu', fichier);

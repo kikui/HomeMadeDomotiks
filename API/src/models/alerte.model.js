@@ -1,8 +1,9 @@
-// Les alertes : une pièce trop froide, trop chaude ou trop humide, un capteur muet. Chaque capteur entendu une fois est gardé en base avec ses seuils
+// Les alertes : une pièce trop froide, trop chaude ou trop humide, ou qui se refroidit d'un coup (chute.js), un capteur muet. Chaque capteur entendu une fois est gardé en base avec ses seuils
 // et ses alertes en cours, et recopié en mémoire (load) : un redémarrage n'oublie ni un capteur muet, ni une alerte déjà notée au journal.
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const Capteur = require('./capteur.model');
+const Chute = require('./chute');
 const Journal = require('./journal.model');
 
 // Autant que les cartes peuvent en annoncer : 32 cartes de 16 capteurs.
@@ -35,7 +36,12 @@ const LIMITS = {
         isOver: (value, limit) => value > limit, label: 'trop humide', format: percent, bound: 'au plus', over: 'humidité revenue à la normale',
     },
 };
-const KINDS = ['silent', ...Object.keys(LIMITS)];
+// De combien la température perd en 30 minutes ; à part des limites, qui comparent la mesure du moment à une valeur fixe.
+const DROP = { threshold: 'maxDrop', byDefault: 3, min: 1, max: 10, label: 'fenêtre peut-être ouverte' };
+const THRESHOLDS = [...Object.values(LIMITS), DROP];
+const KINDS = ['silent', 'drop', ...Object.keys(LIMITS)];
+// Ce qui dépend d'une mesure, et se cache donc quand elle manque.
+const MEASURED = KINDS.filter((kind) => kind !== 'silent');
 const MEASURE_NAMES = { temperature: 'température', humidity: 'humidité', presence: 'présence' };
 
 const alertSchema = new mongoose.Schema({ since: Date, detail: String }, { _id: false });
@@ -48,19 +54,23 @@ const watchSchema = new mongoose.Schema({
     minTemperature: Number,
     maxTemperature: Number,
     maxHumidity: Number,
+    maxDrop: Number,
     // Les alertes en cours : { humid: { since, detail } }.
     alerts: Object.fromEntries(KINDS.map((kind) => [kind, alertSchema])),
     // Pas encore une alerte : silencieux depuis quand, et { cold: { since, knownAt } } pour une limite dépassée, mesurée la dernière fois à knownAt.
     quietSince: { type: Date, default: null },
     pending: Object.fromEntries(Object.keys(LIMITS).map((kind) => [kind, pendingSchema])),
+    // La chute en cours, annoncée ou pas, et l'instant de la fin de la dernière : les mesures d'avant ne comptent plus.
+    drop: { type: new mongoose.Schema({ since: Date, noticedAt: Date, knownAt: Date, high: Number, low: Number }, { _id: false }), default: null },
+    steadyFrom: { type: Date, default: null },
 }, { versionKey: false });
 watchSchema.index({ card: 1, id: 1 }, { unique: true });
 
 const Watch = mongoose.model('surveillances', watchSchema);
 
-// « card/id » → { card, id, room, minTemperature, maxTemperature, maxHumidity, alerts: Map(kind → { since, detail }) }, et en mémoire seulement :
+// « card/id » → { card, id, room, minTemperature, maxTemperature, maxHumidity, maxDrop, alerts: Map(kind → { since, detail }) }, et en mémoire seulement :
 // overSince (kind → depuis quand la mesure dépasse), knownAt (kind → la dernière fois qu'elle était lue), heardAt (la dernière fois que toutes
-// l'étaient), measures, isHeard, isDirty, saved (ce qui attend, tel qu'en base).
+// l'étaient), track (chute.js), measures, isHeard, isDirty, saved (ce qui attend, tel qu'en base).
 const watched = new Map();
 let minuteMs = 60_000;
 let loadedAt = 0;
@@ -70,49 +80,61 @@ let retryAt = 0;
 const keyOf = ({ card, id }) => `${card}/${id}`;
 const thresholdOf = (saved, { threshold, byDefault }) => (saved[threshold] === undefined ? byDefault : saved[threshold]);
 
-function keep({ card, id, room, alerts = {}, quietSince = null, pending = {}, ...saved }) {
+function keep({ card, id, room, alerts = {}, quietSince = null, pending = {}, drop = null, steadyFrom = null, ...saved }) {
     const now = Date.now();
     // Un dépassement en attente dont on ne sait plus rien depuis trop longtemps, API arrêtée comprise, repart de zéro.
     const waiting = Object.entries(pending).filter(([kind, { knownAt }]) => LIMITS[kind] && now - knownAt < SILENT_MINUTES * minuteMs);
+    const isDropKept = drop !== null && (Boolean(alerts.drop) || now - drop.knownAt < SILENT_MINUTES * minuteMs);
     const lastKnown = alerts.silent?.since ?? quietSince ?? now;
     const watch = {
         card, id, room, measures: {}, isHeard: false, isDirty: false, heardAt: Number(quietSince ?? now),
         overSince: new Map(waiting.map(([kind, { since }]) => [kind, since.getTime()])),
-        knownAt: new Map(Object.keys(LIMITS).map((kind) => [kind, Number(lastKnown)])),
+        knownAt: new Map(MEASURED.map((kind) => [kind, Number(lastKnown)])),
         alerts: new Map(KINDS.filter((kind) => alerts[kind]).map((kind) => [kind, { since: alerts[kind].since.getTime(), detail: alerts[kind].detail ?? null }])),
+        track: Chute.fresh({ from: Number(steadyFrom), drop: isDropKept ? { since: Number(drop.since), noticedAt: Number(drop.noticedAt), high: drop.high, low: drop.low } : null }),
     };
+    if (isDropKept && !alerts.drop) watch.knownAt.set('drop', Number(drop.knownAt));
     for (const [kind, { knownAt }] of waiting) watch.knownAt.set(kind, knownAt.getTime());
     watch.saved = waitingOf(watch);
-    for (const limit of Object.values(LIMITS)) watch[limit.threshold] = thresholdOf(saved, limit);
+    for (const limit of THRESHOLDS) watch[limit.threshold] = thresholdOf(saved, limit);
     watched.set(keyOf(watch), watch);
     return watch;
 }
 
 // Ce qui dure depuis un moment et n'est pas encore une alerte, à garder en base.
-function waitingOf({ heardAt, overSince, knownAt, alerts }) {
+function waitingOf({ heardAt, overSince, knownAt, alerts, track: { from, drop } }) {
     const isLong = (since) => Date.now() - since >= KEEP_MINUTES * minuteMs;
     return {
         quietSince: !alerts.has('silent') && isLong(heardAt) ? heardAt : null,
         pending: Object.fromEntries([...overSince].filter(([kind, since]) => !alerts.has(kind) && isLong(since))
             .map(([kind, since]) => [kind, { since, knownAt: knownAt.get(kind) }])),
+        // Celle qui est annoncée aussi : il faut savoir de combien elle remonte.
+        drop: drop && (alerts.has('drop') || isLong(drop.noticedAt)) ? { ...drop, knownAt: knownAt.get('drop') } : null,
+        steadyFrom: from || null,
     };
 }
+// Annoncée, elle ne dépend plus de knownAt.
+const isSameDrop = (a, b, isOpen) => a === b || (a !== null && b !== null && a.noticedAt === b.noticedAt && a.low === b.low
+    && (isOpen || a.knownAt - b.knownAt < KEEP_MINUTES * minuteMs));
 // Une écriture par minute au plus tant que ça dure, pour que knownAt reste à jour.
 function noteWaiting(watch) {
     const { saved } = watch;
     const now = waitingOf(watch);
     const kinds = Object.keys(now.pending);
-    const isSame = now.quietSince === saved.quietSince && kinds.length === Object.keys(saved.pending).length
+    const isSame = now.quietSince === saved.quietSince && now.steadyFrom === saved.steadyFrom && isSameDrop(now.drop, saved.drop, watch.alerts.has('drop')) && kinds.length === Object.keys(saved.pending).length
         && kinds.every((kind) => now.pending[kind].since === saved.pending[kind]?.since
             && now.pending[kind].knownAt - saved.pending[kind].knownAt < KEEP_MINUTES * minuteMs);
     if (!isSame) Object.assign(watch, { saved: now, isDirty: true });
 }
 
 exports.load = async function () {
-    const saved = await Watch.find().sort({ _id: 1 }).lean();
+    const from = Date.now() - Chute.WINDOW_MINUTES * minuteMs;
+    const [saved, points] = await Promise.all([Watch.find().sort({ _id: 1 }).lean(), Capteur.findSaved('temperature', from)]);
     watched.clear();
     loadedAt = Date.now();
     saved.forEach(keep);
+    // La chaleur d'avant le redémarrage : une fenêtre ouverte juste avant lui compte aussi.
+    for (const watch of watched.values()) Chute.recall(watch.track, points.get(keyOf(watch)) ?? [], loadedAt, minuteMs);
 };
 
 // La démo passe une minute en une seconde, comme son robot.
@@ -180,6 +202,31 @@ function checkLimit(watch, kind) {
     }
 }
 
+function checkDrop(watch) {
+    const { track, alerts, measures, isHeard, maxDrop, room } = watch;
+    const value = isHeard ? measures.temperature : null;
+    if (typeof value !== 'number') {
+        if (!alerts.has('drop') && isLost(watch, 'drop')) track.drop = null;
+        return;
+    }
+    const now = Date.now();
+    watch.knownAt.set('drop', now);
+    if (Chute.follow(track, value, now, maxDrop, minuteMs)) {
+        if (!alerts.has('drop')) return;
+        close(watch, 'drop');
+        Journal.note({ text: `${room} : la température remonte`, how: degrees(value) });
+        return;
+    }
+    if (!track.drop) return;
+    const detail = `de ${degrees(track.drop.high)} à ${degrees(value)}`;
+    if (alerts.has('drop')) {
+        alerts.get('drop').detail = detail;
+    } else if (Chute.isLong(track, now, minuteMs)) {
+        open(watch, 'drop', track.drop.since, detail);
+        Journal.note({ text: `${room} : ${DROP.label}`, how: detail });
+    }
+}
+
 // Compare chaque capteur à ses seuils. Appelé chaque seconde par server.js, et pas par les échanges des cartes : c'est
 // justement quand une carte se tait qu'il faut prévenir.
 exports.run = function () {
@@ -197,6 +244,7 @@ exports.run = function () {
         }
         checkSilence(watch);
         for (const kind of Object.keys(LIMITS)) checkLimit(watch, kind);
+        checkDrop(watch);
         noteWaiting(watch);
     }
     return exports.flush();
@@ -225,11 +273,12 @@ exports.flush = () => flushing ??= write().finally(() => { flushing = null; });
 // Trop froid il y a dix minutes, et plus de mesure depuis : seul « capteur muet » est encore sûr.
 const isShown = (watch, kind) => watch.alerts.has(kind) && (kind === 'silent' || !isLost(watch, kind));
 
+const LABELS = { silent: 'capteur muet', drop: DROP.label, ...Object.fromEntries(Object.entries(LIMITS).map(([kind, { label }]) => [kind, label])) };
 exports.findAll = () => [...watched.values()].flatMap((watch) => KINDS.filter((kind) => isShown(watch, kind)).map((kind) => {
     const { card, id, room, alerts, isHeard } = watch;
     const { since, detail } = alerts.get(kind);
     return {
-        card, id, room, kind, label: LIMITS[kind]?.label ?? 'capteur muet', detail, since: new Date(since).toISOString(),
+        card, id, room, kind, label: LABELS[kind], detail, since: new Date(since).toISOString(),
         // Rangé ou débranché pour de bon : on peut l'oublier.
         canForget: kind === 'silent' && !isHeard,
     };
@@ -256,14 +305,16 @@ exports.judge = function (kind, sensor, value) {
 exports.findUnheard = () => [...watched.values()].filter((watch) => Capteur.findRoom(watch) === undefined)
     .map(({ card, id, room }) => ({ card, id, room, measures: {}, presenceAt: null, isOnline: false }));
 
-const toThresholds = ({ card, id, minTemperature, maxTemperature, maxHumidity }) => ({ card, id, minTemperature, maxTemperature, maxHumidity });
+const toThresholds = ({ card, id, minTemperature, maxTemperature, maxHumidity, maxDrop }) => ({ card, id, minTemperature, maxTemperature, maxHumidity, maxDrop });
 exports.thresholds = () => [...watched.values()].map(toThresholds);
 
 const found = (card, id) => watched.get(keyOf({ card, id })) ?? fail(404, 'Capteur inconnu');
 
+// maxDrop est arrivé après les autres : absent (un fichier de réglages ou une page d'avant), celui du capteur ne change pas.
 function read(source) {
-    const thresholds = Object.fromEntries(Object.values(LIMITS).map(({ threshold, min, max, label }) => {
-        const value = source?.[threshold];
+    const known = watched.get(keyOf(source ?? {}));
+    const thresholds = Object.fromEntries(THRESHOLDS.map(({ threshold, min, max, label, byDefault }) => {
+        const value = source?.[threshold] === undefined && threshold === DROP.threshold ? (known ? known.maxDrop : byDefault) : source?.[threshold];
         if (value !== null && !(typeof value === 'number' && value >= min && value <= max)) {
             fail(400, `Seuil « ${label} » : un nombre de ${min} à ${max}, ou rien`);
         }
@@ -278,7 +329,7 @@ function read(source) {
 }
 
 exports.replace = async function (card, id, source) {
-    const thresholds = read(source);
+    const thresholds = read({ ...source, card, id });
     const watch = found(card, id);
     await Watch.updateOne({ card, id }, { $set: thresholds, $setOnInsert: { room: watch.room } }, { upsert: true });
     for (const [kind, { threshold, measure, isOver }] of Object.entries(LIMITS)) {
@@ -288,6 +339,11 @@ exports.replace = async function (card, id, source) {
         const value = watch.measures[measure];
         // Le seuil a bougé, pas la pièce : l'alerte s'en va sans dire « revenue à la normale ».
         if (limit === null || (typeof value === 'number' && !isOver(value, limit))) close(watch, kind);
+    }
+    watch.maxDrop = thresholds.maxDrop;
+    if (watch.track.drop && !Chute.isOver(watch.track, watch.maxDrop)) {
+        watch.track.drop = null;
+        close(watch, 'drop');
     }
     exports.run();
     return toThresholds(watch);

@@ -414,6 +414,17 @@ const ALERT_QUESTIONS = [
     ['Y a-t-il un problème à la maison ?', 'i atˈil œ̃ pʁoblˈɛm a la mɛzˈɔ̃?', 'question:alerts::any:'],
     ['Y a-t-il un capteur en panne ?', 'i atˈil œ̃ kaptˈœʁ ɑ̃ pˈan?', 'question:alerts::any:silent'],
 ];
+// Demander si une fenêtre est restée ouverte, comme pour les alertes.
+const WINDOW_QUESTIONS = [
+    ['Est-ce qu’une fenêtre est ouverte ?', 'ɛs kyn fənˈɛtʁ ɛt uvˈɛʁt?', 'question:alerts::any:drop'],
+    ['Est-ce qu’une fenêtre est restée ouverte ?', 'ɛs kyn fənˈɛtʁ ɛ ʁɛstˈe uvˈɛʁt?', 'question:alerts::any:drop'],
+    ['Y a-t-il une fenêtre ouverte ?', 'i atˈil yn fənˈɛtʁ uvˈɛʁt?', 'question:alerts::any:drop'],
+    ['Est-ce qu’il y a une fenêtre ouverte à la maison ?', 'ɛs kil i a yn fənˈɛtʁ uvˈɛʁt a la mɛzˈɔ̃?', 'question:alerts::any:drop'],
+    ['Est-ce que j’ai laissé une fenêtre ouverte ?', 'ɛs kə ʒe lɛsˈe yn fənˈɛtʁ uvˈɛʁt?', 'question:alerts::any:drop'],
+    ['Quelle fenêtre est ouverte ?', 'kˈɛl fənˈɛtʁ ɛt uvˈɛʁt?', 'question:alerts:::drop'],
+    ['Est-ce que les fenêtres sont fermées ?', 'ɛs kə le fənˈɛtʁ sɔ̃ fɛʁmˈe?', 'question:alerts::well:drop'],
+    ['Est-ce que toutes les fenêtres sont bien fermées ?', 'ɛs kə tˈut le fənˈɛtʁ sɔ̃ bjˈɛ̃ fɛʁmˈe?', 'question:alerts::well:drop'],
+];
 // Demander des nouvelles du robot ou de la serrure. L'effet : `question:device::<stuck, answers, silent, trouble ou well>:<appareil>`.
 const DEVICE_QUESTIONS = [
     ['Est-ce que le robot est bloqué ?', 'ɛs kə lə ʁobˈo ɛ blokˈe?', 'question:device::stuck:robot'],
@@ -887,6 +898,7 @@ const PARTS = [
     spoken('questions', 'Les questions', QUESTIONS),
     spoken('prochains', 'Le prochain réveil et le prochain horaire', PLAN_QUESTIONS),
     spoken('alertes', 'Les alertes', ALERT_QUESTIONS),
+    spoken('fenetres', 'Une fenêtre restée ouverte', WINDOW_QUESTIONS),
     spoken('appareils', 'Le robot et la serrure', DEVICE_QUESTIONS),
     spoken('pourquoi', 'Pourquoi une prise tourne', PLUG_QUESTIONS),
     spoken('air', 'L’air d’une pièce', CLIMATE_QUESTIONS),
@@ -951,4 +963,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };

@@ -25,6 +25,8 @@ const EXCES = {
     chaud: { mesure: 'temperature', kind: 'hot', debut: 'trop chaud', fin: 'température redescendue à la normale', depasse: (v) => v > 28, estFini: (v) => v <= 27.5 },
     humide: { mesure: 'humidity', kind: 'humid', debut: 'trop humide', fin: 'humidité revenue à la normale', depasse: (v) => v > 70, estFini: (v) => v <= 67 },
 };
+// Une pièce qui se refroidit d'un coup : de combien au moins, sauf s'il y fait encore bon, combien de temps avant de prévenir, et de combien elle remonte une fois refermé.
+const CHUTE = { debut: 'fenêtre peut-être ouverte', fin: 'la température remonte', baisse: 3, bon: 22, attente: 10 * MIN, remontee: 1 };
 
 // L'API n'interroge le robot et la serrure que toutes les 30 secondes.
 const LECTURE = 30 * S + MARGE;
@@ -432,6 +434,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
     // Une pièce trop froide, trop chaude ou trop humide. tot, tard : depuis quand elle l'est, au plus tôt et au plus tard, selon ce qu'un trou a laissé savoir.
     const exces = Object.keys(CARTE_DE).flatMap((id) => Object.entries(EXCES).map(([nom, regle]) => (
         { id, nom, ...regle, dit: false, tot: null, tard: null, connu: 0, suite: null, retour: null })));
+    // Une pièce qui se refroidit d'un coup. surs, possibles : les paliers { v, de, a } entendus sans trou, ceux que l'API connaît à coup sûr et ceux qu'elle connaît peut-être ;
+    // tot, tard : la chute remarquée au plus tôt et au plus tard ; chaud : la fin de la chaleur d'avant ; bas : le plus froid depuis.
+    const chutes = Object.keys(CARTE_DE).map((id) => ({ id, dit: false, surs: [], possibles: [], tot: null, tard: null, chaud: 0, bas: null, connu: 0, suite: null, retour: null }));
     // La serrure muette, le robot bloqué. vu : la dernière fois que tout allait, l'API écoutant ; ecoute, relances : comme plus haut ; retour : tout va depuis.
     const appareils = [
         { nom: 'Serrure', id: 'serrure', souci: 'ne répond plus', vaMal: () => serrure.muette },
@@ -465,6 +470,60 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
                 if (e.depasse(valeur)) { e.tot ??= t; e.tard ??= t; }
                 e.retour = e.estFini(valeur) ? e.retour ?? t : null;
             }
+            if (temperature !== null) ecouterChute(chutes.find((c) => c.id === id), dixieme(temperature));
+        }
+    }
+    const oublierChute = (c) => Object.assign(c, { surs: [], possibles: [], tot: null, tard: null, bas: null, retour: null });
+    const dixieme = (valeur) => Math.round(valeur * 10) / 10;
+    // valeur : arrondie, comme l'API la garde.
+    function ecouterChute(c, valeur) {
+        const trou = t - c.connu;
+        if (trou > 6 * S) c.suite = t;
+        c.connu = t;
+        for (const paliers of [c.surs, c.possibles]) {
+            const dernier = paliers.at(-1);
+            if (dernier?.v === valeur && t - dernier.a <= 6 * S && apiDepuis <= dernier.de) dernier.a = t;
+            else paliers.push({ v: valeur, de: t, a: t });
+            while (paliers[0].a < t - 32 * MIN) paliers.shift();
+        }
+        // Dix minutes sans savoir, et une chute pas encore annoncée repart ; entre 8 et 12, les deux vont.
+        if (!c.dit && trou > 12 * MIN) c.tot = c.bas = null;
+        if (!c.dit && trou > 8 * MIN) c.tard = null;
+        if (c.bas !== null) {
+            c.bas = Math.min(c.bas, valeur);
+            if (dixieme(valeur - c.bas) >= CHUTE.remontee) {
+                // Annoncée, c'est à l'API de le dire.
+                if (c.dit) c.retour ??= t;
+                else {
+                    const estSure = c.tard !== null;
+                    Object.assign(c, { surs: [], tot: null, tard: null, bas: null });
+                    if (estSure) c.possibles = [];
+                }
+                return;
+            }
+        }
+        const chute = (paliers) => paliers.length > 0 && valeur < CHUTE.bon && dixieme(Math.max(...paliers.map(({ v }) => v)) - valeur) >= CHUTE.baisse;
+        if (c.tot === null && chute(c.possibles)) {
+            const haut = Math.max(...c.possibles.map(({ v }) => v));
+            Object.assign(c, { tot: t, bas: valeur, chaud: c.possibles.findLast(({ v }) => dixieme(haut - v) <= 0.5).a });
+        }
+        // Un redémarrage ne laisse que les points de cinq minutes, entiers.
+        const connus = c.surs.filter(({ de, a: jusqua }) => jusqua - Math.max(de, t - 29 * MIN) >= (apiDepuis > de ? 10 * MIN + MARGE : 2 * MIN + MARGE));
+        if (c.tot !== null && chute(connus)) c.tard ??= t;
+    }
+    function ligneChute(c, text, dit) {
+        if (dit === CHUTE.debut) {
+            compter(`alerte : ${dit}`);
+            if (c.tot !== null && apiDepuis > c.tot) compter(`alerte malgré un redémarrage : ${dit}`);
+            annoncer(c, text, true);
+            if (c.tot === null || t - c.tot < CHUTE.attente - S) contredit('une alerte ne prévient pas à tort', text);
+            const depuis = Date.parse(alerteDe(c.id, 'drop')?.since);
+            if (c.tard !== null && c.tard - c.tot <= S && apiDepuis < c.chaud && !(Math.abs(depuis - c.chaud) <= MIN + MARGE)) contredit('une alerte dit depuis quand', text);
+        } else if (dit === CHUTE.fin) {
+            compter(`fin d’alerte : ${dit}`);
+            annoncer(c, text, false);
+            if (c.retour === null) contredit('une alerte ne finit qu’au retour', text);
+            oublierChute(c);
         }
     }
     function annoncer(suivie, qui, commence) {
@@ -519,6 +578,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
             annoncer(m, text, false);
             if (t - m.vu > MARGE) contredit('une alerte ne finit qu’au retour', text);
         }
+        for (const c of chutes) if (c.id === piece) ligneChute(c, text, dit);
         for (const e of exces.filter(({ id }) => id === piece)) {
             if (dit === e.debut) {
                 compter(`alerte : ${dit}`);
@@ -546,6 +606,14 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
             // Un redémarrage peut faire perdre une minute, pas davantage.
             if (!m.dit && m.ecoute > 10 * MIN + MARGE + m.relances * (MIN + MARGE) && t - apiDepuis > MIN + MARGE) contredit('une alerte prévient à temps', `${qui} muet`);
             if (m.dit && t - m.vu < 4 * S && t - m.retour > MARGE) contredit('une alerte finit au retour', `${qui} muet`);
+        }
+        for (const c of chutes) {
+            const [estLue, qui] = [Boolean(alerteDe(c.id, 'drop', liste)), `${c.id} : ${CHUTE.debut}`];
+            const estConnu = t - c.connu < 4 * S && t - c.suite > MARGE;
+            if ((estLue && !c.dit) || (estConnu && c.dit && !estLue)) contredit('la page et le journal disent les mêmes alertes', qui);
+            if (estLue && t - c.connu > 11 * MIN && muets[c.id].dit && t - apiDepuis > MARGE) contredit('une mesure perdue n’est plus affirmée', qui);
+            if (estConnu && !c.dit && c.tard !== null && t - c.tard > CHUTE.attente + MARGE) contredit('une alerte prévient à temps', qui);
+            if (estConnu && c.dit && c.retour !== null && t - c.retour > MARGE) contredit('une alerte finit au retour', qui);
         }
         for (const e of exces) {
             const estLue = Boolean(alerteDe(e.id, e.kind, liste));
@@ -1153,6 +1221,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
     async function arreter() {
         // Dépassé depuis moins d'une minute : l'API a pu l'oublier.
         for (const e of exces) if (e.tard !== null && t - e.tard < MIN + MARGE) e.tard = null;
+        for (const c of chutes) if (!c.dit && c.tard !== null && t - c.tard < MIN + MARGE) c.tard = null;
         // Un silence de plus d'une minute est en base, un plus court repart de zéro.
         for (const a of airs) a.silenceNote = t - Math.max(a.connu, a.reprise) > MIN + MARGE;
         await poser();
@@ -1921,6 +1990,24 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
             prevoir(debut, () => debrancher(id, longueur, false));
             if (temps.chance(0.6)) relancer(debut, longueur);
         }
+    }
+    // Une fenêtre s'ouvre : la pièce se refroidit peu à peu, puis se réchauffe une fois refermée, au bout de quelques minutes ou de quelques heures. Un tirage à part.
+    const fenetres = hasard(graine + 160481183);
+    for (let n = 0; n < jours; n++) {
+        const [piece, debut, bas] = [fenetres.parmi(Object.keys(CARTE_DE)), a(n, fenetres.entre(0, 21)), fenetres.entre(8, 17.5)];
+        const [chute, ouverte, retour] = [fenetres.entre(4, 60) * MIN, fenetres.parmi([fenetres.entre(0, 12), fenetres.entre(12, 150)]) * MIN, fenetres.entre(3, 60) * MIN];
+        const glisser = (at, duree, de, vers) => {
+            for (let i = 1; i <= Math.ceil(duree / MIN); i++) {
+                const valeur = de + (vers - de) * Math.min(1, i * MIN / duree);
+                prevoir(at + i * MIN, () => { climat[piece].temperature = valeur; });
+            }
+        };
+        prevoir(debut, () => { compter('fenêtre ouverte'); dire(`${piece} : fenêtre ouverte, vers ${bas.toFixed(1)} en ${Math.round(chute / MIN)} min`); });
+        glisser(debut, chute, 20, bas);
+        prevoir(debut + chute + ouverte, () => dire(`${piece} : fenêtre refermée`));
+        glisser(debut + chute + ouverte, retour, bas, 20);
+        if (fenetres.chance(0.5)) prevoir(debut + fenetres.entre(0, 1.2) * (chute + ouverte), () => redemarrer(fenetres.parmi([fenetres.entre(2, 90) * S, fenetres.entre(2, 15) * MIN])));
+        else if (fenetres.chance(0.5)) { const longueur = fenetres.entre(0.2, 20) * MIN; prevoir(debut + fenetres.entre(0, 1.2) * (chute + ouverte), () => debrancher(CARTE_DE[piece], longueur, false)); }
     }
     // La serrure muette et le robot bloqué, assez longtemps pour prévenir ou pas, l'API qui redémarre au milieu. Un tirage à part.
     const ennuis = hasard(graine + 49979687);

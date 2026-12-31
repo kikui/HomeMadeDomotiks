@@ -999,6 +999,9 @@ test('demander si tout va bien, ou s’il y a une alerte', () => {
         'alertes any cold': ['Est-ce qu’une pièce est trop froide ?', 'y a-t-il une pièce trop froide', 'est-ce qu’il fait trop froid quelque part', 'est-ce qu’il fait trop froid dans la maison'], 'alertes cold': ['quelles pièces sont trop froides'],
         'alertes any hot': ['Est-ce qu’une pièce est trop chaude ?', 'y a-t-il une pièce trop chaude', 'est-ce qu’il fait trop chaud quelque part', 'est-ce qu’il fait trop chaud dans la maison'], 'alertes hot': ['quelles pièces sont trop chaudes'],
         'alertes any humid': ['Est-ce qu’une pièce est trop humide ?', 'y a-t-il des pièces trop humides'], 'alertes humid': ['quelle pièce est trop humide'],
+        'alertes any drop': ['Est-ce qu’une fenêtre est ouverte ?', 'y a-t-il une fenêtre ouverte', 'est-ce qu’une fenêtre est restée ouverte', 'est-ce qu’il y a une fenêtre restée ouverte', 'est-ce qu’une fenêtre est couverte', 'est-ce qu’il y a encore une fenêtre ouverte',
+            'est-ce que la fenêtre est ouverte', 'les fenêtres sont-elles ouvertes', 'est-ce que j’ai laissé une fenêtre ouverte', 'est-ce que j’ai oublié de fermer une fenêtre', 'dis-moi si une fenêtre est ouverte dans la maison'],
+        'alertes drop': ['quelle fenêtre est ouverte', 'quelles fenêtres sont restées ouvertes'], 'alertes well drop': ['Est-ce que les fenêtres sont fermées ?', 'est-ce que toutes les fenêtres sont bien fermées', 'les fenêtres sont-elles fermées', 'est-ce que la fenêtre est fermée'],
     })) for (const phrase of phrases) assert.equal(signaler(phrase), attendu, phrase);
     assert.equal(comprendre('Est-ce que tout va bien', { ...CAPTEURS, ambiances: [{ id: 'zen', name: 'Est-ce que tout va bien' }] }), 'zen', 'le nom d’une ambiance passe avant');
 });
@@ -1006,16 +1009,17 @@ test('demander si tout va bien, ou s’il y a une alerte', () => {
 test('dire que tout va bien, parler d’un problème ou demander autre chose avec : rien', () => {
     for (const phrase of [
         // Des constats.
-        'tout va bien', 'tout va bien à la maison', 'ça va bien', 'ça va', 'il y a une alerte', 'il y a un problème', 'j’ai un problème', 'une alerte', 'alerte', 'les alertes', 'quelque chose ne va pas', 'ça ne va pas', 'tout ne va pas bien', 'si tout va bien', 'il fait trop froid', 'il fait trop chaud', 'il fait trop chaud dans la maison', 'la chambre est trop humide', 'la chambre est trop chaude', 'un capteur est muet', 'les lampes répondent', 'ce qui ne va pas',
+        'tout va bien', 'tout va bien à la maison', 'ça va bien', 'ça va', 'il y a une alerte', 'il y a un problème', 'j’ai un problème', 'une alerte', 'alerte', 'les alertes', 'quelque chose ne va pas', 'ça ne va pas', 'tout ne va pas bien', 'si tout va bien', 'il fait trop froid', 'il fait trop chaud', 'il fait trop chaud dans la maison', 'la chambre est trop humide', 'la chambre est trop chaude', 'un capteur est muet', 'une fenêtre est ouverte', 'la fenêtre est fermée', 'les fenêtres sont fermées', 'si une fenêtre est ouverte', 'j’ai laissé une fenêtre ouverte', 'les lampes répondent', 'ce qui ne va pas',
         // Autre chose que cette maison, ou une pièce : la réponse ne parle que de toute la maison.
-        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il fait trop chaud', 'est-ce qu’il fait trop chaud dehors', 'est-ce que l’eau est trop chaude', 'est-ce qu’il fait trop chaud éteins tout', 'est-ce qu’il y a un problème avec la voiture',
+        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il fait trop chaud', 'est-ce qu’il fait trop chaud dehors', 'est-ce que l’eau est trop chaude', 'est-ce que la fenêtre du salon est ouverte', 'est-ce que la fenêtre de la voiture est ouverte', 'est-ce qu’une fenêtre est cassée', 'est-ce que la boutique est ouverte', 'est-ce qu’il fait trop chaud éteins tout', 'est-ce qu’il y a un problème avec la voiture',
         'y a-t-il une lettre', 'y a-t-il un message', 'y a-t-il du lait', 'est-ce qu’il y a une alerte météo', 'quels sont les problèmes de maths', 'est-ce que le train est en panne', 'est-ce que la radio marche',
         // Coupées, ou avec un ordre au bout.
-        'est-ce que tout', 'est-ce que tout va', 'y a-t-il', 'y a-t-il une', 'est-ce que tout va bien éteins tout', 'est-ce que tout va bien et éteins le salon', 'y a-t-il une alerte éteins le chevet', 'est-ce que tout va bien demain', 'éteins tout est-ce que tout va bien', 'est-ce que tout ne va pas bien',
+        'est-ce que tout', 'est-ce que tout va', 'y a-t-il', 'y a-t-il une', 'est-ce que tout va bien éteins tout', 'est-ce que tout va bien et éteins le salon', 'y a-t-il une alerte éteins le chevet', 'est-ce que tout va bien demain', 'est-ce qu’une fenêtre', 'est-ce qu’une fenêtre est', 'est-ce qu’une fenêtre est ouverte éteins tout', 'est-ce qu’une fenêtre est ouverte et ouvre la porte', 'éteins tout est-ce que tout va bien', 'est-ce que tout ne va pas bien',
         // Des ordres qui y ressemblent, mal dits.
-        'alerte la maison', 'arrête les alertes', 'coupe l’alerte', 'oublie la carte',
+        'ouvre la fenêtre', 'ferme les fenêtres', 'alerte la maison', 'arrête les alertes', 'coupe l’alerte', 'oublie la carte',
     ]) assert.equal(signaler(phrase), null, phrase);
     assert.match(understand('Tout va bien', CAPTEURS).reason, /est-ce que tout va bien/);
+    assert.match(understand('La fenêtre est ouverte', CAPTEURS).reason, /est-ce qu'une fenêtre est ouverte/);
     // Ce qui se demandait déjà ne change pas.
     assert.equal(demander('Est-ce que tout est éteint'), 'lampes off');
     assert.equal(demander('Est-ce que toutes les lampes sont allumées'), 'lampes on');
@@ -1069,7 +1073,7 @@ test('ce qui ressemble à une question, sans en être une d’ici, ne fait rien'
         'ce qui est allumé', 'si la porte est fermée', 'si le chevet est allumé', 'il reste dix minutes', 'la minuterie du salon', 'il y a de la lumière',
         // Autre chose que cette maison.
         'est-ce que la télé est allumée', 'est-ce que le four est éteint', 'est-ce que la cuisine est allumée', 'est-ce que le ballon est allumé', 'qu’est-ce qui est allumé dans la cuisine', 'est-ce que le chevet est cassé', 'est-ce que le chevet est rouge',
-        'est-ce que la porte du garage est fermée', 'est-ce que la fenêtre est ouverte', 'est-ce que le garage est fermé', 'est-ce que la banque est ouverte', 'est-ce que la chambre est fermée', 'quelle porte est ouverte',
+        'est-ce que la porte du garage est fermée', 'est-ce que la fenêtre du garage est ouverte', 'est-ce que le garage est fermé', 'est-ce que la banque est ouverte', 'est-ce que la chambre est fermée', 'quelle porte est ouverte',
         'combien de temps il reste avant le film', 'combien de temps il reste à vivre', 'combien de temps reste-t-il avant mon réveil', 'combien de temps dure le film', 'combien il reste de lait', 'dans combien de temps le train part', 'dans combien de temps le four s’éteint', 'où en est le film', 'quand est-ce qu’on mange',
         // Demain, un refus, deux choses à la fois.
         'est-ce que le chevet sera allumé demain', 'est-ce que le chevet n’est pas allumé', 'est-ce que le chevet est allumé et éteins le salon', 'est-ce que la porte est fermée et éteins tout', 'qu’est-ce qui est allumé éteins tout', 'est-ce que le chevet est', 'est-ce que la bande était', 'est-ce que tout était', 'est-ce que le salon allumé', 'est-ce que la porte est', 'est-ce que', 'est-ce que le est allumé',
@@ -1974,6 +1978,8 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
     assert.equal(await demande('Est-ce que les cartes répondent ?'), 'Oui, aucune carte de lampes muette.');
     assert.equal(await demande('Est-ce qu’une pièce est trop froide ?'), 'Non, aucune pièce signalée trop froide.');
     assert.equal(await demande('Est-ce qu’une pièce est trop chaude ?'), 'Non, aucune pièce signalée trop chaude.');
+    const AUCUNE = "Je ne vois pas les fenêtres, mais aucune pièce ne s'est refroidie d'un coup.";
+    for (const phrase of ['Est-ce qu’une fenêtre est ouverte ?', 'Est-ce que les fenêtres sont fermées ?', 'Quelle fenêtre est ouverte ?']) assert.equal(await demande(phrase), AUCUNE);
 
     // Deux minutes de silence : pas encore une alerte, mais plus « oui ».
     await passer(2, cave);
@@ -1985,9 +1991,11 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
     climat = [mesures('cave', 12.5, 80), mesures('cellier', null, 50)];
     await passer(31, haut, cave);
     assert.equal(await demande('Y a-t-il une alerte ?'),
-        'Oui, 3 alertes. Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
+        'Oui, 4 alertes. Cave : fenêtre peut-être ouverte depuis 12 h 12 (de 18 °C à 12,5 °C). Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
     assert.equal(await demande('Quelles pièces sont trop humides ?'),
-        '1 alerte. Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Et 2 autres alertes : Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
+        '1 alerte. Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Et 3 autres alertes : Cave : fenêtre peut-être ouverte depuis 12 h 12 (de 18 °C à 12,5 °C). Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
+    assert.match(await demande('Est-ce qu’une fenêtre est ouverte ?'), /^Peut-être : 1 alerte\. Cave : fenêtre peut-être ouverte depuis 12 h 12 \(de 18 °C à 12,5 °C\)\. Et 3 autres alertes : /);
+    assert.match(await demande('Est-ce que les fenêtres sont fermées ?'), /^Peut-être pas : 1 alerte\. Cave : /);
     assert.equal((await dire('Est-ce que tout va bien ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas ce qui se passe dans la maison');
 
     climat = [mesures('cave', 18, 50), mesures('cellier', 31.5, 50)];

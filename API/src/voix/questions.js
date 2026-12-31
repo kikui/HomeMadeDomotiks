@@ -152,12 +152,16 @@ const TROUBLE = '(?:alertes?|problemes?|soucis?|panes?|anomalies?)';
 const SILENT = '(?:muet(?:e?s?)|hors ligne|en pane|injoignables?|debranche[srz]?|deconecte[srz]?|(?:qui )?(?:ne )?repond(?:ent)? (?:pas|plus))';
 const ANSWERS = '(?:(?:repond|marche|fonctione)(?:nt|ent)?(?: (?:bien|toutes|tous))*|(?:est|sont) (?:bien |toutes |tous )*(?:en ligne|conecte[srz]?|branche[srz]?))';
 // Ce qui se demande à part : le genre d'alerte (alerte.model.js, carte.model.js), et comment il se dit.
+// « Ouverte » s'entend « couverte », comme pour la porte. Aucune fenêtre n'a de capteur : la réponse ne parle que des températures.
+const OPEN = '(?:(?:encore|bien|reste[srz]?|laise[srz]?) )*(?:grandes? )?c?ouverte?s?';
+const CLOSED = '(?:(?:bien|toutes) )*ferme[srz]?';
 const PARTS = [
     ['card', '(?:cartes?|lampes?|lumieres?)', SILENT],
     ['silent', 'capteurs?', SILENT],
     ['cold', 'pieces?', '(?:trop )?froide?s?'],
     ['hot', 'pieces?', '(?:trop )?chaude?s?'],
     ['humid', 'pieces?', '(?:trop )?humides?'],
+    ['drop', 'fenetres?', OPEN],
 ];
 const ALERTS = [
     ['well', null, whole(WHETHER, `(?:tout|ca|(?:la|ma) maison) ${ALL_WELL}`, HOME, NOW)],
@@ -176,16 +180,23 @@ const ALERTS = [
     ]),
     ['well', 'card', whole(WHETHER, `(?:toutes )?les (?:cartes|lampes|lumieres) ${ANSWERS}`, HOME, NOW)],
     ['well', 'silent', whole(WHETHER, `(?:tous )?les capteurs ${ANSWERS}`, HOME, NOW)],
+    ['any', 'drop', whole(WHETHER, `(?:la|les) fenetres? (?:est|sont) ${OPEN}`, HOME, NOW)],
+    ['any', 'drop', whole(START, `(?:la|les) fenetres? (?:est|sont) (?:t )?(?:il|ele)s? ${OPEN}`, HOME, NOW)],
+    ['any', 'drop', whole(WHETHER, `(?:j ai|on a) (?:laise[rsz]? (?:une|la|les|des) fenetres? ${OPEN}|oublie[rsz]? de fermer (?:une|la|les|des) fenetres?)`, HOME, NOW)],
+    ['well', 'drop', whole(WHETHER, `(?:la|(?:toutes )?les) fenetres? (?:est|sont) ${CLOSED}`, HOME, NOW)],
+    ['well', 'drop', whole(START, `(?:la|(?:toutes )?les) fenetres? (?:est|sont) (?:t )?(?:il|ele)s? ${CLOSED}`, HOME, NOW)],
     // « Est-ce qu'il fait trop froid ? », sans lieu, ce peut être dehors.
     ['any', 'cold', whole(WHETHER, `il fait trop froid(?= )`, HOME, NOW)],
     ['any', 'hot', whole(WHETHER, `il fait trop chaud(?= )`, HOME, NOW)],
 ];
 // « Tout va bien » : un constat, comme « la porte est fermée ». Le ton ne s'écrit pas.
 const SAID_WELL = whole(`(?:tout|ca) ${ALL_WELL}`, HOME, NOW);
+const SAID_WINDOW = whole(`(?:une|la|les|des|toutes les) fenetres? (?:est|sont) (?:${OPEN}|${CLOSED})`, HOME, NOW);
 
 function findAlerts(sentence) {
     const found = ALERTS.find(([, , pattern]) => pattern.test(sentence));
     if (found) return { type: 'question', about: 'alerts', asked: found[0], only: found[1] };
+    if (SAID_WINDOW.test(sentence)) return { type: 'refused', reason: "Pour le savoir, demandez « est-ce qu'une fenêtre est ouverte ? ».", isAsked: true };
     return SAID_WELL.test(sentence) ? { type: 'refused', reason: 'Pour le savoir, demandez « est-ce que tout va bien ? ».', isAsked: true } : null;
 }
 
@@ -276,7 +287,7 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
  * Rend { type: 'question', about: 'lamps', asked: 'on', 'off' ou null, isEvery, withPlugs (les prises aussi), targets }, { type: 'question', about: 'door', asked: 'open',
  * 'locked' ou null }, { type: 'question', about: 'timers', targets }, { type: 'question', about: 'alarms' ou 'schedules', asked: 'any' (y en a-t-il ?) ou null (à
  * quelle heure ?), day: 'today', un jour de reveils.js ou null, what (horaires : null, { action: 'robot' } ou { action: 'ambiance', id, name }) }, { type: 'question', about: 'alerts',
- * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'hot', 'humid' ou null (toutes) },
+ * asked: 'well' (tout va bien ?), 'any' (y en a-t-il ?) ou null (lesquelles ?), only: 'card', 'silent', 'cold', 'hot', 'humid', 'drop' (une fenêtre ouverte ?) ou null (toutes) },
  * { type: 'question', about: 'device', device: 'robot' ou 'serrure', asked: 'stuck' (bloqué ?), 'answers' (répond ?), 'silent' (muet ?), 'trouble' (un problème ?) ou 'well' (tout va bien ?) },
  * { type: 'question', about: 'plugs', asked: 'why' (pourquoi ?), 'since' (depuis quand ?), 'on' ou 'off', plugs }, un refus, ou null si la phrase ne demande rien de tout cela.
  */
