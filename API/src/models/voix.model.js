@@ -198,7 +198,9 @@ function orderPlugs({ orders, done }) {
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte ;
 // proposal : un réveil, une pause ou un horaire à sauter, à confirmer dans la page (POST /reveils/confirm, /regles/pause/confirm, /horaires/confirm), rien n'est encore réglé.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
-exports.order = async function (wav) {
+// account : le compte connecté (req.user). La voix commande, mais ce qui touche à l'ouverture de la porte ne se dit que si les deux sont d'un administrateur : une voix
+// s'enregistre, et la réponse s'affiche chez ce compte.
+exports.order = async function (wav, account) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
     const { text, print, order } = await hear(ear, samples,
         { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: [...Capteur.findAll(), ...Alerte.findUnheard()], plugs: Prise.findAll(), rooms: Regle.findRooms().map(({ room }) => room) });
@@ -228,7 +230,7 @@ exports.order = async function (wav) {
         return { text, person: person.pseudo, done, missed, isDoorLocked, needsPhone: false };
     }
     const answer = { text, person: person.pseudo, missed: [], isDoorLocked: null, needsPhone: false };
-    if (order.type === 'question') return { ...answer, ...await answerQuestion(order) };
+    if (order.type === 'question') return { ...answer, ...await answerQuestion(order, { isAdmin: person.isAdmin === true && account.isAdmin === true }) };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
     if (order.type === 'plugs') return { ...answer, ...orderPlugs(order) };
     if (order.type === 'timer') return { ...answer, ...(order.action === 'set' ? await setTimers(order) : cancelTimers(order.targets)) };

@@ -15,5 +15,5 @@ exports.forget = async function (req, res) {
 
 // 202, comme pour une lampe : les ordres sont notés, chaque carte les exécute à son prochain passage.
 exports.order = async function (req, res) {
-    res.status(202).send(await Voix.order(req.body));
+    res.status(202).send(await Voix.order(req.body, req.user));
 };

@@ -1,0 +1,52 @@
+// Ce qui s'est passé : « qu'est-ce qui s'est passé aujourd'hui ? », « … hier ? », « … en mon absence ? ». Des phrases entières, comme dans questions.js. Rien ici ne donne
+// d'ordre ; la réponse est dans raconter.js.
+const { wordsOf } = require('./mots');
+const { BEFORE } = require('./phrases');
+const { NOW, START } = require('./questions');
+
+const TELL = '(?:(?:me |nous )?(?:dis|dites|dire|montre[rz]?|raconte[rz]?|resume[rz]?)(?: moi| nous)? )';
+// « S'est passé » s'entend « c'est passé ».
+const HAPPENED = '(?:[sc] est|c etait) (?:t )?(?:il )?(?:pase|arive|produit)[ersz]*';
+const HOUSE = '(?:la|ma|notre) maison';
+const IN_HOUSE = `(?: (?:a|dans|chez) (?:${HOUSE}|l apartement|moi|nous))?`;
+const WHAT = [
+    `(?:${START}qu est |${BEFORE}${TELL})ce (?:qui|qu il) ${HAPPENED}`,
+    `${START}(?:que|qu est ce que?) ${HAPPENED}`, `${START}qu est il arive`,
+    `${START}est ce qu il ${HAPPENED} quelque chose`,
+    `${START}[sc] est il pase quelque chose`,
+    `(?:${START}qu est |${BEFORE}${TELL})ce que? (?:${HOUSE} a|tu as) fait`,
+    `${START}(?:qu|que) (?:a fait ${HOUSE}|a t ele fait ${HOUSE}|as tu fait)`,
+    `${START}(?:quoi de (?:neuf|nouveau)|quele?s? (?:sont les )?nouveles)`,
+].join('|');
+// « La journée » dit déjà quand.
+const THE_DAY = `${BEFORE}(?:${TELL}(?:(?:le |un )?(?:resume|bilan) de )?|(?:(?:fais|faites|done[rz]?)(?: (?:moi|nous))? )?(?:le |un )?(?:resume|bilan) de )(?:la|ma|notre) journe(?<yesterday> d hier)?`;
+
+const GONE = '(?:(?:(?:j|je|on|nous) (?:n )?(?:etais|etait|etions)|je suis|on est|nous somes) (?:(?:pas|plus) (?:la|a la maison)|(?:partie?s?|sortie?s?|absente?s?|dehors)))';
+const PERIODS = [
+    ['away', `(?:(?:en|pendant|durant|depuis) (?:mon|notre|l) absence|depuis (?:mon|notre|le) depart|(?:pendant que?|quand|lorsque?|depuis que?|tant que?) ${GONE})`],
+    ['yesterday', '(?:pendant )?(?:hier|la journe d hier|dans la journe d hier)'],
+    ['today', '(?:aujourd hui|(?:dans|pendant) la journe|depuis ce matin)'],
+];
+const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
+const ASKED = PERIODS.map(([period, words]) => [period, [
+    whole(`(?:${WHAT})`, IN_HOUSE, ` ${words}`, IN_HOUSE, NOW),
+    whole(BEFORE, words, IN_HOUSE, ` (?:${WHAT})`, IN_HOUSE, NOW),
+]]);
+const DAY = whole(THE_DAY, NOW);
+const STARTS_SO = new RegExp(`^(?:${WHAT})(?: |$)`);
+
+/**
+ * Rend { type: 'question', about: 'journal', period: 'today', 'yesterday' ou 'away' (la dernière absence) }, un refus (isAsked : la seconde écoute ne peut alors
+ * donner qu'une réponse), ou null si la phrase parle d'autre chose.
+ */
+exports.findRecap = function (text) {
+    const sentence = wordsOf(text).join(' ');
+    const question = (period) => ({ type: 'question', about: 'journal', period });
+    const day = DAY.exec(sentence);
+    if (day) return question(day.groups.yesterday ? 'yesterday' : 'today');
+    const found = ASKED.find(([, patterns]) => patterns.some((pattern) => pattern.test(sentence)));
+    if (found) return question(found[0]);
+    // Un autre moment, un autre lieu, ou rien de dit : ne pas répondre sur la journée comme si de rien n'était.
+    return STARTS_SO.test(sentence)
+        ? { type: 'refused', reason: 'Je sais dire ce qui s’est passé dans la maison « aujourd’hui », « hier » ou « en mon absence » : lequel ?', isAsked: true } : null;
+};

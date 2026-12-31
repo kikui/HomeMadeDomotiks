@@ -166,7 +166,7 @@ exports.run = async function () {
     try {
         await ask('lock');
         lastLocked = true;
-        Journal.note({ text: LOCKED, how: mine.how });
+        Journal.note({ text: LOCKED, how: mine.how, isHowPrivate: mine.how === AFTER_OPENING });
         await settle(mine);
     } catch (err) {
         // Une seule fois au journal, pas à chaque essai.
@@ -174,7 +174,7 @@ exports.run = async function () {
         mine.problem = 'La serrure ne répond pas';
         if (isFirst) {
             console.error(err);
-            Journal.note({ text: NOT_LOCKED, how: mine.how, problem: mine.problem });
+            Journal.note({ text: NOT_LOCKED, how: mine.how, problem: mine.problem, isHowPrivate: mine.how === AFTER_OPENING });
         }
         mine.nextTryAt = Date.now() + LOCK_RETRY_MS;
     } finally {

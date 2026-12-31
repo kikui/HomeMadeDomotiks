@@ -115,6 +115,12 @@ function wav() {
     for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(9000 * Math.sin(i / 5)), 44 + 2 * i);
     return b;
 }
+// Ce que répond la maison ; compte : celui de l'appareil, qui n'est pas forcément celui de la voix.
+async function demander(text, print, compte, contenu) {
+    entendu = { text, print };
+    const res = await fetch(`${url}/api/v1/voix/ordre`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', ...jeton(compte, contenu) }, body: wav() });
+    return res.status === 202 ? (await res.json()).done : res.status;
+}
 async function dire(text, print) {
     entendu = { text, print };
     return (await fetch(`${url}/api/v1/voix/ordre`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', ...jeton(membre) }, body: wav() })).status;
@@ -340,7 +346,8 @@ test('la porte : demandée, ouverte, reverrouillée seule ; l’ouverture ne se 
         ['Porte ouverte', 'À la voix, confirmé sur le téléphone', 'Chef', null],
         ...verrouillee,
     ]);
-    assert.deepEqual(await lignes(membre), verrouillee);
+    // Un compte simple ne lit pas qu'elle avait été ouverte.
+    assert.deepEqual(await lignes(membre), [verrouillee[0].with(1, null), ...verrouillee.slice(1)]);
 });
 
 test('la porte : voix inconnue, compte simple, serrure muette', async (t) => {
@@ -409,4 +416,85 @@ test('base en panne : l’action se fait, la ligne attend puis s’écrit une se
     await Journal.flush();
     assert.equal(await collection.countDocuments(), 2);
     assert.deepEqual((await lignes()).map(([texte]) => texte), ['pendant', 'après']);
+});
+
+const JOURNEE = 'Qu’est-ce qui s’est passé aujourd’hui ?';
+const ABSENCE = 'Qu’est-ce qui s’est passé en mon absence ?';
+const RESERVE = "\nLes ouvertures de la porte ne se disent qu'à un administrateur.";
+
+test('« qu’est-ce qui s’est passé aujourd’hui ? » : quelques lignes, les échecs d’abord, les répétitions regroupées, rien d’hier', async () => {
+    const rien = "Aujourd'hui : rien au journal. Les lampes commandées à la main n'y sont pas.";
+    assert.equal(await demander(JOURNEE, CHEF, chef), rien);
+    mock.timers.setTime(MIDI - JOUR);
+    Journal.note({ text: 'Robot aspirateur lancé', how: 'Horaire : 12:00' });
+    mock.timers.setTime(MIDI);
+    assert.equal(await demander(JOURNEE, CHEF, chef), rien);
+    assert.equal(await demander('Qu’est-ce qui s’est passé hier ?', CHEF, chef), 'Hier, lundi 14 janvier : 1 ligne au journal.\n12 h – Robot aspirateur lancé (horaire : 12:00).');
+
+    for (let i = 0; i < 3; i++) {
+        Journal.note({ text: 'Allumé : Plafonnier', how: "Règle : quelqu'un est entré (Salon)" });
+        mock.timers.tick(10 * MINUTE);
+    }
+    Journal.note({ text: 'Robot aspirateur pas lancé', how: 'Horaire : 12:30', problem: 'Batterie trop faible' });
+    mock.timers.tick(MINUTE);
+    assert.equal(await demander(JOURNEE, CHEF, chef), ["Aujourd'hui : 4 lignes au journal, dont 1 problème.",
+        '12 h – Allumé : Plafonnier (3 fois, la dernière à 12 h 20).', '12 h 30 – Robot aspirateur pas lancé (horaire : 12:30) : Batterie trop faible.'].join('\n'));
+
+    for (const nom of ['A', 'B', 'C', 'D', 'E']) {
+        Journal.note({ text: `Ambiance « ${nom} » lancée`, how: 'Au doigt', user: membre.id });
+        mock.timers.tick(MINUTE);
+    }
+    const reponse = await demander(JOURNEE, CHEF, chef);
+    // Cinq au plus : l'échec, même ancien, puis le plus récent ; la règle qui se répète passe en dernier.
+    assert.deepEqual(reponse.split('\n').map((ligne) => ligne.replace(/^.* – /, '')), ["Aujourd'hui : 9 lignes au journal, dont 1 problème.",
+        'Robot aspirateur pas lancé (horaire : 12:30) : Batterie trop faible.', ...['B', 'C', 'D', 'E'].map((nom) => `Ambiance « ${nom} » lancée (au doigt).`), 'Et 4 autres lignes dans le journal (page Règles).']);
+    assert.ok(!reponse.includes('Membre'));
+    assert.equal(await demander(JOURNEE, INCONNU, chef), 403);
+    assert.equal((await lire()).events.length, 10, 'demander ne note rien');
+});
+
+test('ce qui touche à l’ouverture de la porte ne se dit que si la voix et le compte sont d’un administrateur', async () => {
+    const signer = await enregistrer();
+    assert.equal(await dire('Ouvre la porte', INCONNU), 403);
+    assert.equal(await dire('Ouvre la porte', MEMBRE), 403);
+    assert.equal(await dire('Ouvre la porte', CHEF), 202);
+    assert.equal(await confirmer(signer(await defiEnAttente())), 200);
+    mock.timers.tick(6 * MINUTE);
+    await Porte.run();
+    const verrou = ['Porte verrouillée', 'Seule, après une ouverture', null, null];
+    assert.deepEqual((await lignes()).at(-1), verrou);
+    // La page non plus ne dit pas à un compte simple pourquoi elle s'est verrouillée.
+    assert.deepEqual((await lignes(membre)).at(-1), verrou.with(1, null));
+
+    const complet = await demander(JOURNEE, CHEF, chef);
+    assert.match(complet, /Porte ouverte.*\n12 h 06 – Porte verrouillée \(seule, après une ouverture\)\./s);
+    assert.match(complet, /Voix non reconnue/);
+    assert.equal(await demander(JOURNEE, CHEF, chef, { isAuto: true }), complet);
+    const reduit = `Aujourd'hui : 1 ligne au journal.\n12 h 06 – Porte verrouillée.${RESERVE}`;
+    for (const [voix, compte] of [[MEMBRE, membre], [MEMBRE, chef], [CHEF, membre]]) assert.equal(await demander(JOURNEE, voix, compte), reduit);
+    // La même phrase, qu'il y ait eu une ouverture ou non : elle n'apprend rien.
+    await Journal.clear();
+    assert.equal(await demander(JOURNEE, MEMBRE, membre), `Aujourd'hui : rien au journal. Les lampes commandées à la main n'y sont pas.${RESERVE}`);
+});
+
+test('« … en mon absence ? » : du départ au retour, en cours ou finie, et après un redémarrage', async () => {
+    assert.match(await demander(ABSENCE, CHEF, chef), /^Aucune absence connue/);
+    Journal.note({ text: 'Avant le départ' });
+    mock.timers.tick(MINUTE);
+    await Absence.set({ isActive: true, simulates: false, cleans: false }, { how: 'Au doigt' });
+    await attendre(async () => (await lignes()).length === 3);
+    assert.equal(await demander(ABSENCE, CHEF, chef), 'Depuis le départ, mardi 15 janvier à 12 h 01 : 1 ligne au journal.\n12 h 01 – Porte verrouillée (au départ).');
+    mock.timers.tick(JOUR);
+    Journal.note({ text: 'Cave : trop froid', how: '12 °C, 15 °C au moins' });
+    mock.timers.tick(MINUTE);
+    await Absence.set({ isActive: false }, { how: 'Au doigt' });
+    mock.timers.tick(MINUTE);
+    Journal.note({ text: 'Après le retour' });
+    const attendu = ['Pendant la dernière absence, du mardi 15 janvier à 12 h 01 au mercredi 16 janvier à 12 h 02 : 2 lignes au journal.',
+        'mardi 15, 12 h 01 – Porte verrouillée (au départ).', 'mercredi 16, 12 h 01 – Cave : trop froid (12 °C, 15 °C au moins).'].join('\n');
+    assert.equal(await demander(ABSENCE, CHEF, chef), attendu);
+    await Absence.load();
+    assert.equal(await demander(ABSENCE, CHEF, chef), attendu);
+    mock.timers.tick(10 * JOUR);
+    assert.match(await demander(ABSENCE, CHEF, chef), /huit jours\.$/);
 });

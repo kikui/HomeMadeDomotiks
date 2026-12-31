@@ -32,6 +32,8 @@ const Absence = mongoose.model('absences', new mongoose.Schema({
     // Il n'est pas encore parti.
     robotDue: { type: Boolean, default: false },
     since: { type: Date, default: null },
+    // La dernière absence finie, pour raconter ce qui s'y est passé (raconter.js).
+    last: { type: { _id: false, from: Date, to: Date }, default: null },
     // Tiré au sort à chaque départ : sans lui, personne ne peut prévoir quelle lampe s'allumera.
     seed: { type: String, default: null },
     // Voir reached, plus bas : sans lui, un redémarrage éteindrait la lampe de qui vient arroser les plantes.
@@ -40,7 +42,7 @@ const Absence = mongoose.model('absences', new mongoose.Schema({
     leftOn: { type: [[mongoose.Schema.Types.Mixed]], default: [] },
 }, { versionKey: false }));
 
-const AT_HOME = { isActive: false, simulates: true, cleans: true, robotDue: false, since: null, seed: null };
+const AT_HOME = { isActive: false, simulates: true, cleans: true, robotDue: false, since: null, seed: null, last: null };
 let state = AT_HOME;
 // « card/id » → l'état que la lampe a déjà pris pendant cette absence. Une fois pris, il n'est plus imposé jusqu'au
 // prochain changement : qui vient arroser les plantes peut allumer. null : l'ordre d'allumer est parti, la carte ne l'a pas confirmé.
@@ -97,7 +99,8 @@ exports.load = async function () {
     const saved = await Absence.findById(ONLY_ID).lean();
     // AT_HOME d'abord : une absence enregistrée par une version plus ancienne n'a pas tous les champs.
     const { reached: known, leftOn: left, ...rest } = saved ?? {};
-    state = { ...AT_HOME, ...rest, since: rest.since ? rest.since.getTime() : null };
+    state = { ...AT_HOME, ...rest, since: rest.since ? rest.since.getTime() : null,
+        last: rest.last ? { from: rest.last.from.getTime(), to: rest.last.to.getTime() } : null };
     recall(state.isActive ? { reached: known } : { leftOn: left });
 };
 
@@ -119,6 +122,9 @@ async function save() {
 
 // Enregistre ce qui a changé. Ne lève jamais d'erreur ; base arrêtée, l'échange suivant réessaie.
 exports.flush = () => saving ??= save().finally(() => { saving = null; });
+
+// L'absence en cours (to : null), sinon la dernière : { from, to } en ms, ou null.
+exports.findLast = () => (state.isActive ? { from: state.since, to: null } : state.last);
 
 exports.isActive = () => state.isActive;
 
@@ -181,6 +187,8 @@ exports.handBack = function () {
     if (leftOn.size > 0) settle(false);
 };
 
+exports.LEFT = 'Départ : mode absence activé';
+exports.BACK = 'Retour : mode absence terminé';
 // by : comment et par qui, pour le journal.
 exports.set = async function (source, by) {
     const { isActive, simulates = state.simulates, cleans = state.cleans } = source ?? {};
@@ -193,6 +201,7 @@ exports.set = async function (source, by) {
     const changes = {
         isActive, simulates, cleans,
         ...(!isSame && { since: isActive ? Date.now() : null, seed: isActive ? crypto.randomUUID() : null, reached: [], leftOn: isActive ? [] : findLeftOn() }),
+        ...(!isSame && !isActive && { last: { from: state.since, to: Date.now() } }),
         ...((!isSame || !cleans) && { robotDue: isActive && cleans }),
     };
     await Absence.updateOne({ _id: ONLY_ID }, { $set: changes }, { upsert: true });
@@ -206,7 +215,7 @@ exports.set = async function (source, by) {
     state = { ...state, ...kept };
     if (!isSame && !isActive) settle(true);
     if (!isSame) {
-        Journal.note({ ...by, ...(isActive ? { text: 'Départ : mode absence activé', problem: unreachable() } : { text: 'Retour : mode absence terminé' }) });
+        Journal.note({ ...by, ...(isActive ? { text: exports.LEFT, problem: unreachable() } : { text: exports.BACK }) });
     }
     if (isActive && !isSame) await Porte.leave();
     if (isActive) exports.run();

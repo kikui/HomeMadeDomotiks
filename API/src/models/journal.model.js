@@ -22,6 +22,8 @@ const eventSchema = new mongoose.Schema({
     problem: { type: String, default: null },
     // Pour les administrateurs et ce compte seulement.
     isPrivate: { type: Boolean, default: false },
+    // Seulement le comment (how) : la porte verrouillée se voit de tous, « après une ouverture » non.
+    isHowPrivate: { type: Boolean, default: false },
 }, { versionKey: false });
 eventSchema.index({ at: 1 }, { expireAfterSeconds: KEEP_MS / 1000 });
 
@@ -56,9 +58,9 @@ exports.flush = () => flushing ??= write().catch((err) => {
     }
 });
 
-exports.note = function ({ text, how = null, user = null, problem = null, isPrivate = false }) {
+exports.note = function ({ text, how = null, user = null, problem = null, isPrivate = false, isHowPrivate = false }) {
     const _id = new mongoose.Types.ObjectId();
-    pending.set(String(_id), { _id, at: new Date(), text, how, user: user && String(user), problem, isPrivate });
+    pending.set(String(_id), { _id, at: new Date(), text, how, user: user && String(user), problem, isPrivate, isHowPrivate });
     if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
     exports.flush();
 };
@@ -91,13 +93,29 @@ exports.read = async function ({ id: user, isAdmin }, { limit = DEFAULT_SHOWN, f
     const names = await namesOf(shown.filter(canName).map((line) => line.user));
     return {
         events: shown.map((line) => ({
-            id: String(line._id), at: line.at.toISOString(), text: line.text, how: line.how,
+            id: String(line._id), at: line.at.toISOString(), text: line.text, how: line.isHowPrivate && !canName(line) && !isAdmin ? null : line.how,
             person: canName(line) ? names.get(line.user) ?? null : null, problem: line.problem,
         })),
         hasMore: lines.length > count && count < MAX_SHOWN,
     };
 };
 
+// Les lignes de from à to (ms), la plus ancienne d'abord, sans dire qui : { lines: [{ at, text, how, problem }], isCut (les plus anciennes manquent) }. Pas pour un administrateur :
+// rien de ce qui touche à l'ouverture de la porte, pas même ses propres demandes.
+exports.findBetween = async function (from, to, { isAdmin }) {
+    // La mémoire d'abord, comme dans read.
+    const waiting = [...pending.values()].filter((line) => line.at >= from && line.at <= to && (isAdmin || !line.isPrivate));
+    const saved = await Event.find({ at: { $gte: new Date(Math.max(from, Date.now() - KEEP_MS)), $lte: new Date(to) }, ...(!isAdmin && { isPrivate: false }) })
+        .sort({ at: -1, _id: -1 }).limit(MAX_SHOWN + 1).lean();
+    const lines = [...new Map([...saved, ...waiting].map((line) => [String(line._id), line])).values()]
+        .sort((a, b) => b.at - a.at || (String(a._id) < String(b._id) ? 1 : -1));
+    return {
+        lines: lines.slice(0, MAX_SHOWN).reverse().map(({ at, text, how, problem, isHowPrivate }) => ({ at: at.getTime(), text, how: isHowPrivate && !isAdmin ? null : how, problem })),
+        isCut: lines.length > MAX_SHOWN,
+    };
+};
+
+exports.KEEP_MS = KEEP_MS;
 exports.init = () => Event.init();
 exports.clear = async function () {
     await flushing;
