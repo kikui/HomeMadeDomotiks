@@ -21,6 +21,7 @@ function tellSince(since) {
     const [day, time] = [moment.slice(0, 10), tellTime(moment.slice(11))];
     return `depuis ${day === momentOf(Date.now()).slice(0, 10) ? '' : `${dayText(day)}, `}${time}`;
 }
+exports.tellSince = tellSince;
 
 // Une phrase par alerte ; une carte débranchée fait taire tous ses capteurs à la fois : une seule phrase pour eux.
 function tellEach(alerts) {

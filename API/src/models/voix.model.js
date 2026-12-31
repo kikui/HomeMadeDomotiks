@@ -12,6 +12,7 @@ const { answer: answerAlarm } = require('../voix/reveiller');
 const { answer: answerSkip } = require('../voix/sauter');
 const { answer: answerPause } = require('../voix/suspendre');
 const Absence = require('./absence.model');
+const Alerte = require('./alerte.model');
 const Ambiance = require('./ambiance.model');
 const Capteur = require('./capteur.model');
 const Journal = require('./journal.model');
@@ -199,7 +200,7 @@ function orderPlugs({ orders, done }) {
 exports.order = async function (wav) {
     const samples = readSound(wav, MIN_ORDER_SECONDS);
     const { text, print, order } = await hear(ear, samples,
-        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: Capteur.findAll(), plugs: Prise.findAll(), rooms: Regle.findRooms().map(({ room }) => room) });
+        { lamps: Lumos.findAll(), ambiances: await Ambiance.findAll(), sensors: [...Capteur.findAll(), ...Alerte.findUnheard()], plugs: Prise.findAll(), rooms: Regle.findRooms().map(({ room }) => room) });
     if (order.type === 'door' && order.action === 'lock') {
         await Porte.lock({ how: 'À la voix' });
         return { text, person: null, done: 'Porte verrouillée.', missed: [], isDoorLocked: true, needsPhone: false };
@@ -226,7 +227,6 @@ exports.order = async function (wav) {
         return { text, person: person.pseudo, done, missed, isDoorLocked, needsPhone: false };
     }
     const answer = { text, person: person.pseudo, missed: [], isDoorLocked: null, needsPhone: false };
-    if (order.type === 'temperature') return { ...answer, done: order.done };
     if (order.type === 'question') return { ...answer, ...await answerQuestion(order) };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
     if (order.type === 'plugs') return { ...answer, ...orderPlugs(order) };

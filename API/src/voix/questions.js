@@ -10,6 +10,7 @@ const TELL = '(?:(?:me |nous )?(?:dis|dites|dire|montre[rz]?)(?: moi| nous)? )';
 const START = `${BEFORE}${TELL}?`;
 // « Dis-moi si la porte est fermée » ; « si la porte est fermée », seul, est une condition.
 const WHETHER = `(?:${START}est ce que? |${BEFORE}${TELL}si )`;
+Object.assign(exports, { NOW, START, WHETHER });
 const STILL = '(?:(?:bien|encore|toujours|deja) )?';
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
@@ -328,5 +329,5 @@ exports.findQuestion = function (text, readTargets, readAmbiance = () => null, r
 // Une question, peut-être mal entendue : la seconde écoute ne peut alors donner qu'une réponse, jamais un ordre.
 const POLITE = new RegExp(`^${START}`);
 // « Est-il tout », au début, est « éteins tout » mal entendu, pas une question.
-const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou en |pour ?quoi|depuis (?:quand|combien|quel)|(?:a|pour) quel|(?:ai|et) je |as tu |a t on |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont|repond|tourne|marche|fonctione) (?:t )?(?:il|ele)s?\b/;
+const ASKS = /^(?:est ce qu|qu est ce|quel|combien|dans combien|(?:y|et) a t il|reste t il|il reste|quand|ou en |pour ?quoi|depuis (?:quand|combien|quel)|(?:a|pour) quel|(?:ai|et) je |as tu |a t on |fait il |c est (?:quand|(?:a )?quel))|\bquele? heure\b|. (?:est|sont|repond|tourne|marche|fonctione) (?:t )?(?:il|ele)s?\b/;
 exports.soundsAsked = (words) => ASKS.test(words.join(' ').replace(POLITE, ''));

@@ -242,6 +242,20 @@ exports.look = () => ({
         .map(({ card, room }) => ({ card, room })),
 });
 
+// Une mesure telle qu'elle se dit (« 20,4 °C », « 45 % »).
+const FORMATS = { temperature: degrees, humidity: percent };
+exports.format = (measure, value) => FORMATS[measure](value);
+// Cette mesure passe-t-elle le seuil du capteur, à l'instant ? null : aucun seuil. Un capteur pas encore surveillé a ceux par défaut.
+exports.judge = function (kind, sensor, value) {
+    const { threshold, byDefault, isOver, label, format } = LIMITS[kind];
+    const watch = watched.get(keyOf(sensor));
+    const limit = watch ? watch[threshold] : byDefault;
+    return limit === null ? null : { isOver: isOver(value, limit), label, limit: format(limit) };
+};
+// Les capteurs surveillés qu'aucune carte n'annonce plus, ou pas encore depuis le démarrage : ils ont une pièce, mais aucune mesure.
+exports.findUnheard = () => [...watched.values()].filter((watch) => Capteur.findRoom(watch) === undefined)
+    .map(({ card, id, room }) => ({ card, id, room, measures: {}, presenceAt: null, isOnline: false }));
+
 const toThresholds = ({ card, id, minTemperature, maxTemperature, maxHumidity }) => ({ card, id, minTemperature, maxTemperature, maxHumidity });
 exports.thresholds = () => [...watched.values()].map(toThresholds);
 

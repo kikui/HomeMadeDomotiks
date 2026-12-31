@@ -41,6 +41,7 @@ const Voix = require('../src/models/voix.model');
 const { SimulatedRobot } = require('../src/robots/simule');
 const { SimulatedLock } = require('../src/serrures/simule');
 const { understand } = require('../src/voix/comprendre');
+const { hear } = require('../src/voix/entendre');
 const { LocalEar } = require('../src/voix/local');
 const { PLUGS, SimulatedCard } = require('../scripts/carte-simulee');
 
@@ -327,7 +328,7 @@ const CAPTEURS = {
 // Ce qu'une phrase fait, en un mot ; null : rien.
 const faire = (phrase, maison = CAPTEURS) => {
     const ordre = understand(phrase, maison);
-    return { robot: ordre.action, absence: ordre.isActive ? 'départ' : 'retour', temperature: ordre.rooms?.join(), refused: null }[ordre.type];
+    return { robot: ordre.action, absence: ordre.isActive ? 'départ' : 'retour', refused: null }[ordre.type];
 };
 
 test('le robot aspirateur : lancer, arrêter, renvoyer à sa base', () => {
@@ -360,26 +361,66 @@ test('partir et revenir : la phrase entière, et rien d’autre', () => {
     assert.match(understand('je pars', CAPTEURS).reason, /je m’en vais/);
 });
 
-test('la température d’une pièce qui a un capteur', () => {
-    for (const [phrase, pieces] of [
-        ['Quelle est la température du salon ?', 'Salon'], ['Quelle température fait-il dans la chambre ?', 'Chambre'], ['Il fait combien dans le salon ?', 'Salon'],
-        ['combien fait-il dans le salon', 'Salon'], ['Combien de degrés il y a dans la chambre', 'Chambre'], ['température salon', 'Salon'], ['donne-moi la température de la chambre d’amis', 'Chambre d’amis'],
-        ['quelle est la température de la salle de bains', 'Salle de bain'], ['Quelle est la température dans le salon en ce moment ?', 'Salon'], ['température du salon et de la chambre', 'Salon,Chambre'],
-        ['quelle est la température de la maison', 'Salon,Chambre,Salle de bain,Chambre d’amis'],
-    ]) assert.equal(faire(phrase), pieces, phrase);
-    for (const phrase of [
+// « temperature Salon », « humid Salle de bain » ; null : rien. Un ordre, ou une autre question, fait échouer le test.
+const relever = (phrase, maison = AIRS) => {
+    const ordre = understand(phrase, maison);
+    if (ordre.type === 'refused') return null;
+    assert.deepEqual([ordre.type, ordre.about], ['question', 'climate'], `${phrase} : ${ordre.type} ${ordre.about}`);
+    return `${ordre.asked ?? ordre.measures.join('+')} ${ordre.sensors.map(({ room }) => room).join()}`;
+};
+const AIRS = {
+    ...PIECES,
+    sensors: [...['Salon', 'Chambre', 'Salle de bain'].map((room) => capteur(room, 20, { measures: { temperature: 20, humidity: 50 } })), capteur('Chambre d’amis', 15.5), capteur('Entrée', undefined, { measures: { presence: true } }),
+        // Rien entendu depuis le démarrage : on ne sait pas ce qu'il mesure.
+        capteur('Cellier', undefined, { measures: {}, isOnline: false })],
+};
+
+test('demander la température ou l’humidité d’une pièce', () => {
+    for (const [attendu, phrases] of Object.entries({
+        'temperature Salon': ['Quelle est la température du salon ?', 'Il fait combien dans le salon ?', 'combien fait-il dans le salon', 'température salon', 'Quelle est la température dans le salon en ce moment ?', 'dis-moi la température du salon', 'dans le salon, il fait combien ?', 'il fait combien de degrés dans le salon', 'peux-tu me dire la température du salon, s’il te plaît'],
+        'temperature Chambre': ['Quelle température fait-il dans la chambre ?', 'Il fait combien dans la chambre ?', 'Combien de degrés il y a dans la chambre'],
+        'temperature Chambre d’amis': ['donne-moi la température de la chambre d’amis'], 'temperature Salle de bain': ['quelle est la température de la salle de bains'], 'temperature Cellier': ['température du cellier'],
+        'temperature Salon,Chambre': ['température du salon et de la chambre'], 'temperature Salon,Chambre,Salle de bain,Chambre d’amis,Cellier': ['quelle est la température de la maison'],
+        'humidity Salle de bain': ['Quelle est l’humidité de la salle de bain ?', 'quel est le taux d’humidité dans la salle de bain', 'humidité de la salle de bain', 'quelle humidité il y a dans la salle de bain', 'il y a combien d’humidité dans la salle de bain', 'combien d’humidité y a-t-il dans la salle de bain', 'dis-moi l’humidité de la salle de bain', 'c’est quoi le taux d’humidité de la salle de bain'],
+        'humidity Salon,Chambre,Salle de bain,Cellier': ['quelle est l’humidité de la maison'],
+        'temperature+humidity Chambre': ['Quelle est la température et l’humidité de la chambre ?', 'quelles sont l’humidité et la température de la chambre'],
+        'humid Salle de bain': ['Est-ce que la salle de bain est humide ?', 'est-ce que la salle de bain est trop humide', 'la salle de bain est-elle humide', 'est-ce que c’est humide dans la salle de bain', 'est-ce qu’il fait humide dans la salle de bain', 'fait-il humide dans la salle de bain', 'est-ce qu’il y a trop d’humidité dans la salle de bain', 'y a-t-il beaucoup d’humidité dans la salle de bain', 'dis-moi si la salle de bain est humide', 'est-ce que la salle de bain est encore humide'],
+        'hot Chambre': ['Est-ce qu’il fait chaud dans la chambre ?', 'est-ce qu’il fait trop chaud dans la chambre', 'fait-il chaud dans la chambre', 'est-ce que la chambre est trop chaude', 'est-ce que dans la chambre il fait chaud'],
+        'cold Salon': ['Est-ce qu’il fait froid dans le salon ?', 'est-ce que le salon est froid', 'le salon est-il trop froid'], 'cold Salon,Chambre': ['est-ce qu’il fait froid dans le salon et dans la chambre'],
+        'humid Salon,Chambre,Salle de bain,Cellier': ['est-ce que la maison est humide'],
+    })) for (const phrase of phrases) assert.equal(relever(phrase), attendu, phrase);
+});
+
+test('parler du temps qu’il fait, d’une autre pièce ou d’un réglage : ni réponse ni ordre', async () => {
+    const refusees = [
         'quelle est la température', 'il fait combien', 'quelle est la température dehors', 'quelle est la température à Paris', 'quelle est la température de la cuisine', 'température du ballon',
         'quelle est la température de l’entrée', 'quelle sera la température du salon demain', 'quelle est la température du salon demain', 'baisse la température du salon',
-        'mets la température du salon à vingt', 'il fait chaud dans le salon', 'la température du salon est bonne', 'j’ai de la température', 'combien de temps dans le salon', 'quelle est la température du',
-    ]) assert.equal(faire(phrase), null, phrase);
+        'mets la température du salon à vingt', 'la température du salon est bonne', 'j’ai de la température', 'combien de temps dans le salon', 'quelle est la température du',
+        'quelle est l’humidité', 'quelle est l’humidité de la chambre d’amis', 'quelle est l’humidité dehors', 'est-ce que l’entrée est humide', 'est-ce que le linge est humide', 'est-ce que le café est chaud', 'est-ce qu’il fait chaud', 'est-ce qu’il fait froid dehors',
+        'il fait chaud dans le salon', 'la salle de bain est humide', 'c’est humide dans la salle de bain', 'la chambre est trop froide', 'baisse l’humidité de la salle de bain',
+        'est-ce que la salle de bain est humide éteins tout', 'il fait combien dans le salon et éteins la chambre', 'est-ce que la salle de bain est propre', 'est-ce que la salle de bain n’est pas humide', 'est-ce que la salle de bain est humide et allume le ventilateur',
+    ];
+    // Coupées n'importe où, et même si la seconde écoute n'entend que la fin : jamais d'ordre.
+    const oreilleQui = (premier, second) => ({ listen: async (samples, { isSecond = false } = {}) => ({ text: isSecond ? second : premier, print: LEA }) });
+    for (const phrase of refusees) {
+        assert.equal(relever(phrase), null, phrase);
+        const mots = phrase.split(' ');
+        for (let fin = 1; fin < mots.length; fin++) relever(mots.slice(0, fin).join(' '));
+    }
+    for (const phrase of ['est-ce que la salle de bain est humide au', 'fait-il chaud au', 'quelle est la température de la cuisine', 'quelle est l’humidité', 'la salle de bain est humide']) {
+        assert.equal((await hear(oreilleQui(phrase, 'éteins tout'), null, AIRS)).order.type, 'refused', phrase);
+    }
+    assert.equal((await hear(oreilleQui('est-ce que la salle de bain est une', 'est-ce que la salle de bain est humide'), null, AIRS)).order.asked, 'humid');
 
-    const dire = (phrase, maison = CAPTEURS) => { const { done, reason } = understand(phrase, maison); return done ?? reason; };
-    assert.equal(dire('température du salon et de la chambre'), 'Salon : 20,4 °C ; Chambre : 18 °C.');
-    assert.equal(dire('température de la salle de bain'), 'Salle de bain : le capteur n\'arrive pas à la lire.');
-    assert.match(dire('température de la chambre d’amis'), /15,5 °C à la dernière mesure, le capteur est hors ligne/);
-    assert.match(dire('quelle est la température'), /Dans quelle pièce/);
-    assert.match(dire('quelle est la température de la cuisine'), /Les pièces : Salon, Chambre/);
-    assert.match(dire('température du salon', MAISON), /Aucun capteur/);
+    const raison = (phrase, maison = AIRS) => understand(phrase, maison).reason;
+    assert.match(raison('quelle est la température'), /Dans quelle pièce \? .*la température, Salon/);
+    assert.match(raison('quelle est l’humidité'), /l’humidité, Salon/);
+    assert.match(raison('quelle est la température de la cuisine'), /Pas de capteur de température de ce nom\. Les pièces : Salon, Chambre, Salle de bain, Chambre d’amis, Cellier\./);
+    assert.match(raison('est-ce que la chambre d’amis est humide'), /Pas de capteur d'humidité de ce nom/);
+    assert.match(raison('la salle de bain est humide'), /est-ce que/);
+    assert.match(raison('température du salon', MAISON), /Aucun capteur de température/);
+    const zen = { ...AIRS, ambiances: [{ id: 'chaud', name: 'Il fait chaud dans le salon' }] };
+    assert.equal(comprendre('Il fait chaud dans le salon', zen), 'chaud', 'le nom d’une ambiance passe avant');
 });
 
 test('les noms de la maison passent d’abord : une ambiance ou une lampe qui s’appelle comme un ordre', () => {
@@ -2252,14 +2293,80 @@ test('partir avec une lampe allumée sur une carte muette : la réponse la nomme
     }
 });
 
-test('demander la température ne change rien dans la maison', async () => {
+test('« il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? » : les mesures et les seuils, capteur muet compris, sans rien commander', async (t) => {
+    alHeure(t, '2030-01-15T11:00:00Z');
     await apprendre(lea, LEA);
-    const { measures: { temperature } } = Capteur.findAll().find(({ room }) => room === 'Salon');
-    const reponse = await dire('Quelle est la température du salon ?');
-    assert.deepEqual([reponse.status, reponse.done], [202, `Salon : ${String(temperature).replace('.', ',')} °C.`]);
-    assert.equal((await dire('Quelle est la température du salon ?', INCONNU)).status, 403);
+    let climat = { salon: [20.4, 45.2], cuisine: [29.5, 78], cellier: [12, null] };
+    const envoyer = async () => {
+        const sensors = Object.entries(climat).map(([id, [temperature, humidity]]) => ({ id, room: id[0].toUpperCase() + id.slice(1), temperature, humidity }));
+        const res = await fetch(`${url}/api/v1/card/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Card-Key': KEY }, body: JSON.stringify({ protocol: 1, card: 'airs', lamps: [], sensors }) });
+        assert.equal(res.status, 200);
+    };
+    const passer = async (minutes, repond) => {
+        for (let i = 0; i < minutes; i++) {
+            mock.timers.tick(60_000);
+            if (repond) await envoyer();
+            await Alerte.run();
+        }
+    };
+    const demande = async (phrase) => {
+        const { status, done, missed, proposal } = await dire(phrase);
+        assert.deepEqual([status, missed, proposal], [202, [], undefined], phrase);
+        return done;
+    };
+    Lumos.clear();
+    Prise.clear();
+    await Capteur.clear();
+    await envoyer();
+    // Avant même que les alertes aient vu ces capteurs : les seuils par défaut.
+    assert.equal(await demande('Est-ce que la cuisine est humide ?'), "Oui, Cuisine : 78 % d'humidité, trop humide (seuil : 70 %).");
+    await Alerte.run();
+    assert.equal(await demande('Il fait combien dans le salon ?'), 'Salon : 20,4 °C.');
+    assert.equal(await demande('Quelle est la température et l’humidité du salon ?'), "Salon : 20,4 °C et 45 % d'humidité.");
+    assert.equal(await demande('Est-ce que le salon est humide ?'), "Non, Salon : 45 % d'humidité (seuil : 70 %).");
+    assert.equal(await demande('Est-ce qu’il fait froid dans le cellier ?'), 'Oui, Cellier : 12 °C, trop froid (seuil : 15 °C).');
+    assert.equal(await demande('Est-ce qu’il fait chaud dans le salon et dans la cuisine ?'), 'Oui, Salon : 20,4 °C (seuil : 28 °C) ; Cuisine : 29,5 °C, trop chaud (seuil : 28 °C).');
+    // Une mesure que le capteur n'arrive pas à lire : ni oui ni non.
+    assert.equal(await demande('Est-ce que le cellier est humide ?'), "Je ne sais pas. Cellier : le capteur n'arrive pas à lire l'humidité.");
+    assert.equal(await demande('Température et humidité du cellier'), "Cellier : 12 °C, le capteur n'arrive pas à lire l'humidité.");
+    assert.equal(await demande('Est-ce que le salon et le cellier sont humides ?'), "Salon : 45 % d'humidité (seuil : 70 %) ; Cellier : le capteur n'arrive pas à lire l'humidité.");
+
+    await Alerte.replace('airs', 'salon', { minTemperature: 21, maxTemperature: 28, maxHumidity: null });
+    assert.equal(await demande('Est-ce que le salon est froid ?'), 'Oui, Salon : 20,4 °C, trop froid (seuil : 21 °C).');
+    assert.equal(await demande('Est-ce que le salon est humide ?'), "Salon : 45 % d'humidité (aucun seuil réglé).");
+
+    // La carte se tait : jamais « oui » ni « non » d'après une vieille mesure.
+    await passer(2, false);
+    assert.equal(await demande('Est-ce que la cuisine est humide ?'), "Je ne sais pas. Cuisine : le capteur ne répond pas en ce moment (à la dernière mesure : 78 % d'humidité).");
+    await passer(10, false);
+    assert.equal(await demande('Il fait combien dans la cuisine ?'), 'Cuisine : le capteur ne répond plus depuis 12 h (à la dernière mesure : 29,5 °C).');
+
+    // L'API redémarre, la carte ne revient pas : la pièce est encore connue, sa mesure non.
+    await Capteur.clear();
+    await Alerte.load();
+    await Alerte.run();
+    assert.equal(await demande('Il fait combien dans la cuisine ?'), 'Cuisine : le capteur ne répond plus depuis 12 h.');
+    assert.equal(await demande('Est-ce que la cuisine est humide ?'), 'Je ne sais pas. Cuisine : le capteur ne répond plus depuis 12 h.');
+
+    climat = { salon: [20, 45], cuisine: [20, 50], cellier: [18, 50] };
+    await envoyer();
+    await Alerte.run();
+    assert.equal(await demande('Est-ce que la cuisine est humide ?'), "Non, Cuisine : 50 % d'humidité (seuil : 70 %).");
+
+    assert.equal((await dire('Il fait combien dans le salon ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas ce qui se passe dans la maison');
     assert.equal((await dire('Quelle est la température de la cave ?')).status, 422);
-    assert.ok(Lumos.findAll().every((l) => l.wanted === null));
+});
+
+test('demander l’air d’une pièce n’allume ni n’éteint rien, prises comprises', async () => {
+    await apprendre(lea, LEA);
+    carte.feel('salle-de-bain', { humidity: 90 });
+    await carte.sync();
+    const avant = JSON.stringify([carte.lamps, carte.plugs]);
+    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?']) assert.equal((await dire(phrase)).status, 202, phrase);
+    await carte.sync();
+    assert.equal(JSON.stringify([carte.lamps, carte.plugs]), avant);
+    assert.ok([...Lumos.findAll(), ...Prise.findAll()].every(({ wanted }) => wanted === null));
+    assert.deepEqual(Minuterie.findAll(), []);
 });
 
 test('un enregistrement illisible, trop long ou vide est refusé', async () => {

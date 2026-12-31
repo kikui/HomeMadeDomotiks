@@ -15,7 +15,7 @@ exports.hear = async function (ear, samples, house) {
     const second = understand(again.text, house);
     // Un temps entendu ne se perd pas non plus : « éteins le salon dans une lame » ne devient jamais « éteins le salon ». Une question non
     // plus : « est-ce que le chevet est à l'humeur » ne devient jamais « allume le chevet ».
-    const isAnswer = second.type === 'question' || second.type === 'temperature';
+    const isAnswer = second.type === 'question';
     // Ni un réveil : « réveille-moi à guitare » n'allume rien, et un « pas de réveil » ne peut pas en régler un ; mais on en demandait peut-être l'heure.
     const isAlarm = second.type === 'alarm' && !(order.isNoAlarm && second.action === 'set');
     // Pareil pour les règles d'une pièce : un temps entendu les met en pause, il ne les reprend pas.
