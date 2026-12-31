@@ -659,7 +659,9 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (verbe === 'Allumé') {
             compter('prise dite allumée');
             vu.diteAllumeeA = t;
-            if (estAllumee) contredit('le journal ne dit que ce qui change', text);
+            // Le bouton dans la même seconde que l'ordre : elle est à la règle aussi.
+            if (estAllumee && t - vu.geste <= S) vu.par.add('règle');
+            else if (estAllumee) contredit('le journal ne dit que ce qui change', text);
             if (!demandee(cle)) contredit('une prise ne s’allume pas sans raison', `${text}, au journal`);
             return;
         }

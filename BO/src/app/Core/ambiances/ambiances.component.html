@@ -7,7 +7,7 @@
                 <input #name type="text" maxlength="40" autocomplete="off" placeholder="Soirée film"
                     [value]="draft.name" (input)="rename(name.value)">
             </label>
-            <p class="hint">Cochez les lampes à régler ; les autres ne changeront pas.
+            <p class="hint">Cochez les lampes à régler et les prises à éteindre ; les autres ne changeront pas.
                 @if (!draft.id) { Les réglages proposés sont ceux du moment. }
             </p>
             <ul>
