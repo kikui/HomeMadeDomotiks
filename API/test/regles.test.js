@@ -755,7 +755,7 @@ test('une règle enregistrée avant les pièces marche encore', async () => {
 
 test('absence : tout s’éteint, les règles se taisent, elles reprennent au retour', async () => {
     assert.deepEqual(await lire('/absence'), {
-        isActive: false, simulates: true, cleans: true, since: null, stillOn: [], robotProblem: null, doorProblem: null,
+        isActive: false, simulates: true, cleans: true, since: null, backAt: null, stillOn: [], robotProblem: null, doorProblem: null,
     });
     await creer();
     await occuper('salon', true);

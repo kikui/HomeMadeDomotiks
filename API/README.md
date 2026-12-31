@@ -66,7 +66,8 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /horaires/confirm` | compte connecté | confirmer l'horaire à sauter ou à rétablir proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /prevu` | compte connecté | ce que la maison va faire seule d'ici demain soir, dans l'ordre |
-| `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir |
+| `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir ; `backAt` : le dernier retour, pendant un jour |
+| `GET /absence/resume` | compte connecté | pendant un jour après le retour, ce qui s'est passé en quelques lignes (`backAt`, `text`), comme à la voix ; sinon `null`. Un compte simple n'y lit rien des ouvertures de la porte |
 | `GET /journal` | compte connecté | ce qui s'est passé ces 8 derniers jours ; pour un compte simple, sans les ouvertures de la porte ni le nom des autres |
 | `GET /robot` | compte connecté | robot aspirateur : état et batterie |
 | `POST /robot/start`, `/robot/stop`, `/robot/dock` | compte connecté | lancer, arrêter, renvoyer à la base |

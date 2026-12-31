@@ -20,6 +20,8 @@ const EVENING = { start: 18 * 60, end: 22 * 60 + 30, vary: 45 };
 const STAY_MINUTES = 40;
 // Au retour, une lampe simulée dont la carte se tait est éteinte dès qu'elle reparle ; passé ce délai, quelqu'un a vécu là, elle est à lui.
 const LEFT_ON_MS = 12 * 60 * 60_000;
+// Un retour plus ancien ne se raconte plus tout seul ; la question à la voix, elle, répond toujours.
+const BACK_MS = 24 * 60 * 60_000;
 // Le robot n'a pas pu partir (batterie, bloqué, injoignable) : réessayer après ce délai.
 const ROBOT_RETRY_MS = 60_000;
 
@@ -128,11 +130,16 @@ exports.findLast = () => (state.isActive ? { from: state.since, to: null } : sta
 
 exports.isActive = () => state.isActive;
 
+// Le dernier retour, s'il est récent et que personne n'est reparti ; sinon null.
+exports.backAt = () => (!state.isActive && state.last && Date.now() - state.last.to < BACK_MS ? new Date(state.last.to).toISOString() : null);
+
 exports.get = () => ({
     isActive: state.isActive,
     simulates: state.simulates,
     cleans: state.cleans,
     since: state.since && new Date(state.since).toISOString(),
+    // De quoi savoir s'il y a un résumé à demander (GET /absence/resume).
+    backAt: exports.backAt(),
     // Pas encore éteintes depuis le départ : la carte n'a pas répondu, ou est hors ligne.
     stillOn: state.isActive
         ? Lumos.findAll().filter((lamp) => lamp.isActive && !reached.has(keyOf(lamp))).map(({ card, id, name }) => ({ card, id, name }))

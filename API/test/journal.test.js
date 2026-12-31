@@ -498,3 +498,49 @@ test('« … en mon absence ? » : du départ au retour, en cours ou finie, et a
     mock.timers.tick(10 * JOUR);
     assert.match(await demander(ABSENCE, CHEF, chef), /huit jours\.$/);
 });
+
+test('au retour, le résumé de l’absence se lit sans le demander : un jour, jamais pendant une autre absence, sans la porte pour un compte simple', async () => {
+    const resume = async (compte) => {
+        const res = await appeler('GET', '/absence/resume', undefined, { compte });
+        assert.equal(res.status, 200);
+        const { backAt, text } = await res.json();
+        assert.equal(backAt, Absence.get().backAt);
+        return text;
+    };
+    assert.equal((await fetch(`${url}/api/v1/absence/resume`)).status, 401);
+    assert.equal(await resume(chef), null, 'jamais parti');
+    await Absence.set({ isActive: true, simulates: false, cleans: false }, { how: 'Au doigt' });
+    await attendre(async () => (await lignes()).some(([texte]) => texte === 'Porte verrouillée'));
+    assert.equal(await resume(chef), null, 'pas encore rentré');
+
+    // Quelqu'un ouvre pendant l'absence ; la porte se reverrouille seule.
+    const signer = await enregistrer();
+    assert.equal(await dire('Ouvre la porte', INCONNU), 403);
+    assert.equal(await dire('Ouvre la porte', CHEF), 202);
+    assert.equal(await confirmer(signer(await defiEnAttente())), 200);
+    mock.timers.tick(6 * MINUTE);
+    await Porte.run();
+    mock.timers.tick(MINUTE);
+    await Absence.set({ isActive: false }, { how: 'Au doigt' });
+    const retour = new Date().toISOString();
+    assert.equal(Absence.get().backAt, retour);
+
+    const complet = await resume(chef);
+    assert.match(complet, /^Pendant la dernière absence, mardi 15 janvier de 12 h à 12 h 07 : /);
+    assert.match(complet, /Porte ouverte/);
+    assert.equal(complet, await demander(ABSENCE, CHEF, chef), 'la même réponse qu’à la voix');
+    const reduit = await resume(membre);
+    assert.equal(reduit, await demander(ABSENCE, MEMBRE, membre));
+    assert.ok(reduit.endsWith(RESERVE));
+    assert.doesNotMatch(reduit.slice(0, -RESERVE.length), /ouver|voix|téléphone|Chef/i);
+
+    await Absence.load();
+    assert.equal(await resume(chef), complet, 'après un redémarrage');
+    mock.timers.tick(JOUR - MINUTE);
+    assert.equal(await resume(chef), complet);
+    mock.timers.tick(MINUTE);
+    assert.equal(await resume(chef), null, 'trop ancien');
+    await Absence.set({ isActive: true, simulates: false, cleans: false }, { how: 'Au doigt' });
+    assert.equal(await resume(chef), null, 'reparti');
+    await attendre(async () => (await lignes()).at(-1)[0] === 'Porte verrouillée');
+});
