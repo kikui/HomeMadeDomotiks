@@ -1,8 +1,8 @@
-// L'air d'une pièce : « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? ». Des phrases entières, comme dans questions.js, et
+// L'air d'une pièce : « il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? », « où fait-il le plus chaud ? ». Des phrases entières, comme dans questions.js, et
 // des pièces à leur nom exact : « le ballon » n'est pas « le salon ». Rien ici ne donne d'ordre ; la réponse est dans relever.js.
 const { list, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE } = require('./phrases');
-const { NOW, START, WHETHER } = require('./questions');
+const { NOW, START, TELL, WHETHER } = require('./questions');
 
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
@@ -35,6 +35,23 @@ const CHECKS = [
 ];
 // « La salle de bain est humide » : un constat, ou une question dont le début s'est perdu.
 const SAID = [whole(BEFORE, `(?:il fait|c est) ${STATE}`, PLACE, AFTER), whole(BEFORE, `(?<place>.+?) ${IS} ${STATE}`, AFTER)];
+
+// La pièce la plus chaude, la plus froide ou la plus humide : toute la maison, toujours. Une pièce ou un autre lieu dit après : refusé, pas ignoré.
+// Admis ici seulement : « humaine » (« humide »), « du plus », « eu plus » (« le plus »), « elle est la pièce » (« quelle est »), « vous fait-il » et « où va-t-il fait » (« où fait-il », « où est-ce qu'il fait »).
+const MOST = '(?:(?:la|le|les|du|de|eu) )?plus (?:(?<humid>humides?|humaine?s?)|(?<hot>chaude?s?)|(?<cold>froide?s?))';
+const MOST_DAMP = `(?:le )?plus (?:d |de l )?(?<humid>${DAMP})`;
+const ROOM = '(?:pieces?|chambres?|endroits?)';
+const IN_HOUSE = '(?: (?:dans|de|a|en) (?:(?:toute )?(?:la |l |ma |notre )?(?:maison|apartement)|toutes les pieces))?';
+const WHICH = '(?:quele?s?|ele)';
+const WHERE = `(?:ou|vous|(?:dans|a|en) quele? ${ROOM})(?: est ce que?)?`;
+const MOSTS = [
+    whole(START, WHERE, IN_HOUSE, ` (?:fait(?: il)?|il fait|faites (?:il|y)|(?:va|laise) t il fait|c est|est ce) ${MOST}`, IN_HOUSE, NOW),
+    whole(START, WHERE, IN_HOUSE, ` (?:y a t il|il y a) ${MOST_DAMP}`, IN_HOUSE, NOW),
+    whole(START, `(?:${WHICH} (?:est|et|sont)|c est (?:quoi|ou)) (?:la |l |les )?${ROOM}`, IN_HOUSE, `(?: qui est)? ${MOST}`, IN_HOUSE, NOW),
+    whole(START, `${WHICH} ${ROOM}`, IN_HOUSE, ` ${IS} ${MOST}`, IN_HOUSE, NOW),
+    whole(START, `quele? ${ROOM}`, IN_HOUSE, ` a ${MOST_DAMP}`, IN_HOUSE, NOW),
+    whole(BEFORE, TELL, `(?:la |l )?${ROOM} ${MOST}`, IN_HOUSE, NOW),
+];
 const MEASURE_OF = { humid: 'humidity', hot: 'temperature', cold: 'temperature' };
 const THE = { temperature: 'la température', humidity: 'l’humidité' };
 
@@ -72,13 +89,26 @@ function readAsked(sentence) {
     return { asked, measures: [MEASURE_OF[asked]], place: check.first && check.place ? `${check.first} ${check.place}` : check.first ?? check.place };
 }
 
+const what = (measures) => measures.map((name) => (name === 'humidity' ? "d'humidité" : 'de température')).join(' ni ');
+// Un capteur dont on n'a rien entendu compte aussi : il mesure peut-être cela, et sera nommé comme muet.
+const ableTo = (sensors, measures) => sensors.filter((sensor) => Object.keys(sensor.measures).length === 0 || measures.some((name) => sensor.measures[name] !== undefined));
+const toTarget = ({ card, id, room }) => ({ card, id, room });
+
 /**
  * sensors : comme Capteur.findAll(), plus ceux qui n'ont rien dit depuis le démarrage (measures vide : on ne sait pas ce qu'ils mesurent).
  * Rend { type: 'question', about: 'climate', asked: null (combien ?), 'humid', 'hot' ou 'cold' (est-ce que… ?), measures: ['temperature', 'humidity'] ou l'une
- * des deux, sensors: [{ card, id, room }] }, un refus, ou null si la phrase parle d'autre chose.
+ * des deux, sensors: [{ card, id, room }] }, la même avec most: 'humid', 'hot' ou 'cold' (quelle pièce l'est le plus ?) et tous les capteurs de la mesure, un refus, ou null si la phrase parle d'autre chose.
  */
 exports.findClimate = function (text, sensors) {
     const sentence = wordsOf(text).join(' ');
+    const extreme = matchOne(MOSTS, sentence);
+    if (extreme) {
+        const most = Object.keys(MEASURE_OF).find((kind) => extreme[kind]);
+        const measures = [MEASURE_OF[most]];
+        const able = ableTo(sensors, measures);
+        if (able.length === 0) return refuse(`Aucun capteur ${what(measures)} ne s'est annoncé.`);
+        return { type: 'question', about: 'climate', asked: null, most, measures, sensors: able.map(toTarget) };
+    }
     const question = readAsked(sentence);
     if (!question) {
         const said = matchOne(SAID, sentence);
@@ -86,12 +116,11 @@ exports.findClimate = function (text, sensors) {
         return isRoom && sensors.length > 0 ? refuse('Pour le savoir, demandez « est-ce que », puis la pièce : « est-ce que la salle de bain est humide ? ».') : null;
     }
     const { asked, measures, place } = question;
-    const able = sensors.filter((sensor) => Object.keys(sensor.measures).length === 0 || measures.some((name) => sensor.measures[name] !== undefined));
-    const what = measures.map((name) => (name === 'humidity' ? "d'humidité" : 'de température')).join(' ni ');
-    if (able.length === 0) return refuse(`Aucun capteur ${what} ne s'est annoncé.`);
+    const able = ableTo(sensors, measures);
+    if (able.length === 0) return refuse(`Aucun capteur ${what(measures)} ne s'est annoncé.`);
     // Sans lieu, ce peut être le temps qu'il fait dehors.
     if (!place) return refuse(`Dans quelle pièce ? Dites par exemple « quelle est ${THE[measures[0]]}, ${able[0].room} », ou « dans la maison ».`);
     const found = readPlaces(place, able);
-    if (found.includes(null)) return refuse(`Pas de capteur ${what} de ce nom. Les pièces : ${[...new Set(able.map(({ room }) => room))].join(', ')}.`);
-    return { type: 'question', about: 'climate', asked, measures, sensors: [...new Set(found.flat())].map(({ card, id, room }) => ({ card, id, room })) };
+    if (found.includes(null)) return refuse(`Pas de capteur ${what(measures)} de ce nom. Les pièces : ${[...new Set(able.map(({ room }) => room))].join(', ')}.`);
+    return { type: 'question', about: 'climate', asked, measures, sensors: [...new Set(found.flat())].map(toTarget) };
 };

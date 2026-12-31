@@ -366,6 +366,7 @@ const relever = (phrase, maison = AIRS) => {
     const ordre = understand(phrase, maison);
     if (ordre.type === 'refused') return null;
     assert.deepEqual([ordre.type, ordre.about], ['question', 'climate'], `${phrase} : ${ordre.type} ${ordre.about}`);
+    if (ordre.most) return `la plus ${ordre.most} ${ordre.sensors.map(({ room }) => room).join()}`;
     return `${ordre.asked ?? ordre.measures.join('+')} ${ordre.sensors.map(({ room }) => room).join()}`;
 };
 const AIRS = {
@@ -389,6 +390,34 @@ test('demander la température ou l’humidité d’une pièce', () => {
         'cold Salon': ['Est-ce qu’il fait froid dans le salon ?', 'est-ce que le salon est froid', 'le salon est-il trop froid', 'Faites-il froid dans le salon', 'Faites-y froid dans le salon'], 'cold Salon,Chambre': ['est-ce qu’il fait froid dans le salon et dans la chambre'],
         'humid Salon,Chambre,Salle de bain,Cellier': ['est-ce que la maison est humide'],
     })) for (const phrase of phrases) assert.equal(relever(phrase), attendu, phrase);
+});
+
+test('demander la pièce la plus chaude, la plus froide ou la plus humide', async () => {
+    const [TEMPERATURES, HUMIDITES] = ['Salon,Chambre,Salle de bain,Chambre d’amis,Cellier', 'Salon,Chambre,Salle de bain,Cellier'];
+    for (const [attendu, phrases] of Object.entries({
+        [`la plus hot ${TEMPERATURES}`]: ['Où fait-il le plus chaud ?', 'où est-ce qu’il fait le plus chaud', 'où il fait le plus chaud', 'Quelle est la pièce la plus chaude ?', 'quelle pièce est la plus chaude', 'dans quelle pièce fait-il le plus chaud', 'dans quelle pièce est-ce qu’il fait le plus chaud', 'quelle est la pièce la plus chaude de la maison', 'où fait-il le plus chaud dans la maison en ce moment', 'dis-moi où il fait le plus chaud', 'dis-moi quelle est la pièce la plus chaude', 'c’est quoi la pièce la plus chaude', 'quelles sont les pièces les plus chaudes', 'peux-tu me dire quelle pièce est la plus chaude, s’il te plaît', 'dis-moi la pièce la plus chaude', 'Où fait-il du plus chaud ?', 'Elle est la pièce la plus chaude', 'Elle pièce est la plus chaude'],
+        [`la plus cold ${TEMPERATURES}`]: ['Où fait-il le plus froid ?', 'quelle est la pièce la plus froide', 'dans quelle pièce il fait le plus froid', 'Dans quelle pièce fait le plus froid', 'Vous fait-il le plus froid ?', 'Où va-t-il fait le plus froid ?'],
+        [`la plus humid ${HUMIDITES}`]: ['Quelle est la pièce la plus humide ?', 'où est-ce que c’est le plus humide', 'où fait-il le plus humide', 'où y a-t-il le plus d’humidité', 'quelle pièce a le plus d’humidité', 'dans quelle pièce y a-t-il le plus d’humidité', 'Où est-ce que c’est le plus humaine'],
+    })) for (const phrase of phrases) assert.equal(relever(phrase), attendu, phrase);
+
+    const oreilleQui = (premier, second) => ({ listen: async (samples, { isSecond = false } = {}) => ({ text: isSecond ? second : premier, print: LEA }) });
+    for (const phrase of [
+        'où fait-il le plus chaud en France', 'où fait-il le plus chaud dehors', 'où fait-il le plus froid demain', 'où est-ce qu’il fait le plus chaud dans le salon', 'quel est le mois le plus chaud', 'quelle est la pièce la plus grande', 'quelle est la pièce la moins chaude',
+        'quelle est la pièce la plus chaude et éteins le salon', 'quelle pièce n’est pas la plus chaude', 'où fait-il chaud', 'où est la télécommande', 'la chambre est la plus froide', 'elle est la plus froide', 'vous êtes le plus froid', 'il fait plus chaud dans le salon', 'la pièce la plus chaude',
+        'éteins la pièce la plus chaude', 'allume la pièce la plus froide', 'où est-ce qu’il y a le plus de lumière',
+    ]) {
+        assert.equal(relever(phrase), null, phrase);
+        const mots = phrase.split(' ');
+        for (let fin = 1; fin < mots.length; fin++) relever(mots.slice(0, fin).join(' '));
+    }
+    assert.equal(relever('éteins le salon s’il est le plus chaud'), null);
+    // Mal entendue, la question ne devient pas un ordre à la seconde écoute.
+    for (const phrase of ['où fait-il le plus', 'où est-ce qu’il fait le plus show', 'dans quelle pièce fait-il', 'quelle est la pièce la']) {
+        assert.equal((await hear(oreilleQui(phrase, 'éteins tout'), null, AIRS)).order.type, 'refused', phrase);
+        assert.equal((await hear(oreilleQui(phrase, 'où fait-il le plus chaud'), null, AIRS)).order.most, 'hot', phrase);
+    }
+    assert.match(understand('où fait-il le plus chaud', MAISON).reason, /Aucun capteur de température/);
+    assert.match(understand('quelle est la pièce la plus humide', { ...AIRS, sensors: [capteur('Chambre d’amis', 15)] }).reason, /Aucun capteur d'humidité/);
 });
 
 test('parler du temps qu’il fait, d’une autre pièce ou d’un réglage : ni réponse ni ordre', async () => {
@@ -2357,12 +2386,65 @@ test('« il fait combien dans la chambre ? », « est-ce que la salle de bain es
     assert.equal((await dire('Quelle est la température de la cave ?')).status, 422);
 });
 
+test('« où fait-il le plus chaud ? » : la pièce de l’instant, les capteurs muets laissés de côté et nommés', async (t) => {
+    alHeure(t, '2030-01-15T11:00:00Z');
+    await apprendre(lea, LEA);
+    const envoyer = async (card, climat) => {
+        const sensors = Object.entries(climat).map(([id, [temperature, humidity, room = id[0].toUpperCase() + id.slice(1)]]) => ({ id, room, temperature, humidity }));
+        const res = await fetch(`${url}/api/v1/card/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Card-Key': KEY }, body: JSON.stringify({ protocol: 1, card, lamps: [], sensors }) });
+        assert.equal(res.status, 200);
+    };
+    const demande = async (phrase) => {
+        const { status, done, missed, proposal } = await dire(phrase);
+        assert.deepEqual([status, missed, proposal], [202, [], undefined], phrase);
+        return done;
+    };
+    Lumos.clear();
+    Prise.clear();
+    await Capteur.clear();
+    await Alerte.load();
+    const bas = { salon: [20.4, 45], chambre: [17.5, 60], cellier: [12, null] };
+    await envoyer('bas', bas);
+    await envoyer('haut', { grenier: [29.5, 78] });
+    await Alerte.run();
+    assert.equal(await demande('Où fait-il le plus chaud ?'), 'Grenier : 29,5 °C, la plus chaude des 4 pièces mesurées.');
+    assert.equal(await demande('Où fait-il le plus froid ?'), 'Cellier : 12 °C, la plus froide des 4 pièces mesurées.');
+    assert.equal(await demande('Quelle est la pièce la plus humide ?'), "Grenier : 78 % d'humidité, la plus humide des 3 pièces mesurées. Capteur laissé de côté : Cellier (n'arrive pas à lire l'humidité).");
+
+    // Le grenier se tait : sa vieille mesure, la plus haute, ne compte plus.
+    mock.timers.tick(60_000);
+    await envoyer('bas', bas);
+    assert.equal(await demande('Où fait-il le plus chaud ?'), 'Salon : 20,4 °C, la plus chaude des 3 pièces mesurées. Capteur laissé de côté : Grenier (ne répond pas en ce moment).');
+    for (let i = 0; i < 12; i++) {
+        mock.timers.tick(60_000);
+        await envoyer('bas', bas);
+        await Alerte.run();
+    }
+    assert.match(await demande('Quelle est la pièce la plus humide ?'), /^Chambre : 60 % d'humidité, la plus humide des 2 pièces mesurées\. Capteurs laissés de côté : .*Grenier \(ne répond plus depuis 12 h\)/);
+
+    // Égalité telle qu'elle se lit, puis deux capteurs dans la même pièce.
+    await envoyer('bas', { salon: [20.41, 45], chambre: [20.44, 60], cellier: [12, 50] });
+    assert.match(await demande('Où fait-il le plus chaud ?'), /^Salon et Chambre : 20,4 °C, les plus chaudes des 3 pièces mesurées\./);
+    await envoyer('bas', { salon: [20, 45], chambre: [20, 45], cellier: [20, 45] });
+    assert.match(await demande('Où fait-il le plus froid ?'), /^Salon, Chambre et Cellier : 20 °C, pareil dans les 3 pièces\./);
+    await envoyer('bas', { salon: [20, 45], fenetre: [23, 45, 'Salon'], cellier: [21, 45] });
+    assert.match(await demande('Où fait-il le plus chaud ?'), /^Salon : 23 °C, la plus chaude des 2 pièces mesurées\./);
+    await envoyer('bas', { salon: [20, 45] });
+    assert.match(await demande('Où fait-il le plus chaud ?'), /^Salon : 20 °C, la seule pièce mesurée en ce moment\./);
+
+    // L'API redémarre et aucune carte ne revient : rien à comparer.
+    await Capteur.clear();
+    await Alerte.load();
+    assert.match(await demande('Où fait-il le plus chaud ?'), /^Je ne sais pas\. Capteurs laissés de côté : .*Grenier \(ne répond plus/);
+    assert.equal((await dire('Où fait-il le plus chaud ?', INCONNU)).status, 403);
+});
+
 test('demander l’air d’une pièce n’allume ni n’éteint rien, prises comprises', async () => {
     await apprendre(lea, LEA);
     carte.feel('salle-de-bain', { humidity: 90 });
     await carte.sync();
     const avant = JSON.stringify([carte.lamps, carte.plugs]);
-    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?']) assert.equal((await dire(phrase)).status, 202, phrase);
+    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?', 'Où fait-il le plus chaud ?', 'Quelle est la pièce la plus humide ?']) assert.equal((await dire(phrase)).status, 202, phrase);
     await carte.sync();
     assert.equal(JSON.stringify([carte.lamps, carte.plugs]), avant);
     assert.ok([...Lumos.findAll(), ...Prise.findAll()].every(({ wanted }) => wanted === null));
