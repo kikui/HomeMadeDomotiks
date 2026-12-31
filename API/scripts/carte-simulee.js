@@ -46,6 +46,8 @@ class SimulatedCard {
     #running = false;
     // Capteur → mesures changées à la main.
     #forced = new Map();
+    // Prise → l'instant où la couper sans attendre l'API. En mémoire : au redémarrage, son relais est ouvert.
+    stops = new Map();
 
     constructor({ url, key, id = 'simulee', lamps = LAMPS, sensors = SENSORS, plugs = [], log = () => {} }) {
         Object.assign(this, { url, key, id, log, sensors, lamps: lamps.map((lamp) => ({ ...lamp })), plugs: plugs.map((plug) => ({ ...plug })) });
@@ -53,12 +55,24 @@ class SimulatedCard {
 
     // Un échange : donner l'état réel et les mesures, exécuter les ordres reçus. Rend le délai avant le prochain.
     async sync() {
+        this.#stopDue();
         const plugs = this.plugs.length > 0 ? { plugs: this.plugs } : {};
-        const { orders, plugOrders = [], nextSyncMs } = await this.exchange({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure(), ...plugs });
+        const { orders, plugOrders = [], plugStops = [], nextSyncMs } = await this.exchange({ protocol: 1, card: this.id, lamps: this.lamps, sensors: this.measure(), ...plugs });
         for (const { id, ...changes } of orders) this.#set(this.lamps, id, changes, 'ordre de l’API');
         for (const { id, ...changes } of plugOrders) this.#set(this.plugs, id, changes, 'ordre de l’API');
+        // La liste entière à chaque réponse : une minuterie annulée n'y est plus. Sans réponse, la dernière reçue vaut toujours.
+        this.stops = new Map(plugStops.map(({ id, inMs }) => [id, Date.now() + inMs]));
         // Un ordre vient d'être exécuté : le confirmer tout de suite.
         return orders.length + plugOrders.length > 0 ? 0 : nextSyncMs;
+    }
+
+    // Avant chaque essai, réussi ou non : une prise allumée pour un temps s'arrête même si l'API ne répond plus.
+    #stopDue() {
+        for (const [id, at] of this.stops) {
+            if (Date.now() < at) continue;
+            this.stops.delete(id);
+            this.#set(this.plugs, id, { isActive: false }, 'fin du temps choisi');
+        }
     }
 
     // Le message part, la réponse revient. La semaine simulée le remplace pour se passer du réseau.
@@ -77,7 +91,10 @@ class SimulatedCard {
     press(id) {
         const list = [this.lamps, this.plugs].find((all) => all.some((one) => one.id === id));
         if (!list) return false;
-        this.#set(list, id, { isActive: !list.find((one) => one.id === id).isActive }, 'interrupteur');
+        const isActive = !list.find((one) => one.id === id).isActive;
+        this.#set(list, id, { isActive }, 'interrupteur');
+        // Arrêtée par quelqu'un, le temps choisi ne vaut plus : rallumée ensuite, elle le reste.
+        if (list === this.plugs && !isActive) this.stops.delete(id);
         return true;
     }
 

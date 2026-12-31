@@ -13,7 +13,7 @@ const KINDS = exports.KINDS = {
     dehumidifier: { measures: ['humidity'] },
 };
 
-// card id → Map(plug id → { name, room, kind, isActive, how, order: { value, expiresAt, how } ou null })
+// card id → Map(plug id → { name, room, kind, isActive, how, order: { value, expiresAt, how } ou null, heardAt })
 // how : le dernier allumage vu, 'hand' (l'appli, le bouton) ou 'voice' ; null si elle l'était déjà quand l'API l'a découverte.
 const cards = new Map();
 // « card/id » → le numéro du dernier ordre d'allumer refusé faute de carte : quelqu'un la voulait en marche (rattrapage.js). Les plus anciens s'en vont.
@@ -54,7 +54,7 @@ exports.record = function (card, plugs) {
         const isLeft = order && Date.now() < order.expiresAt && order.value !== plug.isActive;
         const isStarting = before && !before.isActive && plug.isActive;
         const how = isStarting ? (order?.value ? order.how : 'hand') : before?.how ?? null;
-        next.set(id, { ...plug, how, order: isLeft ? order : null });
+        next.set(id, { ...plug, how, order: isLeft ? order : null, heardAt: Date.now() });
         if (isLeft) orders.push({ id, isActive: order.value });
     }
     cards.set(card, next);
@@ -65,6 +65,9 @@ exports.findAll = () => [...cards].flatMap(([card, plugs]) => [...plugs].map(([i
 
 // Son nom, même si sa carte ne l'annonce plus.
 exports.nameOf = ({ card, id }) => cards.get(card)?.get(id)?.name ?? `${id} (carte ${card})`;
+
+// Quand sa carte l'a annoncée pour la dernière fois ; 0 : jamais.
+exports.heardAt = ({ card, id }) => cards.get(card)?.get(id)?.heardAt ?? 0;
 
 exports.howOf = ({ card, id }) => cards.get(card)?.get(id)?.how ?? null;
 

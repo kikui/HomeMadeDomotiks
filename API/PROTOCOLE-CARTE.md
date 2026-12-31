@@ -36,6 +36,7 @@ X-Card-Key: <la clé CARD_KEY de l'API>
 {
   "orders": [{ "id": "plafond", "isActive": true }, { "id": "bande", "color": "#0040ff", "brightness": 25 }],
   "plugOrders": [{ "id": "ventilateur", "isActive": true }],
+  "plugStops": [{ "id": "ventilateur", "inMs": 1810000 }],
   "nextSyncMs": 1000
 }
 ```
@@ -63,6 +64,7 @@ X-Card-Key: <la clé CARD_KEY de l'API>
 | `sensors[].humidity` | humidité de l'air en %, de 0 à 100 ; arrondie au dixième par l'API |
 | `orders` | lampes à changer ; vide le plus souvent. Chaque ordre donne `id` et seulement les réglages à changer |
 | `plugOrders` | prises à changer, avec leur `id` et `isActive` ; absent si la carte n'a pas annoncé de prise |
+| `plugStops` | prises à couper sans attendre l'API si elle ne répond plus : dans `inMs` millisecondes à partir de cette réponse. La liste entière à chaque réponse ; absent si la carte n'a pas annoncé de prise |
 | `nextSyncMs` | délai avant le prochain échange, en millisecondes ; `0` si un ordre attend déjà, par exemple d'une règle automatique |
 
 ## Ce que fait la carte
@@ -80,6 +82,12 @@ La couleur et l'intensité annoncées sont les valeurs reçues, exactes, même s
 l'API reconnaît un ordre exécuté.
 
 Une prise suit les mêmes règles qu'une lampe. Au démarrage de la carte, son relais est ouvert (appareil arrêté) : l'API relance ce qu'une règle avait lancé.
+
+**Une prise allumée pour un temps s'arrête même sans l'API.** À chaque réponse, la carte remplace la liste qu'elle retenait par `plugStops`, et compte avec sa propre horloge
+(le temps écoulé, pas l'heure). Sans réponse, elle garde la dernière. Le compte fini, elle coupe la prise si elle tourne, une fois, et l'annonce au prochain échange réussi. Une prise
+coupée entre-temps au bouton n'est plus à couper : rallumée ensuite, elle le reste. L'API éteint elle-même à l'heure dite ; ce compte finit dix secondes après, et ne sert que si elle n'a pas pu.
+Une minuterie annulée ou allongée pendant que la carte est muette ne lui parvient pas : elle coupe à l'heure qu'elle connaît. Sur une vraie carte, l'activer avec un chien de garde
+matériel : un programme bloqué redémarre, relais ouvert.
 
 Un interrupteur mural change la lampe directement ; l'API l'apprend à l'échange suivant et ne revient pas dessus.
 

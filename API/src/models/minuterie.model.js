@@ -1,4 +1,5 @@
-// Les minuteries : éteindre une lampe, toute une pièce ou une prise, au bout d'un temps choisi. En base, et toutes en mémoire (load).
+// Les minuteries : éteindre une lampe, toute une pièce ou une prise, au bout d'un temps choisi ; une prise peut s'allumer du même geste (turnsOn).
+// En base, et toutes en mémoire (load).
 // « Toute une pièce », ce sont ses lampes : un ventilateur ne s'arrête que si on l'a nommé.
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
@@ -9,6 +10,8 @@ const Prise = require('./prise.model');
 const MAX_MINUTES = exports.MAX_MINUTES = 12 * 60;
 // API arrêtée ou carte débranchée à l'heure dite : elle éteint encore si le retard ne dépasse pas ce délai.
 const LATE_MS = 10 * 60_000;
+// Une carte coupe sa prise toute seule, si l'API ne l'a pas fait, ce temps après l'heure dite (stopsOf).
+const CARD_MARGIN_MS = 10_000;
 
 const deviceSchema = new mongoose.Schema({ card: String, id: String }, { _id: false, id: false });
 const Minuterie = mongoose.model('minuteries', new mongoose.Schema({
@@ -20,7 +23,8 @@ const Minuterie = mongoose.model('minuteries', new mongoose.Schema({
     at: { type: Date, required: true },
 }, { versionKey: false }));
 
-// id → minuterie, avec done : les lampes déjà réglées, « card/id » (une autre peut attendre le retour de sa carte) ; askedAt : le dernier arrêt demandé à sa prise, 0 sinon.
+// id → minuterie, avec done : les lampes déjà réglées, « card/id » (une autre peut attendre le retour de sa carte) ; askedAt : le dernier arrêt demandé à sa prise, 0 sinon ;
+// orderedUntil : l'ordre de l'allumer peut être en route jusque-là, 0 sinon ; isTold : sa carte a reçu l'heure, elle saura couper seule.
 const minuteries = new Map();
 // Finies ou annulées, encore à effacer de la base.
 const ended = new Set();
@@ -75,34 +79,37 @@ function end({ id }) {
 
 // Une seule par lampe, par pièce et par prise : la dernière demandée remplace la précédente.
 // plug : absente des minuteries écrites avant que les prises en aient.
-function keep({ _id, lamp, room, plug = null, minutes, at }) {
-    const minuterie = { id: String(_id), lamp: pick(lamp), room, plug: pick(plug), minutes, at, done: new Set(), askedAt: 0 };
+function keep({ _id, lamp, room, plug = null, minutes, at }, { orderedUntil = 0, isTold = false } = {}) {
+    const minuterie = { id: String(_id), lamp: pick(lamp), room, plug: pick(plug), minutes, at, done: new Set(), askedAt: 0, orderedUntil, isTold };
     for (const other of [...minuteries.values()]) if (isSameTarget(other, minuterie)) end(other);
     minuteries.set(minuterie.id, minuterie);
     return toMinuterie(minuterie);
 }
 
 function read(source) {
-    const { lamp = null, room = null, plug = null, minutes } = source ?? {};
+    const { lamp = null, room = null, plug = null, minutes, turnsOn = false } = source ?? {};
     if ([lamp, room, plug].filter((target) => target !== null).length !== 1) fail(400, 'lamp, room ou plug : une lampe, une pièce ou une prise');
     if (room !== null && !Lumos.isRoom(room)) fail(400, 'room : 1 à 40 caractères');
     for (const [name, device] of Object.entries({ lamp, plug })) {
         if (device !== null && !(Lumos.isId(device.card) && Lumos.isId(device.id))) fail(400, `${name}.card et ${name}.id : 1 à 32 caractères parmi a-z, 0-9 et -`);
     }
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) fail(400, `minutes : entier de 1 à ${MAX_MINUTES}`);
+    if (typeof turnsOn !== 'boolean') fail(400, 'turnsOn : true ou false');
+    if (turnsOn && !plug) fail(400, "turnsOn : seulement pour une prise");
     const target = { lamp: pick(lamp), room: room?.trim() ?? null, plug: pick(plug) };
     const devices = plug ? [findPlug(target)].filter(Boolean) : lampsOf(target);
     if (devices.length === 0) fail(404, plug ? 'Prise inconnue' : lamp ? 'Lampe inconnue' : 'Aucune lampe connue dans cette pièce');
     const online = devices.filter((known) => known.isOnline);
     if (online.length === 0) fail(409, 'Carte hors ligne');
-    if (!online.some(isOn)) fail(409, 'Déjà éteint');
+    if (!turnsOn && !online.some(isOn)) fail(409, 'Déjà éteint');
     return { ...target, minutes, at: new Date(Date.now() + minutes * minuteMs) };
 }
 
 exports.load = async function () {
     const saved = await Minuterie.find().sort({ _id: 1 }).lean();
     minuteries.clear();
-    saved.forEach(keep);
+    // Avant le redémarrage, la carte l'a presque sûrement reçue : elle échange chaque seconde.
+    saved.forEach((one) => keep(one, { isTold: true }));
     startsAt = Date.now() + Lumos.WAIT_CARDS_MS;
 };
 
@@ -116,8 +123,31 @@ exports.findUntil = (end) => [...minuteries.values()].filter(({ at }) => at.getT
     return { at: at.getTime(), lamp, room, plug, isLate: at < Date.now() && (devices.length === 0 || devices.some(({ isOnline }) => !isOnline)) };
 });
 
-// En base d'abord : une minuterie acceptée tient à un redémarrage.
-exports.create = async (source) => keep(await Minuterie.create(read(source)));
+// Ce que cette carte doit savoir pour arrêter ses prises sans l'API : [{ id, inMs }]. L'heure passée, l'API s'en charge seule : la carte
+// a déjà coupé pendant son silence, et ne doit pas couper une prise que quelqu'un vient de rallumer.
+exports.stopsOf = (card) => [...minuteries.values()].filter(({ plug, at }) => plug?.card === card && at.getTime() + CARD_MARGIN_MS > Date.now()).map((minuterie) => {
+    minuterie.isTold = true;
+    return { id: minuterie.plug.id, inMs: minuterie.at.getTime() + CARD_MARGIN_MS - Date.now() };
+});
+
+// En base d'abord : une minuterie acceptée tient à un redémarrage, et une prise ne s'allume pour un temps qu'une fois son arrêt retenu.
+// how : qui l'allume, comme pour Prise.order().
+exports.create = async function (source, how) {
+    const saved = await Minuterie.create(read(source));
+    const { plug } = saved;
+    if (source.turnsOn) {
+        try {
+            Prise.order(plug.card, plug.id, { isActive: true }, how);
+        } catch (err) {
+            // La carte s'est tue entre-temps : rien ne s'allume, la minuterie d'avant reste.
+            ended.add(String(saved._id));
+            exports.flush();
+            throw err;
+        }
+    }
+    const isStarting = source.turnsOn || (plug && !findPlug(saved)?.isActive);
+    return keep(saved, { orderedUntil: isStarting ? Date.now() + Prise.ORDER_LIFETIME_MS : 0 });
+};
 
 exports.remove = function (id) {
     end(minuteries.get(id) ?? fail(404, "Cette minuterie n'existe plus"));
@@ -150,10 +180,24 @@ function turnOff(minuterie, lamps) {
 function followPlug(minuterie) {
     const plug = findPlug(minuterie);
     const wanted = plug?.wanted?.isActive;
-    // Arrêtée, par la minuterie ou par quelqu'un : finie. Rallumée depuis, elle le reste.
-    if (plug?.isOnline && !plug.isActive && wanted !== true) return end(minuterie);
+    // Arrêtée, par la minuterie ou par quelqu'un : finie. Rallumée depuis, elle le reste. Mais une carte qui vient de prendre l'ordre d'allumer
+    // et se tait n'a pas encore dit qu'elle tourne : ne la croire à l'arrêt que si elle le redit une fois l'ordre expiré.
+    if (plug?.isOnline && !plug.isActive && wanted !== true && Prise.heardAt(plug) >= minuterie.orderedUntil) {
+        // L'API n'y est pour rien : la carte a coupé seule, ou quelqu'un pendant son silence. Le redemander ne change que ce qu'en savent les règles :
+        // celle qui la voulait en marche ne la relance pas.
+        if (Date.now() >= minuterie.at.getTime() && minuterie.askedAt === 0) {
+            Prise.order(plug.card, plug.id, { isActive: false });
+            Journal.note({ text: `À l'arrêt : ${plug.name}`, how: `${howOf(minuterie)}, au retour de sa carte` });
+        }
+        return end(minuterie);
+    }
     if (Date.now() < minuterie.at.getTime()) return;
-    if (isTooLateFor(minuterie)) return giveUp(minuterie, exports.nameOf(minuterie));
+    if (isTooLateFor(minuterie)) {
+        // En marche malgré sa carte, qui coupe seule à l'heure : quelqu'un l'a rallumée depuis. Ou la carte s'est tue avant de connaître l'heure.
+        if (plug?.isOnline || !minuterie.isTold) return giveUp(minuterie, exports.nameOf(minuterie));
+        Journal.note({ text: `Arrêt pas vu : ${exports.nameOf(minuterie)}`, how: howOf(minuterie), problem: "Carte hors ligne : elle a dû couper seule à l'heure" });
+        return end(minuterie);
+    }
     if (!plug?.isOnline) return;
     // Redemandée par quelqu'un depuis l'arrêt : un autre ordre a pris la place du nôtre, qui sinon attendrait encore.
     if (wanted !== false && Date.now() < minuterie.askedAt + Prise.ORDER_LIFETIME_MS) return end(minuterie);
@@ -167,12 +211,14 @@ function followPlug(minuterie) {
 // Appelé chaque seconde par server.js, comme les horaires.
 exports.run = function () {
     if (ended.size > 0) exports.flush();
-    if (Date.now() < startsAt) return;
+    const isEarly = Date.now() < startsAt;
     for (const minuterie of [...minuteries.values()]) {
         if (minuterie.plug) {
-            followPlug(minuterie);
+            // Dès qu'on l'entend : une règle relancerait sinon celle que sa carte vient de couper.
+            if (!isEarly || findPlug(minuterie)?.isOnline) followPlug(minuterie);
             continue;
         }
+        if (isEarly) continue;
         const lamps = lampsOf(minuterie);
         if (Date.now() >= minuterie.at.getTime()) turnOff(minuterie, lamps);
         // Tout est déjà éteint : elle s'en va, et n'éteindra pas une lampe rallumée plus tard.

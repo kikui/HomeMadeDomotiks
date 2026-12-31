@@ -2,7 +2,7 @@
 // sinon rien ne part : « éteins la radio » ne doit pas éteindre les lampes.
 
 const { findClimate } = require('./climat');
-const { findDelays, soundsTimed, spaced } = require('./durees');
+const { findDelays, findSpans, isDoubtful, soundsTimed, spaced } = require('./durees');
 const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE, findPhrase } = require('./phrases');
 const { findPause, soundsNoResume, soundsPause } = require('./pauses');
@@ -319,6 +319,15 @@ const POLITE_END = new RegExp(`${AFTER}$`);
 const isOff = (word) => VERBS[0][1].test(word) || /^(?:arete[rsz]?|stope[rsz]?|stop)$/.test(word);
 const startsWithOff = (sentence) => isOff(sentence.replace(POLITE, '').split(' ')[0]);
 
+// Une durée au début, à la fin, ou juste après le verbe ; ailleurs, on ne sait pas de quoi elle parle (« éteins le salon dans dix minutes et la chambre »).
+const isWellPlaced = (before, after, isVerb) => ` ${after}`.replace(POLITE_END, '').trim() === '' || `${before} `.replace(POLITE, '').trim() === ''
+    || isVerb(before.replace(POLITE, ''));
+// La phrase sans sa durée.
+const without = (text, { at, end }) => {
+    const raw = rawWordsOf(text);
+    return [...raw.slice(0, at), ...raw.slice(end)].join(' ');
+};
+
 // « Éteins le salon dans 30 minutes » : l'ordre sans sa durée, compris comme les autres. Rend null si aucune durée n'est dite.
 function findDelayedOff(text, house) {
     const words = wordsOf(text);
@@ -327,22 +336,46 @@ function findDelayedOff(text, house) {
     if (delays.length > 1) return refuse('Une seule durée à la fois.');
     const [{ minutes, at, end }] = delays;
     const [before, after] = [words.slice(0, at).join(' '), words.slice(end).join(' ')];
-    // Au début, à la fin, ou juste après le verbe ; ailleurs, on ne sait pas ce qui attend (« éteins le salon dans dix minutes et la chambre »).
-    const isWellPlaced = ` ${after}`.replace(POLITE_END, '').trim() === '' || `${before} `.replace(POLITE, '').trim() === ''
-        || isOff(before.replace(POLITE, ''));
-    const raw = rawWordsOf(text);
-    const sentence = [...raw.slice(0, at), ...raw.slice(end)].join(' ');
+    const sentence = without(text, delays[0]);
     const order = readCorrected(sentence, house, startsWithOff);
     // Un « n'éteins pas » entendu ne se perd pas en réécoutant.
     const plain = order ?? read(sentence, house);
     if (plain.isFinal) return plain;
-    if (!isWellPlaced || !order || !['refused', 'lamps', 'plugs'].includes(order.type)) {
+    if (!isWellPlaced(before, after, isOff) || !order || !['refused', 'lamps', 'plugs'].includes(order.type)) {
         return refuse(`Au bout d'un temps choisi, je ne sais qu'éteindre une lampe, une pièce ou une prise : ${TIMER_EXAMPLE}.`);
     }
     if (order.type === 'refused') return order;
     if (order.type === 'plugs') return { type: 'timer', action: 'set', minutes, targets: order.orders.map(plugTarget) };
     if (order.targets.length === 0) return refuse(`Éteindre quoi ? Une minuterie veut une lampe ou une pièce : ${TIMER_EXAMPLE}.`);
     return { type: 'timer', action: 'set', minutes, targets: order.targets };
+}
+
+// « Allume le ventilateur pendant 30 minutes » : l'ordre sans sa durée. Une prise seulement, à son nom exact ; tout autre ordre rend un refus, ou null
+// si la phrase parle d'autre chose : jamais l'ordre sans sa durée.
+const PLUG_EXAMPLE = '« allume le ventilateur pendant 30 minutes »';
+const isOn = (word) => /^(?:r?alume|lance|demare)[rsz]?$/.test(word);
+function findTimedOn(text, house) {
+    const words = wordsOf(text);
+    const spans = findSpans(words);
+    if (spans.length === 0) return null;
+    const [span] = spans;
+    const sentence = without(text, span);
+    const order = read(sentence, house);
+    if (order.isFinal) return order;
+    if (order.type === 'refused') {
+        // « Quelle prise ? » : ce refus-là se dit ; les autres parlent d'autre chose.
+        const named = findPlugOrder(sentence, house);
+        return named?.type === 'refused' ? named : null;
+    }
+    if (order.type === 'lamps') return refuse(`Pour un temps choisi, je ne sais qu'allumer une prise : ${PLUG_EXAMPLE}.`);
+    if (order.type !== 'plugs') return null;
+    if (spans.length > 1) return refuse('Une seule durée à la fois.');
+    // « Éteins le ventilateur pendant dix minutes » : le rallumer ensuite ? Il ne le ferait pas.
+    if (order.orders.some(({ isActive }) => !isActive)) return refuse('Pour arrêter une prise plus tard, dites « éteins le ventilateur dans 30 minutes ».');
+    if (isDoubtful(words, span) || !isWellPlaced(words.slice(0, span.at).join(' '), words.slice(span.end).join(' '), isOn)) {
+        return refuse(`Pendant combien de temps ? Dites ${PLUG_EXAMPLE}.`);
+    }
+    return { type: 'timer', action: 'set', turnsOn: true, minutes: span.minutes, targets: order.orders.map(plugTarget) };
 }
 
 // « Annu », « à nu la minuterie » : « annule », tel qu'il s'entend.
@@ -392,7 +425,7 @@ function readAsked(words, lamps) {
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
- * { type: 'timer', action: 'set', minutes, targets: [{ lamp, room, plug }] } ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
+ * { type: 'timer', action: 'set', minutes, turnsOn, targets: [{ lamp, room, plug }] } (turnsOn : allumer ces prises tout de suite, pour ce temps ; sinon, éteindre à la fin seulement) ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
  * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence), findQuestion, findClimate, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;
@@ -412,7 +445,7 @@ exports.understand = function (said, house) {
     const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance, (target) => readPlugs(target, house)) ?? findClimate(text, house.sensors ?? []);
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
-    const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
+    const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findTimedOn(text, house) ?? findCancel(text, house))) || readCorrected(text, house));
     if (order.type !== 'refused') {
         // « Est-ce que la bande était… » : une question coupée, pas « éteins la bande ».
         const isAnswer = isAmbiance || order.type === 'question';

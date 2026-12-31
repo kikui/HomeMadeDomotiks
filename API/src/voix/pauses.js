@@ -1,6 +1,6 @@
 // « Pas d'automatismes au salon pendant deux heures », « reprends les règles du salon ». Des phrases entières, comme dans phrases.js, écrites
 // comme les rend wordsOf. Mettre en pause veut une pièce et une durée : sans elles, on ne devine pas.
-const { findSpans } = require('./durees');
+const { findSpans, isDoubtful } = require('./durees');
 const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE } = require('./phrases');
 
@@ -55,11 +55,10 @@ function readRooms(words, rooms) {
 exports.findPause = function (text, rooms) {
     const words = wordsOf(text);
     const spans = findSpans(words);
-    const [{ minutes, at, end } = { minutes: null, at: 0, end: 0 }] = spans;
+    const [span = { minutes: null, at: 0, end: 0 }] = spans;
+    const { minutes, at, end } = span;
     const cut = (all) => [...all.slice(0, at), ...all.slice(end)];
     const sentence = cut(words).join(' ');
-    // « Pendant trente minutes » s'entend « pendant huit cent trente minutes » : plus de 99 minutes se disent en heures.
-    const isDoubtful = minutes > 99 && !words.slice(at, end).some((word) => /^h(eures?)?$/.test(word));
     const match = (patterns) => {
         const found = patterns.reduce((first, pattern) => first ?? pattern.exec(sentence), null);
         if (!found?.groups.verb) return found;
@@ -81,7 +80,7 @@ exports.findPause = function (text, rooms) {
     }
     if (set) {
         if (!chosen) return refuse(`Dans quelle pièce ? Dites ${EXAMPLE}.`);
-        if (minutes === null || isDoubtful) return refuse(`Pendant combien de temps ? Dites ${EXAMPLE}.`);
+        if (minutes === null || isDoubtful(words, span)) return refuse(`Pendant combien de temps ? Dites ${EXAMPLE}.`);
         return { type: 'pause', action: 'set', minutes, rooms: chosen };
     }
     if (minutes !== null) return refuse('Les règles reprennent tout de suite, sans durée : « reprends les règles du salon ».');

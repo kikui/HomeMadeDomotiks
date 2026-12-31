@@ -146,7 +146,7 @@ test('prises : ordres refusés', async () => {
 
 test('protocole : jamais un chauffage, et un message refusé ne change rien', async () => {
     const [prise] = PLUGS;
-    assert.deepEqual(await (await envoyer([prise])).json(), { orders: [], nextSyncMs: 1000, plugOrders: [] });
+    assert.deepEqual(await (await envoyer([prise])).json(), { orders: [], nextSyncMs: 1000, plugOrders: [], plugStops: [] });
     for (const fausse of [{ ...prise, kind: 'heater' }, { ...prise, kind: undefined }, { ...prise, kind: 'toString' }, { ...prise, id: 'É' },
         { ...prise, name: '' }, { ...prise, room: '' }, { ...prise, isActive: 1 }, null]) {
         assert.equal((await envoyer([fausse])).status, 400, JSON.stringify(fausse));

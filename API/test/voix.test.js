@@ -493,7 +493,7 @@ test('aucune autre phrase ne touche une prise : ni « allume tout », ni une pi�
     const refusees = [
         'allume l’humidificateur', 'éteins les humidificateurs', 'allume le radiateur', 'éteins le chauffage', 'allume la ventilation', 'allume l’ordinateur', 'allume le climatiseur',
         'n’allume pas le ventilateur', 'allume pas le ventilateur', 'n’éteins pas le déshumidificateur', 'ne lance jamais le ventilateur', 'allume le ventilateur demain',
-        'allume le ventilateur s’il fait chaud', 'allume le ventilateur si la pièce est chaude', 'allume le ventilateur dans dix minutes', 'éteins le ventilateur pendant dix minutes', 'allume le ventilateur pendant une heure',
+        'allume le ventilateur s’il fait chaud', 'allume le ventilateur si la pièce est chaude', 'allume le ventilateur dans dix minutes', 'éteins le ventilateur pendant dix minutes',
         'allume le ventilateur à dix heures', 'éteins tout sauf le ventilateur', 'le ventilateur est allumé', 'le ventilateur est éteint', 'le ventilateur est en marche', 'le ventilateur allumé',
         'j’ai allumé le ventilateur', 'j’allume le ventilateur', 'j’ai éteint le ventilateur', 'j’éteins le ventilateur', 'et allumez le ventilateur', 'allumé le ventilateur', 'on allume le ventilateur',
         'est-ce que le ventilateur est', 'est-ce que le ventilateur', 'qui a allumé le ventilateur', 'c’était le ventilateur', 'mais le ventilateur est en marche', 'mais le ventilateur',
@@ -689,6 +689,38 @@ test('éteindre une prise au bout d’un temps choisi, et annuler', () => {
     const plafond = { ...PRISES, lamps: [lampe('v', 'Lampe du ventilateur')] };
     assert.equal(minuter('éteins la lampe du ventilateur dans dix minutes', plafond), '10 v');
     assert.equal(minuter('annule la minuterie de la lampe du ventilateur', plafond), 'annule v');
+});
+
+test('allumer une prise pour un temps choisi', () => {
+    const allumer = (phrase, maison = PRISES) => {
+        const ordre = understand(phrase, maison);
+        if (ordre.type === 'refused') return null;
+        assert.deepEqual([ordre.type, ordre.action, ordre.turnsOn], ['timer', 'set', true], `« ${phrase} » : ${JSON.stringify(ordre)}`);
+        return `${ordre.minutes} ${ordre.targets.map(({ plug }) => plug.id).join('+')}`;
+    };
+    for (const [phrase, attendu] of [
+        ['Allume le ventilateur pendant 30 minutes.', '30 ventilateur'], ['allume le ventilateur pendant trente minutes', '30 ventilateur'], ['Allume le ventilateur pour une heure', '60 ventilateur'], ['allume le ventilateur pendant 1h30', '90 ventilateur'],
+        ['Mets le ventilateur en marche pendant une demi-heure', '30 ventilateur'], ['mets en route le déshumidificateur pendant deux heures', '120 sec'], ['Lance le ventilo pendant un quart d’heure', '15 ventilateur'],
+        ['Pendant dix minutes, allume le ventilateur', '10 ventilateur'], ['allume pendant dix minutes le ventilateur', '10 ventilateur'], ['Peux-tu allumer le ventilateur du salon pendant vingt minutes, s’il te plaît ?', '20 ventilateur'],
+        ['allume le ventilateur et le déshumidificateur pendant une heure', '60 ventilateur+sec'],
+    ]) assert.equal(allumer(phrase), attendu, phrase);
+    const refusees = [
+        'éteins le ventilateur pendant dix minutes', 'arrête le ventilateur pendant une heure', 'n’allume pas le ventilateur pendant dix minutes', 'allume pas le ventilateur pendant dix minutes', 'j’allume le ventilateur pendant dix minutes', 'allumé le ventilateur pendant dix minutes', 'j’ai allumé le ventilateur pendant dix minutes',
+        'le ventilateur tourne pendant dix minutes', 'allume le ventilateur pendant dix minutes et le déshumidificateur', 'allume le ventilateur pendant dix minutes et pendant une heure', 'allume le ventilateur dans dix minutes pendant une heure',
+        'allume le ventilateur demain pendant dix minutes', 'allume le radiateur pendant dix minutes', 'allume l’humidificateur pendant une heure', 'allume le ventilateur de la chambre pendant dix minutes', 'allume le ventilateur et le salon pendant dix minutes',
+        'allume le salon pendant dix minutes', 'allume tout pendant dix minutes', 'allume le plafonnier pendant dix minutes', 'bonne nuit pendant dix minutes', 'lance l’aspirateur pendant dix minutes', 'allume pendant dix minutes',
+        // Mal entendu, ou coupé : jamais l'ordre sans sa durée.
+        'allume le ventilateur pendant', 'allume le ventilateur pour', 'allume le ventilateur pendant trente', 'allume le ventilateur pendant trente lames', 'allume le ventilateur pendant une lame', 'allume le ventilateur pour une lame', 'allume le ventilateur pour trente', 'allume le ventilateur pendant la nuit',
+        'allume le ventilateur pendant huit cent trente minutes', 'allume le ventilateur pendant cent trente minutes',
+    ];
+    for (const phrase of refusees) assert.equal(allumer(phrase), null, phrase);
+    for (const phrase of refusees.filter((une) => /(pendant|pour)/.test(une) && !/pas /.test(une))) assert.equal(understand(phrase, PRISES).isTimed, true, phrase);
+    assert.match(understand('allume le salon pendant dix minutes', PRISES).reason, /je ne sais qu'allumer une prise/);
+    assert.match(understand('éteins le ventilateur pendant dix minutes', PRISES).reason, /dans 30 minutes/);
+    assert.notEqual(understand('mets la bande à cinquante pour cent', PRISES).type, 'refused');
+    const deux = { ...PRISES, plugs: [VENTILATEUR, prise('nuit', 'Ventilateur', 'Chambre', 'fan')] };
+    assert.match(understand('allume le ventilateur pendant dix minutes', deux).reason, /^Quelle prise/);
+    assert.equal(allumer('allume le ventilateur de la chambre pendant dix minutes', deux), '10 nuit');
 });
 
 test('demander dans combien de temps une prise s’arrête', () => {
@@ -2225,6 +2257,28 @@ test('à la voix, une minuterie pour une prise : gardée, dite, annulée, jamais
     assert.equal((await dire('Éteins le ventilateur dans une lame')).done, "S'éteint dans 10 min : Ventilateur.");
     assert.equal((await dire('Annule la minuterie du ventilateur')).done, 'Minuterie annulée : Ventilateur.');
     assert.deepEqual([encours(), await tourne()], [[], ['ventilateur']]);
+});
+
+test('à la voix, allumer une prise pour un temps : allumée, dite, et jamais sans son arrêt', async () => {
+    await apprendre(lea, LEA);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    await carte.sync();
+    const encours = () => Minuterie.findAll().map(({ plug, minutesLeft }) => [plug.id, minutesLeft]);
+    const tourne = async () => { await carte.sync(); return carte.plugs.filter((p) => p.isActive).map((p) => p.id); };
+    // Mal entendu, un temps ne devient jamais un allumage sans fin.
+    reentendu = 'Allume le ventilateur';
+    for (const phrase of ['Allume le ventilateur pendant une lame', 'Allume le ventilateur pendant', 'Allume le ventilateur pour', 'Éteins le ventilateur pendant dix minutes']) assert.equal((await dire(phrase)).status, 422, phrase);
+    assert.equal((await dire('Allume le ventilateur pendant trente minutes', INCONNU)).status, 403);
+    assert.equal((await dire('Allume le ventilateur pendant treize heures')).message, "13 h : une minuterie va jusqu'à 12 h.");
+    assert.deepEqual([encours(), await tourne()], [[], []]);
+    assert.deepEqual(await dire('Allume le ventilateur pendant trente minutes'),
+        { status: 202, text: 'Allume le ventilateur pendant trente minutes', person: 'Léa', done: 'Allumé pour 30 min : Ventilateur.', missed: [], isDoorLocked: null, needsPhone: false });
+    assert.deepEqual([encours(), await tourne()], [[['ventilateur', 30]], ['ventilateur']]);
+    await carte.sync();
+    assert.equal(Prise.howOf({ card: 'demo', id: 'ventilateur' }), 'voice');
+    reentendu = 'Allume le ventilateur pendant dix minutes';
+    assert.equal((await dire('Allume le ventilateur pendant dix lames')).done, 'Allumé pour 10 min : Ventilateur.');
+    assert.deepEqual(encours(), [['ventilateur', 10]]);
 });
 
 test('à la voix, une prise dit pourquoi et depuis quand elle tourne, comme la page Lumos, sans rien commander', async () => {

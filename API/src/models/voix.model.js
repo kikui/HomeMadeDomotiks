@@ -148,13 +148,14 @@ const { nameOf } = Minuterie;
 const namesOf = (targets) => [...new Set(targets.map(nameOf))].join(', ');
 
 // Une minuterie par lampe, pièce ou prise dite ; celle qui ne peut pas (déjà éteinte, hors ligne) n'empêche pas les autres.
-async function setTimers({ minutes, targets }) {
+// turnsOn : ces prises s'allument tout de suite, pour ce temps.
+async function setTimers({ minutes, targets, turnsOn = false }) {
     if (minutes > Minuterie.MAX_MINUTES) fail(422, `${tellMinutes(minutes)} : une minuterie va jusqu'à ${tellMinutes(Minuterie.MAX_MINUTES)}.`);
     const kept = [];
     const refused = [];
     for (const target of targets) {
         try {
-            await Minuterie.create({ ...target, minutes });
+            await Minuterie.create({ ...target, minutes, turnsOn }, 'voice');
             kept.push(target);
         } catch (err) {
             if (!err.status) throw err;
@@ -163,7 +164,7 @@ async function setTimers({ minutes, targets }) {
     }
     const problems = refused.map(({ text }) => text).join(' ');
     if (kept.length === 0) fail(refused[0].status, problems);
-    return { done: `S'éteint dans ${tellMinutes(minutes)} : ${namesOf(kept)}.${problems && ` ${problems}`}` };
+    return { done: `${turnsOn ? 'Allumé pour' : "S'éteint dans"} ${tellMinutes(minutes)} : ${namesOf(kept)}.${problems && ` ${problems}`}` };
 }
 
 function cancelTimers(targets) {

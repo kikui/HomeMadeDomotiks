@@ -60,13 +60,16 @@ exports.findDelays = (words) => findDurations(words, (at) => (words[at] === 'dan
 // Tous les « pendant … », « pour … ».
 exports.findSpans = (words) => findDurations(words, (at) => (['pendant', 'durant', 'pour'].includes(words[at]) ? at + 1 : null));
 
+// « Pendant trente minutes » s'entend « pendant huit cent trente minutes » : plus de 99 minutes se disent en heures.
+exports.isDoubtful = (words, { minutes, at, end }) => minutes > 99 && !words.slice(at, end).some((word) => /^h(eures?)?$/.test(word));
+
 // « 1h30 », « 30min » : séparés, pour que chaque mot ait sa place.
 exports.spaced = (text) => text.replace(/(\d)\s*(heures?|h|minutes?|min|mn)(?=\d|[^\p{L}]|$)/giu, '$1 $2 ');
 
-// Un temps a été dit, peut-être mal entendu (« dans une lame »), ou la phrase s'arrête sur « dans ».
+// Un temps a été dit, peut-être mal entendu (« dans une lame », « pendant trente lames »), ou la phrase s'arrête sur « dans » ou « pour ».
 exports.soundsTimed = function (words) {
-    return words.some((word, i) => /^(minute|heure|seconde)s?$/.test(word)
-        || (word === 'dans' && (i === words.length - 1 || ['un', 'une'].includes(words[i + 1]) || readNumber(words[i + 1]) !== null)));
+    return words.some((word, i) => /^(minute|heure|seconde|pendant|durant)s?$/.test(word)
+        || (['dans', 'pour'].includes(word) && !/^cents?$/.test(words[i + 1] ?? '') && (i === words.length - 1 || ['un', 'une'].includes(words[i + 1]) || readNumber(words[i + 1]) !== null)));
 };
 
 // 90 : « 1 h 30 ».
