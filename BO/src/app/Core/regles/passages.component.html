@@ -1,0 +1,17 @@
+@if (passages() && rooms().length > 0) {
+    <details>
+        <summary>Prévenir si quelqu'un passe <span>{{ summary() }}</span></summary>
+        @for (room of choices(); track room.key) {
+            <label>
+                <input #on type="checkbox" [checked]="room.isWatched" [disabled]="action.busy()"
+                    (change)="set(room, on.checked); on.checked = room.isWatched">
+                {{ room.name }}
+            </label>
+        }
+        <p class="hint">À partir de cinq minutes après le départ. Décocher la pièce d'un animal, ou celles de qui vient arroser les plantes.</p>
+        @if (action.error(); as message) {
+            <p class="error" role="alert">{{ message }}</p>
+        }
+        <p class="done" role="status">{{ action.done() }}</p>
+    </details>
+}

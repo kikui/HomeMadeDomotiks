@@ -7,7 +7,7 @@ import { withExtremes } from '../../../testing/extremes';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Alerte, AlerteAppareil, AlerteCapteur, AlerteCarte, AlertePrise, Seuils } from '../../Models/alerte.model';
+import { Alerte, AlerteAppareil, AlerteCapteur, AlerteCarte, AlertePassage, AlertePrise, Seuils } from '../../Models/alerte.model';
 import { Capteur } from '../../Models/capteur.model';
 import { AlerteService } from '../../Services/alerte.service';
 
@@ -33,6 +33,9 @@ const PRISE: AlertePrise = {
     card: 'demo', id: 'ventilateur', room: 'Salon', kind: 'plug', name: 'Ventilateur', label: 'toujours en marche', detail: 'à la main',
     since: new Date(Date.now() - 7 * 3_600_000).toISOString(), isAtLeast: false, canForget: false
 };
+const PASSAGE: AlertePassage = {
+    card: 'demo', id: 'salon', room: 'Salon', kind: 'presence', label: "quelqu'un est là", detail: null, since: new Date(Date.now() - 3 * 60_000).toISOString(), until: null, canForget: false
+};
 const SEUILS: Seuils[] = [
     { card: 'demo', id: 'salon', minTemperature: 15, maxTemperature: 28, maxHumidity: 70 }, { card: 'demo', id: 'cave', minTemperature: null, maxTemperature: null, maxHumidity: 65 }
 ];
@@ -55,7 +58,7 @@ describe('Alertes', () => {
     }
 
     async function answer(alertes: Alerte[] = [], seuils = SEUILS, hours: number | null = 6) {
-        api.expectOne({ method: 'GET', url: URL }).flush({ alertes, seuils, prises: { hours } });
+        api.expectOne({ method: 'GET', url: URL }).flush({ alertes, seuils, prises: { hours }, passages: { ignored: [] } });
         await wait(1);
     }
 
@@ -378,5 +381,25 @@ describe('Alertes', () => {
         await answer([HUMIDE]);
         expect(text('app-alertes li').length).toBe(1);
         expect(text('app-alertes [role=status]')).toEqual(['« Grenier » est oublié.']);
+    });
+
+    it("quelqu'un pendant une absence : là, puis passé ; « J'ai vu » l'efface", async () => {
+        await open('/capteurs');
+        await answer([PASSAGE]);
+        await answerPage(SALON);
+        expect(text('nav a[href$=capteurs] .badge')).toEqual(['1 alerte']);
+        expect(text('app-alertes li p')).toEqual(["Salon : quelqu'un est là, depuis 3 min."]);
+        await wait(10_000);
+        await answer([{ ...PASSAGE, label: "quelqu'un est passé", until: new Date(Date.now() - 2 * 3_600_000).toISOString() }]);
+        expect(text('app-alertes li p')).toEqual(["Salon : quelqu'un est passé, vu la dernière fois il y a 2 h."]);
+        await answerPage(SALON);
+        button("J'ai vu").click();
+        api.expectOne({ method: 'DELETE', url: `${URL}/passages/demo/salon` }).flush(null);
+        await wait(1);
+        await answer();
+        expect(text('app-alertes li')).toEqual([]);
+        expect(text('app-alertes [role=status]')).toEqual(['Noté. Une autre visite préviendra encore.']);
+        expect(page.querySelector('.badge')).toBeNull();
+        await answerPage(SALON);
     });
 });

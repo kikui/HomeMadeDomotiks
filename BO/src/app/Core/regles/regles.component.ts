@@ -31,6 +31,7 @@ import { airSummary, MEASURES } from './airs';
 import { HoraireComponent } from './horaire.component';
 import { daysText, horaireTitle } from './horaires';
 import { MomentComponent } from './moment.component';
+import { PassagesComponent } from './passages.component';
 import { parseSun, rangeText, todayTime } from './moments';
 import { groupPrevu, Skip } from './prevu';
 import { PrevuComponent } from './prevu.component';
@@ -93,7 +94,7 @@ const toChoices = (all: (Target & { name: string; room?: string | null })[]): Ch
 
 @Component({
     selector: 'app-regles',
-    imports: [AirComponent, HoraireComponent, MatButtonModule, MomentComponent, PrevuComponent, ReveilComponent, RouterLink],
+    imports: [AirComponent, HoraireComponent, MatButtonModule, MomentComponent, PassagesComponent, PrevuComponent, ReveilComponent, RouterLink],
     templateUrl: './regles.component.html',
     // Même liste et même formulaire que les ambiances.
     styleUrls: ['../ambiances/ambiances.component.scss', './regles.component.scss']

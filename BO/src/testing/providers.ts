@@ -13,6 +13,7 @@ class QuietAlerteService {
     readonly robot = signal([]);
     readonly door = signal([]);
     readonly plugHours = signal(undefined);
+    readonly passages = signal(undefined);
     seuilsOf = () => null;
     watch = () => NEVER;
     reload = () => { };

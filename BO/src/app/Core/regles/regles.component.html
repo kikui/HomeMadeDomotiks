@@ -143,6 +143,7 @@
                         (change)="setAbsence({ simulates: simulates.checked }); simulates.checked = absence.simulates">
                     <span>Simuler une présence<small>Le soir, de 18 h à 23 h environ, une lampe à la fois s'allume.</small></span>
                 </label>
+                <app-passages [rooms]="rooms()" />
                 <button matButton="filled" type="button" (click)="setAbsence({ isActive: !absence.isActive })">
                     {{ absence.isActive ? 'Je suis de retour' : 'Je pars : tout éteindre' }}
                 </button>

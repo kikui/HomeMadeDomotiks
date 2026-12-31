@@ -10,6 +10,9 @@
                 @if (lamps(alerte); as lamps) {
                     <p>Injoignables : {{ lamps }}.</p>
                 }
+                @if (alerte.kind === 'presence') {
+                    <button matButton="outlined" type="button" [attr.aria-label]="'J\'ai vu : ' + nameOf(alerte)" [disabled]="action.busy()" (click)="dismiss(alerte)">J'ai vu</button>
+                }
                 @if (alerte.canForget) {
                     @if (confirming() !== keyOf(alerte)) {
                         <button matButton="outlined" type="button" [attr.aria-label]="'Oublier : ' + nameOf(alerte)" (click)="ask(alerte)">{{ alerte.kind === 'card' ? 'Oublier cette carte' : 'Oublier ce capteur' }}</button>

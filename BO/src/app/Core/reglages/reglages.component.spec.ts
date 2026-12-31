@@ -16,7 +16,7 @@ const FICHIER: Reglages = { type: 'maison-reglages', version: 1, savedAt: '2030-
 const change = (changes: Partial<Change> = {}): Change => ({ same: 0, changed: 0, added: 0, removed: 0, ...changes });
 const PAREIL = change({ same: 1 });
 const RIEN: Changes = {
-    ambiances: PAREIL, regles: PAREIL, air: change(), horaires: PAREIL, reveils: PAREIL, seuils: PAREIL, absence: PAREIL, porte: PAREIL, prises: PAREIL
+    ambiances: PAREIL, regles: PAREIL, air: change(), horaires: PAREIL, reveils: PAREIL, seuils: PAREIL, absence: PAREIL, porte: PAREIL, prises: PAREIL, passages: PAREIL
 };
 
 // La page dans l'application, avec ses vraies routes ; l'API et l'horloge sont simulées.
@@ -125,7 +125,7 @@ describe('Page Réglages', () => {
         expect(text('.file')).toContain('15/01/2030');
         expect(lines()).toEqual([
             'Ambiances : 1 ajoutée, 2 changées, 1 supprimée, 3 inchangées', 'Règles de présence : 1 inchangée', 'Règles des prises : aucune',
-            'Horaires : 2 supprimés', 'Réveils : 1 inchangé', 'Seuils des pièces : 1 inchangé', 'Mode absence : inchangé', 'Verrouillage de la porte : changé', 'Prises oubliées : inchangé'
+            'Horaires : 2 supprimés', 'Réveils : 1 inchangé', 'Seuils des pièces : 1 inchangé', 'Mode absence : inchangé', 'Verrouillage de la porte : changé', 'Prises oubliées : inchangé', 'Prévenir pendant une absence : inchangé'
         ]);
 
         await press('Remettre ces réglages');

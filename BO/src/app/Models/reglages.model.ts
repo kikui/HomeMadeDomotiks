@@ -13,7 +13,7 @@ export interface Change {
     removed: number;
 }
 
-export type Part = 'ambiances' | 'regles' | 'air' | 'horaires' | 'reveils' | 'seuils' | 'absence' | 'porte' | 'prises';
+export type Part = 'ambiances' | 'regles' | 'air' | 'horaires' | 'reveils' | 'seuils' | 'absence' | 'porte' | 'prises' | 'passages';
 export type Changes = Record<Part, Change>;
 
 // before : les réglages d'avant, pour y revenir.

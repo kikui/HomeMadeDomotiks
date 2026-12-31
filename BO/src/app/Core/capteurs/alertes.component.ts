@@ -1,6 +1,6 @@
 import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { Alerte, AlerteCapteur, AlerteCarte } from '../../Models/alerte.model';
+import { Alerte, AlerteCapteur, AlerteCarte, AlertePassage } from '../../Models/alerte.model';
 import { AlerteService } from '../../Services/alerte.service';
 import { Action } from '../action';
 import { formatSince } from './mesures';
@@ -31,6 +31,7 @@ export class AlertesComponent {
 
     text(alerte: Alerte): string {
         const { label, detail, since } = alerte;
+        if (alerte.kind === 'presence' && alerte.until) return `${nameOf(alerte)} : ${label}, vu la dernière fois il y a ${formatSince(Date.now() - Date.parse(alerte.until))}.`;
         // Un nombre et son unité ne se séparent pas en fin de ligne.
         const measured = detail ? ` (${detail.replace(/ (?=[%°])/g, '\u00a0')})` : '';
         const atLeast = alerte.kind === 'plug' && alerte.isAtLeast ? 'au moins ' : '';
@@ -40,6 +41,13 @@ export class AlertesComponent {
     // « Plafonnier (Salon), Applique »
     lamps(alerte: Alerte): string {
         return alerte.kind === 'card' ? alerte.lamps.map(({ name, room }) => room ? `${name} (${room})` : name).join(', ') : '';
+    }
+
+    dismiss(alerte: AlertePassage) {
+        this.action.run(this.alerteService.dismiss(alerte), () => {
+            this.action.done.set('Noté. Une autre visite préviendra encore.');
+            this.alerteService.reload();
+        });
     }
 
     ask(alerte: Alerte) {

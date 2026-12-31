@@ -18,7 +18,8 @@ const PARTS: { part: Part, label: string, e: string }[] = [
 const SINGLES: { part: Part, label: string }[] = [
     { part: 'absence', label: 'Mode absence' },
     { part: 'porte', label: 'Verrouillage de la porte' },
-    { part: 'prises', label: 'Prises oubliées' }
+    { part: 'prises', label: 'Prises oubliées' },
+    { part: 'passages', label: 'Prévenir pendant une absence' }
 ];
 
 const isChanged = ({ changed, added, removed }: Change) => changed + added + removed > 0;

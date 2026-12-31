@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, EMPTY, exhaustMap, finalize, fromEvent, map, merge, Observable, startWith, Subject, switchMap, tap, timeout, timer } from 'rxjs';
 import { API_URL } from '../api';
-import { AlerteAppareil, AlerteCapteur, AlerteCarte, AlertePrise, Alertes, SeuilPrises, Seuils } from '../Models/alerte.model';
+import { AlerteAppareil, AlerteCapteur, AlerteCarte, AlertePassage, AlertePrise, Alertes, Passages, SeuilPrises, Seuils } from '../Models/alerte.model';
 
 const REFRESH_MS = 10_000;
 const TIMEOUT_MS = 5000;
@@ -24,12 +24,15 @@ export class AlerteService {
     readonly state = signal<Alertes | null>(null);
     // Chacune dans la page qui la concerne : les lampes injoignables et les prises oubliées dans Lumos, le robot dans Robot, la serrure dans Porte, le reste dans Capteurs.
     readonly lumos = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCarte | AlertePrise => alerte.kind === 'card' || alerte.kind === 'plug'));
-    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur => ['silent', 'cold', 'hot', 'humid'].includes(alerte.kind)));
+    readonly sensors = computed(() => (this.state()?.alertes ?? []).filter((alerte): alerte is AlerteCapteur | AlertePassage => ['presence', 'silent', 'cold', 'hot', 'humid'].includes(alerte.kind)));
     readonly robot = computed(() => this.about('robot'));
     readonly door = computed(() => this.about('lock'));
 
     // undefined : pas encore lu.
     readonly plugHours = computed(() => this.state()?.prises?.hours);
+
+    // undefined : pas encore lu.
+    readonly passages = computed(() => this.state()?.passages);
 
     // Les seuils d'un capteur ; null : pas encore lus.
     seuilsOf({ card, id }: { card: string; id: string }): Seuils | null {
@@ -63,6 +66,16 @@ export class AlerteService {
 
     savePlugs(hours: number | null): Observable<SeuilPrises> {
         return this.httpClient.put<SeuilPrises>(API_URL + '/alertes/prises', { hours });
+    }
+
+    // Prévenir, ou non, quand ce capteur voit quelqu'un pendant une absence.
+    watchRoom({ card, id }: { card: string; id: string }, isWatched: boolean): Observable<Passages> {
+        return this.httpClient.put<Passages>(`${API_URL}/alertes/passages/${card}/${id}`, { isWatched });
+    }
+
+    // « J'ai vu » : l'alerte s'en va, le journal la garde.
+    dismiss({ card, id }: AlertePassage): Observable<void> {
+        return this.httpClient.delete(`${API_URL}/alertes/passages/${card}/${id}`).pipe(map(() => undefined));
     }
 
     forget(alerte: AlerteCapteur | AlerteCarte): Observable<void> {
