@@ -101,6 +101,38 @@ async function expectToFit(page) {
         .toBeLessThanOrEqual(width);
 }
 
+// Le navigateur des essais n'a aucune voix : celle-ci note ce qu'elle dirait, et si un micro était ouvert à ce moment.
+function lendVoice() {
+    const said = [];
+    let micros = 0;
+    const { getUserMedia } = MediaDevices.prototype;
+    MediaDevices.prototype.getUserMedia = async function (...args) {
+        const stream = await getUserMedia.apply(this, args);
+        micros++;
+        for (const track of stream.getTracks()) {
+            const stop = track.stop.bind(track);
+            track.stop = () => {
+                micros--;
+                stop();
+            };
+        }
+        return stream;
+    };
+    const voice = { name: 'Essai', lang: 'fr-FR', localService: true, default: true };
+    window.SpeechSynthesisUtterance = class {
+        constructor(text) { this.text = text; }
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+            getVoices: () => [voice],
+            addEventListener() { },
+            speak({ text }) { if (text) said.push(micros > 0 ? `MICRO OUVERT : ${text}` : text); },
+            cancel() { },
+        },
+    });
+    window.essaiDit = said;
+}
+
 // WebKit sous Linux n'a pas de MediaRecorder (Safari, si) et refuse le micro : celui-ci donne une note tenue, du temps de l'enregistrement.
 // Tout le reste est vrai : la page décode ce son, le ramène à 16 kHz et l'envoie.
 function lendMicrophone() {
@@ -215,4 +247,4 @@ async function learnVoice(page) {
     await expect(page.getByRole('heading', { name: 'Votre voix est apprise' })).toBeVisible();
 }
 
-module.exports = { test, expect, expectToFit, learnVoice, login, open, lamp, speak };
+module.exports = { test, expect, expectToFit, learnVoice, lendVoice, login, open, lamp, speak };

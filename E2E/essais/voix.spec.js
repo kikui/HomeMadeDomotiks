@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, lamp, learnVoice, open, speak } = require('../essai');
+const { test, expect, expectToFit, login, lamp, learnVoice, lendVoice, open, speak } = require('../essai');
 
 test('à la voix : la température d’une pièce, l’aspirateur, puis partir et revenir', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
@@ -423,38 +423,6 @@ test('à la voix : ce que la maison a fait aujourd’hui et en mon absence, en q
     await expect(answer).toBeInViewport({ ratio: 1 });
     await expectToFit(page);
 });
-
-// Le navigateur des essais n'a aucune voix : celle-ci note ce qu'elle dirait, et si un micro était ouvert à ce moment.
-function lendVoice() {
-    const said = [];
-    let micros = 0;
-    const { getUserMedia } = MediaDevices.prototype;
-    MediaDevices.prototype.getUserMedia = async function (...args) {
-        const stream = await getUserMedia.apply(this, args);
-        micros++;
-        for (const track of stream.getTracks()) {
-            const stop = track.stop.bind(track);
-            track.stop = () => {
-                micros--;
-                stop();
-            };
-        }
-        return stream;
-    };
-    const voice = { name: 'Essai', lang: 'fr-FR', localService: true, default: true };
-    window.SpeechSynthesisUtterance = class {
-        constructor(text) { this.text = text; }
-    };
-    Object.defineProperty(window, 'speechSynthesis', {
-        value: {
-            getVoices: () => [voice],
-            addEventListener() { },
-            speak({ text }) { if (text) said.push(micros > 0 ? `MICRO OUVERT : ${text}` : text); },
-            cancel() { },
-        },
-    });
-    window.essaiDit = said;
-}
 
 test('lire les réponses à voix haute : coupé au départ, coché une fois pour cet appareil, muet quand on parle', async ({ page, maison }) => {
     await page.addInitScript(lendVoice);

@@ -1,4 +1,5 @@
-const { test, expect, expectToFit, lamp, learnVoice, login, open, speak } = require('../essai');
+const { test, expect, expectToFit, lamp, learnVoice, lendVoice, login, open, speak } = require('../essai');
+const { zone } = require('../heure');
 
 // Dans la démo, une minute d'alerte passe en une seconde : 30 secondes d'attente au lieu de 30 minutes.
 test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, et à la voix, puis l’alerte s’en va avec lui', async ({ page, maison }) => {
@@ -151,4 +152,44 @@ test('une prise oubliée prévient sur toutes les pages au bout de la durée ré
     expect(await ventilateur()).toBe(false);
     const lignes = (await maison.read('journal')).events.map(({ text }) => text);
     expect(lignes).toEqual(["Ventilateur (Salon) : à l'arrêt", 'Ventilateur (Salon) : toujours en marche']);
+});
+
+test.describe('à voix haute', () => {
+    // La nuit, l'application se tait : l'appareil est à l'heure de la maison.
+    test.use({ timezoneId: zone });
+
+    test('une alerte qui arrive se dit une seule fois, sur toutes les pages, tant que la case est cochée', async ({ page, maison }) => {
+        test.setTimeout(120_000);
+        await page.addInitScript(lendVoice);
+        await login(page, 'membre@exemple.test');
+        await open(page, 'Capteurs');
+        const said = () => page.evaluate(() => window.essaiDit.splice(0));
+        const box = page.getByLabel('Dire les nouvelles alertes à voix haute');
+        await expect(box).not.toBeChecked();
+        await box.check();
+        expect(await said()).toEqual(['Je dirai les alertes à voix haute.']);
+        await expectToFit(page);
+        await page.screenshot({ path: test.info().outputPath('alertes-voix-haute.png'), fullPage: true });
+
+        await page.reload();
+        await expect(box).toBeChecked();
+        await open(page, 'Lumos');
+        const onglet = (name) => page.getByRole('banner').getByRole('link', { name });
+        await maison.blocks('brosse coincée');
+        await expect(onglet(/^Robot/)).toContainText('1 alerte', { timeout: 60_000 });
+        await expect.poll(said).toEqual(['Nouvelle alerte.', 'Robot aspirateur, bloqué, brosse coincée.']);
+
+        // Rouverte, puis relue plusieurs fois : la même alerte ne se redit pas, la suivante si.
+        await page.reload();
+        await expect(onglet(/^Robot/)).toContainText('1 alerte');
+        await maison.mutes(true);
+        await expect(onglet(/^Porte/)).toContainText('1 alerte', { timeout: 60_000 });
+        await expect.poll(said).toEqual(['Nouvelle alerte.', 'Serrure, ne répond plus.']);
+
+        await open(page, 'Capteurs');
+        await box.uncheck();
+        await maison.plugs(false);
+        await expect(onglet(/^Lumos/)).toContainText('1 alerte', { timeout: 60_000 });
+        expect(await said()).toEqual([]);
+    });
 });

@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { offset, zone } = require('./heure');
 
 const SITE = path.join(__dirname, '../BO/dist/BO/browser');
 const TYPES = {
@@ -14,10 +15,6 @@ const TYPES = {
 // Deux voix sans ressemblance. Les vrais modèles (100 Mo) se mesurent à part : API/scripts/mesurer-voix.js.
 const VOICES = { admin: [1, 0, 0], inconnu: [0, 1, 0] };
 
-// Il est toujours 14 h et quelques dans cette maison : personne au salon ni soirée simulée, donc aucune lampe qui s'allume seule.
-const offset = 14 - new Date().getUTCHours();
-// « Etc/GMT-2 » est à l'est, deux heures en avance.
-const zone = offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
 // Sur l'équateur, au méridien de ce fuseau : le soleil s'y lève vers 6 h et s'y couche vers 18 h.
 const POSITION = `0,${((offset * 15 + 540) % 360) - 180}`;
 Object.assign(process.env, { TZ: zone, TIME_ZONE: zone, POSITION, PORT: '0', HOST: '127.0.0.1' });
