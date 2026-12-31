@@ -637,7 +637,20 @@ Ce qui touche à l'ouverture de la porte n'est dit que si la voix **et** le comp
 
 ### Erreurs mesurées
 
-`npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper) :
+`npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper). Tout, ou une partie :
+
+```sh
+npm run voix:installer                             # une fois : les modèles
+npm run voix:mesurer                               # tout : 1 Go téléchargé la première fois
+npm run voix:mesurer -- --liste                    # les parties : personnes, demo, pieces, prises, air, reveils, pieges, qui-parle…
+npm run voix:mesurer -- air pieges                 # ces deux-là seulement ; sans vraie personne, Speech-MASSIVE n'est pas téléchargé
+npm run voix:mesurer -- air --neufs                # redites d'abord : des sons que le code n'a jamais écoutés
+npm run voix:mesurer -- air --fois 1               # une fois par voix au lieu de trois : plus court, moins sûr
+```
+
+Les sons de synthèse sont gardés dans `API/modeles/mesure` : sans `--neufs`, le code d'avant et celui d'après écoutent les mêmes. `--neufs` efface ceux de la partie
+demandée, et eux seuls. Arrêtée avant la fin (Ctrl+C, mémoire pleine), la mesure reprend où elle en était avec la même commande ; si le code de la voix a changé entre-temps, elle recommence.
+Jamais deux mesures à la fois. Les chiffres :
 
 | | Bon ordre | Rien fait, à redire | Mauvais ordre |
 |---|---|---|---|
@@ -747,7 +760,7 @@ Pour lancer le robot, mesuré auparavant, « fais le ménage » et « mets l'asp
 Sans la seconde écoute ni les corrections de mots mal entendus, 276 autres enregistrements des mêmes ordres donnaient 37 ordres à redire (13 %) et un mauvais :
 « déverrouille la porte », entendu « je verrouille la porte », la verrouillait. La synthèse tire sa prononciation au sort : une seule prise des 92 ordres
 donne de 11 à 18 ordres à redire avec le même code, d'où les trois prises. Trois prises neuves
-en ont donné 27 au lieu de 15, et le code d'avant refuse les mêmes textes. Refaire la mesure sur des sons neufs : effacer `API/modeles/mesure/piper`.
+en ont donné 27 au lieu de 15, et le code d'avant refuse les mêmes textes. Refaire la mesure sur des sons neufs : `--neufs`.
 
 | Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |
 |---|---|---|

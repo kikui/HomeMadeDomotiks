@@ -242,7 +242,11 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`), sauf dans une question.
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
-  - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Tué faute de mémoire après avoir fabriqué des sons neufs : le relancer, ils sont gardés. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
+  - Mesurer ce qu'on change, sans script à part : `npm run voix:mesurer -- <parties>` (`--liste` les donne), puis `--neufs` une fois la mise au point finie. Une liste de phrases de plus : une ligne
+    `spoken(…)` dans `PARTS` (`mesurer-voix.js`) et son nom dans les exports ; un essai refuse une liste sans partie. Ajouter `pieges` si la grammaire accepte plus qu'avant.
+    `reprise-mesure.js` : la mesure en cours, écrite phrase par phrase dans `modeles/mesure/en-cours-*.jsonl`. Elle vaut pour la même demande et le même code (`CODE`) : toucher à `src/voix` ou au script la fait
+    recommencer, sons neufs compris. Un résultat gardé est du JSON : y mettre ce que l'ordre fait (`done`), jamais l'ordre lui-même.
+  - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Arrêté ou tué faute de mémoire : relancer la même commande, il reprend. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
   - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
     d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
   - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
