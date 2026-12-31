@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const Capteur = require('./capteur.model');
 const Chute = require('./chute');
+const Fenetre = require('./fenetre.model');
 const Journal = require('./journal.model');
 
 // Autant que les cartes peuvent en annoncer : 32 cartes de 16 capteurs.
@@ -203,7 +204,7 @@ function checkLimit(watch, kind) {
 }
 
 function checkDrop(watch) {
-    const { track, alerts, measures, isHeard, maxDrop, room } = watch;
+    const { card, id, track, alerts, measures, isHeard, maxDrop, room } = watch;
     const value = isHeard ? measures.temperature : null;
     if (typeof value !== 'number') {
         if (!alerts.has('drop') && isLost(watch, 'drop')) track.drop = null;
@@ -211,8 +212,11 @@ function checkDrop(watch) {
     }
     const now = Date.now();
     watch.knownAt.set('drop', now);
+    const { drop } = track;
     if (Chute.follow(track, value, now, maxDrop, minuteMs)) {
         if (!alerts.has('drop')) return;
+        // Pour la courbe de la pièce : de la chute à la remontée. Un seuil changé ou un capteur oublié n'y laissent rien, comme au journal.
+        Fenetre.note({ card, id, from: alerts.get('drop').since, to: now, high: drop.high, low: drop.low });
         close(watch, 'drop');
         Journal.note({ text: `${room} : la température remonte`, how: degrees(value) });
         return;
@@ -247,6 +251,8 @@ exports.run = function () {
         checkDrop(watch);
         noteWaiting(watch);
     }
+    // Une chute finie pendant que la base était arrêtée attend là.
+    Fenetre.flush();
     return exports.flush();
 };
 
@@ -299,6 +305,15 @@ exports.lookDrop = function (sensor) {
     return { value, ...Chute.look(watch?.track ?? Chute.fresh(), value, Date.now(), watch?.maxDrop ?? DROP.byDefault, minuteMs) };
 };
 exports.isHeard = (sensor) => Boolean(watched.get(keyOf(sensor))?.isHeard);
+// La chute annoncée qui n'est pas finie, pour la courbe de la pièce : { from, to, high, low, isNow }, en ms, ou null. Les finies sont dans fenetre.model.js.
+// isNow : la température se lit encore ; sinon to est la dernière mesure, car on ne sait rien de la suite.
+exports.findDrop = function (sensor) {
+    const watch = watched.get(keyOf(sensor));
+    if (!watch?.alerts.has('drop') || !watch.track.drop) return null;
+    const { high, low } = watch.track.drop;
+    const isNow = !isLost(watch, 'drop');
+    return { from: watch.alerts.get('drop').since, to: isNow ? Date.now() : watch.knownAt.get('drop'), high, low, isNow };
+};
 
 // Une mesure telle qu'elle se dit (« 20,4 °C », « 45 % »).
 const FORMATS = { temperature: degrees, humidity: percent };

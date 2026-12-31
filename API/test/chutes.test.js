@@ -13,6 +13,7 @@ process.env.CARD_KEY = KEY;
 const app = require('../src/app');
 const Alerte = require('../src/models/alerte.model');
 const Capteur = require('../src/models/capteur.model');
+const Fenetre = require('../src/models/fenetre.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const User = require('../src/models/user.model');
@@ -28,7 +29,7 @@ User.trust({ x: false });
 before(async () => {
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri('test'));
-    await Promise.all([Alerte.init(), Capteur.init(), Journal.init()]);
+    await Promise.all([Alerte.init(), Capteur.init(), Fenetre.init(), Journal.init()]);
     mock.timers.enable({ apis: ['Date'], now: DEBUT });
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve) => server.once('listening', resolve));
@@ -45,7 +46,7 @@ after(async () => {
 beforeEach(async () => {
     mock.timers.setTime(DEBUT);
     Lumos.clear();
-    await Promise.all([Alerte, Capteur, Journal].map((modele) => modele.clear()));
+    await Promise.all([Alerte, Capteur, Fenetre, Journal].map((modele) => modele.clear()));
     mesures = { temperature: 20, humidity: 45 };
     carte = new SimulatedCard({ url, key: KEY, id: 'demo', sensors: [{ id: 'cave', room: 'Cave', read: () => ({ ...mesures }) }] });
     await carte.sync();
@@ -80,6 +81,7 @@ async function passer(minutes, { echange = true } = {}) {
 async function redemarrer() {
     await Capteur.flush();
     await Alerte.flush();
+    await Fenetre.flush();
     Lumos.clear();
     Capteur.forget('demo', 'cave');
     await Alerte.load();
@@ -291,4 +293,96 @@ test('à la voix, la fenêtre d’une pièce au capteur muet : ne sait pas, et d
     assert.match(await demander(), /^Je ne sais pas\. Cave : .* Avant, la température a chuté /);
     await Alerte.clear();
     assert.equal(await demander(), 'Je ne sais pas. Cave : le capteur ne répond pas en ce moment.', 'un capteur pas encore suivi');
+});
+
+// Ce que la courbe de la pièce montre : les moments où une fenêtre a semblé ouverte, en minutes depuis le début, [début, fin, de, à, dure encore].
+async function fenetres(period = 'day') {
+    const res = await fetch(`${url}/api/v1/capteurs/demo/cave/history?period=${period}`, {
+        headers: { Authorization: `Bearer ${jwt.sign({ id: 'x', isAdmin: false, expiresAt: Date.now() + 86_400_000 }, SECRET)}` },
+    });
+    const minutes = (at) => (Date.parse(at) - DEBUT) / MINUTE;
+    return (await res.json()).drops.map(({ from, to, high, low, isNow }) => [minutes(from), minutes(to), high, low, isNow]);
+}
+
+test('sur la courbe : la chute annoncée dès l’alerte, jusqu’à maintenant, puis de la chute à la remontée, la semaine aussi', async () => {
+    await passer(40);
+    assert.deepEqual(await fenetres(), []);
+    await aller(16, 10);
+    await passer(7);
+    assert.deepEqual(await fenetres(), [], 'pas encore annoncée : peut-être quelqu’un qui aère');
+    await passer(1);
+    const { since } = (await lire()).alertes[0];
+    const debut = (Date.parse(since) - DEBUT) / MINUTE;
+    assert.deepEqual(await fenetres(), [[debut, 58, 20, 16, true]], 'comme l’alerte');
+    await aller(14, 30);
+    assert.deepEqual(await fenetres(), [[debut, 88, 20, 14, true]]);
+    await aller(15, 5);
+    assert.deepEqual(await alertes(), []);
+    assert.deepEqual(await fenetres(), [[debut, 93, 20, 14, false]], 'finie à la remontée, sans attendre la base');
+    await Fenetre.flush();
+    assert.deepEqual(await fenetres(), [[debut, 93, 20, 14, false]], 'une seule fois, base comprise');
+    await redemarrer();
+    await passer(1);
+    assert.deepEqual(await fenetres('week'), [[debut, 93, 20, 14, false]]);
+    // Une seconde, le lendemain : la première n'est plus dans les 24 heures, mais reste dans la semaine.
+    mesures.temperature = 20;
+    await passer(24 * 60);
+    await aller(16, 5);
+    await passer(20);
+    mesures.temperature = 18;
+    await passer(1);
+    const [seconde, ...autres] = await fenetres();
+    assert.deepEqual([autres, seconde.slice(2)], [[], [20, 16, false]]);
+    assert.ok(seconde[0] > 1500 && seconde[1] === seconde[0] + 25, `de la chute à la remontée : ${seconde}`);
+    assert.deepEqual(await fenetres('week'), [[debut, 93, 20, 14, false], seconde]);
+});
+
+test('sur la courbe : rien pour qui aère dix minutes, ni au seuil changé ou coupé ; l’alerte gardée par un redémarrage y reste', async () => {
+    await passer(40);
+    await aller(16, 10);
+    await aller(19, 8);
+    await passer(40);
+    assert.deepEqual(await fenetres(), []);
+    mesures.temperature = 20;
+    await passer(40);
+    await aller(16, 10);
+    await passer(10);
+    const [[debut]] = await fenetres();
+    await redemarrer();
+    await passer(1);
+    assert.deepEqual(await fenetres(), [[debut, (Date.now() - DEBUT) / MINUTE, 20, 16, true]]);
+    await regler(5);
+    assert.deepEqual(await fenetres(), [], 'le seuil a bougé : l’alerte s’en va, sans rien laisser');
+    await regler(3);
+    await passer(15);
+    assert.equal((await fenetres()).length, 1, 'encore froid : elle prévient à nouveau');
+    await regler(null);
+    mesures.temperature = 20;
+    await passer(40);
+    assert.deepEqual(await fenetres(), []);
+});
+
+test('sur la courbe : capteur muet, la chute s’arrête à la dernière mesure ; base arrêtée à la remontée, elle est écrite après', async () => {
+    await passer(40);
+    await aller(16, 10);
+    await passer(12);
+    await passer(15, { echange: false });
+    const [muette] = await fenetres();
+    assert.deepEqual(muette.slice(1), [62, 20, 16, false], 'on ne sait rien de la suite');
+    await passer(1);
+    assert.deepEqual((await fenetres())[0].slice(1), [78, 20, 16, true]);
+    // La base s'arrête, la température remonte, puis la base revient.
+    const ecrire = mock.method(mongoose.model('fenetres'), 'bulkWrite', async () => { throw new Error('base arrêtée'); });
+    const erreurs = mock.method(console, 'error', () => {});
+    mesures.temperature = 18;
+    await passer(1);
+    await Fenetre.flush();
+    assert.equal(erreurs.mock.calls.length, 1);
+    assert.deepEqual((await fenetres())[0].slice(1), [79, 20, 16, false], 'en mémoire en attendant');
+    ecrire.mock.restore();
+    erreurs.mock.restore();
+    await passer(2);
+    await Fenetre.flush();
+    assert.equal(await mongoose.model('fenetres').countDocuments(), 1);
+    assert.deepEqual((await fenetres())[0].slice(1), [79, 20, 16, false]);
 });
