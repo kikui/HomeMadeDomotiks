@@ -291,6 +291,15 @@ exports.look = () => ({
         .map(({ card, room }) => ({ card, room })),
 });
 
+// La fenêtre d'une pièce, telle que la température la laisse supposer à l'instant (Chute.look), et la mesure : value, null si elle manque. Un seuil coupé vaut ici celui par défaut : on le demande.
+exports.lookDrop = function (sensor) {
+    const watch = watched.get(keyOf(sensor));
+    const heard = watch?.isHeard ? watch.measures.temperature : null;
+    const value = typeof heard === 'number' ? heard : null;
+    return { value, ...Chute.look(watch?.track ?? Chute.fresh(), value, Date.now(), watch?.maxDrop ?? DROP.byDefault, minuteMs) };
+};
+exports.isHeard = (sensor) => Boolean(watched.get(keyOf(sensor))?.isHeard);
+
 // Une mesure telle qu'elle se dit (« 20,4 °C », « 45 % »).
 const FORMATS = { temperature: degrees, humidity: percent };
 exports.format = (measure, value) => FORMATS[measure](value);

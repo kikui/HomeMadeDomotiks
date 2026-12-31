@@ -96,7 +96,7 @@ const MEASURE_OF = { humid: 'humidity', hot: 'temperature', cold: 'temperature' 
 const THE = { temperature: 'la température', humidity: 'l’humidité' };
 
 const TO_PLACE = list('dans de du d a au en sur le la l les ma mon mes notre');
-const WHOLE_HOUSE = whole('(?:(?:dans|de|a) )?(?:(?:toute? )?(?:la|l|ma|notre) )?(?:maison|apartement)|partout');
+const WHOLE_HOUSE = exports.WHOLE_HOUSE = whole('(?:(?:dans|de|a) )?(?:(?:toute? )?(?:la|l|ma|notre) )?(?:maison|apartement)|partout');
 
 // isAsked : une question mal entendue ne peut donner, à la seconde écoute, qu'une réponse.
 const refuse = (reason) => ({ type: 'refused', reason, isAsked: true });

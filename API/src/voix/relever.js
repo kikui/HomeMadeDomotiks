@@ -15,10 +15,10 @@ const THE = { temperature: 'la température', humidity: "l'humidité" };
 
 // Ce que dit un capteur à l'instant ; inconnu depuis le démarrage : rien.
 const readNow = (sensor) => Capteur.findAll().find((one) => isSame(one, sensor)) ?? { room: sensor.room, measures: {}, isOnline: false };
-function tellSilence(sensor) {
+const tellSilence = exports.tellSilence = function (sensor) {
     const alert = Alerte.findAll().find((one) => one.kind === 'silent' && isSame(one, sensor));
     return alert ? `ne répond plus ${tellSince(alert.since)}` : 'ne répond pas en ce moment';
-}
+};
 
 // { told, isLost, yes } ; yes : null si rien ne permet de le dire (pas de mesure, ou pas de seuil).
 function tellOne(sensor, { asked, measures: names }) {

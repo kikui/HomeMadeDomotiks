@@ -16,6 +16,7 @@ const Capteur = require('../src/models/capteur.model');
 const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const User = require('../src/models/user.model');
+const { answer } = require('../src/voix/repondre');
 const { SimulatedCard } = require('../scripts/carte-simulee');
 
 const MINUTE = 60_000;
@@ -235,4 +236,59 @@ test('un capteur enregistré avant cette alerte prend le seuil par défaut', asy
     mesures.temperature = 15;
     await passer(12);
     assert.equal((await alertes()).length, 1);
+});
+
+// La réponse à « est-ce que la fenêtre de la cave est ouverte ? » ; asked : 'well', « … est fermée ? ».
+const demander = async (asked = 'any') => (await answer({ type: 'question', about: 'windows', asked, sensors: [{ card: 'demo', id: 'cave', room: 'Cave' }] }, { isAdmin: false })).done;
+
+test('à la voix, la fenêtre d’une pièce : rien vu, chute récente, alerte, puis remontée', async () => {
+    assert.equal(await demander(), 'Je ne vois pas les fenêtres, seulement la température. Cave : 20 °C, pas de chute depuis 12 h, pas de mesure juste avant.');
+    await passer(40);
+    const RIEN = 'Je ne vois pas les fenêtres, seulement la température. Cave : 20 °C, pas de chute ces 30 dernières minutes.';
+    assert.equal(await demander(), RIEN);
+    assert.equal(await demander('well'), RIEN, 'jamais « elle est fermée »');
+    await aller(16, 8);
+    assert.match(await demander(), /^Peut-être\. Cave : la température a chuté à partir de 12 h 4\d \(de 20 °C à 16 °C\) et n'est pas remontée\. C'est récent : peut-être juste pour aérer\.$/);
+    await passer(30);
+    assert.deepEqual(await alertes(), ['de 20 °C à 16 °C']);
+    // Bien plus tard, la chute a quitté les 30 dernières minutes, pas la réponse.
+    await passer(90);
+    assert.match(await demander(), /^Peut-être\. Cave : .*\(de 20 °C à 16 °C\) et n'est pas remontée\.$/);
+    assert.match(await demander('well'), /^Peut-être pas\. Cave : /);
+    await redemarrer();
+    await passer(1);
+    assert.match(await demander(), /^Peut-être\. Cave : /, 'un redémarrage n’oublie pas la chute');
+    await aller(18, 4);
+    assert.match(await demander(), /^Je ne vois pas les fenêtres, seulement la température\. Cave : 1[78](,\d)? °C, la température est remontée à 14 h 5\d, pas de chute depuis\.$/);
+});
+
+test('à la voix, la fenêtre d’une pièce au chaud ou au seuil coupé : la chute se dit, même sans alerte', async () => {
+    mesures.temperature = 25;
+    await passer(40);
+    await aller(20, 10);
+    await passer(12);
+    assert.deepEqual(await alertes(), []);
+    assert.match(await demander(), /^Peut-être\. Cave : la température a chuté à partir de 12 h 4\d \(de 25 °C à 20 °C\) et n'est pas remontée\. À 19 °C ou plus, ce peut être aussi /);
+    await regler(null);
+    await passer(40);
+    await aller(15, 10);
+    await passer(12);
+    assert.deepEqual(await alertes(), []);
+    assert.match(await demander(), /^Peut-être\. Cave : la température a chuté à partir de 13 h \d+ \(de 20 °C à 15 °C\) et n'est pas remontée\.$/);
+});
+
+test('à la voix, la fenêtre d’une pièce au capteur muet : ne sait pas, et dit ce qu’il voyait avant', async () => {
+    await passer(40);
+    await passer(3, { echange: false });
+    assert.equal(await demander(), 'Je ne sais pas. Cave : le capteur ne répond pas en ce moment.');
+    await passer(1);
+    await aller(16, 8);
+    await passer(12);
+    assert.equal((await alertes()).length, 1);
+    await passer(12, { echange: false });
+    assert.match(await demander(), /^Je ne sais pas\. Cave : le capteur ne répond plus depuis 13 h \d+\. Avant, la température a chuté à partir de 12 h 4\d \(de 20 °C à 16 °C\)\.$/);
+    await redemarrer();
+    assert.match(await demander(), /^Je ne sais pas\. Cave : .* Avant, la température a chuté /);
+    await Alerte.clear();
+    assert.equal(await demander(), 'Je ne sais pas. Cave : le capteur ne répond pas en ce moment.', 'un capteur pas encore suivi');
 });

@@ -23,12 +23,11 @@ const NONE = {
 const findAlerts = () => [...Passage.findAll(), ...Appareil.findAll(), ...Carte.findAll(), ...Oubli.findAll(), ...Alerte.findAll()];
 
 function tellMoment(at) {
-    const moment = momentOf(Date.parse(at));
+    const moment = momentOf(new Date(at).getTime());
     const [day, time] = [moment.slice(0, 10), tellTime(moment.slice(11))];
     return `${day === momentOf(Date.now()).slice(0, 10) ? '' : `${dayText(day)}, `}${time}`;
 }
 const tellSince = (since) => `depuis ${tellMoment(since)}`;
-exports.tellSince = tellSince;
 
 // Une phrase par alerte ; une carte débranchée fait taire tous ses capteurs à la fois : une seule phrase pour eux.
 function tellEach(alerts) {
@@ -43,6 +42,8 @@ function tellEach(alerts) {
     const left = sentences.length - MAX_TOLD;
     return [...sentences.slice(0, MAX_TOLD), ...(left > 0 ? [`Et ${left} de plus dans les pages Lumos et Capteurs.`] : [])].join(' ');
 }
+
+Object.assign(exports, { tellEach, tellMoment, tellSince });
 
 const capital = (sentence) => sentence[0].toUpperCase() + sentence.slice(1);
 const count = (alerts, other = '') => `${alerts.length} ${other}alerte${alerts.length > 1 ? 's' : ''}`;

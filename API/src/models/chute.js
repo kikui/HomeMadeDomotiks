@@ -31,8 +31,8 @@ exports.recall = function (track, points, now, minuteMs) {
     }
 };
 
+// La chute de cette durée, même au chaud, où elle ne prévient personne.
 function find({ slots }, value, now, limit, minuteMs) {
-    if (limit === null || value >= WARM) return null;
     const high = Math.max(...slots.values());
     if (round(high - value) < limit) return null;
     const lastWarm = Math.max(...[...slots].filter(([, one]) => round(high - one) <= FLAT).map(([slot]) => slot));
@@ -45,7 +45,7 @@ exports.follow = function (track, value, now, limit, minuteMs) {
     for (const slot of slots.keys()) if (slot < Math.floor(now / minuteMs) - WINDOW_MINUTES) slots.delete(slot);
     note(track, value, now, minuteMs);
     if (!drop) {
-        track.drop = find(track, value, now, limit, minuteMs);
+        track.drop = limit === null || value >= WARM ? null : find(track, value, now, limit, minuteMs);
         return false;
     }
     drop.low = Math.min(drop.low, value);
@@ -59,4 +59,18 @@ exports.follow = function (track, value, now, limit, minuteMs) {
 exports.isLong = ({ drop }, now, minuteMs) => drop !== null && now - drop.noticedAt >= HOLD_MINUTES * minuteMs;
 // Le seuil a changé : cette chute le passe-t-elle encore ?
 exports.isOver = ({ drop }, limit) => limit !== null && round(drop.high - drop.low) >= limit;
+// Ce qui se sait à l'instant, sans rien changer : { drop, isRecent, isWarm, from, hasRisen }. drop : la chute suivie, sinon celle qui ne prévient pas (au chaud, seuil coupé) ; from : l'instant
+// d'où comptent les mesures, null s'il y en a pour toute la durée ; hasRisen : c'est à cet instant que la température est remontée, sinon rien n'était mesuré avant.
+exports.look = function (track, value, now, limit, minuteMs) {
+    const first = Math.max(track.from, Math.min(now, ...track.slots.keys().map((slot) => slot * minuteMs)));
+    // Après un redémarrage, les points relus vont de 5 en 5 minutes.
+    const isWhole = now - first >= (WINDOW_MINUTES - 5) * minuteMs;
+    return {
+        drop: track.drop ?? (value === null ? null : find(track, value, now, limit, minuteMs)),
+        isRecent: track.drop !== null && !exports.isLong(track, now, minuteMs),
+        isWarm: track.drop === null && value !== null && value >= WARM,
+        from: isWhole ? null : first,
+        hasRisen: track.from > 0 && first - track.from <= 5 * minuteMs,
+    };
+};
 exports.WINDOW_MINUTES = WINDOW_MINUTES;

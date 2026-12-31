@@ -1011,7 +1011,7 @@ test('dire que tout va bien, parler d’un problème ou demander autre chose ave
         // Des constats.
         'tout va bien', 'tout va bien à la maison', 'ça va bien', 'ça va', 'il y a une alerte', 'il y a un problème', 'j’ai un problème', 'une alerte', 'alerte', 'les alertes', 'quelque chose ne va pas', 'ça ne va pas', 'tout ne va pas bien', 'si tout va bien', 'il fait trop froid', 'il fait trop chaud', 'il fait trop chaud dans la maison', 'la chambre est trop humide', 'la chambre est trop chaude', 'un capteur est muet', 'une fenêtre est ouverte', 'la fenêtre est fermée', 'les fenêtres sont fermées', 'si une fenêtre est ouverte', 'j’ai laissé une fenêtre ouverte', 'les lampes répondent', 'ce qui ne va pas',
         // Autre chose que cette maison, ou une pièce : la réponse ne parle que de toute la maison.
-        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il fait trop chaud', 'est-ce qu’il fait trop chaud dehors', 'est-ce que l’eau est trop chaude', 'est-ce que la fenêtre du salon est ouverte', 'est-ce que la fenêtre de la voiture est ouverte', 'est-ce qu’une fenêtre est cassée', 'est-ce que la boutique est ouverte', 'est-ce qu’il fait trop chaud éteins tout', 'est-ce qu’il y a un problème avec la voiture',
+        'est-ce que tu vas bien', 'comment vas-tu', 'comment ça va', 'est-ce que maman va bien', 'est-ce que ça va', 'est-ce que tout va bien au travail', 'est-ce que tout va bien dans la voiture', 'est-ce que tout va bien dans le salon', 'est-ce qu’il fait trop froid', 'est-ce qu’il fait trop froid dehors', 'est-ce qu’il fait trop chaud', 'est-ce qu’il fait trop chaud dehors', 'est-ce que l’eau est trop chaude', 'est-ce que la fenêtre de la voiture est ouverte', 'est-ce qu’une fenêtre est cassée', 'est-ce que la boutique est ouverte', 'est-ce qu’il fait trop chaud éteins tout', 'est-ce qu’il y a un problème avec la voiture',
         'y a-t-il une lettre', 'y a-t-il un message', 'y a-t-il du lait', 'est-ce qu’il y a une alerte météo', 'quels sont les problèmes de maths', 'est-ce que le train est en panne', 'est-ce que la radio marche',
         // Coupées, ou avec un ordre au bout.
         'est-ce que tout', 'est-ce que tout va', 'y a-t-il', 'y a-t-il une', 'est-ce que tout va bien éteins tout', 'est-ce que tout va bien et éteins le salon', 'y a-t-il une alerte éteins le chevet', 'est-ce que tout va bien demain', 'est-ce qu’une fenêtre', 'est-ce qu’une fenêtre est', 'est-ce qu’une fenêtre est ouverte éteins tout', 'est-ce qu’une fenêtre est ouverte et ouvre la porte', 'éteins tout est-ce que tout va bien', 'est-ce que tout ne va pas bien',
@@ -1996,6 +1996,9 @@ test('« est-ce que tout va bien ? » : les cartes, les capteurs et les pièces,
         '1 alerte. Cave : trop humide depuis 12 h 12 (80 %, 70 % au plus). Et 3 autres alertes : Cave : fenêtre peut-être ouverte depuis 12 h 12 (de 18 °C à 12,5 °C). Cave : trop froid depuis 12 h 12 (12,5 °C, 15 °C au moins). Cellier : capteur muet depuis 12 h 11 (pas de mesure : température).');
     assert.match(await demande('Est-ce qu’une fenêtre est ouverte ?'), /^Peut-être : 1 alerte\. Cave : fenêtre peut-être ouverte depuis 12 h 12 \(de 18 °C à 12,5 °C\)\. Et 3 autres alertes : /);
     assert.match(await demande('Est-ce que les fenêtres sont fermées ?'), /^Peut-être pas : 1 alerte\. Cave : /);
+    assert.equal(await demande('Est-ce que la fenêtre de la cave est ouverte ?'), "Peut-être. Cave : la température a chuté à partir de 12 h 12 (de 18 °C à 12,5 °C) et n'est pas remontée.");
+    assert.equal(await demande('Est-ce que la fenêtre du cellier est fermée ?'),
+        "Je ne sais pas. Cellier : le capteur n'arrive pas à lire la température. Ailleurs : Cave : fenêtre peut-être ouverte depuis 12 h 12 (de 18 °C à 12,5 °C).");
     assert.equal((await dire('Est-ce que tout va bien ?', INCONNU)).status, 403, 'une voix inconnue ne sait pas ce qui se passe dans la maison');
 
     climat = [mesures('cave', 18, 50), mesures('cellier', 31.5, 50)];
@@ -2753,6 +2756,35 @@ test('demander si quelqu’un est passé, et où : une question sur l’absence,
     })) for (const phrase of phrases) assert.equal(lire(phrase), attendu, phrase);
     assert.match(understand('est-ce que quelqu’un est passé dans le salon', maison).reason, /^Pas de capteur de présence de ce nom\. Les pièces : .*Entrée/);
     assert.match(understand('est-ce que quelqu’un est passé hier', maison).reason, /que pendant une absence/);
+});
+
+test('demander si la fenêtre d’une pièce est ouverte : une question, jamais un ordre', () => {
+    const maison = { ...CAPTEURS, sensors: [...CAPTEURS.sensors, capteur('Bureau', 20, { measures: {} })] };
+    const lire = (phrase) => {
+        const { type, about, asked, sensors, only, isAsked } = understand(phrase, maison);
+        if (type === 'question') return [about === 'windows' ? 'fenêtre' : `${about} ${only}`, asked, ...(sensors ?? []).map(({ room }) => room)].filter(Boolean).join(' ');
+        return type === 'refused' && isAsked ? 'à redire' : type;
+    };
+    for (const [attendu, phrases] of Object.entries({
+        'fenêtre any Salon': ['Est-ce que la fenêtre du salon est ouverte ?', 'est-ce que la fenêtre du salon est restée ouverte', 'est-ce que la fenêtre est ouverte dans le salon', 'la fenêtre du salon est-elle ouverte', 'est-ce qu’une fenêtre est ouverte dans le salon', 'est-ce que la fenêtre du salon est toujours ouverte',
+            'y a-t-il une fenêtre ouverte dans le salon', 'est-ce qu’il y a une fenêtre du salon qui est restée ouverte', 'est-ce que j’ai laissé la fenêtre du salon ouverte', 'est-ce que j’ai laissé une fenêtre ouverte dans le salon', 'est-ce que j’ai oublié de fermer la fenêtre du salon', 'ai-je une fenêtre ouverte dans le salon',
+            'dis-moi si la fenêtre du salon est ouverte', 'dans le salon, est-ce que la fenêtre est ouverte', 'est-ce que les fenêtres du salon sont ouvertes', 'est-ce que la porte-fenêtre du salon est ouverte', 'peux-tu me dire si la fenêtre du salon est encore ouverte, s’il te plaît',
+            'La fenêtre du salon n’est-elle ouverte?', 'La fenêtre du salon m’est-elle ouverte?', 'La fenêtre du salon était-elle ouverte', 'Et moi, si la fenêtre du salon est ouverte'],
+        'fenêtre Salon': ['quelle fenêtre est ouverte dans le salon'],
+        'fenêtre well Chambre': ['Est-ce que la fenêtre de la chambre est fermée ?', 'est-ce que la fenêtre de la chambre est bien fermée', 'la fenêtre de la chambre est-elle fermée', 'est-ce que toutes les fenêtres de la chambre sont fermées', 'Est-ce que la fenêtre de la chambre fermée', 'Et que la fenêtre de la chambre est fermée'],
+        'fenêtre any Salle de bain': ['est-ce que la fenêtre de la salle de bain est ouverte'], 'fenêtre any Bureau': ['est-ce que la fenêtre du bureau est ouverte'], 'fenêtre any Chambre d’amis': ['est-ce que la fenêtre de la chambre d’amis est ouverte'],
+        'fenêtre any Salon Chambre': ['est-ce que les fenêtres du salon et de la chambre sont ouvertes'],
+        'alerts drop any': ['est-ce que la fenêtre est ouverte', 'est-ce que les fenêtres de la maison sont ouvertes', 'est-ce que j’ai laissé une fenêtre ouverte à la maison'],
+        'alerts drop well': ['est-ce que les fenêtres de la maison sont fermées'],
+        // Une pièce sans capteur de température, un constat : la seconde écoute ne peut donner qu'une réponse.
+        'à redire': ['est-ce que la fenêtre de la voiture est ouverte', 'est-ce que la fenêtre du garage est ouverte', 'est-ce que la fenêtre de l’entrée est ouverte', 'la fenêtre du salon est ouverte', 'la fenêtre de la chambre est fermée',
+            'est-ce que la fenêtre du salon', 'est-ce que la fenêtre du salon est cassée', 'est-ce que la fenêtre du salon est ouverte éteins tout', 'est-ce que la fenêtre est ouverte dans le salon et éteins la chambre', 'est-ce que la fenêtre du salon est ouverte et ouvre la porte'],
+        refused: ['ouvre la fenêtre du salon', 'ferme la fenêtre du salon', 'ferme la fenêtre de la chambre', 'j’ai ouvert la fenêtre du salon', 'j’ai laissé la fenêtre du salon ouverte', 'si la fenêtre du salon est ouverte', 'la fenêtre du salon', 'la fenêtre de la voiture est ouverte'],
+    })) for (const phrase of phrases) assert.equal(lire(phrase), attendu, phrase);
+    assert.match(understand('est-ce que la fenêtre de l’entrée est ouverte', maison).reason, /^Pas de capteur de température de ce nom\. Les pièces : Salon, /);
+    assert.match(understand('est-ce que la fenêtre du salon est ouverte', { ...maison, sensors: [] }).reason, /^Aucun capteur de température/);
+    assert.match(understand('la fenêtre du salon est ouverte', maison).reason, /est-ce que la fenêtre du salon est ouverte/);
+    assert.equal(comprendre('Est-ce que la fenêtre du salon est ouverte', { ...maison, ambiances: [{ id: 'air', name: 'Est-ce que la fenêtre du salon est ouverte' }] }), 'air', 'le nom d’une ambiance passe avant');
 });
 
 test('demander l’air d’une pièce n’allume ni n’éteint rien, prises comprises', async () => {

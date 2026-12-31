@@ -143,7 +143,7 @@ function findPlanned(sentence, readAmbiance) {
     return null;
 }
 
-// Les alertes, celles des pages Lumos et Capteurs : « est-ce que tout va bien ? », « y a-t-il une alerte ? ». Toute la maison seulement : une pièce dite ne serait pas écoutée.
+// Les alertes, celles des pages Lumos et Capteurs : « est-ce que tout va bien ? », « y a-t-il une alerte ? ». Toute la maison seulement : une pièce dite ne serait pas écoutée (la fenêtre d'une pièce : fenetres.js).
 const HOME = '(?: (?:(?:a|dans|de|pour) (?:toute )?(?:(?:la|ma|notre) maison|l apartement)|chez (?:moi|nous)|ici|partout|quelque part))?';
 const ALL_WELL = '(?:(?:va|vas|marche|fonctione|se pase) (?:tres )?bien|(?:est|et) (?:normal|en ordre|ok|sous controle))';
 // « Y a-t-il » s'entend « et a-t-il ».
@@ -155,6 +155,7 @@ const ANSWERS = '(?:(?:repond|marche|fonctione)(?:nt|ent)?(?: (?:bien|toutes|tou
 // « Ouverte » s'entend « couverte », comme pour la porte. Aucune fenêtre n'a de capteur : la réponse ne parle que des températures.
 const OPEN = '(?:(?:encore|bien|reste[srz]?|laise[srz]?) )*(?:grandes? )?c?ouverte?s?';
 const CLOSED = '(?:(?:bien|toutes) )*ferme[srz]?';
+Object.assign(exports, { CLOSED, OPEN, THERE_IS });
 const PARTS = [
     ['card', '(?:cartes?|lampes?|lumieres?)', SILENT],
     ['silent', 'capteurs?', SILENT],
