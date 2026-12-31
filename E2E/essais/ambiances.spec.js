@@ -21,3 +21,26 @@ test('lancer une ambiance, puis une autre', async ({ page, maison }) => {
     await expect(page.getByRole('status')).toHaveText('« Bonne nuit » est lancée. La porte est verrouillée.');
     await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: false, bande: false });
 });
+
+test('« Bonne nuit » arrête le ventilateur, pas le déshumidificateur ; une ambiance neuve peut le faire aussi', async ({ page, maison }) => {
+    const plugs = async () => Object.fromEntries((await maison.read('lumos')).prises.map(({ id, isActive }) => [id, isActive]));
+    const both = async () => {
+        await open(page, 'Lumos');
+        for (const name of ['Ventilateur', 'Déshumidificateur']) await lamp(page, name).click();
+        await expect.poll(plugs).toEqual({ ventilateur: true, deshumidificateur: true });
+    };
+    await login(page, 'membre@exemple.test');
+    await both();
+    await open(page, 'Ambiances');
+    await page.getByRole('button', { name: 'Lancer : Bonne nuit' }).click();
+    await expect.poll(plugs).toEqual({ ventilateur: false, deshumidificateur: true });
+
+    await page.getByRole('button', { name: 'Nouvelle ambiance' }).click();
+    await page.getByRole('textbox', { name: 'Nom' }).fill('Silence');
+    for (const name of ['Plafonnier', 'Lampe de chevet', 'Bande LED']) await page.getByRole('checkbox', { name: `Régler : ${name}` }).uncheck();
+    await page.getByRole('checkbox', { name: 'Éteindre : Déshumidificateur' }).check();
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByText('Éteint : Déshumidificateur', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Lancer : Silence' }).click();
+    await expect.poll(plugs).toEqual({ ventilateur: false, deshumidificateur: false });
+});
