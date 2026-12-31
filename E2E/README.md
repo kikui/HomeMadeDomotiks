@@ -30,7 +30,7 @@ Après un échec, `resultats/echecs` garde une capture d'écran et le film des g
 
 Chaque essai a sa propre maison, jetable : l'API de démo avec sa base et sa carte simulée, et le back-office construit, à la même adresse. Il y est toujours 14 h passées : personne au salon, donc aucune lampe qui s'allume seule. Le soleil s'y couche vers 18 h.
 
-Le micro et le téléphone sont simulés, et l'écoute aussi : l'enregistrement part bien du navigateur à l'API, mais les mots et la voix reconnus sont donnés par l'essai. Les vrais modèles se mesurent à part (`npm run voix:mesurer`, dans `API`).
+Le micro et le téléphone sont simulés, et l'écoute aussi : l'enregistrement part bien du navigateur à l'API, mais les mots et la voix reconnus sont donnés par l'essai. Les vrais modèles se mesurent à part (`npm run voix:mesurer`, dans `API`). La voix qui lit les réponses est simulée aussi : l'essai note ce qu'elle dirait.
 
 Ce que Firefox et WebKit ne montrent pas ici :
 

@@ -423,3 +423,70 @@ test('à la voix : ce que la maison a fait aujourd’hui et en mon absence, en q
     await expect(answer).toBeInViewport({ ratio: 1 });
     await expectToFit(page);
 });
+
+// Le navigateur des essais n'a aucune voix : celle-ci note ce qu'elle dirait, et si un micro était ouvert à ce moment.
+function lendVoice() {
+    const said = [];
+    let micros = 0;
+    const { getUserMedia } = MediaDevices.prototype;
+    MediaDevices.prototype.getUserMedia = async function (...args) {
+        const stream = await getUserMedia.apply(this, args);
+        micros++;
+        for (const track of stream.getTracks()) {
+            const stop = track.stop.bind(track);
+            track.stop = () => {
+                micros--;
+                stop();
+            };
+        }
+        return stream;
+    };
+    const voice = { name: 'Essai', lang: 'fr-FR', localService: true, default: true };
+    window.SpeechSynthesisUtterance = class {
+        constructor(text) { this.text = text; }
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+            getVoices: () => [voice],
+            addEventListener() { },
+            speak({ text }) { if (text) said.push(micros > 0 ? `MICRO OUVERT : ${text}` : text); },
+            cancel() { },
+        },
+    });
+    window.essaiDit = said;
+}
+
+test('lire les réponses à voix haute : coupé au départ, coché une fois pour cet appareil, muet quand on parle', async ({ page, maison }) => {
+    await page.addInitScript(lendVoice);
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    const said = () => page.evaluate(() => window.essaiDit.splice(0));
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const box = page.getByLabel('Lire les réponses à voix haute');
+    await expect(box).not.toBeChecked();
+    await say('Allume le chevet');
+    await expect(page.getByText('Allumé : Lampe de chevet.')).toBeVisible();
+    expect(await said()).toEqual([]);
+
+    await box.check();
+    expect(await said()).toEqual(['Je lirai mes réponses à voix haute.']);
+    await box.scrollIntoViewIfNeeded();
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('voix-haute.png') });
+
+    // Rouverte, l'application s'en souvient.
+    await page.reload();
+    await expect(box).toBeChecked();
+    await open(page, 'Lumos');
+    await say('Éteins le chevet dans deux heures');
+    await expect(page.getByText("S'éteint dans 2 h : Lampe de chevet.")).toBeVisible();
+    await expect.poll(said).toEqual(["S'éteint dans 2 heures, Lampe de chevet."]);
+    await say('Le chevet est allumé');
+    await expect(page.getByRole('alert')).toContainText('est-ce que');
+    const refusal = await said();
+    expect(refusal.length).toBeGreaterThan(0);
+    expect(refusal.join(' ')).not.toContain('MICRO OUVERT');
+});
