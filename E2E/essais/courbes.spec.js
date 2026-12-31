@@ -54,6 +54,7 @@ test('les courbes de la page Capteurs montrent quand les prises de la pièce ont
     // Sous la température et sous l'humidité.
     await expect(run).toHaveCount(2);
     await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('courbes.png'), fullPage: true });
 
     // Le doigt sur la courbe, au-dessus de la bande : la prise est dite en marche.
     await run.nth(1).scrollIntoViewIfNeeded();
