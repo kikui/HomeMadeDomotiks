@@ -46,7 +46,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `PUT /ambiances/:id`, `DELETE /ambiances/:id` | compte connecté | remplacer en entier, supprimer (avec ses horaires) |
 | `POST /ambiances/:id/launch` | compte connecté | lancer : donner leur ordre à toutes ses lampes, éteindre ses prises, et verrouiller la porte si elle le prévoit |
 | `GET /capteurs` | compte connecté | dernières mesures de chaque pièce |
-| `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week`, et quand les prises de la pièce ont tourné |
+| `GET /capteurs/:card/:id/history` | compte connecté | historique : `?period=day` (par défaut) ou `week`, quand les prises de la pièce ont tourné, et quand une fenêtre a semblé ouverte |
 | `GET /alertes` | compte connecté | ce qui sort de l'ordinaire (`alertes`), les seuils de chaque pièce (`seuils`), la durée des prises oubliées (`prises`) et les capteurs à ne pas écouter pendant une absence (`passages`) |
 | `PUT /alertes/:card/:id` | compte connecté | régler les seuils d'un capteur |
 | `PUT /alertes/prises` | compte connecté | régler au bout de combien d'heures une prise est oubliée : `hours` |
@@ -182,7 +182,8 @@ curl http://127.0.0.1:7000/api/v1/capteurs -H 'Authorization: Bearer …'
 curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H 'Authorization: Bearer …'
 # {"from":"…","to":"…","stepMinutes":30,"points":[{"at":"…","presence":false,"temperature":19.8,"humidity":46}, …],
 #  "extremes":{"temperature":{"min":{"at":"…","value":18.2},"max":{"at":"…","value":21.4},"gaps":[{"from":"…","to":"…"}]}, …},
-#  "plugs":[{"card":"demo","id":"ventilateur","name":"Ventilateur","runs":[{"from":"…","to":"…","isNow":false}]}]}
+#  "plugs":[{"card":"demo","id":"ventilateur","name":"Ventilateur","runs":[{"from":"…","to":"…","isNow":false}]}],
+#  "drops":[{"from":"…","to":"…","high":19.3,"low":16.1,"isNow":false}]}
 ```
 
 - `measures` : une mesure absente n'existe pas sur ce capteur ; `null` : il n'arrive pas à la lire ;
@@ -195,8 +196,11 @@ curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H '
 - `plugs` : les prises de la même pièce que le capteur, et chaque fois qu'elles ont été vues en marche, allumées par une règle, à la main ou à la voix.
   `from` peut être plus ancien que la période ; `isNow` : elle tourne encore. Carte muette ou API arrêtée plus de 5 minutes : un trou, on ne sait pas.
   Une prise sans pièce n'y est jamais.
+- `drops` : les moments où une fenêtre de la pièce a semblé ouverte, ceux que la maison a annoncés (alerte `drop`, voir plus bas), pas un calcul refait sur les points : `from`, le début de la chute (le `since` de l'alerte, parfois
+  plus ancien que la période), `to`, l'instant où la température est remontée d'un degré ; `high`, d'où elle est partie, `low`, le plus froid. `isNow` : l'alerte dure encore ; capteur muet depuis dix minutes, `to` s'arrête à sa dernière mesure.
+  Une alerte partie parce que son seuil a changé n'y laisse rien, comme au journal ; aérer dix minutes non plus. Dans la démo, la fenêtre du salon est restée ouverte trois quarts d'heure le dernier matin, à 9 h.
 
-Les mesures et ces marches sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
+Les mesures, ces marches et ces moments sont en base et s'effacent au bout de 8 jours. Un arrêt de l'API perd au plus les 5 dernières minutes ; pendant
 une panne de la base, les points attendent en mémoire, un jour au plus. Refus : `400` période inconnue, `404` capteur inconnu.
 
 ## Alertes
@@ -906,6 +910,6 @@ npm run semaine
 fait vivre à la maison dix semaines entières en accéléré, une minute chacune environ : quelqu'un va et vient, appuie, règle, part en voyage, pendant que l'API
 redémarre et que les cartes se débranchent, souvent au pire moment. Un arbitre relève tout ce qui se contredit (lampe allumée ou éteinte sans
 raison, horaire parti deux fois, lampe oubliée au retour de sa carte, réveil manqué, intensité pas rendue…), et compare sans cesse `GET /prevu` à ce qui arrive : rien d'oublié, rien de trop, chaque chose à la minute annoncée, ou dite en retard. Les pièces y prennent froid ou chaud, une fenêtre y reste ouverte,
-l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris. Trois prises et leurs règles y vivent aussi : jamais allumées
+l'humidité y monte, la serrure se tait et le robot se bloque : chaque alerte doit prévenir à temps, une seule fois, jamais à tort, et finir au retour, redémarrages compris ; chaque fenêtre refermée doit être sur la courbe de sa pièce, de la chute à la remontée. Trois prises et leurs règles y vivent aussi : jamais allumées
 sans raison, jamais laissées allumées, éteintes au départ, laissées à qui y a touché, et dites oubliées à l'heure, une seule fois. Une semaine se rejoue par sa graine : `npm run semaine -- 1 107`.
 `npm test` n'en vit que deux jours.
