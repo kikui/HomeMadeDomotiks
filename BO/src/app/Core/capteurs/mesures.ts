@@ -1,4 +1,4 @@
-import { History, MeasureName, Measures } from '../../Models/capteur.model';
+import { Extremes, History, MeasureName, Measures } from '../../Models/capteur.model';
 import { durationText } from '../durees';
 
 export const LABELS: Record<MeasureName, string> = { temperature: 'Température', humidity: 'Humidité', presence: 'Présence' };
@@ -155,4 +155,19 @@ export function overrunsText(all: Moment[], { from, to }: History, withDay: bool
     const since = last.isFromStart ? 'depuis le début de la période' : `depuis ${time(last.start)}`;
     const when = last.isNow ? `en ce moment, ${since}` : last.isFromStart ? `jusqu'à ${time(last.end)}` : `de ${time(last.start)} à ${time(last.end)}`;
     return all.length === 1 ? `1 fois, ${lasted}, ${when}` : `${all.length} fois, ${lasted} en tout ; la dernière ${when}`;
+}
+
+// « 18,2 °C à 06:40 » ; sur une semaine, « 18,2 °C, lun. 06:40 ».
+export function extremeText(name: MeasureName, { at, value }: NonNullable<Extremes['min']>, withDay: boolean): string {
+    return `${formatMeasure(name, { [name]: value })}${withDay ? ', ' : ' à '}${formatTime(new Date(at), withDay)}`;
+}
+
+// Les trous de mesure en toutes lettres, comme les seuils : « 2 fois, 1 h 30 en tout ; la dernière de 07:10 à 07:55 ».
+export function gapsText({ gaps }: Extremes, history: History, withDay: boolean): string {
+    const start = Date.parse(history.from);
+    const end = Date.parse(history.to);
+    const x = (at: string) => (Date.parse(at) - start) / (end - start) * 100;
+    return overrunsText(gaps.map(({ from, to }) => ({
+        start: x(from), end: x(to), isFromStart: Date.parse(from) <= start, isNow: Date.parse(to) >= end
+    })), history, withDay);
 }

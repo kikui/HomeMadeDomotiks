@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { fakeToken } from '../../../testing/fake-token';
+import { withExtremes } from '../../../testing/extremes';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
@@ -39,12 +40,12 @@ describe('Page Capteurs', () => {
     function history(points: Partial<HistoryPoint>[] = [{}, { temperature: 22, presence: true }], stepMinutes = 5, plugs: PlugRuns[] = []): RoomHistory {
         const step = stepMinutes * 60_000;
         const to = Date.now();
-        return {
+        return withExtremes({
             from: new Date(to - 288 * step).toISOString(), to: new Date(to).toISOString(), stepMinutes, plugs,
             points: points.map((point, i) => ({
                 at: new Date(to - (points.length - i) * step).toISOString(), temperature: 20, humidity: 45, presence: false, ...point
             }))
-        };
+        });
     }
 
     async function setHidden(hidden: boolean) {
@@ -119,7 +120,34 @@ describe('Page Capteurs', () => {
         api.expectOne(historyUrl('cave', 'week')).flush(history([{ humidity: null }], 30));
         await wait(0);
         // La cave n'a pas de capteur de présence, et celui d'humidité est en panne.
-        expect(text('h3')).toEqual(['Température de 20,0 °C à 20,0 °C', 'Humidité Aucune mesure']);
+        expect(text('h3')).toEqual(['Température de 20,0 °C à 20,0 °C (courbe : moyennes de 30 min)', 'Humidité Aucune mesure']);
+    });
+
+    it('dit sous chaque courbe le plus bas, le plus haut et les trous de mesure', async () => {
+        const facts = (label: string) => text(`ul[aria-label="Mesures : ${label}"] li`);
+        await answer({ ...SALON, measures: { ...SALON.measures, temperature: null } });
+        const day = history([{ temperature: null, humidity: 40 }, { temperature: null, humidity: 52, presence: true }]);
+        day.extremes.humidity.gaps = [{ from: new Date(Date.now() - 7_200_000).toISOString(), to: new Date(Date.now() - 3_600_000).toISOString() }];
+        api.expectOne(historyUrl()).flush(day);
+        await wait(0);
+        // Aucune température : le titre le dit déjà.
+        expect(facts('Température')).toEqual([]);
+        expect(facts('Humidité')).toEqual([
+            expect.stringMatching(/^Le plus bas : 40 % à \d\d:\d\d$/), expect.stringMatching(/^Le plus haut : 52 % à \d\d:\d\d$/),
+            expect.stringMatching(/^Sans mesure : 1 fois, 1 h, de \d\d:\d\d à \d\d:\d\d$/)
+        ]);
+        expect(facts('Présence')).toEqual(['Sans mesure : jamais']);
+        expect(page.querySelectorAll('li.gap').length).toBe(1);
+
+        // Sur une semaine, les vrais extrêmes, pas ceux des moyennes que montre la courbe.
+        button('7 jours').click();
+        await wait(1);
+        const week = history([{ humidity: 60 }], 30);
+        week.extremes.humidity.max = { at: week.points[0].at, value: 83 };
+        api.expectOne(historyUrl('salon', 'week')).flush(week);
+        await wait(0);
+        expect(facts('Humidité')[1]).toMatch(/^Le plus haut : 83 %, \S+ \d\d:\d\d$/);
+        expect(text('h3')[1]).toBe('Humidité de 60 % à 83 % (courbe : moyennes de 30 min)');
     });
 
     it("le même point se lit sur toutes les courbes, à la souris", async () => {
@@ -164,7 +192,7 @@ describe('Page Capteurs', () => {
         const run = page.querySelector<HTMLElement>('.run')!;
         expect(parseFloat(run.style.left)).toBeCloseTo(100 - 20 / 14.4, 1);
         expect(parseFloat(run.style.width)).toBeCloseTo(15 / 14.4, 1);
-        const lists = text('ul.limits li');
+        const lists = text('ul[aria-label^=Prises] li');
         expect(lists.length).toBe(4);
         expect(lists[0]).toMatch(/^Déshumidificateur en marche : 1 fois, 15 min, de .* ; température de 20,0 °C à 20,0 °C pendant ce temps$/);
         expect(lists[1]).toBe('Ventilateur en marche : jamais');

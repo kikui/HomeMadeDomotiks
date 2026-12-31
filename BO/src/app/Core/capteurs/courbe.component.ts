@@ -3,7 +3,7 @@ import { History, MeasureName, PlugRuns } from '../../Models/capteur.model';
 import { Seuils } from '../../Models/alerte.model';
 import { boundText, isOver, LIMITS } from './limites';
 import { moments, momentsText, runningAt } from './marches';
-import { formatMeasure, formatTime, LABELS, overruns, overrunsText, places, runs, timeTicks, valueTicks } from './mesures';
+import { extremeText, formatMeasure, formatTime, gapsText, LABELS, overruns, overrunsText, places, runs, timeTicks, valueTicks } from './mesures';
 
 // L'historique d'une seule mesure : une courbe, ou une frise pour la présence.
 @Component({
@@ -95,12 +95,30 @@ export class CourbeComponent {
         return [...bands(false), ...bands(true)];
     });
 
+    // Le plus bas, le plus haut et les trous de mesure ; rien à en dire sans aucune mesure.
+    readonly facts = computed(() => {
+        const history = this.history();
+        const name = this.measure();
+        if (!history.points.some(point => point[name] !== null && point[name] !== undefined)) return [];
+        const extremes = history.extremes[name];
+        const { min, max } = extremes;
+        const facts = [];
+        if (min && max) {
+            facts.push({ label: 'Le plus bas', text: extremeText(name, min, this.isWeek()), isGap: false },
+                { label: 'Le plus haut', text: extremeText(name, max, this.isWeek()), isGap: false });
+        }
+        facts.push({ label: 'Sans mesure', text: gapsText(extremes, history, this.isWeek()), isGap: extremes.gaps.length > 0 });
+        return facts;
+    });
+
     readonly summary = computed(() => {
         if (this.isPresence()) return this.bands().some(band => band.busy) ? 'En vert : quelqu\'un' : 'Personne sur la période';
-        const values = this.values();
-        if (values.length === 0) return 'Aucune mesure';
+        const { min, max } = this.history().extremes[this.measure()];
+        if (!min || !max) return 'Aucune mesure';
         const text = (value: number) => formatMeasure(this.measure(), { [this.measure()]: value });
-        return `de ${text(Math.min(...values))} à ${text(Math.max(...values))}`;
+        const range = `de ${text(min.value)} à ${text(max.value)}`;
+        // La courbe d'une semaine monte moins haut que ce qui est écrit : le dire.
+        return this.isWeek() ? `${range} (courbe : moyennes de ${this.history().stepMinutes}\u00a0min)` : range;
     });
 
     readonly mark = computed(() => {

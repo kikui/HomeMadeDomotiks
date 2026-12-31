@@ -1,10 +1,11 @@
+import { withExtremes } from '../../../testing/extremes';
 import { History, PlugRuns } from '../../Models/capteur.model';
 import { moments, momentsText, runningAt } from './marches';
 
 // Une journée qui finit à 12 h, heure de l'appareil ; un point toutes les 5 min, les derniers donnés.
 const to = new Date(2026, 0, 10, 12).getTime();
 const ago = (minutes: number) => new Date(to - minutes * 60_000).toISOString();
-const day = (values: (number | null)[]): History => ({
+const day = (values: (number | null)[]): History => withExtremes({
     from: ago(1440), to: ago(0), stepMinutes: 5, points: values.map((humidity, i) => ({ at: ago((values.length - i) * 5), humidity }))
 });
 const plug = (...runs: [number, number, boolean?][]): PlugRuns => ({

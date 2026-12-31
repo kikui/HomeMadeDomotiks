@@ -37,6 +37,15 @@ export interface PlugRuns {
     runs: { from: string; to: string; isNow: boolean }[];
 }
 
+// Lus sur les points de 5 minutes, même quand l'historique en montre des moyennes.
+export interface Extremes {
+    // null : aucune mesure, ou la présence.
+    min: { at: string; value: number } | null;
+    max: { at: string; value: number } | null;
+    // Capteur muet, ou qui n'arrivait pas à lire cette mesure.
+    gaps: { from: string; to: string }[];
+}
+
 export interface RoomHistory extends History {
     plugs: PlugRuns[];
 }
@@ -46,4 +55,5 @@ export interface History {
     to: string;
     stepMinutes: number;
     points: HistoryPoint[];
+    extremes: Record<MeasureName, Extremes>;
 }

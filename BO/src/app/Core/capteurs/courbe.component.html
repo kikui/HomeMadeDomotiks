@@ -44,6 +44,13 @@
         <span class="time"><span [style.left.%]="time.x">{{ time.label }}</span></span>
     }
 </div>
+@if (facts().length > 0) {
+    <ul class="limits" [attr.aria-label]="'Mesures : ' + label()">
+        @for (fact of facts(); track fact.label) {
+            <li [class.gap]="fact.isGap"><strong>{{ fact.label }}</strong> : {{ fact.text }}</li>
+        }
+    </ul>
+}
 @if (limits().length > 0) {
     <ul class="limits" [attr.aria-label]="'Seuils : ' + label()">
         @for (limit of limits(); track limit.label) {

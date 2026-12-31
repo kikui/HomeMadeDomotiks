@@ -1,5 +1,6 @@
+import { withExtremes } from '../../../testing/extremes';
 import { History } from '../../Models/capteur.model';
-import { formatMeasure, formatSince, overruns, overrunsText, runs, timeTicks, valueTicks } from './mesures';
+import { extremeText, formatMeasure, formatSince, gapsText, overruns, overrunsText, runs, timeTicks, valueTicks } from './mesures';
 
 describe('Mesures', () => {
     const at = (minutes: number) => new Date(Date.UTC(2026, 0, 10) + minutes * 60_000).toISOString();
@@ -37,20 +38,40 @@ describe('Mesures', () => {
     });
 
     it('coupe la courbe sur un trou ou une panne du capteur', () => {
-        const history: History = {
+        const history: History = withExtremes({
             from: at(0), to: at(60), stepMinutes: 5,
             points: [[0, 20], [5, 21], [10, null], [15, 20], [40, 20], [58, 20]]
                 .map(([minutes, temperature]) => ({ at: at(minutes!), temperature }))
-        };
+        });
         const all = runs(history, index => history.points[index].temperature !== null);
         expect(all.map(run => run.map(({ index }) => index))).toEqual([[0, 1], [3], [4], [5]]);
         expect(all[3][0].x).toBe(100);
     });
 
+    it('écrit une valeur extrême avec son heure, et son jour sur une semaine', () => {
+        const point = { at: new Date(2026, 0, 12, 6, 40).toISOString(), value: 18.2 };
+        expect(extremeText('temperature', point, false)).toBe('18,2\u00a0°C à 06:40');
+        expect(extremeText('humidity', { ...point, value: 83 }, true)).toBe('83\u00a0%, lun. 06:40');
+    });
+
+    it('écrit les trous de mesure : aucun, passés, depuis le début, encore maintenant', () => {
+        const to = new Date(2026, 0, 10, 12).getTime();
+        const ago = (minutes: number) => new Date(to - minutes * 60_000).toISOString();
+        const history = withExtremes({ from: ago(1440), to: ago(0), stepMinutes: 5, points: [] });
+        const text = (...gaps: [number, number][]) => gapsText({
+            min: null, max: null, gaps: gaps.map(([from, end]) => ({ from: ago(from), to: ago(end) }))
+        }, history, false).replaceAll('\u00a0', ' ');
+        expect(text()).toBe('jamais');
+        expect(text([120, 75])).toBe('1 fois, 45 min, de 10:00 à 10:45');
+        expect(text([300, 240], [120, 90])).toBe('2 fois, 1 h 30 en tout ; la dernière de 10:00 à 10:30');
+        expect(text([1440, 720])).toBe("1 fois, 12 h, jusqu'à 00:00");
+        expect(text([20, 0])).toBe('1 fois, 20 min, en ce moment, depuis 11:40');
+    });
+
     describe('au-delà d\'un seuil', () => {
         // Une journée qui finit à 12 h, heure de l'appareil ; un point toutes les 5 min, les derniers donnés.
         const to = new Date(2026, 0, 10, 12).getTime();
-        const day = (values: (number | null)[], first = to - values.length * 300_000): History => ({
+        const day = (values: (number | null)[], first = to - values.length * 300_000): History => withExtremes({
             from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5,
             points: values.map((humidity, i) => ({ at: new Date(first + i * 300_000).toISOString(), humidity }))
         });
