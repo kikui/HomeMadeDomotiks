@@ -369,6 +369,11 @@ test('à la voix : la température et l’humidité d’une pièce, puis sa cart
     await expectToFit(page);
     await say('Il fait combien dans la chambre ?');
     await expect(page.getByText('Chambre : 18,5 °C.')).toBeVisible();
+    await say('Quelle est la pièce la plus humide ?');
+    await expect(page.getByText("Salle de bain : 82 % d'humidité, la plus humide des 3 pièces mesurées.")).toBeVisible();
+    await say('Où fait-il le plus froid ?');
+    await expect(page.getByText('Chambre : 18,5 °C, la plus froide des 3 pièces mesurées.')).toBeVisible();
+    await expectToFit(page);
     await say('La salle de bain est humide');
     await expect(page.getByRole('alert')).toContainText('est-ce que');
     expect(await maison.lamps()).toEqual(lamps);
@@ -378,5 +383,7 @@ test('à la voix : la température et l’humidité d’une pièce, puis sa cart
         await say('Est-ce que la salle de bain est humide ?');
         await expect(page.getByText(/Je ne sais pas\. Salle de bain : le capteur ne répond .*à la dernière mesure : 82 % d'humidité/)).toBeVisible({ timeout: 2000 });
     }).toPass();
+    await say('Où fait-il le plus chaud ?');
+    await expect(page.getByText(/Je ne sais pas\. Capteurs laissés de côté : Salon \(ne répond .*Chambre \(ne répond .*Salle de bain \(ne répond /)).toBeVisible();
     await expectToFit(page);
 });
