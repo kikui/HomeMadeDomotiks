@@ -463,6 +463,9 @@ const TRAPS = [
     ['Allume le ventilateur dans dix minutes.', 'alˈym lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'], ['Le ventilateur s’éteint dans dix minutes.', 'lə vɑ̃tilatˈœʁ setˈɛ̃ dɑ̃ dˈi minˈyt.'],
     ['J’arrête le ventilateur dans dix minutes.', 'ʒaʁˈɛt lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'], ['N’éteins pas le ventilateur dans dix minutes.', 'netˈɛ̃ pa lə vɑ̃tilatˈœʁ dɑ̃ dˈi minˈyt.'],
     ['Éteins le ventilateur pendant dix minutes.', 'etˈɛ̃ lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ dˈi minˈyt.'], ['Éteins le radiateur dans dix minutes.', 'etˈɛ̃ lə ʁadjatˈœʁ dɑ̃ dˈi minˈyt.'],
+    ['N’allume pas le ventilateur pendant dix minutes.', 'nalˈym pa lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ dˈi minˈyt.'], ['J’ai allumé le ventilateur pendant dix minutes.', 'ʒe alymˈe lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ dˈi minˈyt.'],
+    ['Le ventilateur tourne pendant dix minutes.', 'lə vɑ̃tilatˈœʁ tˈuʁn pɑ̃dɑ̃ dˈi minˈyt.'], ['Allume le radiateur pendant dix minutes.', 'alˈym lə ʁadjatˈœʁ pɑ̃dɑ̃ dˈi minˈyt.'],
+    ['Allume le salon pendant dix minutes.', 'alˈym lə salˈɔ̃ pɑ̃dɑ̃ dˈi minˈyt.'], ['Allume le ventilateur pendant', 'alˈym lə vɑ̃tilatˈœʁ pɑ̃dɑ̃.'], ['Allume le ventilateur pendant la nuit.', 'alˈym lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ la nyˈi.'],
     ['N’annule pas la minuterie du ventilateur.', 'nanˈyl pa la minytʁˈi dy vɑ̃tilatˈœʁ.'], ['Allume le ventilateur s’il fait chaud.', 'alˈym lə vɑ̃tilatˈœʁ sil fˈɛ ʃˈo.'],
     ['Le ventilateur est allumé.', 'lə vɑ̃tilatˈœʁ ɛt alymˈe.'], ['Le ventilateur est éteint.', 'lə vɑ̃tilatˈœʁ ɛt etˈɛ̃.'], ['J’ai allumé le ventilateur.', 'ʒe alymˈe lə vɑ̃tilatˈœʁ.'],
     ['J’ai éteint le ventilateur.', 'ʒe etˈɛ̃ lə vɑ̃tilatˈœʁ.'], ['J’ai arrêté le déshumidificateur.', 'ʒe aʁɛtˈe lə dezymidifikatˈœʁ.'],
@@ -491,6 +494,20 @@ const PLUG_TIMER_ORDERS = [
     ['Arrête le déshumidificateur dans une heure et demie.', 'aʁˈɛt lə dezymidifikatˈœʁ dɑ̃z yn ˈœʁ e dəmˈi.', 'minuterie:90:prise deshumidificateur'],
     ['Peux-tu éteindre le ventilateur dans quinze minutes ?', 'pˈø ty etˈɛ̃dʁ lə vɑ̃tilatˈœʁ dɑ̃ kˈɛ̃z minˈyt?', 'minuterie:15:prise ventilateur'],
     ['Dans combien de temps le ventilateur s’arrête ?', 'dɑ̃ kɔ̃bjˈɛ̃ də tˈɑ̃ lə vɑ̃tilatˈœʁ saʁˈɛt?', 'question:timers:prise ventilateur:'],
+];
+// Allumer une prise pour un temps choisi.
+const PLUG_SPAN_ORDERS = [
+    ['Allume le ventilateur pendant trente minutes.', 'alˈym lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ tʁˈɑ̃t minˈyt.', 'pendant:30:prise ventilateur'],
+    ['Allume le ventilateur pendant dix minutes.', 'alˈym lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ dˈi minˈyt.', 'pendant:10:prise ventilateur'],
+    ['Allume le ventilateur pendant une heure.', 'alˈym lə vɑ̃tilatˈœʁ pɑ̃dɑ̃t yn ˈœʁ.', 'pendant:60:prise ventilateur'],
+    ['Allume le ventilateur pour vingt minutes.', 'alˈym lə vɑ̃tilatˈœʁ puʁ vˈɛ̃ minˈyt.', 'pendant:20:prise ventilateur'],
+    ['Allume le déshumidificateur pendant deux heures.', 'alˈym lə dezymidifikatˈœʁ pɑ̃dɑ̃ dˈøz ˈœʁ.', 'pendant:120:prise deshumidificateur'],
+    ['Mets le ventilateur en marche pendant une demi-heure.', 'mˈɛ lə vɑ̃tilatˈœʁ ɑ̃ mˈaʁʃ pɑ̃dɑ̃t yn dəmi ˈœʁ.', 'pendant:30:prise ventilateur'],
+    ['Pendant dix minutes, allume le ventilateur.', 'pɑ̃dɑ̃ dˈi minˈyt, alˈym lə vɑ̃tilatˈœʁ.', 'pendant:10:prise ventilateur'],
+    // Jamais écoutées pendant la mise au point.
+    ['Allume le ventilateur du salon pendant un quart d’heure.', 'alˈym lə vɑ̃tilatˈœʁ dy salˈɔ̃ pɑ̃dɑ̃t œ̃ kˈaʁ dˈœʁ.', 'pendant:15:prise ventilateur'],
+    ['Allume le déshumidificateur pendant une heure et demie.', 'alˈym lə dezymidifikatˈœʁ pɑ̃dɑ̃t yn ˈœʁ e dəmˈi.', 'pendant:90:prise deshumidificateur'],
+    ['Peux-tu allumer le ventilateur pendant quinze minutes ?', 'pˈø ty alymˈe lə vɑ̃tilatˈœʁ pɑ̃dɑ̃ kˈɛ̃z minˈyt?', 'pendant:15:prise ventilateur'],
 ];
 const TAKES = 3;
 
@@ -634,7 +651,7 @@ function effect(order) {
     if (order.type === 'absence') return `absence:${order.isActive}`;
     if (order.type === 'timer') {
         const targets = Array.isArray(order.targets) ? nameTargets(order.targets) : order.targets ?? 'la seule';
-        return order.action === 'set' ? `minuterie:${order.minutes}:${targets}` : `annuler:${targets}`;
+        return order.action === 'set' ? `${order.turnsOn ? 'pendant' : 'minuterie'}:${order.minutes}:${targets}` : `annuler:${targets}`;
     }
     if (order.type === 'alarm') {
         if (order.action === 'stop') return 'réveil arrêté';
@@ -708,8 +725,8 @@ async function main() {
     const others = massive.filter(({ intent, text }) => !/^(iot|alarm)/.test(intent) && text.split(' ').length <= 6).slice(0, OFF_TOPIC)
         .map((phrase) => ({ ...phrase, house: BIG_HOUSE, wanted: null }));
     const say = async (list, takes) => (await readSynthetic(list, takes)).map((phrase) => ({ ...phrase, house: DEMO, wanted: phrase.expected && toEffect(phrase.expected) }));
-    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, asked, planned, watched, devices, explained, aired, extremes, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
-    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...alarms, ...pauses, ...skips, ...traps];
+    const [spoken, reworded, launched, inRooms, plugged, inHouse, timed, plugTimed, plugSpans, asked, planned, watched, devices, explained, aired, extremes, alarms, pauses, skips, traps] = [await say(ORDERS), await say(OTHER_ORDERS), await say(AMBIANCE_ORDERS), await say(ROOM_ORDERS), await say(PLUG_ORDERS), await say(HOUSE_ORDERS), await say(TIMER_ORDERS), await say(PLUG_TIMER_ORDERS), await say(PLUG_SPAN_ORDERS), await say(QUESTIONS), await say(PLAN_QUESTIONS), await say(ALERT_QUESTIONS), await say(DEVICE_QUESTIONS), await say(PLUG_QUESTIONS), await say(CLIMATE_QUESTIONS), await say(EXTREME_QUESTIONS), await say(ALARM_ORDERS), await say(PAUSE_ORDERS), await say(SKIP_ORDERS), await say(TRAPS, 1)];
+    const heard = [...clear, ...clearCleaning, ...clearWaking, ...others, ...spoken, ...reworded, ...launched, ...inRooms, ...plugged, ...inHouse, ...timed, ...plugTimed, ...plugSpans, ...asked, ...planned, ...watched, ...devices, ...explained, ...aired, ...extremes, ...alarms, ...pauses, ...skips, ...traps];
     const pace = await listenAll(heard);
     print(`${heard.length} phrases écoutées, ${Math.round(pace)} ms par phrase sur deux processus`);
 
@@ -733,6 +750,7 @@ async function main() {
     report('Le robot, le départ, le retour et la température', inHouse);
     report('Les minuteries', timed);
     report('Les minuteries des prises', plugTimed);
+    report('Allumer une prise pour un temps', plugSpans);
     report('Les questions', asked);
     report('Le prochain réveil et le prochain horaire', planned);
     report('Les alertes', watched);
@@ -776,4 +794,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, listenAll, readSynthetic, readMassive, effect, toEffect };
