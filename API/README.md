@@ -219,7 +219,7 @@ curl -X PUT http://127.0.0.1:7000/api/v1/alertes/prises -H 'Authorization: Beare
 - `kind` : `cold`, `hot`, `humid`, `drop` (fenêtre peut-être ouverte) ou `silent` (muet : carte ou capteur sans nouvelles, ou mesure impossible à lire, que `detail` nomme alors) ;
 - une alerte cesse quand la mesure repasse le seuil d'un demi-degré ou de 3 points d'humidité : elle ne clignote pas ;
 - fenêtre peut-être ouverte : `"kind":"drop","label":"fenêtre peut-être ouverte","detail":"de 20,5 °C à 16,8 °C"`. Aucun capteur ne voit les fenêtres : la maison le suppose quand une pièce perd `maxDrop` degrés en 30 minutes au plus et ne se réchauffe pas dans les 10 minutes
-  qui suivent. `since` est le début de la chute. Aérer dix minutes, une nuit qui refroidit lentement ou une pièce encore à 22 °C ou plus (un soir d'été) ne préviennent pas. L'alerte finit quand la température est remontée d'un degré depuis son plus bas (« la température remonte » au journal) ;
+  qui suivent. `since` est le début de la chute. Aérer dix minutes, une nuit qui refroidit lentement ou une pièce encore à 19 °C ou plus (un soir d'été, après la douche ou le four) ne préviennent pas. L'alerte finit quand la température est remontée d'un degré depuis son plus bas (« la température remonte » au journal) ;
 - capteur muet : une pièce trop froide, trop chaude ou trop humide ne l'est plus dans la liste, faute de mesure. À son retour, la même alerte reprend, sans nouvelle ligne au journal, ou finit ;
 - `canForget` : le capteur ne répond plus du tout, on peut l'oublier. Il perd ses seuils ; s'il revient, il est neuf ;
 - carte de lampes muette, même sans capteur : `{"card":"demo","id":null,"room":null,"kind":"card","label":"ne répond plus","detail":null,"since":"…","canForget":true,"lamps":[{"id":"plafond","name":"Plafonnier","room":"Salon"}, …]}`.
@@ -708,6 +708,7 @@ Jamais deux mesures à la fois. Les chiffres :
 | dont 60 qui citent aussi les prises en marche (« est-ce que tout est éteint ? », « est-ce qu'il y a quelque chose d'allumé ? ») | 95 % (57) | 5 % (3) | 0 |
 | voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
 | voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 90 % (173) | 10 % (19) | 0 |
+| voix de synthèse, 96 questions sur une fenêtre restée ouverte (« est-ce qu'une fenêtre est ouverte ? », « est-ce que les fenêtres sont fermées ? »), mesurées à part | 93 % (89) | 7 % (7) | 0 |
 | voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 95 % (137) | 5 % (7) | 0 |
 | vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
 | voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 79 % (152) | 19 % (37) | 2 % (3) proposés, 0 réglé |

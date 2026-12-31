@@ -7,8 +7,8 @@ const WINDOW_MINUTES = 30;
 const HOLD_MINUTES = 10;
 // En °C. Remontée d'autant depuis le plus froid : c'est refermé.
 const RISE = 1;
-// À cette température ou plus, rien à craindre : l'été, on ouvre exprès le soir ; après une douche, la pièce retombe seule.
-const WARM = 22;
+// À cette température ou plus, rien à craindre : l'été, on ouvre exprès le soir ; après une douche ou le four, la pièce retombe seule, et l'alerte y resterait des heures.
+const WARM = 19;
 // Encore aussi chaud qu'avant, à cela près : la chute n'a pas commencé.
 const FLAT = 0.5;
 

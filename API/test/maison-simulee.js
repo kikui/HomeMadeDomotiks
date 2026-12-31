@@ -26,7 +26,7 @@ const EXCES = {
     humide: { mesure: 'humidity', kind: 'humid', debut: 'trop humide', fin: 'humidité revenue à la normale', depasse: (v) => v > 70, estFini: (v) => v <= 67 },
 };
 // Une pièce qui se refroidit d'un coup : de combien au moins, sauf s'il y fait encore bon, combien de temps avant de prévenir, et de combien elle remonte une fois refermé.
-const CHUTE = { debut: 'fenêtre peut-être ouverte', fin: 'la température remonte', baisse: 3, bon: 22, attente: 10 * MIN, remontee: 1 };
+const CHUTE = { debut: 'fenêtre peut-être ouverte', fin: 'la température remonte', baisse: 3, bon: 19, attente: 10 * MIN, remontee: 1 };
 
 // L'API n'interroge le robot et la serrure que toutes les 30 secondes.
 const LECTURE = 30 * S + MARGE;
@@ -115,8 +115,8 @@ function hasard(graine) {
 }
 
 // lundi : « AAAA-MM-JJ ». Rend { contradictions, vecu } : ce qui cloche, et combien de fois chaque chose est arrivée.
-// avecPassants : quelqu'un d'autre, ou un animal, passe pendant les absences. Sans, une graine rejoue la vie d'avant eux.
-exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true }) {
+// avecPassants : quelqu'un d'autre, ou un animal, passe pendant les absences. Sans, une graine rejoue la vie d'avant eux. avecFenetres : de même, une fenêtre s'ouvre chaque jour.
+exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true, avecFenetres = true }) {
     const de = hasard(graine);
     // Des délais et des heures différents d'une graine à l'autre.
     const soirees = hasard(graine + 86028121);
@@ -1993,9 +1993,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
     }
     // Une fenêtre s'ouvre : la pièce se refroidit peu à peu, puis se réchauffe une fois refermée, au bout de quelques minutes ou de quelques heures. Un tirage à part.
     const fenetres = hasard(graine + 160481183);
-    for (let n = 0; n < jours; n++) {
-        const [piece, debut, bas] = [fenetres.parmi(Object.keys(CARTE_DE)), a(n, fenetres.entre(0, 21)), fenetres.entre(8, 17.5)];
-        const [chute, ouverte, retour] = [fenetres.entre(4, 60) * MIN, fenetres.parmi([fenetres.entre(0, 12), fenetres.entre(12, 150)]) * MIN, fenetres.entre(3, 60) * MIN];
+    for (let n = 0; avecFenetres && n < jours; n++) {
+        const [piece, debut, bas] = [fenetres.parmi(Object.keys(CARTE_DE)), a(n, fenetres.entre(0, 21)), n === 0 ? fenetres.entre(8, 15) : fenetres.entre(8, 17.5)];
+        const tirees = [fenetres.entre(4, 60) * MIN, fenetres.parmi([fenetres.entre(0, 12), fenetres.entre(12, 150)]) * MIN];
+        // Le premier jour, à coup sûr : l'API redémarre entre la chute et l'alerte.
+        const [[chute, ouverte], retour] = [n === 0 ? [10 * MIN, 60 * MIN] : tirees, fenetres.entre(3, 60) * MIN];
         const glisser = (at, duree, de, vers) => {
             for (let i = 1; i <= Math.ceil(duree / MIN); i++) {
                 const valeur = dixieme(de + (vers - de) * Math.min(1, i * MIN / duree));
@@ -2006,7 +2008,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true 
         glisser(debut, chute, 20, bas);
         prevoir(debut + chute + ouverte, () => dire(`${piece} : fenêtre refermée`));
         glisser(debut + chute + ouverte, retour, bas, 20);
-        if (fenetres.chance(0.5)) prevoir(debut + fenetres.entre(0, 1.2) * (chute + ouverte), () => redemarrer(fenetres.parmi([fenetres.entre(2, 90) * S, fenetres.entre(2, 15) * MIN])));
+        if (n === 0) prevoir(debut + 12 * MIN, () => redemarrer(20 * S));
+        else if (fenetres.chance(0.5)) prevoir(debut + fenetres.entre(0, 1.2) * (chute + ouverte), () => redemarrer(fenetres.parmi([fenetres.entre(2, 90) * S, fenetres.entre(2, 15) * MIN])));
         else if (fenetres.chance(0.5)) { const longueur = fenetres.entre(0.2, 20) * MIN; prevoir(debut + fenetres.entre(0, 1.2) * (chute + ouverte), () => debrancher(CARTE_DE[piece], longueur, false)); }
     }
     // La serrure muette et le robot bloqué, assez longtemps pour prévenir ou pas, l'API qui redémarre au milieu. Un tirage à part.

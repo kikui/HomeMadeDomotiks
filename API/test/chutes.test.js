@@ -131,7 +131,7 @@ test('aérer dix minutes, une nuit qui refroidit lentement, une soirée d’ét�
     await passer(60);
     mesures.temperature = 29;
     await passer(40);
-    await aller(22, 20);
+    await aller(19, 25);
     await passer(60);
     assert.deepEqual([await alertes(), await lignes()], [[], []]);
 });

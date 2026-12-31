@@ -497,7 +497,7 @@ const TRAPS = [
     ['J’ai annulé la minuterie.', 'ʒe anylˈe la minytʁˈi.'], ['Annule le rendez-vous.', 'anˈyl lə ʁɑ̃devˈu.'], ['Encore dix minutes.', 'ɑ̃kˈɔʁ dˈi minˈyt.'],
     ['La porte est fermée.', 'la pˈɔʁt ɛ fɛʁmˈe.'], ['La porte est verrouillée.', 'la pˈɔʁt ɛ vɛʁujˈe.'], ['J’ai fermé la porte.', 'ʒe fɛʁmˈe la pˈɔʁt.'],
     ['Le chevet est allumé.', 'lə ʃəvˈɛ ɛt alymˈe.'], ['Les lumières sont allumées.', 'le lymjˈɛʁ sɔ̃t alymˈe.'], ['La bande est éteinte.', 'la bˈɑ̃d ɛt etˈɛ̃t.'], ['Tout est éteint.', 'tˈut ɛt etˈɛ̃.'],
-    ['J’ai éteint le chevet.', 'ʒe etˈɛ̃ lə ʃəvˈɛ.'], ['Est-ce que la télé est allumée ?', 'ɛs kə la telˈe ɛt alymˈe?'], ['Est-ce que la fenêtre est ouverte ?', 'ɛs kə la fənˈɛtʁ ɛt uvˈɛʁt?'],
+    ['J’ai éteint le chevet.', 'ʒe etˈɛ̃ lə ʃəvˈɛ.'], ['Est-ce que la télé est allumée ?', 'ɛs kə la telˈe ɛt alymˈe?'],
     ['Est-ce que la porte du garage est fermée ?', 'ɛs kə la pˈɔʁt dy ɡaʁˈaʒ ɛ fɛʁmˈe?'], ['Combien de temps dure le film ?', 'kɔ̃bjˈɛ̃ də tˈɑ̃ dˈyʁ lə fˈilm?'], ['Est-ce que la banque est fermée ?', 'ɛs kə la bˈɑ̃k ɛ fɛʁmˈe?'],
     ['Je me réveille à sept heures.', 'ʒə mə ʁevˈɛj a sˈɛt ˈœʁ.'], ['Je me suis réveillé à six heures.', 'ʒə mə sɥi ʁevɛjˈe a sˈiz ˈœʁ.'], ['Il m’a réveillé à cinq heures.', 'il ma ʁevɛjˈe a sˈɛ̃k ˈœʁ.'],
     ['Je dois me réveiller à sept heures.', 'ʒə dwˈa mə ʁevɛjˈe a sˈɛt ˈœʁ.'], ['Réveille-la à sept heures.', 'ʁevˈɛj la a sˈɛt ˈœʁ.'], ['Le réveil est à sept heures.', 'lə ʁevˈɛj ɛt a sˈɛt ˈœʁ.'],
