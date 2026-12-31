@@ -68,9 +68,6 @@ exports.nameOf = ({ card, id }) => cards.get(card)?.get(id)?.name ?? `${id} (car
 
 exports.howOf = ({ card, id }) => cards.get(card)?.get(id)?.how ?? null;
 
-// Son nom, même si sa carte ne l'annonce plus.
-exports.nameOf = ({ card, id }) => cards.get(card)?.get(id)?.name ?? `${id} (carte ${card})`;
-
 function noteRefusal(key) {
     refusals.delete(key);
     refusals.set(key, ++refusalCount);

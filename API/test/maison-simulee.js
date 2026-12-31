@@ -76,7 +76,7 @@ const REGLES_DE_BASE = [
     { sensor: { card: 'haut', id: 'chambre' }, lamp: lampe('haut/chevet'), offAfterMinutes: 10, brightness: 30, from: 'sunset', to: '23:00' },
 ];
 const AMBIANCES_DE_BASE = {
-    'Bonne nuit': { lamps: Object.entries(LAMPES).flatMap(([card, l]) => l.map(({ id }) => ({ card, id, isActive: false }))), locksDoor: true },
+    'Bonne nuit': { lamps: Object.entries(LAMPES).flatMap(([card, l]) => l.map(({ id }) => ({ card, id, isActive: false }))), plugsOff: [lampe('haut/ventilateur'), lampe('bas/deshumidificateur')], locksDoor: true },
     'Soirée': { lamps: [{ ...lampe('bas/bande'), isActive: true, brightness: 85, color: '#00ff00' }, { ...lampe('bas/plafond'), isActive: false }] },
     'Ronde': { lamps: [{ ...lampe('bas/plafond'), isActive: false }], locksDoor: true },
 };
@@ -213,6 +213,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         return t >= absence.depuis + 15 * MIN - S && minute >= 18 * 60 && minute <= 23 * 60 + 15;
     };
     const lampesDe = (e) => e.lampes ?? AMBIANCES[e.horaire?.ambiance]?.lamps ?? [];
+    const prisesDe = (e) => e.prises ?? AMBIANCES[e.horaire?.ambiance]?.plugsOff ?? [];
     const horaireEnCours = (cle, isActive) => echeances.some((e) => e.horaire?.ambiance && t >= e.at && t <= e.at + RETARD + SUITE
         && lampesDe(e).find((l) => nomDe(l) === cle)?.isActive === isActive && !e.tenues?.has(cle));
     const montees = (cle) => echeances.filter((e) => e.reveil && `${e.reveil.lamp.card}/${e.reveil.lamp.id}` === cle
@@ -594,6 +595,25 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             if (t - vu.demandeeA > SUITE && calme(t - SUITE, 'api', lampe(cle).card)) vu.peutEtreRefus = false;
         }
     }
+    // Une ambiance vient de lui dire de s'éteindre : pour la maison, c'est comme si quelqu'un l'avait fait.
+    function arreterPrise(cle) {
+        Object.assign(suiviPrises[cle], { ordre: { at: t, isActive: false, parAmbiance: true }, peutEtreRefus: true });
+    }
+    // Un horaire a lancé une ambiance qui l'éteint : tout de suite, ou au retour de sa carte dans les dix minutes. Allumée depuis avant, elle ne tourne plus.
+    function attendrePrise(e, cle, text) {
+        const [vu, at, sa] = [suiviPrises[cle], t, lampe(cle).card];
+        // Changée pendant la panne : l'API croit à un geste, et la laisse.
+        const debut = pannes.findLast(({ qui, fin }) => qui === sa && fin > at - SUITE)?.debut ?? at;
+        if (!vraiePrise(cle).isActive || vu.change >= debut - SUITE) return;
+        const { change } = vu;
+        compter(enPanne(sa) ? 'prise à éteindre au retour' : 'prise à éteindre à l’heure');
+        const suivre = () => {
+            if (vu.change !== change || vu.voulueA >= at || absence.depuis >= at - SUITE || e.estAbandonne || t > e.at + RETARD - SUITE) return;
+            if (!calme(t - SUITE - 5 * S, 'api', sa)) return void verifs.push({ at: t + S, faire: suivre });
+            contredit('une ambiance éteint ses prises', `${text} : ${cle}`);
+        };
+        verifs.push({ at: at + SUITE, faire: suivre });
+    }
     // Une règle demande cette prise, et la dernière mesure ne dit pas déjà le contraire.
     const demandee = (cle) => (!priseEnPause(cle) || !priseEnPause(cle, t - SUITE)) && airs.some((a) => nomDe(a.plug) === cle && (a.peut || t - a.plusDepuis <= SUITE)
         && t - a.connu <= 5 * S + SUITE && (a.bas.tot === null || t - a.bas.tot <= SUITE));
@@ -617,7 +637,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (!estMain && !estDite && calme(vu.change - SUITE, 'api', lampe(cle).card)) contredit('une prise ne s’éteint pas sans raison', `${cle}, allumée par ${[...vu.par].join(', ')}`);
         // Une minuterie est la volonté de quelqu'un : la règle ne la relance pas non plus.
         if (estMain || (estDite && vu.pourquoi === 'minuterie')) refuser(cle);
-        compter(`prise éteinte : ${estMain ? 'main' : vu.pourquoi}`);
+        compter(`prise éteinte : ${!estMain ? vu.pourquoi : vu.ordre.parAmbiance ? 'ambiance' : 'main'}`);
         Object.assign(vu, { par: new Set(), change: t });
     }
     // Éteinte par quelqu'un. Vue allumée, puis éteinte, sans panne autour : l'API le sait, tant qu'une règle demande la prise.
@@ -772,6 +792,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
                 if (absence.active && t - absence.depuis > SUITE) contredit('un horaire se tait pendant l’absence', text);
                 const noms = text.split(' : ')[1].split(', ');
                 for (const l of e ? lampesDe(e) : []) if (noms.includes(vraie(nomDe(l)).name)) choisir(nomDe(l), l);
+                for (const p of e ? prisesDe(e) : []) {
+                    if (!noms.includes(vraiePrise(nomDe(p)).name)) continue;
+                    compter('prise rattrapée');
+                    arreterPrise(nomDe(p));
+                }
                 return;
             }
             if (e && text.includes('pas lancé')) e.estRefuse = true;
@@ -794,6 +819,11 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             if (absence.active && t - absence.depuis > SUITE) contredit('un horaire se tait pendant l’absence', text);
             if (problem?.includes('Pas réglé') && calme(t - SUITE, 'bas', 'haut')) contredit('un horaire règle toutes les lampes joignables', `${text} : ${problem}`);
             e.lampes = structuredClone(lampesDe(e));
+            e.prises = structuredClone(prisesDe(e));
+            for (const p of e.prises) {
+                attendrePrise(e, nomDe(p), text);
+                if (api.Lumos.isCardOnline(p.card)) arreterPrise(nomDe(p));
+            }
             for (const l of e.lampes) {
                 const cle = `${l.card}/${l.id}`;
                 gener(cle);
@@ -1154,6 +1184,8 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
     const commanderPrise = (cle, isActive) => demander(() => {
         const { card: sa, id } = lampe(cle);
         const vu = suiviPrises[cle];
+        // Même refusé, carte muette : l'ambiance qui devait l'éteindre à son retour la laisse.
+        if (isActive) vu.voulueA = t;
         api.Prise.order(sa, id, { isActive });
         compter('prise à l’appli');
         dire(`appli : ${cle} ${isActive}`);
@@ -1212,6 +1244,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
             Object.assign(suivi[cle], { ordre: { at: t, isActive: l.isActive }, geste: t });
             choisir(cle, l);
         }
+        for (const p of AMBIANCES[nom].plugsOff ?? []) if (api.Lumos.isCardOnline(p.card)) arreterPrise(nomDe(p));
         await api.Ambiance.launch(id, { how: 'Au doigt' });
         compter('ambiance');
     });
@@ -1768,6 +1801,21 @@ exports.vivre = async function ({ graine, lundi, jours = 7 }) {
         if (malheur < 0.4) prevoir(milieu, () => redemarrer(longueur));
         else if (malheur < 0.8) prevoir(milieu, () => debrancher(lampe(cle).card, longueur, false));
         chezLui(debut + duree, () => { if (vraiePrise(cle).isActive) return auBouton ? commanderPrise(cle, false) : appuyerPrise(cle); });
+    }
+    // Une prise qui tourne à l'heure de « Bonne nuit », qui l'éteint : carte muette, redémarrage, bouton ou appli au milieu, ou rallumée après. Un tirage à part.
+    const veillee = hasard(graine + 32452843);
+    const heureDeNuit = HORAIRES.find(({ ambiance }) => ambiance === 'Bonne nuit').time;
+    for (let n = 0; n < jours; n++) {
+        const cle = nomDe(veillee.parmi(AMBIANCES_DE_BASE['Bonne nuit'].plugsOff));
+        const at = premier(`${jourA(n)} ${heureDeNuit}`);
+        const [malheur, avance, duree, auDoigt] = [veillee.nombre(), veillee.entre(3, 100) * S, veillee.entre(0.5, 12) * MIN, veillee.chance(0.3)];
+        chezLui(at - veillee.entre(3, 50) * MIN, () => { if (!vraiePrise(cle).isActive) appuyerPrise(cle); });
+        if (auDoigt) chezLui(at - veillee.entre(0.5, 3) * MIN, () => lancer('Bonne nuit'));
+        if (malheur < 0.5) chezLui(at - avance, () => debrancher(lampe(cle).card, avance + duree, false));
+        else if (malheur < 0.65) chezLui(at - avance, () => redemarrer(avance + duree / 4));
+        if (malheur < 0.1) chezLui(at + duree / 2, () => appuyerPrise(cle));
+        else if (malheur < 0.2) chezLui(at + duree / 2, () => commanderPrise(cle, true));
+        if (veillee.chance(0.3)) chezLui(at + veillee.entre(0.2, 20) * MIN, () => { if (!vraiePrise(cle).isActive) appuyerPrise(cle); });
     }
     for (let n = 0; n < jours; n++) {
         for (const [i, regle] of AIRS_DE_BASE.entries()) {
