@@ -36,7 +36,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   Les alertes : `ecouterClimat` retient ce que l'API a pu entendre, `surveillerAlertes` et `ligneAlerte` y comparent la liste et le journal ; `climat` est le temps qu'il fait dans chaque pièce. Une limite de plus : `EXCES`. Le robot et la serrure : `appareils`, `ligneAppareil` et `surveillerAppareils`.
   Les prises : `airs` tient, règle par règle, `peut` (elle demande peut-être) et `sur` (à coup sûr), car un trou ou un redémarrage décale le compte ; une contradiction ne se dit que si les deux sont d'accord.
   Leurs minuteries : `minuteriesPrises`, à part de celles des lampes ; le premier jour, deux ordres d'arrêt se perdent à coup sûr.
-  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit, `ligneOubli` et `verifierOubli` les prises oubliées (2 h dans la semaine, `PRISE_OUBLIEE`). Une règle de prise de plus : `AIRS_DE_BASE`.
+  `lignePrise` juge ce que dit le journal, `changementPrise` ce que fait la prise, `surveillerPrises` ce qui dure, `verifierPourquoi` ce que la page en dit, `ligneOubli` et `verifierOubli` les prises oubliées (2 h dans la semaine, `PRISE_OUBLIEE`). Une règle de prise de plus : `AIRS_DE_BASE`. Une prise éteinte par une ambiance : `arreterPrise`, et `attendrePrise` pour un horaire.
   Une semaine sur deux, l'applique du couloir n'a pas de règle (`sansRegle`) : c'est là que se juge la lampe simulée au retour (`aRendre`). Les sorties du soir, carte muette au retour, ont leur tirage (`soirees`).
   Les réglages remis d'un fichier (`remises`) : `remettre` suit chaque `create`, `replace` et `remove` à l'instant où il se fait (`SUIVRE`), et la maison vit une seconde au milieu (`apres`). `REGLES`, `HORAIRES`, `REVEILS`,
   `AMBIANCES` et `airs` sont donc ce qui est réglé en ce moment, par identifiant. `autreFichier` tire un fichier différent ; `viser` retire la règle ou le réveil qui vient d'allumer une lampe. Une sorte de réglage de plus : une ligne dans `SUIVRE`.
@@ -71,7 +71,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   C'est toujours la carte qui appelle l'API (`POST /card/sync`) ; un `PUT /lumos/:card/:id` dépose un ordre, confirmé quand la
   carte annonce l'état voulu. Réglages (`isActive`, `color`, `brightness`) : tous décrits dans `SETTINGS`, chacun confirmé ou
   oublié séparément ; `wanted` est un objet partiel ou `null`. Changer un échange : `PROTOCOLE-CARTE.md`, le modèle, `scripts/carte-simulee.js` et leurs tests ensemble.
-- Prises (ventilateur, déshumidificateur) : `src/models/prise.model.js`, en mémoire comme les lampes, mais à part, exprès : tout ce qui commande des lampes (« tout allumer », ambiances, minuteries,
+- Prises (ventilateur, déshumidificateur) : `src/models/prise.model.js`, en mémoire comme les lampes, mais à part, exprès : tout ce qui commande des lampes (« tout allumer », lampes d'une ambiance, minuteries,
   présence simulée) lancerait sinon un appareil. `plugs` et `plugOrders` dans l'échange, `prises` dans `GET /lumos`. `KINDS` : ce qu'une prise peut porter et les mesures qui la lancent ; **jamais un chauffage**.
   Une carte qui n'a que des prises prévient aussi quand elle se tait (`carte.model.js` les range à la suite des lampes).
 - Règles des prises : `src/models/air.model.js` (`/air`, lues dans `GET /regles`), en base, `Air.run(absence)` chaque seconde par `horloge.js`, pas par les échanges : le capteur peut se taire et la prise tourner. `calls` : la
@@ -92,6 +92,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Ambiances : `src/models/ambiance.model.js`, en base et communes à toute la maison. Leurs lampes suivent les règles de
   `lumos.model.js` (`readSettings`), donc un nouveau réglage s'ajoute aussi à `lampSchema` et à `toAmbiance`. `launch(id)` passe par `Lumos.order` lampe par
   lampe, puis par `Porte.lock` si `locksDoor`, et rend ce qui n'a pas suivi (`missed`, `isDoorLocked`) : à réutiliser pour lancer une ambiance d'ailleurs (règles, voix).
+  Prises : `plugsOff`, une liste de `card` et `id` sans état, exprès : aucune ambiance ne doit pouvoir en allumer une (`readPlugsOff` refuse tout autre champ, `stopPlugs` n'envoie que `isActive: false`). Pour `air.model.js`,
+  c'est un geste : la règle qui la demandait attend la fois suivante. Dans `missed` et dans le `late` d'un horaire, une prise porte `isPlug`, car une lampe de la même carte peut avoir le même identifiant.
   `locksDoor` est un oui ou non, exprès : aucune ambiance ne doit pouvoir ouvrir la porte. `ambiance.model.js` importe `porte.model.js`, jamais l'inverse.
 - Capteurs : `src/models/capteur.model.js`. Dernières mesures en mémoire, historique en base (`mesures`, un point toutes les
   5 min, effacé après 8 jours). `card.controller.js` vérifie tout le message (`Capteur.read`, puis `Lumos.sync`) avant de noter
@@ -145,7 +147,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   seconde par `server.js`, comme `Porte.run()`, et pas par les échanges des cartes. `handled` (« AAAA-MM-JJ HH:MM », heure de la maison) : tout ce
   qui était prévu jusque-là est réglé ; il avance au lancement, au tour passé pendant une absence et à chaque enregistrement. Un retard de
   10 min au plus se rattrape (`LATE_MS`). `ambiance.model.js` ne connaît pas les horaires : c'est son contrôleur qui les supprime avec elle.
-  - Lampes manquées (carte muette, ordre perdu) : `late`, en base avec l'horaire, suivi par `catchUp` à chaque `run()`, avant les lancements ; `src/models/rattrapage.js` décide pour chaque lampe.
+  - Lampes manquées (carte muette, ordre perdu) : `late`, en base avec l'horaire, suivi par `catchUp` à chaque `run()`, avant les lancements ; `src/models/rattrapage.js` décide pour chaque lampe et chaque prise à éteindre (`Prise.refusalsOf` ne compte que les ordres d'allumer refusés).
     Un geste se reconnaît à l'état de la lampe comparé à `seen` (avant l'ordre), à un ordre contraire en cours, ou à un ordre refusé depuis (`Lumos.refusalsOf`) : une nouvelle façon de commander
     une lampe n'a rien à prévenir, pourvu qu'elle passe par `Lumos.order`. Une chose automatique ne doit donc pas appeler `Lumos.order` pour une carte hors ligne : ce serait pris pour un geste.
   - `skipped` : jours réglés sautés (celui du coucher, même si l'heure passe minuit), en base ; `setSkipped` les change (`PUT /horaires/:id/skipped`, et de même pour un réveil). `handled` n'avance pas
@@ -340,7 +342,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   `Core/capteurs/alertes.component` (la liste, `about` : laquelle des quatre ; oublier un capteur ou une carte) et `seuils.component` (« Prévenir », pour la pièce choisie).
   Dans les tests, `src/testing/providers.ts` (`providersFile` d'`angular.json`) le remplace par un service muet, sinon chaque test d'une page aurait à
   répondre à son appel ; un test des alertes reprend le vrai (`alertes.component.spec.ts`). Le nombre sur l'onglet s'écrit en `--sur-orange`.
-- `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes.
+- `Core/ambiances/` : la liste, ou le formulaire à sa place (`draft`). Une nouvelle ambiance part de l'état actuel des lampes ; aucune prise n'y est cochée d'office (« Éteindre : … », sans choix d'état).
   Pas de relecture chaque seconde : la page se relit après un enregistrement, une suppression et au retour dessus.
 - `Core/regles/` : le mode absence, les pauses par pièce, les règles, les horaires et les réveils (`reveil.component`, `reveils.ts`), relus toutes les 5 s (le formulaire d'un horaire est à part, `horaire.component`, et partage l'`Action` de la page ; `moment.component` choisit une heure ou le soleil, `moments.ts` l'écrit en français ; `prevu.component` montre ce qui est prévu, `prevu.ts` en écrit les lignes et dit lesquelles se sautent, `toggleSkip` de la page le fait ; `air.component` est le formulaire d'une règle de prise, `airs.ts` ses bornes, les mêmes que `MEASURES` d'`air.model.js`) ; reprend la feuille de style des ambiances (la modifier touche aussi les comptes).
 - `Core/robot/` : état, batterie et ordres, relus toutes les 5 s. `ORDERS` dit quels boutons servent dans chaque état.
