@@ -3,6 +3,8 @@ import { computed, Injectable, signal } from '@angular/core';
 // Réglage de l'appareil, pas du compte : il survit à la déconnexion.
 const KEY = 'readsAloud';
 const SAMPLE = 'Je lirai mes réponses à voix haute.';
+const ALERTS_KEY = 'readsAlerts';
+const ALERTS_SAMPLE = 'Je dirai les alertes à voix haute.';
 
 // Ce qui s'écrit court se dit en entier ; une phrase par morceau.
 export function toSpeech(text: string): string[] {
@@ -23,7 +25,7 @@ export function toSpeech(text: string): string[] {
         .filter(part => /[\p{L}\d]/u.test(part));
 }
 
-// Lit les réponses de la maison avec la voix de l'appareil. À part, pour que les tests en mettent une fausse.
+// Lit les réponses de la maison et ses alertes (deux réglages) avec la voix de l'appareil. À part, pour que les tests en mettent une fausse.
 @Injectable({
     providedIn: 'root'
 })
@@ -42,26 +44,54 @@ export class ParoleService {
 
     readonly canRead = computed(() => !!this.voice());
     readonly isOn = signal(localStorage.getItem(KEY) === '1');
+    readonly tellsAlerts = signal(localStorage.getItem(ALERTS_KEY) === '1');
 
     constructor() {
         const read = () => this.voices.set(this.synth?.getVoices() ?? []);
         read();
         this.synth?.addEventListener?.('voiceschanged', read);
+        // Une alerte arrive sans geste : sans un premier appui depuis l'ouverture, le navigateur la ferait taire. La phrase vide est pour Safari.
+        document.addEventListener('click', () => {
+            if (this.tellsAlerts()) this.unlock();
+        }, { once: true, capture: true });
     }
 
     // À appeler dans le geste même : Safari ne laisse parler qu'une page qui a commencé pendant un appui.
     turn(isOn: boolean) {
         this.isOn.set(isOn);
-        if (isOn) localStorage.setItem(KEY, '1');
-        else localStorage.removeItem(KEY);
-        this.hush();
+        this.keep(KEY, isOn);
         if (isOn) this.say(SAMPLE);
+    }
+
+    // Dans le geste même, comme `turn`.
+    turnAlerts(isOn: boolean) {
+        this.tellsAlerts.set(isOn);
+        this.keep(ALERTS_KEY, isOn);
+        if (isOn) this.tell(ALERTS_SAMPLE);
+    }
+
+    private keep(key: string, isOn: boolean) {
+        if (isOn) localStorage.setItem(key, '1');
+        else localStorage.removeItem(key);
+        this.hush();
     }
 
     // À la suite de ce qui se lit déjà. Pendant qu'un micro écoute, rien, et rien plus tard non plus : la réponse reste écrite.
     say(text: string) {
+        if (this.isOn() && this.micros.size === 0) this.speak(text);
+    }
+
+    // Une alerte. false : un micro écoute, à redire plus tard.
+    tell(text: string): boolean {
+        if (!this.tellsAlerts()) return true;
+        if (this.micros.size > 0) return false;
+        this.speak(text);
+        return true;
+    }
+
+    private speak(text: string) {
         const voice = this.voice();
-        if (!this.isOn() || !voice || this.micros.size > 0) return;
+        if (!voice) return;
         for (const part of toSpeech(text)) {
             const utterance = new SpeechSynthesisUtterance(part);
             utterance.voice = voice;
@@ -77,9 +107,14 @@ export class ParoleService {
     // Un micro s'ouvre : se taire avant, sinon la maison s'entendrait elle-même.
     listen(micro: object) {
         this.micros.add(micro);
-        // Une phrase vide, aussitôt retirée : après une réouverture, c'est cet appui qui autorise Safari à lire la réponse.
-        if (this.isOn() && this.synth) this.synth.speak(new SpeechSynthesisUtterance(''));
+        // Aussitôt retirée : après une réouverture, c'est cet appui qui autorise Safari à lire la réponse.
+        if (this.isOn()) this.unlock();
         this.hush();
+    }
+
+    // Une phrase vide, dite pendant un appui.
+    private unlock() {
+        this.synth?.speak(new SpeechSynthesisUtterance(''));
     }
 
     release(micro: object) {

@@ -107,7 +107,8 @@ export class ParlerComponent {
     }
 
     clear() {
-        this.parole.hush();
+        // Sans réponse montrée, ce qui se dit est une alerte : changer de page ne la coupe pas.
+        if (this.done() || this.error()) this.parole.hush();
         this.action.clear();
         this.confirmed.set('');
         this.voixService.reply.set(null);

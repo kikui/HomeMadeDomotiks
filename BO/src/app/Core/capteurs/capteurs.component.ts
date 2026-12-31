@@ -5,6 +5,7 @@ import { catchError, combineLatest, EMPTY, exhaustMap, fromEvent, map, Observabl
 import { Capteur, MeasureName, Period, RoomHistory } from '../../Models/capteur.model';
 import { CapteurService } from '../../Services/capteur.service';
 import { AlerteService } from '../../Services/alerte.service';
+import { ParoleService } from '../../Services/parole.service';
 import { AlertesComponent } from './alertes.component';
 import { CourbeComponent } from './courbe.component';
 import { runningAt } from './marches';
@@ -30,6 +31,7 @@ export class CapteursComponent {
     private capteurService = inject(CapteurService);
     private alerteService = inject(AlerteService);
     private document = inject(DOCUMENT);
+    readonly parole = inject(ParoleService);
 
     readonly capteurs = signal<Capteur[] | null>(null);
     readonly failed = signal(false);

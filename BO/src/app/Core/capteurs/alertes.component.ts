@@ -6,7 +6,7 @@ import { Action } from '../action';
 import { formatSince } from './mesures';
 
 // Un nom ne se coupe pas entre deux guillemets.
-const nameOf = (alerte: Alerte) => alerte.kind === 'plug' && alerte.room ? `${alerte.name} (${alerte.room})` : 'name' in alerte ? alerte.name : alerte.room ?? `Carte «\u00a0${alerte.card}\u00a0»`;
+export const nameOf = (alerte: Alerte) => alerte.kind === 'plug' && alerte.room ? `${alerte.name} (${alerte.room})` : 'name' in alerte ? alerte.name : alerte.room ?? `Carte «\u00a0${alerte.card}\u00a0»`;
 const keyOf = ({ card, id, kind }: Alerte) => `${card}/${id}/${kind}`;
 
 // Ce qui sort de l'ordinaire dans la maison : les cartes de lampes et les prises oubliées en haut de la page Lumos, le robot et la serrure en haut

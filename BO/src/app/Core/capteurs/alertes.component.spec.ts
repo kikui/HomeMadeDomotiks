@@ -402,4 +402,46 @@ describe('Alertes', () => {
         expect(page.querySelector('.badge')).toBeNull();
         await answerPage(SALON);
     });
+
+    // Quand et combien de fois : annonce.service.spec.ts.
+    it('dit à voix haute une alerte qui arrive, quelle que soit la page, une fois la case cochée dans Capteurs ; changer de page ne la coupe pas', async () => {
+        const said: string[] = [];
+        const cancel = vi.fn();
+        vi.setSystemTime(new Date(2030, 0, 5, 14));
+        sessionStorage.setItem('token', fakeToken({ expiresAt: Date.now() + 3_600_000 }));
+        vi.stubGlobal('speechSynthesis', {
+            getVoices: () => [{ name: 'Voix du téléphone', lang: 'fr-FR', localService: true }], addEventListener: () => { }, cancel,
+            speak: ({ text }: { text: string }) => said.push(text)
+        });
+        vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) { } });
+        try {
+            await open('/capteurs');
+            await answer([HUMIDE]);
+            await answerPage(SALON);
+            const box = page.querySelector<HTMLInputElement>('.aloud input')!;
+            expect([box.checked, box.disabled]).toEqual([false, false]);
+            box.click();
+            await wait(1);
+            expect(said.splice(0)).toEqual(['Je dirai les alertes à voix haute.']);
+            await open('/journal');
+            cancel.mockClear();
+            await wait(9_990);
+            await answer([HUMIDE, ROBOT]);
+            expect(said).toEqual(['Nouvelle alerte.', 'Robot aspirateur, bloqué, brosse coincée.']);
+            await open('/mot-de-passe');
+            expect(cancel).not.toHaveBeenCalled();
+            api.match(({ url }) => url.includes('/journal'));
+            api.match('api/v1/capteurs');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('sans voix française sur l’appareil, la case ne se coche pas', async () => {
+        await open('/capteurs');
+        await answer();
+        await answerPage(SALON);
+        expect(page.querySelector<HTMLInputElement>('.aloud input')!.disabled).toBe(true);
+        expect(text('.aloud p')[0]).toContain("n'a pas de voix française");
+    });
 });

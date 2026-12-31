@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AlerteService } from '../../Services/alerte.service';
+import { AnnonceService } from '../../Services/annonce.service';
 import { AuthService } from '../../Services/auth.service';
 import { VoixService } from '../../Services/voix.service';
 import { RetourComponent } from '../retour/retour.component';
@@ -68,7 +69,8 @@ export class MenuComponent {
     ];
 
     constructor() {
-        this.alerteService.watch().pipe(takeUntilDestroyed()).subscribe();
+        const annonces = inject(AnnonceService);
+        this.alerteService.watch().pipe(takeUntilDestroyed()).subscribe(({ alertes }) => annonces.hear(alertes));
     }
 
     logout() {

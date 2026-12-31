@@ -91,4 +91,19 @@
     } @else if (!failed()) {
         <p>Chargement…</p>
     }
+    <section class="aloud" aria-labelledby="annonces">
+        <h2 id="annonces">Alertes à voix haute</h2>
+        <label>
+            <input #aloud type="checkbox" [checked]="parole.tellsAlerts() && parole.canRead()" [disabled]="!parole.canRead()"
+                (change)="parole.turnAlerts(aloud.checked)">
+            Dire les nouvelles alertes à voix haute
+        </label>
+        <p>
+            @if (parole.canRead()) {
+                Celles de toute la maison, une seule fois, sur cet appareil et quand l'application est à l'écran. Jamais de 22 h à 7 h. Après l'avoir rouverte, touchez l'écran une fois : le navigateur l'exige.
+            } @else {
+                Cet appareil n'a pas de voix française installée : les alertes restent écrites.
+            }
+        </p>
+    </section>
 </main>
