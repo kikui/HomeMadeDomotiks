@@ -7,7 +7,7 @@ import { withExtremes } from '../../../testing/extremes';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Capteur, HistoryPoint, PlugRuns, RoomHistory } from '../../Models/capteur.model';
+import { Capteur, DropTime, HistoryPoint, PlugRuns, RoomHistory } from '../../Models/capteur.model';
 
 const URL = 'api/v1/capteurs';
 const SALON: Capteur = {
@@ -37,11 +37,11 @@ describe('Page Capteurs', () => {
         await wait(1);
     }
 
-    function history(points: Partial<HistoryPoint>[] = [{}, { temperature: 22, presence: true }], stepMinutes = 5, plugs: PlugRuns[] = []): RoomHistory {
+    function history(points: Partial<HistoryPoint>[] = [{}, { temperature: 22, presence: true }], stepMinutes = 5, plugs: PlugRuns[] = [], drops: DropTime[] = []): RoomHistory {
         const step = stepMinutes * 60_000;
         const to = Date.now();
         return withExtremes({
-            from: new Date(to - 288 * step).toISOString(), to: new Date(to).toISOString(), stepMinutes, plugs,
+            from: new Date(to - 288 * step).toISOString(), to: new Date(to).toISOString(), stepMinutes, plugs, drops,
             points: points.map((point, i) => ({
                 at: new Date(to - (points.length - i) * step).toISOString(), temperature: 20, humidity: 45, presence: false, ...point
             }))
@@ -210,6 +210,60 @@ describe('Page Capteurs', () => {
         await wait(0);
         expect(text('thead th')).toEqual(['Heure', 'Température', 'Humidité', 'Présence', 'Déshumidificateur']);
         expect(text('tbody td:last-child').filter(Boolean).length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('montre sur la courbe de température les moments où une fenêtre a semblé ouverte, de la chute à la remontée', async () => {
+        const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+        await answer(SALON);
+        api.expectOne(historyUrl()).flush(history(
+            [{ temperature: 20 }, { temperature: 17.5 }, { temperature: 16 }, { temperature: 16.2 }, { temperature: 18 }, { temperature: 19.5 }], 5, [],
+            [{ from: ago(720), to: ago(648), high: 21, low: 17, isNow: false }, { from: ago(26), to: ago(8), high: 20, low: 16, isNow: false }]));
+        await wait(0);
+        // Sur la température seulement : ni l'humidité ni la présence n'en disent rien.
+        const bands = [...page.querySelectorAll<HTMLElement>('.opened:not(li)')];
+        expect(bands.map(band => band.closest('app-courbe')!.querySelector('h3')!.textContent!.trim().startsWith('Température'))).toEqual([true, true]);
+        expect(parseFloat(bands[0].style.left)).toBeCloseTo(50, 1);
+        expect(parseFloat(bands[0].style.width)).toBeCloseTo(5, 1);
+        expect(parseFloat(bands[1].style.left)).toBeCloseTo(100 - 26 / 14.4, 1);
+        expect(parseFloat(bands[1].style.width)).toBeCloseTo(18 / 14.4, 1);
+        // L'alerte est peut-être coupée aujourd'hui (seuils pas lus ici) : ce qui a été annoncé se dit quand même.
+        expect(text('ul[aria-label^=Seuils] li')).toEqual([expect.stringMatching(
+            /^Fenêtre peut-être ouverte : 2 fois, 1 h 30 en tout ; la dernière de \d\d:\d\d à \d\d:\d\d ; température tombée de 20,0 °C à 16,0 °C$/)]);
+        expect(page.querySelectorAll('li.opened').length).toBe(1);
+
+        // Le doigt dans la bande, puis après la remontée.
+        const plot = page.querySelector('.plot')!;
+        vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 288 } as DOMRect);
+        const move = async (clientX: number) => {
+            plot.dispatchEvent(Object.assign(new MouseEvent('pointermove', { clientX }), { pointerType: 'mouse' }));
+            await wait(0);
+        };
+        await move(284.5);
+        expect(text('.readout')[0]).toMatch(/^16,0 °C · \d\d:\d\d · fenêtre peut-être ouverte$/);
+        expect(text('.readout').slice(1).some(readout => readout.includes('fenêtre'))).toBe(false);
+        await move(287.5);
+        expect(text('.readout')[0]).toMatch(/^19,5 °C · \d\d:\d\d$/);
+
+        const details = page.querySelector('details')!;
+        details.open = true;
+        details.dispatchEvent(new Event('toggle'));
+        await wait(0);
+        expect(text('thead th')).toEqual(['Heure', 'Température', 'Humidité', 'Présence', 'Fenêtre']);
+        // Les plus récents d'abord : seul le dernier point commence après la remontée.
+        expect(text('tbody td:last-child')).toEqual(['', ...Array(5).fill('Peut-être ouverte')]);
+    });
+
+    it('sans fenêtre peut-être ouverte : ni bande, ni colonne, ni ligne tant que les seuils ne sont pas lus', async () => {
+        await answer(SALON);
+        api.expectOne(historyUrl()).flush(history());
+        await wait(0);
+        expect(page.querySelectorAll('.opened').length).toBe(0);
+        expect(text('ul[aria-label^=Seuils] li')).toEqual([]);
+        const details = page.querySelector('details')!;
+        details.open = true;
+        details.dispatchEvent(new Event('toggle'));
+        await wait(0);
+        expect(text('thead th')).toEqual(['Heure', 'Température', 'Humidité', 'Présence']);
     });
 
     it('relit les mesures toutes les 5 s et l’historique chaque minute, sauf page cachée', async () => {

@@ -100,6 +100,15 @@ export interface Moment {
     isNow: boolean;
 }
 
+// Des moments datés (une prise en marche, une fenêtre peut-être ouverte) sur l'axe du temps de l'historique ; ceux finis avant lui n'y sont pas.
+export function toMoments(times: { from: string; to: string; isNow: boolean }[], history: History): Moment[] {
+    const start = Date.parse(history.from);
+    const length = Date.parse(history.to) - start;
+    const x = (at: string) => Math.min(100, Math.max(0, (Date.parse(at) - start) / length * 100));
+    return times.filter(({ to }) => Date.parse(to) >= start)
+        .map(({ from, to, isNow }) => ({ start: x(from), end: x(to), isFromStart: Date.parse(from) < start, isNow }));
+}
+
 // Un moment passé au-delà d'un seuil, et la courbe entre son début et sa fin.
 export interface Overrun extends Moment {
     line: { x: number; value: number }[];

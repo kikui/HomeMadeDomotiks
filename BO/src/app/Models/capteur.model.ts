@@ -46,8 +46,21 @@ export interface Extremes {
     gaps: { from: string; to: string }[];
 }
 
+// Un moment où une fenêtre a semblé ouverte : la température a chuté d'un coup, et la maison l'a annoncé (alerte « fenêtre peut-être ouverte »).
+export interface DropTime {
+    // Du début de la chute à la remontée ; from peut être plus ancien que la période.
+    from: string;
+    to: string;
+    // En °C : d'où la température est partie, et le plus froid.
+    high: number;
+    low: number;
+    // Elle n'est pas remontée.
+    isNow: boolean;
+}
+
 export interface RoomHistory extends History {
     plugs: PlugRuns[];
+    drops: DropTime[];
 }
 
 export interface History {

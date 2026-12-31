@@ -4,7 +4,7 @@ import { Seuils } from '../../Models/alerte.model';
 import { Capteur } from '../../Models/capteur.model';
 import { AlerteService } from '../../Services/alerte.service';
 import { Action } from '../action';
-import { boundText, DROP, LimitName, LIMITS } from './limites';
+import { boundText, DROP, dropBound, LimitName, LIMITS } from './limites';
 import { formatMeasure } from './mesures';
 
 type FieldName = LimitName | typeof DROP.name;
@@ -55,7 +55,7 @@ export class SeuilsComponent {
         const saved = this.saved();
         const names = new Set<string>(this.fields().filter(({ name }) => saved![name] !== null).map(({ name }) => name));
         const parts = LIMITS.filter(({ name }) => names.has(name)).map(limit => boundText(limit, saved!));
-        if (names.has(DROP.name)) parts.push(`chute de ${formatMeasure('temperature', { temperature: saved!.maxDrop })} en 30 min`);
+        if (names.has(DROP.name)) parts.push(dropBound(saved!.maxDrop!));
         return parts.join(', ') || 'seulement si le capteur est muet';
     });
     // La même température serait trop froide et trop chaude à la fois ; l'API le refuse aussi.

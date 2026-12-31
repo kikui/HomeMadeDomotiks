@@ -9,6 +9,9 @@
                 <span class="over" [style.left.%]="over.start" [style.width.%]="over.end - over.start"></span>
             }
         }
+        @for (moment of opened()?.moments; track $index) {
+            <span class="opened" [style.left.%]="moment.start" [style.width.%]="moment.end - moment.start"></span>
+        }
         @for (tick of ticks(); track tick) {
             <span class="grid" [style.top.%]="y(tick)"></span>
         }
@@ -51,12 +54,15 @@
         }
     </ul>
 }
-@if (limits().length > 0) {
+@if (limits().length > 0 || opened()) {
     <ul class="limits" [attr.aria-label]="'Seuils : ' + label()">
         @for (limit of limits(); track limit.label) {
             <li [class.beyond]="limit.over.length > 0">
                 <strong>{{ limit.label }}</strong> ({{ limit.bound }}{{ limit.isShown || !limit.text ? '' : ', hors de la courbe' }}){{ limit.text ? ' : ' + limit.text : '' }}
             </li>
+        }
+        @if (opened(); as opened) {
+            <li [class.opened]="opened.moments.length > 0"><strong>Fenêtre peut-être ouverte</strong>{{ opened.bound ? ' (' + opened.bound + ')' : '' }} : {{ opened.text }}</li>
         }
     </ul>
 }

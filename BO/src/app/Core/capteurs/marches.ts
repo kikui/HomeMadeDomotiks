@@ -1,14 +1,8 @@
 import { History, MeasureName, PlugRuns } from '../../Models/capteur.model';
-import { formatMeasure, LABELS, Moment, overrunsText, places } from './mesures';
+import { formatMeasure, LABELS, Moment, overrunsText, places, toMoments } from './mesures';
 
 // Les moments où une prise a tourné, sur l'axe du temps de l'historique (x en %).
-export function moments({ runs }: PlugRuns, history: History): Moment[] {
-    const start = Date.parse(history.from);
-    const length = Date.parse(history.to) - start;
-    const x = (at: string) => Math.min(100, Math.max(0, (Date.parse(at) - start) / length * 100));
-    return runs.filter(({ to }) => Date.parse(to) >= start)
-        .map(({ from, to, isNow }) => ({ start: x(from), end: x(to), isFromStart: Date.parse(from) < start, isNow }));
-}
+export const moments = ({ runs }: PlugRuns, history: History): Moment[] => toMoments(runs, history);
 
 // La mesure au début et à la fin d'un moment : « humidité de 78 % à 60 % ». Vide si moins de deux points y tombent : on n'en saurait rien.
 function changeText({ start, end }: Moment, history: History, name: MeasureName): string {

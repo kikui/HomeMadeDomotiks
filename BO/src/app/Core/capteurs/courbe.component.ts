@@ -1,7 +1,8 @@
 import { Component, computed, input, model } from '@angular/core';
-import { History, MeasureName, PlugRuns } from '../../Models/capteur.model';
+import { DropTime, History, MeasureName, PlugRuns } from '../../Models/capteur.model';
 import { Seuils } from '../../Models/alerte.model';
-import { boundText, isOver, LIMITS } from './limites';
+import { openAt, openings, openingsText } from './fenetres';
+import { boundText, dropBound, isOver, LIMITS } from './limites';
 import { moments, momentsText, runningAt } from './marches';
 import { extremeText, formatMeasure, formatTime, gapsText, LABELS, overruns, overrunsText, places, runs, timeTicks, valueTicks } from './mesures';
 
@@ -19,6 +20,8 @@ export class CourbeComponent {
     readonly seuils = input<Seuils | null>(null);
     // Les prises de la pièce, pour voir si elles font baisser la mesure.
     readonly prises = input<PlugRuns[]>([]);
+    // Les moments où une fenêtre de la pièce a semblé ouverte : la température seule les montre.
+    readonly fenetres = input<DropTime[]>([]);
     // Le point montré du doigt, partagé entre les courbes d'une même pièce.
     readonly cursor = model<number | null>(null);
 
@@ -49,6 +52,15 @@ export class CourbeComponent {
         });
     });
     readonly shownLimits = computed(() => this.limits().filter(({ isShown }) => isShown));
+
+    // Les fenêtres peut-être ouvertes, telles que la maison les a annoncées : rien à en dire si l'alerte est coupée et qu'il n'y en a eu aucune, ni sans mesure.
+    readonly opened = computed(() => {
+        if (this.measure() !== 'temperature') return null;
+        const maxDrop = this.seuils()?.maxDrop ?? null;
+        const moments = openings(this.fenetres(), this.history());
+        if (moments.length === 0 && (maxDrop === null || this.values().length === 0)) return null;
+        return { moments, bound: maxDrop === null ? '' : dropBound(maxDrop), text: openingsText(this.fenetres(), this.history(), this.isWeek()) };
+    });
 
     readonly ticks = computed(() => this.isPresence() || this.values().length === 0
         ? [] : valueTicks([...this.values(), ...this.shownLimits().map(({ value }) => value)], this.measure() === 'temperature' ? 3 : 15));
@@ -129,11 +141,12 @@ export class CourbeComponent {
         const value = point[this.measure()];
         const over = typeof value === 'number' ? this.limits().find(one => isOver(one.limit, value, one.value)) : undefined;
         const running = this.isPresence() ? [] : runningAt(this.prises(), point.at, this.history().stepMinutes);
+        const isOpen = this.opened() !== null && openAt(this.fenetres(), point.at, this.history().stepMinutes);
         return {
             x: place.x,
             isOver: over !== undefined,
             y: typeof value === 'number' ? this.y(value) : null,
-            text: `${formatMeasure(this.measure(), point)} · ${formatTime(new Date(point.at), this.isWeek())}${over ? ` · ${over.label.toLowerCase()}` : ''}${running.map(({ name }) => ` · ${name} en marche`).join('')}`
+            text: `${formatMeasure(this.measure(), point)} · ${formatTime(new Date(point.at), this.isWeek())}${over ? ` · ${over.label.toLowerCase()}` : ''}${isOpen ? ' · fenêtre peut-être ouverte' : ''}${running.map(({ name }) => ` · ${name} en marche`).join('')}`
         };
     });
 

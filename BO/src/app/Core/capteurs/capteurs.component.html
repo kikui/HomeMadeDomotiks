@@ -48,7 +48,7 @@
                 }
                 @if (history(); as history) {
                     @for (name of names(selected); track name) {
-                        <app-courbe [history]="history" [measure]="name" [seuils]="seuils()" [prises]="history.plugs" [(cursor)]="cursor" />
+                        <app-courbe [history]="history" [measure]="name" [seuils]="seuils()" [prises]="history.plugs" [fenetres]="history.drops" [(cursor)]="cursor" />
                     }
                     <details [open]="tableOpen()" (toggle)="tableOpen.set(details.open)" #details>
                         <summary>Voir les chiffres</summary>
@@ -59,6 +59,9 @@
                                         <th scope="col">Heure</th>
                                         @for (name of names(selected); track name) {
                                             <th scope="col">{{ labels[name] }}</th>
+                                        }
+                                        @if (hasDrops()) {
+                                            <th scope="col">Fenêtre</th>
                                         }
                                         @for (prise of ran(); track keyOf(prise)) {
                                             <th scope="col">{{ prise.name }}</th>
@@ -71,6 +74,9 @@
                                             <th scope="row">{{ row.time }}</th>
                                             @for (name of names(selected); track name) {
                                                 <td>{{ formatMeasure(name, row.point) }}</td>
+                                            }
+                                            @if (hasDrops()) {
+                                                <td>{{ row.isOpen ? 'Peut-être ouverte' : '' }}</td>
                                             }
                                             @for (prise of ran(); track keyOf(prise)) {
                                                 <td>{{ row.running.includes(prise) ? 'En marche' : '' }}</td>

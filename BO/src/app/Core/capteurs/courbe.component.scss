@@ -172,6 +172,16 @@ path {
     background: color-mix(in srgb, var(--orange) 22%, transparent);
 }
 
+// Une fenêtre peut-être ouverte, de la chute à la remontée : hachuré, pour ne pas se confondre avec un seuil dépassé, qui peut tomber au même moment.
+.opened {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 3px;
+    border-inline: 1px solid var(--orange);
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--orange) 45%, transparent) 0 2px, transparent 2px 7px);
+}
+
 .limit {
     position: absolute;
     left: 0;
@@ -220,6 +230,11 @@ path {
 
     .ran {
         border-color: var(--accent);
+        color: var(--texte);
+    }
+
+    .opened {
+        border-image: repeating-linear-gradient(135deg, var(--orange) 0 2px, transparent 2px 5px) 4;
         color: var(--texte);
     }
 

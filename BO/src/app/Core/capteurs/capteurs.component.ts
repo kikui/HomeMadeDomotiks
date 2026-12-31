@@ -8,6 +8,7 @@ import { AlerteService } from '../../Services/alerte.service';
 import { ParoleService } from '../../Services/parole.service';
 import { AlertesComponent } from './alertes.component';
 import { CourbeComponent } from './courbe.component';
+import { openAt } from './fenetres';
 import { runningAt } from './marches';
 import { formatMeasure, formatSince, formatTime, LABELS } from './mesures';
 import { SeuilsComponent } from './seuils.component';
@@ -71,12 +72,16 @@ export class CapteursComponent {
     // Les prises qui ont tourné, une colonne chacune.
     readonly ran = computed(() => this.history()?.plugs.filter(({ runs }) => runs.length > 0) ?? []);
 
+    // Une fenêtre a semblé ouverte sur la période : une colonne de plus.
+    readonly hasDrops = computed(() => (this.history()?.drops.length ?? 0) > 0);
+
     readonly rows = computed(() => {
         const history = this.history();
         if (!history || !this.tableOpen()) return [];
         const withDay = this.period() === 'week';
         return history.points.map(point => ({
-            time: formatTime(new Date(point.at), withDay), point, running: runningAt(this.ran(), point.at, history.stepMinutes)
+            time: formatTime(new Date(point.at), withDay), point, running: runningAt(this.ran(), point.at, history.stepMinutes),
+            isOpen: openAt(history.drops, point.at, history.stepMinutes)
         })).reverse();
     });
 

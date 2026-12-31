@@ -67,7 +67,7 @@ describe('Alertes', () => {
         for (const request of api.match('api/v1/capteurs').filter(({ cancelled }) => !cancelled)) request.flush({ capteurs });
         await wait(1);
         for (const request of api.match(({ url }) => url.endsWith('/history'))) {
-            request.flush(withExtremes({ from: '2030-01-01T00:00:00Z', to: '2030-01-02T00:00:00Z', stepMinutes: 5, plugs: [], points: [] }));
+            request.flush(withExtremes({ from: '2030-01-01T00:00:00Z', to: '2030-01-02T00:00:00Z', stepMinutes: 5, plugs: [], drops: [], points: [] }));
         }
         await wait(1);
     }
@@ -214,7 +214,7 @@ describe('Alertes', () => {
         const history = (points: object[]) => {
             const to = Date.now();
             return withExtremes({
-                from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5, plugs: [],
+                from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5, plugs: [], drops: [],
                 points: points.map((point, i) => ({ at: new Date(to - (points.length - i) * 300_000).toISOString(), temperature: 20, humidity: 60, ...point }))
             });
         };
@@ -239,6 +239,14 @@ describe('Alertes', () => {
         expect(text('app-courbe ul[aria-label^=Seuils] li')[0]).toBe('Trop froid (moins de -5,0 °C, hors de la courbe) : jamais');
         expect(text('app-courbe ul[aria-label^=Seuils] li')[1]).toMatch(/^Trop chaud \(plus de 19,0 °C\) : 1 fois, 20 min, en ce moment, depuis/);
         expect(text('app-courbe ul[aria-label^=Seuils] li').length).toBe(2);
+
+        // La chute qui fait supposer une fenêtre ouverte se dit avec les seuils de la température, même sans aucune sur la période.
+        await wait(10_000);
+        for (const request of api.match('api/v1/capteurs').filter(({ cancelled }) => !cancelled)) request.flush({ capteurs: [SALON, CAVE] });
+        await answer([], [{ ...SEUILS[0], maxHumidity: null, maxDrop: 3.5 }]);
+        expect(text('app-courbe ul[aria-label^=Seuils] li')).toEqual(
+            ['Trop froid (moins de 15,0 °C) : jamais', 'Trop chaud (plus de 28,0 °C) : jamais', 'Fenêtre peut-être ouverte (chute de 3,5 °C en 30 min) : jamais']);
+        expect(page.querySelectorAll('app-courbe .opened').length).toBe(0);
     });
 
     it('une fenêtre peut-être ouverte : se dit, se marque sur la pièce, et la chute se règle', async () => {
