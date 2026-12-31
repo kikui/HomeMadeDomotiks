@@ -29,7 +29,8 @@ test('le journal dit ce qui s’est passé, par qui, et ce qui a échoué', asyn
 
     await page.getByRole('link', { name: 'Journal de la maison' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Journal' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(["Aujourd'hui"]);
+    // Dans la page seulement : le résumé de l'absence, au-dessus, a son titre.
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(["Aujourd'hui"]);
     await expect(line(page, 'Ambiance « Soirée film » lancée')).toContainText('Au doigt, par membre');
     await expect(line(page, 'Porte verrouillée').filter({ hasText: 'À la voix' })).toHaveCount(1);
     await expect(line(page, 'Porte verrouillée').filter({ hasText: 'Au départ' })).toHaveCount(1);
