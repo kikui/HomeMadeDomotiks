@@ -154,6 +154,40 @@ test('historique d’une semaine : points de 30 minutes ; au-delà de la périod
     assert.equal((await historique('week')).points.length, 3);
 });
 
+test('historique : le plus bas et le plus haut avec leur heure, sur les points de 5 minutes, même pour une semaine', async () => {
+    for (const [minutes, temperature] of [[0, 20], [5, 24], [10, 18], [15, 18], [20, 24], [25, 20]]) await relever(minutes, { temperature });
+    for (const period of ['day', 'week']) {
+        const { extremes } = await historique(period);
+        // À égalité, la première fois.
+        assert.deepEqual([extremes.temperature.min, extremes.temperature.max], [{ at: iso(10), value: 18 }, { at: iso(5), value: 24 }], period);
+        assert.deepEqual([extremes.presence.min, extremes.presence.max], [null, null]);
+    }
+    assert.deepEqual((await historique('week')).points.map((p) => p.temperature), [20.7], 'la courbe, elle, est une moyenne');
+});
+
+test('historique : les trous de mesure, mesure par mesure', async () => {
+    const JOUR = 24 * 60;
+    // Un point manque : pas un trou. Puis 20 min de silence, et un thermomètre en panne 10 min.
+    for (const minutes of [0, 10, 35]) await relever(minutes);
+    await relever(40, { temperature: null });
+    await relever(45);
+    await relever(50, { temperature: 21 });
+    const trous = async (name, period) => (await historique(period)).extremes[name].gaps.slice(1).map(({ from, to }) => [from, to]);
+    for (const period of ['day', 'week']) {
+        assert.deepEqual(await trous('humidity', period), [[iso(15), iso(35)]], period);
+        assert.deepEqual(await trous('presence', period), [[iso(15), iso(35)]], period);
+        assert.deepEqual(await trous('temperature', period), [[iso(15), iso(35)], [iso(40), iso(50)]], period);
+    }
+    // Avant la première mesure : un trou depuis le début de la période.
+    assert.deepEqual((await historique()).extremes.humidity.gaps[0], { from: iso(50 - JOUR), to: iso(0) });
+    // Muet jusqu'à maintenant.
+    mock.timers.setTime(DEBUT + 90 * MINUTE);
+    assert.deepEqual((await trous('humidity')).at(-1), [iso(55), iso(90)]);
+    // Rien sur la période : ni bas ni haut, un seul trou.
+    mock.timers.setTime(DEBUT + 3 * JOUR * MINUTE);
+    assert.deepEqual((await historique()).extremes.temperature, { min: null, max: null, gaps: [{ from: iso(2 * JOUR), to: iso(3 * JOUR) }] });
+});
+
 test('historique refusé : période inconnue 400, capteur inconnu 404', async () => {
     await carte.sync();
     for (const period of ['month', '__proto__', 'toString']) {

@@ -148,22 +148,35 @@ async function readSince(card, id, from) {
     return [...new Map([...saved, ...waiting].map((point) => [Number(point.at), point]))].sort(([a], [b]) => a - b);
 }
 
+// Le plus bas et le plus haut d'une mesure sur des points de 5 minutes, et les trous : capteur muet, ou qui n'arrive pas à lire.
+// min, max : la première fois en cas d'égalité ; null sans aucune mesure, et toujours pour la présence.
+function extremesOf(points, name, from, to) {
+    const known = points.filter(([, point]) => point[name] !== null && point[name] !== undefined).map(([at, point]) => ({ at, value: point[name] }));
+    const numbers = known.filter(({ value }) => typeof value === 'number');
+    const pick = (isBetter) => numbers.reduce((best, point) => (best === null || isBetter(point.value, best.value) ? point : best), null);
+    const gaps = [];
+    let end = from;
+    for (const at of [...known.map((point) => point.at), to]) {
+        if (at - end >= MIN_GAP_MS) gaps.push({ from: end, to: at });
+        end = at + SLOT_MS;
+    }
+    return { min: pick((a, b) => a < b), max: pick((a, b) => a > b), gaps };
+}
+
 /**
  * Le plus bas et le plus haut d'une mesure ('temperature' ou 'humidity') entre deux instants, en ms, et les trous : { min, max, gaps }.
  * min, max : { at, value }, la première fois en cas d'égalité, null sans aucune mesure ; gaps : [{ from, to }], capteur muet ou qui n'arrive pas à lire.
  * Un capteur pas encore réentendu depuis le démarrage a aussi un passé.
  */
-exports.findExtremes = async function ({ card, id }, name, from, to) {
-    const points = (await readSince(card, id, from)).filter(([at, point]) => at < to && typeof point[name] === 'number').map(([at, point]) => ({ at, value: point[name] }));
-    const pick = (isBetter) => points.reduce((best, point) => (best === null || isBetter(point.value, best.value) ? point : best), null);
-    const gaps = [];
-    let end = from;
-    for (const at of [...points.map((point) => point.at), to]) {
-        if (at - end >= MIN_GAP_MS) gaps.push({ from: end, to: at });
-        end = at + SLOT_MS;
-    }
-    return { min: pick((a, b) => a < b), max: pick((a, b) => a > b), gaps };
-};
+exports.findExtremes = async ({ card, id }, name, from, to) =>
+    extremesOf((await readSince(card, id, from)).filter(([at]) => at < to), name, from, to);
+
+// Les instants d'extremesOf en texte, pour une réponse de l'API.
+function toExtremes({ min, max, gaps }) {
+    const iso = (at) => new Date(at).toISOString();
+    const toPoint = (point) => point && { at: iso(point.at), value: point.value };
+    return { min: toPoint(min), max: toPoint(max), gaps: gaps.map((gap) => ({ from: iso(gap.from), to: iso(gap.to) })) };
+}
 
 exports.history = async function (card, id, period = 'day') {
     if (!Object.hasOwn(PERIODS, period)) fail(400, `period : ${Object.keys(PERIODS).join(' ou ')}`);
@@ -171,12 +184,15 @@ exports.history = async function (card, id, period = 'day') {
     const { length, step } = PERIODS[period];
     const to = Date.now();
     const from = to - length;
-    const groups = Map.groupBy(await readSince(card, id, from), ([at]) => at - at % step);
+    const points = await readSince(card, id, from);
+    const groups = Map.groupBy(points, ([at]) => at - at % step);
     return {
         from: new Date(from).toISOString(),
         to: new Date(to).toISOString(),
         stepMinutes: step / MINUTE_MS,
         points: [...groups].map(([at, group]) => ({ at: new Date(at).toISOString(), ...summarize(group.map(([, point]) => point)) })),
+        // Sur les points de 5 minutes, même pour une semaine : une moyenne de 30 lisserait une douche et cacherait un trou court.
+        extremes: Object.fromEntries(MEASURE_NAMES.map((name) => [name, toExtremes(extremesOf(points, name, from, to))])),
     };
 };
 

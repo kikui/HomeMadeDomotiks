@@ -178,6 +178,7 @@ curl http://127.0.0.1:7000/api/v1/capteurs -H 'Authorization: Bearer …'
 # {"capteurs":[{"card":"demo","id":"salon","room":"Salon","measures":{"presence":true,"temperature":20.4,"humidity":45},"presenceAt":"…","isOnline":true}, …]}
 curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H 'Authorization: Bearer …'
 # {"from":"…","to":"…","stepMinutes":30,"points":[{"at":"…","presence":false,"temperature":19.8,"humidity":46}, …],
+#  "extremes":{"temperature":{"min":{"at":"…","value":18.2},"max":{"at":"…","value":21.4},"gaps":[{"from":"…","to":"…"}]}, …},
 #  "plugs":[{"card":"demo","id":"ventilateur","name":"Ventilateur","runs":[{"from":"…","to":"…","isNow":false}]}]}
 ```
 
@@ -185,6 +186,8 @@ curl 'http://127.0.0.1:7000/api/v1/capteurs/demo/salon/history?period=week' -H '
 - `presenceAt` : dernière présence vue depuis le démarrage de l'API, ou `null` ;
 - `points` : un toutes les 5 minutes sur un jour, toutes les 30 sur une semaine ; `at` en est le début, le dernier est encore
   en cours. `presence` y dit si quelqu'un est passé. Aucun point quand la carte se taisait.
+- `extremes` : pour chaque mesure, `min` et `max` (la première fois en cas d'égalité ; `null` sans mesure, et pour la présence) et `gaps`, les trous d'au moins
+  10 minutes, carte muette ou capteur qui n'arrive pas à lire. Toujours d'après les points de 5 minutes : sur une semaine, `min` et `max` dépassent donc un peu `points`.
 
 - `plugs` : les prises de la même pièce que le capteur, et chaque fois qu'elles ont été vues en marche, allumées par une règle, à la main ou à la voix.
   `from` peut être plus ancien que la période ; `isNow` : elle tourne encore. Carte muette ou API arrêtée plus de 5 minutes : un trou, on ne sait pas.
