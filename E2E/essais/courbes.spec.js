@@ -12,7 +12,7 @@ test('les courbes de la page Capteurs montrent les seuils de la pièce et les mo
     await expect(humidite).toHaveText([/Trop humide \(plus de 70\s%\) : jamais/]);
 
     await page.getByRole('button', { name: /^Salle de bain/ }).click();
-    await expect(humidite).toHaveText([/Trop humide \(plus de 70\s%\) : 1 fois, \d+ min, de \d\d:\d\d à \d\d:\d\d/]);
+    await expect(humidite).toHaveText([/Trop humide \(plus de 70\s%\) : 1 fois, \d+\smin, de \d\d:\d\d à \d\d:\d\d/]);
     await expectToFit(page);
 
     // Le doigt sur le moment dépassé : la valeur, l'heure et ce qui n'allait pas.

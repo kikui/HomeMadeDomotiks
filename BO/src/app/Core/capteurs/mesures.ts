@@ -5,12 +5,12 @@ export const LABELS: Record<MeasureName, string> = { temperature: 'Température'
 
 const DEGREES = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-// Une mesure en toutes lettres ; « — » quand le capteur ne répond pas.
+// Une mesure en toutes lettres, que rien ne coupe en fin de ligne ; « — » quand le capteur ne répond pas.
 export function formatMeasure(name: MeasureName, measures: Measures): string {
     const value = measures[name];
     if (value === null || value === undefined) return '—';
     if (typeof value === 'boolean') return value ? 'Quelqu\'un' : 'Personne';
-    return name === 'temperature' ? `${DEGREES.format(value)} °C` : `${Math.round(value)} %`;
+    return name === 'temperature' ? `${DEGREES.format(value)}\u00a0°C` : `${Math.round(value)}\u00a0%`;
 }
 
 // Temps écoulé : « 12 min », « 3 h », « 2 j ».
@@ -151,7 +151,8 @@ export function overrunsText(all: Moment[], { from, to }: History, withDay: bool
     const length = Date.parse(to) - start;
     const time = (x: number) => formatTime(new Date(start + x / 100 * length), withDay);
     const minutes = Math.max(1, Math.round(all.reduce((sum, one) => sum + one.end - one.start, 0) / 100 * length / 60_000));
+    const lasted = durationText(minutes).replaceAll(' ', '\u00a0');
     const since = last.isFromStart ? 'depuis le début de la période' : `depuis ${time(last.start)}`;
     const when = last.isNow ? `en ce moment, ${since}` : last.isFromStart ? `jusqu'à ${time(last.end)}` : `de ${time(last.start)} à ${time(last.end)}`;
-    return all.length === 1 ? `1 fois, ${durationText(minutes)}, ${when}` : `${all.length} fois, ${durationText(minutes)} en tout ; la dernière ${when}`;
+    return all.length === 1 ? `1 fois, ${lasted}, ${when}` : `${all.length} fois, ${lasted} en tout ; la dernière ${when}`;
 }

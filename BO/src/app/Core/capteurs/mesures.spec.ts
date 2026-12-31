@@ -5,9 +5,9 @@ describe('Mesures', () => {
     const at = (minutes: number) => new Date(Date.UTC(2026, 0, 10) + minutes * 60_000).toISOString();
 
     it('écrit les mesures en français, et un tiret quand le capteur ne répond pas', () => {
-        expect(formatMeasure('temperature', { temperature: 20 })).toBe('20,0 °C');
-        expect(formatMeasure('temperature', { temperature: -3.4 })).toBe('-3,4 °C');
-        expect(formatMeasure('humidity', { humidity: 45.6 })).toBe('46 %');
+        expect(formatMeasure('temperature', { temperature: 20 })).toBe('20,0\u00a0°C');
+        expect(formatMeasure('temperature', { temperature: -3.4 })).toBe('-3,4\u00a0°C');
+        expect(formatMeasure('humidity', { humidity: 45.6 })).toBe('46\u00a0%');
         expect(formatMeasure('presence', { presence: false })).toBe('Personne');
         expect(formatMeasure('humidity', { humidity: null })).toBe('—');
     });
@@ -55,7 +55,7 @@ describe('Mesures', () => {
             points: values.map((humidity, i) => ({ at: new Date(first + i * 300_000).toISOString(), humidity }))
         });
         const over70 = (history: History) => overruns(history, 'humidity', 70, value => value > 70);
-        const text = (history: History) => overrunsText(over70(history), history, false);
+        const text = (history: History) => overrunsText(over70(history), history, false).replaceAll('\u00a0', ' ');
 
         it('commence et finit là où la courbe coupe le seuil', () => {
             // Points au milieu de leurs 5 min : 11:42:30 (60), 11:47:30 (80), 11:52:30 (80), 11:57:30 (60).
