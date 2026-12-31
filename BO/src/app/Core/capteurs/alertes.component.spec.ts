@@ -431,7 +431,8 @@ describe('Alertes', () => {
             await open('/mot-de-passe');
             expect(cancel).not.toHaveBeenCalled();
             api.match(({ url }) => url.includes('/journal'));
-            api.match('api/v1/capteurs');
+            // Ni les pages ouvertes en passant.
+            api.match(({ url }) => url.endsWith('/capteurs') || url.endsWith('/user/me'));
         } finally {
             vi.unstubAllGlobals();
         }

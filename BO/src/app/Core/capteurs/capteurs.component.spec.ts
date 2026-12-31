@@ -88,7 +88,7 @@ describe('Page Capteurs', () => {
 
         api.expectOne(historyUrl()).flush(history());
         await wait(0);
-        expect(text('h2')).toEqual(['Historique : Salon']);
+        expect(text('h2')).toEqual(['Historique : Salon', 'Alertes à voix haute']);
         expect(text('h3')).toEqual(['Température de 20,0 °C à 22,0 °C', 'Humidité de 45 % à 45 %', "Présence En vert : quelqu'un"]);
         expect(page.querySelectorAll('main path[d^=M][d*=L]').length).toBe(2);
         expect(page.querySelectorAll('.band.busy').length).toBe(1);
