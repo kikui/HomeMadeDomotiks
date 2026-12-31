@@ -12,6 +12,20 @@
         @if (!voix.isInstalled) {
             <p class="offline">La commande vocale n'est pas installée sur ce serveur.</p>
         } @else {
+            @if (voix.voices > 0) {
+                <label class="aloud">
+                    <input #aloud type="checkbox" [checked]="parole.isOn() && parole.canRead()" [disabled]="!parole.canRead()"
+                        (change)="parole.turn(aloud.checked)">
+                    Lire les réponses à voix haute
+                </label>
+                <p class="hint">
+                    @if (parole.canRead()) {
+                        Sur cet appareil seulement, avec sa propre voix. Elle se tait dès que vous parlez ou fermez la réponse.
+                    } @else {
+                        Cet appareil n'a pas de voix française installée : les réponses restent écrites.
+                    }
+                </p>
+            }
             <section aria-live="polite">
                 @if (isLearned()) {
                     <h2>Votre voix est apprise</h2>
@@ -56,20 +70,6 @@
             </section>
             <p class="hint">Vos phrases ne sont pas gardées : seule une empreinte de votre voix l'est, sur ce serveur. Seule une voix
                 apprise commande la maison ; n'importe laquelle peut verrouiller la porte.</p>
-            @if (voix.voices > 0) {
-                <label class="aloud">
-                    <input #aloud type="checkbox" [checked]="parole.isOn() && parole.canRead()" [disabled]="!parole.canRead()"
-                        (change)="parole.turn(aloud.checked)">
-                    Lire les réponses à voix haute
-                </label>
-                <p class="hint">
-                    @if (parole.canRead()) {
-                        Sur cet appareil seulement, avec sa propre voix. Elle se tait dès que vous parlez ou fermez la réponse.
-                    } @else {
-                        Cet appareil n'a pas de voix française installée : les réponses restent écrites.
-                    }
-                </p>
-            }
             @if (voix.learned > 0) {
                 @if (confirmingRemoval()) {
                     <p>Effacer votre voix ? Il faudra relire les {{ voix.phrases.length }} phrases.</p>
