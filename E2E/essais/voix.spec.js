@@ -391,3 +391,30 @@ test('à la voix : la température et l’humidité d’une pièce, puis sa cart
     await expect(page.getByText(/Je ne sais pas\. Capteurs laissés de côté : Salon \(ne répond .*Chambre \(ne répond .*Salle de bain \(ne répond /)).toBeVisible();
     await expectToFit(page);
 });
+
+test('à la voix : ce que la maison a fait aujourd’hui et en mon absence, en quelques lignes', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const answer = page.locator('.heard');
+    await say('Qu’est-ce qui s’est passé en mon absence ?');
+    await expect(answer).toContainText('Aucune absence connue');
+    await say('Je m’en vais');
+    await expect(answer).toContainText('Mode absence activé');
+    await expect.poll(async () => (await maison.read('journal')).events.filter(({ how }) => how === 'Au départ').length).toBe(2);
+    await say('Je suis rentré');
+    await expect(answer).toContainText('mode absence terminé');
+    await say('Qu’est-ce qui s’est passé en mon absence ?');
+    await expect(answer).toContainText('Pendant la dernière absence');
+    await expect(answer).toContainText('Porte verrouillée (au départ).');
+    await say('Qu’est-ce qui s’est passé aujourd’hui ?');
+    await expect(answer).toContainText("Aujourd'hui : ");
+    // Une chose par ligne, et tout tient dans l'écran.
+    expect((await answer.innerText()).split('\n').length).toBeGreaterThan(3);
+    await expect(answer).toBeInViewport({ ratio: 1 });
+    await expectToFit(page);
+});

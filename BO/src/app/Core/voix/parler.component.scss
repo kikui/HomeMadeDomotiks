@@ -50,6 +50,10 @@ app-micro {
 
 .heard {
     margin: 0;
+    // Une réponse peut tenir en plusieurs lignes ; longue, elle défile au lieu de sortir de l'écran.
+    max-height: 50vh;
+    overflow-y: auto;
+    white-space: pre-line;
 }
 
 .error {
