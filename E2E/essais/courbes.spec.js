@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, open } = require('../essai');
+const { test, expect, expectToFit, lamp, login, open } = require('../essai');
 
 // Dans la démo, une douche à 7 h fait dépasser 70 % d'humidité à la salle de bain, chaque jour. La page l'écrit à l'heure du
 // navigateur, qui n'est pas celle de cette maison (toujours 14 h) : ne vérifier ici que la forme des heures.
@@ -37,4 +37,45 @@ test('les courbes de la page Capteurs montrent les seuils de la pièce et les mo
     await expect(humidite).toHaveCount(0);
     await expectToFit(page);
     expect((await maison.read('alertes')).seuils.find(({ id }) => id === 'salle-de-bain')).toMatchObject({ maxTemperature: 16, maxHumidity: null });
+});
+
+// Dans la démo, le déshumidificateur a tourné après chaque douche ; le ventilateur du salon, jamais.
+test('les courbes de la page Capteurs montrent quand les prises de la pièce ont tourné, et ce que la mesure est devenue', async ({ page }) => {
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Capteurs');
+    const humidite = page.getByRole('list', { name: 'Prises : Humidité' }).getByRole('listitem');
+    await expect(humidite).toHaveText([/Ventilateur en marche : jamais/]);
+    const run = page.locator('app-courbe .run');
+    await expect(run).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Salle de bain/ }).click();
+    await expect(humidite).toHaveText([/Déshumidificateur en marche : 1 fois, .* de \d\d:\d\d à \d\d:\d\d ; humidité de [78]\d\s% à 6\d\s% pendant ce temps/]);
+    await expect(page.getByRole('list', { name: 'Prises : Présence' })).toHaveCount(0);
+    // Sous la température et sous l'humidité.
+    await expect(run).toHaveCount(2);
+    await expectToFit(page);
+
+    // Le doigt sur la courbe, au-dessus de la bande : la prise est dite en marche.
+    await run.nth(1).scrollIntoViewIfNeeded();
+    const box = await run.nth(1).boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y - 60);
+    await expect(page.getByRole('heading', { name: /^Humidité/ })).toContainText('Déshumidificateur en marche');
+    await expectToFit(page);
+
+    await page.getByRole('button', { name: '7 jours' }).click();
+    await expect(humidite).toHaveText([/: 7 fois, .* en tout ; la dernière de /]);
+    await expectToFit(page);
+    await page.getByText('Voir les chiffres').click();
+    await expect(page.getByRole('columnheader', { name: 'Déshumidificateur' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'En marche' }).first()).toBeAttached();
+    await expectToFit(page);
+
+    // Allumé à l'instant, à la main : déjà là en revenant sur la page.
+    await open(page, 'Lumos');
+    await lamp(page, 'Ventilateur').click();
+    await expect(page.getByText(/^À la main/)).toBeVisible();
+    await open(page, 'Capteurs');
+    await expect(humidite).toHaveText([/Ventilateur en marche : 1 fois, .* en ce moment, depuis \d\d:\d\d/]);
+    await expect(run).toHaveCount(2);
+    await expectToFit(page);
 });

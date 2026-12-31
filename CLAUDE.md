@@ -97,6 +97,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   5 min, effacé après 8 jours). `card.controller.js` vérifie tout le message (`Capteur.read`, puis `Lumos.sync`) avant de noter
   (`Capteur.record`, appelé à chaque échange, chaque seconde). Une mesure de
   plus : `MEASURES`, `pointSchema`, `summarize`, et `mesures.ts` côté back-office. Une base en panne ne doit jamais faire échouer un échange.
+- Marches des prises : `src/models/marche.model.js` (`marches`, effacées après 8 jours), une ligne par mise en marche, notée par `card.controller.js` d'après ce que la carte annonce, quel que soit qui l'a allumée. `findInRoom` les joint à
+  l'historique d'un capteur (`plugs`), par la pièce où la prise était alors. `until` : la dernière fois vue en marche, écrite chaque minute ; un silence ou un arrêt de l'API de moins de 5 min (`GAP_MS`) ne coupe rien, plus long laisse un trou.
+  Rien à voir avec `running` d'`air.model.js`, qui dit seulement pourquoi elle tourne en ce moment. La semaine en accéléré les compare à la fin aux changements que l'API a vus (`verifierMarches`).
 - Alertes : `src/models/alerte.model.js` (`surveillances`, en base et recopiées en mémoire par `load`) : chaque capteur entendu une fois, ses seuils et ses
   alertes en cours. `Alerte.run()` est appelé chaque seconde par `server.js`, pas par les échanges des cartes : une carte muette n'échange plus.
   Une limite de plus (trop sec…) : `LIMITS`, le schéma, `toThresholds`, et côté back-office `LIMITS` de `limites.ts` (bornes comprises, lues par le formulaire et par les courbes) et `draft` de `seuils.component.ts`, `alerte.model.ts` et le filtre `sensors` d'`alerte.service.ts` ;
@@ -256,6 +259,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `test/capteurs.test.js` : capteurs et historique, avec une base ; l'heure est simulée, `Capteur.flush()` attend l'écriture.
   La carte simulée calcule ses mesures depuis l'heure (`SENSORS`), la démo en tire son passé (`fillPast`) ; `walk(id)` fait entrer ou sortir quelqu'un, `feel(id, mesures)` impose des mesures.
 - `test/prises.test.js` : prises, leurs règles et les prises oubliées, avec une base ; `air` est le temps qu'il fait, `passer(minutes)` échange et appelle `Air.run()`, `Carte.run()` et `Oubli.run()` toutes les 10 s ; un ordre expire en 5 s, donc `basculer` échange aussitôt.
+- `test/marches.test.js` : quand les prises ont tourné, avec une base ; l'heure est simulée, `marches()` les rend en minutes depuis midi.
 - `test/alertes.test.js` : alertes, avec une base ; l'heure est simulée, `passer(minutes)` fait échanger la carte et appelle `Alerte.run()` chaque minute.
 - `test/cartes.test.js` : cartes de lampes muettes, sur le même modèle ; `passer(minutes, ...cartes)` ne fait échanger que les cartes données.
 - `test/appareils.test.js` : robot bloqué ou muet, serrure muette, avec une base ; `passer(minutes)` avance de 30 s en 30 s, `muets` dit qui se tait.
@@ -325,6 +329,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - `Core/capteurs/` : une case par pièce, relue toutes les 5 s, et l'historique de la pièce choisie, relu chaque minute. `courbe.component`
   dessine une seule mesure (SVG étiré, textes en HTML par-dessus), sans bibliothèque ; les calculs sont dans `mesures.ts`. Un trou
   dans les points coupe la courbe. `cursor` (le point touché) est partagé entre les courbes ; les chiffres sont aussi en tableau.
+  Prises sous les courbes : `marches.ts` (`moments`, puis le texte), une bande par prise qui a tourné (`lanes`), sur le même axe ; hauteur `--bande`, nombre `--bandes`. Jamais sous la présence. « humidité de 83 % à 61 % » : premier et dernier points de la dernière
+  marche, rien s'il y en a moins de deux.
   Seuils sur les courbes : `overruns` (`mesures.ts`) calcule les moments dépassés d'après les points montrés et les seuils d'aujourd'hui, pas d'après les alertes : une douche de 10 min s'y voit sans avoir
   prévenu, et une semaine (moyennes de 30 min) peut en lisser de courts. Un seuil loin des mesures (`reach`) et jamais dépassé se dit sous la courbe sans y être tracé, sinon elle s'aplatirait.
 - Alertes : `Services/alerte.service.ts`, relu toutes les 10 s par le menu (`watch`) pour toutes les pages ; les autres lisent son signal `state` et
