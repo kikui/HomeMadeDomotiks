@@ -7,8 +7,8 @@ test('les courbes de la page Capteurs montrent les seuils de la pièce et les mo
     await open(page, 'Capteurs');
     const temperature = page.getByRole('list', { name: 'Seuils : Température' }).getByRole('listitem');
     const humidite = page.getByRole('list', { name: 'Seuils : Humidité' }).getByRole('listitem');
-    // Le salon : rien d'anormal.
-    await expect(temperature).toHaveText([/Trop froid \(moins de 15,0\s°C\) : jamais/, /Trop chaud \(plus de 28,0\s°C\) : jamais/]);
+    // Le salon : aucun seuil dépassé ; sa fenêtre restée ouverte un matin a son essai plus bas.
+    await expect(temperature).toHaveText([/Trop froid \(moins de 15,0\s°C\) : jamais/, /Trop chaud \(plus de 28,0\s°C\) : jamais/, /Fenêtre peut-être ouverte/]);
     await expect(humidite).toHaveText([/Trop humide \(plus de 70\s%\) : jamais/]);
 
     await page.getByRole('button', { name: /^Salle de bain/ }).click();
@@ -113,4 +113,76 @@ test('les courbes de la page Capteurs disent le plus bas, le plus haut et les tr
     await expect(humidite.nth(2)).toHaveText(/Sans mesure : 1 fois, 2\sh, de \d\d:\d\d à \d\d:\d\d/);
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('extremes.png'), fullPage: true });
+});
+
+// Dans la démo, la fenêtre du salon est restée ouverte trois quarts d'heure le dernier matin : la maison l'a retenue, de la chute à la remontée d'un degré.
+// Puis une seconde s'ouvre pendant l'essai : la chute se voit sur trente secondes, prévient dix secondes après.
+test('la courbe de température de la page Capteurs montre les moments où une fenêtre a semblé ouverte, de la chute à la remontée', async ({ page, maison }) => {
+    test.setTimeout(150_000);
+    await login(page, 'membre@exemple.test');
+    await open(page, 'Capteurs');
+    const fenetre = page.getByRole('list', { name: 'Seuils : Température' }).getByRole('listitem').filter({ hasText: 'Fenêtre peut-être ouverte' });
+    const band = page.locator('app-courbe .window');
+    await expect(fenetre).toHaveText(/Fenêtre peut-être ouverte \(chute de 3,0\s°C en 30 min\) : 1 fois, 5\d\smin, de \d\d:\d\d à \d\d:\d\d ; température tombée de 1\d,\d\s°C à 1\d,\d\s°C$/);
+    await expect(band).toHaveCount(1);
+    // Ce que l'API en dit : le moment retenu tombe sur le creux de la courbe.
+    const { drops, points } = await maison.read('capteurs/demo/salon/history');
+    expect(drops).toHaveLength(1);
+    const [{ from, to, high, low, isNow }] = drops;
+    const lowest = points.reduce((a, b) => (b.temperature < a.temperature ? b : a));
+    expect(lowest.at > from && lowest.at < to, `${lowest.at} entre ${from} et ${to}`).toBe(true);
+    expect(Math.abs(lowest.temperature - low)).toBeLessThanOrEqual(0.2);
+    expect(high - low).toBeGreaterThanOrEqual(3);
+    expect(isNow).toBe(false);
+
+    // Le doigt sur la bande : la température seule en parle.
+    await band.scrollIntoViewIfNeeded();
+    const box = await band.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('heading', { name: /^Température/ })).toContainText(/1\d,\d\s°C · \d\d:\d\d · fenêtre peut-être ouverte/);
+    await expect(page.getByRole('heading', { name: /^Humidité/ })).not.toContainText('fenêtre');
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('fenetre-courbe.png'), fullPage: true });
+
+    // La chambre : jamais, et rien sur sa courbe.
+    await page.getByRole('button', { name: /^Chambre/ }).click();
+    await expect(fenetre).toHaveText(/Fenêtre peut-être ouverte \(chute de 3,0\s°C en 30 min\) : jamais$/);
+    await expect(band).toHaveCount(0);
+
+    // La semaine : au même instant, avec le jour, et dans le tableau.
+    await page.getByRole('button', { name: /^Salon/ }).click();
+    await page.getByRole('button', { name: '7 jours' }).click();
+    await expect(fenetre).toHaveText(/: 1 fois, 5\d\smin, de \S+ \d\d:\d\d à \S+ \d\d:\d\d ; température tombée de 1\d,\d\s°C à 1\d,\d\s°C$/);
+    await expect(band).toHaveCount(1);
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('fenetre-semaine.png'), fullPage: true });
+    await page.getByText('Voir les chiffres').click();
+    await expect(page.getByRole('columnheader', { name: 'Fenêtre' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Peut-être ouverte' }).first()).toBeAttached();
+    await expectToFit(page);
+
+    // Une fenêtre s'ouvre maintenant : rien sur la courbe avant l'alerte, puis « en ce moment ». L'historique se relit chaque minute, ou en revenant sur la page.
+    const alertes = page.getByRole('list', { name: 'Alertes' });
+    const revenir = async () => {
+        await open(page, 'Lumos');
+        await open(page, 'Capteurs');
+    };
+    await maison.feels('salon', { temperature: 20.5 });
+    await page.waitForTimeout(4000);
+    await maison.feels('salon', { temperature: 16.8 });
+    await expect(alertes).toContainText(/Salon : fenêtre peut-être ouverte/, { timeout: 60_000 });
+    await revenir();
+    await expect(fenetre).toHaveText(/: 2 fois, .* en tout ; la dernière en ce moment, depuis \d\d:\d\d ; température tombée de 20,5\s°C à 16,8\s°C$/);
+    await expect(band).toHaveCount(2);
+    await expectToFit(page);
+
+    // Refermée : la température remonte, le moment est fini et reste sur la courbe.
+    await maison.feels('salon', { temperature: 18 });
+    await expect(alertes).toHaveCount(0, { timeout: 30_000 });
+    await revenir();
+    await expect(fenetre).toHaveText(/: 2 fois, .* en tout ; la dernière de \d\d:\d\d à \d\d:\d\d ; température tombée de 20,5\s°C à 16,8\s°C$/);
+    await expect(band).toHaveCount(2);
+    const apres = (await maison.read('capteurs/demo/salon/history?period=week')).drops;
+    expect(apres.map((drop) => [drop.high, drop.low, drop.isNow])).toEqual([[high, low, false], [20.5, 16.8, false]]);
+    expect(Date.parse(apres[1].to) - Date.parse(apres[1].from)).toBeGreaterThanOrEqual(10_000);
 });

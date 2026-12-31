@@ -220,7 +220,7 @@ describe('Page Capteurs', () => {
             [{ from: ago(720), to: ago(648), high: 21, low: 17, isNow: false }, { from: ago(26), to: ago(8), high: 20, low: 16, isNow: false }]));
         await wait(0);
         // Sur la température seulement : ni l'humidité ni la présence n'en disent rien.
-        const bands = [...page.querySelectorAll<HTMLElement>('.opened:not(li)')];
+        const bands = [...page.querySelectorAll<HTMLElement>('.window')];
         expect(bands.map(band => band.closest('app-courbe')!.querySelector('h3')!.textContent!.trim().startsWith('Température'))).toEqual([true, true]);
         expect(parseFloat(bands[0].style.left)).toBeCloseTo(50, 1);
         expect(parseFloat(bands[0].style.width)).toBeCloseTo(5, 1);
@@ -257,7 +257,7 @@ describe('Page Capteurs', () => {
         await answer(SALON);
         api.expectOne(historyUrl()).flush(history());
         await wait(0);
-        expect(page.querySelectorAll('.opened').length).toBe(0);
+        expect(page.querySelectorAll('.window, .opened').length).toBe(0);
         expect(text('ul[aria-label^=Seuils] li')).toEqual([]);
         const details = page.querySelector('details')!;
         details.open = true;

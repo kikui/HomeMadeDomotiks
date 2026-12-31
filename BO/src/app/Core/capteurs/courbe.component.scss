@@ -173,7 +173,7 @@ path {
 }
 
 // Une fenêtre peut-être ouverte, de la chute à la remontée : hachuré, pour ne pas se confondre avec un seuil dépassé, qui peut tomber au même moment.
-.opened {
+.window {
     position: absolute;
     top: 0;
     bottom: 0;

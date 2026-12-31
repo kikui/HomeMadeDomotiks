@@ -10,7 +10,7 @@
             }
         }
         @for (moment of opened()?.moments; track $index) {
-            <span class="opened" [style.left.%]="moment.start" [style.width.%]="moment.end - moment.start"></span>
+            <span class="window" [style.left.%]="moment.start" [style.width.%]="moment.end - moment.start"></span>
         }
         @for (tick of ticks(); track tick) {
             <span class="grid" [style.top.%]="y(tick)"></span>

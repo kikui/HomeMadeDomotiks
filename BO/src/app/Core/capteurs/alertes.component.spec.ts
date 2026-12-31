@@ -246,7 +246,7 @@ describe('Alertes', () => {
         await answer([], [{ ...SEUILS[0], maxHumidity: null, maxDrop: 3.5 }]);
         expect(text('app-courbe ul[aria-label^=Seuils] li')).toEqual(
             ['Trop froid (moins de 15,0 °C) : jamais', 'Trop chaud (plus de 28,0 °C) : jamais', 'Fenêtre peut-être ouverte (chute de 3,5 °C en 30 min) : jamais']);
-        expect(page.querySelectorAll('app-courbe .opened').length).toBe(0);
+        expect(page.querySelectorAll('app-courbe .window').length).toBe(0);
     });
 
     it('une fenêtre peut-être ouverte : se dit, se marque sur la pièce, et la chute se règle', async () => {

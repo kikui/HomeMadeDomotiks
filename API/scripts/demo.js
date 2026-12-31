@@ -25,8 +25,8 @@ const AMBIANCES = [
 const REGLE = { sensor: { card: 'demo', id: 'salon' }, lamp: { card: 'demo', id: 'plafond' }, offAfterMinutes: 5 };
 // Une douche : le déshumidificateur se lance, puis s'arrête une fois l'air redevenu sec.
 const AIR = { sensor: { card: 'demo', id: 'salle-de-bain' }, plug: { card: 'demo', id: 'deshumidificateur' }, measure: 'humidity', above: 65 };
-// Le dernier matin, la fenêtre du salon est restée ouverte trois quarts d'heure : la température y perd 3,5 °C en un quart d'heure, et remonte en une demi-heure une fois refermée.
-const FENETRE = { sensor: 'salon', hour: 9, fall: 15, open: 45, rise: 30, degrees: 3.5 };
+// Le dernier matin, la fenêtre du salon est restée ouverte trois quarts d'heure : la température y perd 3,2 °C en un quart d'heure, et remonte en une demi-heure une fois refermée.
+const FENETRE = { sensor: 'salon', hour: 9, fall: 15, open: 45, rise: 30, degrees: 3.2 };
 // Tous les soirs, « Bonne nuit » part seule.
 const HORAIRE = { ambiance: 'Bonne nuit', time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] };
 

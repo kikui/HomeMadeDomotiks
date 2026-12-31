@@ -27,7 +27,7 @@ test('un jour de vie en accéléré, quelqu’un passe pendant une absence, une 
     assert.deepEqual(contradictions.map(({ quand, promesse, detail }) => `${quand} ${promesse} : ${detail}`), []);
     // Sans quoi il ne prouverait rien.
     for (const quoi of ['passage pendant une absence', 'passage au journal', 'passage au journal malgré un redémarrage', 'passage vu', 'autre visite dans la même pièce', 'passage d’un animal, pas écouté', 'rentré, et rien au journal',
-        'fenêtre ouverte', 'alerte : fenêtre peut-être ouverte', 'alerte malgré un redémarrage : fenêtre peut-être ouverte', 'fin d’alerte : la température remonte']) {
+        'fenêtre ouverte', 'alerte : fenêtre peut-être ouverte', 'alerte malgré un redémarrage : fenêtre peut-être ouverte', 'fin d’alerte : la température remonte', 'fenêtre sur la courbe']) {
         assert.ok(vecu[quoi] > 0, `${quoi} : jamais arrivé`);
     }
 });

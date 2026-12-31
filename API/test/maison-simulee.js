@@ -12,7 +12,7 @@ const S = 1000;
 const MIN = 60 * S;
 const H = 60 * MIN;
 const SRC = path.join(__dirname, '..', 'src') + path.sep;
-const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'horaire', 'journal', 'lumos', 'marche', 'minuterie', 'oubli', 'passage', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
+const MODELES = ['absence', 'air', 'alerte', 'ambiance', 'appareil', 'capteur', 'carte', 'fenetre', 'horaire', 'journal', 'lumos', 'marche', 'minuterie', 'oubli', 'passage', 'pause', 'porte', 'prevu', 'prise', 'regle', 'reglages', 'reveil', 'robot'];
 // Le retard que rattrapent horaires, réveils et minuteries.
 const RETARD = 10 * MIN;
 // Un ordre donné est exécuté, ou oublié, dans ce délai.
@@ -474,6 +474,22 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
             if (temperature !== null) ecouterChute(chutes.find((c) => c.id === id), dixieme(temperature));
         }
     }
+    // Les alertes « fenêtre peut-être ouverte » finies par une remontée : la courbe de la pièce doit montrer chacune, de son début à cet instant.
+    const fenetresFinies = [];
+    async function verifierFenetres() {
+        for (const { id } of chutes) {
+            const [notees, finies] = [await api.Fenetre.findOf({ card: CARTE_DE[id], id }, 0), fenetresFinies.filter((une) => une.id === id)];
+            if (notees.length !== finies.length) contredit('la courbe montre chaque fenêtre restée ouverte, une seule fois', `${id} : ${notees.length} pour ${finies.length} alertes finies`);
+            notees.forEach(({ from, to, high, low }, i) => {
+                compter('fenêtre sur la courbe');
+                const finie = finies[i];
+                if (!(from < to && low < high) || (i > 0 && from < notees[i - 1].to)) contredit('les fenêtres d’une courbe se suivent', `${id}, ${new Date(from).toISOString()}`);
+                if (finie && !(Math.abs(to - finie.a) <= S && (Number.isNaN(finie.depuis) || from === finie.depuis))) {
+                    contredit('la courbe montre une fenêtre de la chute à la remontée', `${id}, ${new Date(from).toISOString()} → ${new Date(to).toISOString()}, alerte finie à ${new Date(finie.a).toISOString()}`);
+                }
+            });
+        }
+    }
     const oublierChute = (c) => Object.assign(c, { surs: [], possibles: [], tot: null, tard: null, bas: null, retour: null });
     const dixieme = (valeur) => Math.round(valeur * 10) / 10;
     // valeur : arrondie, comme l'API la garde.
@@ -519,11 +535,13 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
             annoncer(c, text, true);
             if (c.tot === null || t - c.tot < CHUTE.attente - S) contredit('une alerte ne prévient pas à tort', text);
             const depuis = Date.parse(alerteDe(c.id, 'drop')?.since);
+            c.depuis = depuis;
             if (c.tard !== null && c.tard - c.tot <= S && apiDepuis < c.chaud && !(Math.abs(depuis - c.chaud) <= MIN + MARGE)) contredit('une alerte dit depuis quand', text);
         } else if (dit === CHUTE.fin) {
             compter(`fin d’alerte : ${dit}`);
             annoncer(c, text, false);
             if (c.retour === null) contredit('une alerte ne finit qu’au retour', text);
+            fenetresFinies.push({ id: c.id, a: t, depuis: c.depuis ?? NaN });
             oublierChute(c);
         }
     }
@@ -1216,7 +1234,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
     }
     // Attend tout ce qui s'écrit.
     async function poser() {
-        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length + minuteriesPrises.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Passage.flush(), api.Marche.flush(), api.Absence.flush()]);
+        await Promise.all([api.Regle.flush(), api.Air.flush(), api.Reveil.flush(), minuteries.length + minuteriesPrises.length > 0 && api.Minuterie.flush(), api.Alerte.flush(), api.Carte.flush(), api.Appareil.flush(), api.Oubli.flush(), api.Passage.flush(), api.Marche.flush(), api.Fenetre.flush(), api.Absence.flush()]);
         await new Promise((resolve) => setImmediate(resolve));
     }
     async function arreter() {
@@ -1227,7 +1245,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
         for (const a of airs) a.silenceNote = t - Math.max(a.connu, a.reprise) > MIN + MARGE;
         await poser();
         await new Promise((resolve) => setTimeout(resolve, 10));
-        await Promise.all([api.Journal.flush(), api.Capteur.flush(), api.Marche.flush()]);
+        await Promise.all([api.Journal.flush(), api.Capteur.flush(), api.Marche.flush(), api.Fenetre.flush()]);
         api = null;
     }
 
@@ -1745,7 +1763,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
     const { SimulatedRobot } = require(`${SRC}robots/simule`);
     robot = new SimulatedRobot();
     api.Robot.use(robot);
-    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Horaire, api.Journal, api.Lumos, api.Marche, api.Minuterie, api.Oubli, api.Passage, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
+    await Promise.all([api.Absence, api.Air, api.Alerte, api.Appareil, api.Capteur, api.Carte, api.Fenetre, api.Horaire, api.Journal, api.Lumos, api.Marche, api.Minuterie, api.Oubli, api.Passage, api.Pause, api.Porte, api.Prise, api.Regle, api.Reveil, api.Ambiance].map((m) => m.clear()));
     api.Porte.use(serrure);
     await api.Oubli.replace({ hours: PRISE_OUBLIEE });
     // Un animal vit dans l'une des pièces.
@@ -2219,6 +2237,7 @@ exports.vivre = async function ({ graine, lundi, jours = 7, avecPassants = true,
         }
         if (api) {
             await verifierMarches();
+            await verifierFenetres();
             await arreter();
         }
     } finally {
