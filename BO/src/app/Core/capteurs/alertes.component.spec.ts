@@ -63,7 +63,7 @@ describe('Alertes', () => {
         for (const request of api.match('api/v1/capteurs').filter(({ cancelled }) => !cancelled)) request.flush({ capteurs });
         await wait(1);
         for (const request of api.match(({ url }) => url.endsWith('/history'))) {
-            request.flush({ from: '2030-01-01T00:00:00Z', to: '2030-01-02T00:00:00Z', stepMinutes: 5, points: [] });
+            request.flush({ from: '2030-01-01T00:00:00Z', to: '2030-01-02T00:00:00Z', stepMinutes: 5, plugs: [], points: [] });
         }
         await wait(1);
     }
@@ -210,7 +210,7 @@ describe('Alertes', () => {
         const history = (points: object[]) => {
             const to = Date.now();
             return {
-                from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5,
+                from: new Date(to - 86_400_000).toISOString(), to: new Date(to).toISOString(), stepMinutes: 5, plugs: [],
                 points: points.map((point, i) => ({ at: new Date(to - (points.length - i) * 300_000).toISOString(), temperature: 20, humidity: 60, ...point }))
             };
         };

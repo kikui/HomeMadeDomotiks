@@ -6,7 +6,7 @@ import { fakeToken } from '../../../testing/fake-token';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { authInterceptor } from '../../auth.interceptor';
-import { Capteur, History, HistoryPoint } from '../../Models/capteur.model';
+import { Capteur, HistoryPoint, PlugRuns, RoomHistory } from '../../Models/capteur.model';
 
 const URL = 'api/v1/capteurs';
 const SALON: Capteur = {
@@ -36,11 +36,11 @@ describe('Page Capteurs', () => {
         await wait(1);
     }
 
-    function history(points: Partial<HistoryPoint>[] = [{}, { temperature: 22, presence: true }], stepMinutes = 5): History {
+    function history(points: Partial<HistoryPoint>[] = [{}, { temperature: 22, presence: true }], stepMinutes = 5, plugs: PlugRuns[] = []): RoomHistory {
         const step = stepMinutes * 60_000;
         const to = Date.now();
         return {
-            from: new Date(to - 288 * step).toISOString(), to: new Date(to).toISOString(), stepMinutes,
+            from: new Date(to - 288 * step).toISOString(), to: new Date(to).toISOString(), stepMinutes, plugs,
             points: points.map((point, i) => ({
                 at: new Date(to - (points.length - i) * step).toISOString(), temperature: 20, humidity: 45, presence: false, ...point
             }))
@@ -149,6 +149,39 @@ describe('Page Capteurs', () => {
         await wait(0);
         expect(text('thead th')).toEqual(['Heure', 'Température', 'Humidité', 'Présence']);
         expect(text('tbody td')).toEqual(['22,0 °C', '45 %', "Quelqu'un", '20,0 °C', '45 %', 'Personne']);
+    });
+
+    it('montre sous les courbes quand les prises de la pièce ont tourné, et ce que la mesure est devenue', async () => {
+        const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+        await answer(SALON);
+        api.expectOne(historyUrl()).flush(history(
+            [{ humidity: 60 }, { humidity: 78 }, { humidity: 70 }, { humidity: 61 }, { humidity: 60 }], 5,
+            [{ card: 'demo', id: 'sec', name: 'Déshumidificateur', runs: [{ from: ago(20), to: ago(5), isNow: false }] },
+                { card: 'demo', id: 'vent', name: 'Ventilateur', runs: [] }]));
+        await wait(0);
+        // Une bande par courbe, pas sur la présence, et seulement pour la prise qui a tourné.
+        expect(text('.plug')).toEqual(['Déshumidificateur', 'Déshumidificateur']);
+        const run = page.querySelector<HTMLElement>('.run')!;
+        expect(parseFloat(run.style.left)).toBeCloseTo(100 - 20 / 14.4, 1);
+        expect(parseFloat(run.style.width)).toBeCloseTo(15 / 14.4, 1);
+        const lists = text('ul.limits li');
+        expect(lists.length).toBe(4);
+        expect(lists[0]).toMatch(/^Déshumidificateur en marche : 1 fois, 15 min, de .* ; température de 20,0 °C à 20,0 °C pendant ce temps$/);
+        expect(lists[1]).toBe('Ventilateur en marche : jamais');
+        expect(lists[2]).toMatch(/; humidité de 78 % à 61 % pendant ce temps$/);
+
+        const plot = page.querySelector('.plot')!;
+        vi.spyOn(plot, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 288 } as DOMRect);
+        plot.dispatchEvent(Object.assign(new MouseEvent('pointermove', { clientX: 285.5 }), { pointerType: 'mouse' }));
+        await wait(0);
+        expect(text('.readout').map(t => t.endsWith('Déshumidificateur en marche'))).toEqual([true, true, false]);
+
+        const details = page.querySelector('details')!;
+        details.open = true;
+        details.dispatchEvent(new Event('toggle'));
+        await wait(0);
+        expect(text('thead th')).toEqual(['Heure', 'Température', 'Humidité', 'Présence', 'Déshumidificateur']);
+        expect(text('tbody td:last-child').filter(Boolean).length).toBeGreaterThanOrEqual(3);
     });
 
     it('relit les mesures toutes les 5 s et l’historique chaque minute, sauf page cachée', async () => {

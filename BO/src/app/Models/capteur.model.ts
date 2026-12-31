@@ -28,6 +28,19 @@ export interface HistoryPoint extends Measures {
     at: string;
 }
 
+// Une prise de la pièce, et chaque fois qu'elle a tourné sur la période, quel que soit qui l'a allumée.
+export interface PlugRuns {
+    card: string;
+    id: string;
+    name: string;
+    // from peut être plus ancien que la période ; isNow : elle tourne encore.
+    runs: { from: string; to: string; isNow: boolean }[];
+}
+
+export interface RoomHistory extends History {
+    plugs: PlugRuns[];
+}
+
 export interface History {
     from: string;
     to: string;

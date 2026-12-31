@@ -90,15 +90,19 @@ export function runs(history: History, isIn: (index: number) => boolean): Place[
     return all;
 }
 
-// Un moment passé au-delà d'un seuil : son début et sa fin sur l'axe du temps (x en %), et la courbe entre les deux.
-export interface Overrun {
+// Un moment : son début et sa fin sur l'axe du temps (x en %).
+export interface Moment {
     start: number;
     end: number;
-    line: { x: number; value: number }[];
-    // Déjà dépassé au premier point : le vrai début est plus ancien.
+    // Commencé avant la période : le vrai début est plus ancien.
     isFromStart: boolean;
-    // Encore dépassé maintenant.
+    // Dure encore maintenant.
     isNow: boolean;
+}
+
+// Un moment passé au-delà d'un seuil, et la courbe entre son début et sa fin.
+export interface Overrun extends Moment {
+    line: { x: number; value: number }[];
 }
 
 // Les moments où une mesure a dépassé un seuil. Entre deux points, le seuil est franchi là où la courbe le coupe ; au bord d'un trou, au bout du point.
@@ -140,7 +144,7 @@ export function overruns(history: History, name: MeasureName, threshold: number,
 }
 
 // « 3 fois, 2 h 10 en tout ; la dernière de 07:10 à 07:55 »
-export function overrunsText(all: Overrun[], { from, to }: History, withDay: boolean): string {
+export function overrunsText(all: Moment[], { from, to }: History, withDay: boolean): string {
     const last = all.at(-1);
     if (!last) return 'jamais';
     const start = Date.parse(from);

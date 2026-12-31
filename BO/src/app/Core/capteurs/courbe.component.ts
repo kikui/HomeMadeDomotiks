@@ -1,7 +1,8 @@
 import { Component, computed, input, model } from '@angular/core';
-import { History, MeasureName } from '../../Models/capteur.model';
+import { History, MeasureName, PlugRuns } from '../../Models/capteur.model';
 import { Seuils } from '../../Models/alerte.model';
 import { boundText, isOver, LIMITS } from './limites';
+import { moments, momentsText, runningAt } from './marches';
 import { formatMeasure, formatTime, LABELS, overruns, overrunsText, places, runs, timeTicks, valueTicks } from './mesures';
 
 // L'historique d'une seule mesure : une courbe, ou une frise pour la présence.
@@ -16,6 +17,8 @@ export class CourbeComponent {
     readonly measure = input.required<MeasureName>();
     // Les seuils réglés pour la pièce ; null : pas encore lus.
     readonly seuils = input<Seuils | null>(null);
+    // Les prises de la pièce, pour voir si elles font baisser la mesure.
+    readonly prises = input<PlugRuns[]>([]);
     // Le point montré du doigt, partagé entre les courbes d'une même pièce.
     readonly cursor = model<number | null>(null);
 
@@ -49,6 +52,14 @@ export class CourbeComponent {
 
     readonly ticks = computed(() => this.isPresence() || this.values().length === 0
         ? [] : valueTicks([...this.values(), ...this.shownLimits().map(({ value }) => value)], this.measure() === 'temperature' ? 3 : 15));
+
+    // Chaque prise de la pièce et les moments où elle a tourné ; la présence n'en dépend pas.
+    readonly plugs = computed(() => this.isPresence() ? [] : this.prises().map(prise => {
+        const all = moments(prise, this.history());
+        return { key: `${prise.card}/${prise.id}`, name: prise.name, moments: all, text: momentsText(all, this.history(), this.measure(), this.isWeek()) };
+    }));
+    // Une bande sous la courbe pour celles qui ont tourné, sur le même axe du temps.
+    readonly lanes = computed(() => this.plugs().filter(plug => plug.moments.length > 0));
 
     // Hauteur d'une valeur, en % depuis le haut.
     y(value: number): number {
@@ -99,11 +110,12 @@ export class CourbeComponent {
         const point = this.history().points[place.index];
         const value = point[this.measure()];
         const over = typeof value === 'number' ? this.limits().find(one => isOver(one.limit, value, one.value)) : undefined;
+        const running = this.isPresence() ? [] : runningAt(this.prises(), point.at, this.history().stepMinutes);
         return {
             x: place.x,
             isOver: over !== undefined,
             y: typeof value === 'number' ? this.y(value) : null,
-            text: `${formatMeasure(this.measure(), point)} · ${formatTime(new Date(point.at), this.isWeek())}${over ? ` · ${over.label.toLowerCase()}` : ''}`
+            text: `${formatMeasure(this.measure(), point)} · ${formatTime(new Date(point.at), this.isWeek())}${over ? ` · ${over.label.toLowerCase()}` : ''}${running.map(({ name }) => ` · ${name} en marche`).join('')}`
         };
     });
 

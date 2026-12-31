@@ -1,6 +1,8 @@
 :host {
     display: block;
     --marge: 2rem;
+    // Le nom d'une prise, et dessous les moments où elle a tourné.
+    --bande: 28px;
 }
 
 h3 {
@@ -23,7 +25,7 @@ h3 {
 .chart {
     position: relative;
     height: 140px;
-    margin: 0 0 2.75rem var(--marge);
+    margin: 0 0 calc(2.75rem + var(--bandes, 0) * var(--bande)) var(--marge);
 
     &.strip {
         height: 28px;
@@ -46,7 +48,7 @@ h3 {
 
 .time {
     position: absolute;
-    inset: calc(100% + 8px) 0 auto;
+    inset: calc(100% + 8px + var(--bandes, 0) * var(--bande)) 0 auto;
 
     span {
         position: absolute;
@@ -104,10 +106,44 @@ path {
     }
 }
 
+.lanes {
+    position: absolute;
+    inset: 100% 0 auto;
+}
+
+.lane {
+    position: relative;
+    height: var(--bande);
+}
+
+.plug {
+    position: absolute;
+    top: 4px;
+    left: 0;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--doux);
+    font-size: 12px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.run {
+    position: absolute;
+    bottom: 0;
+    height: 8px;
+    min-width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+}
+
+// Le repère descend jusqu'aux bandes : la mesure et la prise se lisent à la même heure.
 .cursor {
     position: absolute;
     top: 0;
-    bottom: 0;
+    bottom: calc(var(--bandes, 0) * var(--bande) * -1);
+    z-index: 1;
     border-left: 1px solid var(--doux);
     pointer-events: none;
 }
@@ -175,5 +211,14 @@ path {
     .beyond {
         border-color: var(--orange);
         color: var(--texte);
+    }
+
+    .ran {
+        border-color: var(--accent);
+        color: var(--texte);
+    }
+
+    + .limits {
+        margin-top: -1.75rem;
     }
 }

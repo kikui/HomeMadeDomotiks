@@ -48,7 +48,7 @@
                 }
                 @if (history(); as history) {
                     @for (name of names(selected); track name) {
-                        <app-courbe [history]="history" [measure]="name" [seuils]="seuils()" [(cursor)]="cursor" />
+                        <app-courbe [history]="history" [measure]="name" [seuils]="seuils()" [prises]="history.plugs" [(cursor)]="cursor" />
                     }
                     <details [open]="tableOpen()" (toggle)="tableOpen.set(details.open)" #details>
                         <summary>Voir les chiffres</summary>
@@ -60,6 +60,9 @@
                                         @for (name of names(selected); track name) {
                                             <th scope="col">{{ labels[name] }}</th>
                                         }
+                                        @for (prise of ran(); track keyOf(prise)) {
+                                            <th scope="col">{{ prise.name }}</th>
+                                        }
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -68,6 +71,9 @@
                                             <th scope="row">{{ row.time }}</th>
                                             @for (name of names(selected); track name) {
                                                 <td>{{ formatMeasure(name, row.point) }}</td>
+                                            }
+                                            @for (prise of ran(); track keyOf(prise)) {
+                                                <td>{{ row.running.includes(prise) ? 'En marche' : '' }}</td>
                                             }
                                         </tr>
                                     }

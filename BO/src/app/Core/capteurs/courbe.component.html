@@ -1,5 +1,5 @@
 <h3>{{ label() }} <span class="readout">{{ mark()?.text ?? summary() }}</span></h3>
-<div class="chart" [class.strip]="isPresence()" role="img" [attr.aria-label]="label() + ' : ' + summary()">
+<div class="chart" [class.strip]="isPresence()" [style.--bandes]="lanes().length" role="img" [attr.aria-label]="label() + ' : ' + summary()">
     @for (tick of ticks(); track tick) {
         <span class="tick" [style.top.%]="y(tick)">{{ tick }}</span>
     }
@@ -28,6 +28,18 @@
             }
         }
     </div>
+    @if (lanes().length > 0) {
+        <div class="lanes">
+            @for (lane of lanes(); track lane.key) {
+                <div class="lane">
+                    <span class="plug">{{ lane.name }}</span>
+                    @for (moment of lane.moments; track $index) {
+                        <span class="run" [style.left.%]="moment.start" [style.width.%]="moment.end - moment.start"></span>
+                    }
+                </div>
+            }
+        </div>
+    }
     @for (time of times(); track time.x) {
         <span class="time"><span [style.left.%]="time.x">{{ time.label }}</span></span>
     }
@@ -38,6 +50,13 @@
             <li [class.beyond]="limit.over.length > 0">
                 <strong>{{ limit.label }}</strong> ({{ limit.bound }}{{ limit.isShown || !limit.text ? '' : ', hors de la courbe' }}){{ limit.text ? ' : ' + limit.text : '' }}
             </li>
+        }
+    </ul>
+}
+@if (plugs().length > 0) {
+    <ul class="limits" [attr.aria-label]="'Prises : ' + label()">
+        @for (plug of plugs(); track plug.key) {
+            <li [class.ran]="plug.moments.length > 0"><strong>{{ plug.name }} en marche</strong> : {{ plug.text }}</li>
         }
     </ul>
 }

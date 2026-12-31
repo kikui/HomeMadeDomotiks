@@ -2,11 +2,12 @@ import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, combineLatest, EMPTY, exhaustMap, fromEvent, map, Observable, startWith, switchMap, timeout, timer } from 'rxjs';
-import { Capteur, History, MeasureName, Period } from '../../Models/capteur.model';
+import { Capteur, MeasureName, Period, RoomHistory } from '../../Models/capteur.model';
 import { CapteurService } from '../../Services/capteur.service';
 import { AlerteService } from '../../Services/alerte.service';
 import { AlertesComponent } from './alertes.component';
 import { CourbeComponent } from './courbe.component';
+import { runningAt } from './marches';
 import { formatMeasure, formatSince, formatTime, LABELS } from './mesures';
 import { SeuilsComponent } from './seuils.component';
 
@@ -16,7 +17,7 @@ const HISTORY_REFRESH_MS = 60_000;
 const TIMEOUT_MS = 5000;
 const NAMES: MeasureName[] = ['temperature', 'humidity', 'presence'];
 
-const keyOf = ({ card, id }: Capteur) => `${card}/${id}`;
+const keyOf = ({ card, id }: { card: string; id: string }) => `${card}/${id}`;
 
 @Component({
     selector: 'app-capteurs',
@@ -54,7 +55,7 @@ export class CapteursComponent {
         const selected = this.selected();
         return selected ? `${keyOf(selected)}?${this.period()}` : '';
     });
-    private readonly loaded = signal<{ of: string; history: History } | null>(null);
+    private readonly loaded = signal<{ of: string; history: RoomHistory } | null>(null);
     readonly history = computed(() => {
         const loaded = this.loaded();
         return loaded?.of === this.wanted() ? loaded.history : null;
@@ -65,11 +66,16 @@ export class CapteursComponent {
         return selected && this.alerteService.seuilsOf(selected);
     });
 
+    // Les prises qui ont tourné, une colonne chacune.
+    readonly ran = computed(() => this.history()?.plugs.filter(({ runs }) => runs.length > 0) ?? []);
+
     readonly rows = computed(() => {
         const history = this.history();
         if (!history || !this.tableOpen()) return [];
         const withDay = this.period() === 'week';
-        return history.points.map(point => ({ time: formatTime(new Date(point.at), withDay), point })).reverse();
+        return history.points.map(point => ({
+            time: formatTime(new Date(point.at), withDay), point, running: runningAt(this.ran(), point.at, history.stepMinutes)
+        })).reverse();
     });
 
     constructor() {

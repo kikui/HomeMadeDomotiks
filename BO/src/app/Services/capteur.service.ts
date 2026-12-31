@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Capteur, History, Period } from '../Models/capteur.model';
+import { Capteur, Period, RoomHistory } from '../Models/capteur.model';
 
 @Injectable({
     providedIn: 'root'
@@ -16,7 +16,7 @@ export class CapteurService {
     }
 
     // sensor : « carte/capteur ».
-    getHistory(sensor: string, period: Period): Observable<History> {
-        return this.httpClient.get<History>(`${API_URL}/capteurs/${sensor}/history`, { params: { period } });
+    getHistory(sensor: string, period: Period): Observable<RoomHistory> {
+        return this.httpClient.get<RoomHistory>(`${API_URL}/capteurs/${sensor}/history`, { params: { period } });
     }
 }
