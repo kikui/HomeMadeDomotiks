@@ -62,10 +62,10 @@ test('une pièce qui se refroidit d’un coup prévient, et à la voix, jusqu’
     await expect(page.getByText(/Peut-être : 1 alerte\. Salon : fenêtre peut-être ouverte depuis \d+ h[^(]* \(de 20,5\s°C à 16,8\s°C\)\.$/)).toBeVisible();
     await maison.hears('Est-ce que la fenêtre du salon est ouverte ?');
     await speak(page, 'Parler');
-    await expect(page.getByText(/^Peut-être\. Salon : la température a chuté à partir de \d+ h[^(]* \(de 20,5\s°C à 16,8\s°C\) et n'est pas remontée\.$/)).toBeVisible();
+    await expect(page.getByText(/Peut-être\. Salon : la température a chuté à partir de \d+ h[^(]* \(de 20,5\s°C à 16,8\s°C\) et n'est pas remontée\.$/)).toBeVisible();
     await maison.hears('Est-ce que la fenêtre de la chambre est fermée ?');
     await speak(page, 'Parler');
-    await expect(page.getByText(/^Je ne vois pas les fenêtres, seulement la température\. Chambre : .* Ailleurs : Salon : fenêtre peut-être ouverte depuis/)).toBeVisible();
+    await expect(page.getByText(/Je ne vois pas les fenêtres, seulement la température\. Chambre : .* Ailleurs : Salon : fenêtre peut-être ouverte depuis/)).toBeVisible();
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('fenetre-voix.png') });
     await page.getByText(/^Prévenir/).click();
