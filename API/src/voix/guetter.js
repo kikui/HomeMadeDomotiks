@@ -20,11 +20,11 @@ const joinNames = (names) => names.join(', ').replace(/, ([^,]*)$/, ' et $1');
 const cut = (told) => joinNames(told.length > MAX_TIMES ? [...told.slice(0, MAX_TIMES), `${told.length - MAX_TIMES} autre${told.length > MAX_TIMES + 1 ? 's' : ''} fois`] : told);
 
 // Les capteurs de présence, même pas réentendus depuis le démarrage.
-async function findWatching() {
+const findWatching = exports.findWatching = async function () {
     const unheard = Alerte.findUnheard();
     const isAble = await Promise.all(unheard.map((sensor) => Capteur.hasPresence(sensor)));
     return [...Capteur.findAll().filter(({ measures }) => measures.presence !== undefined), ...unheard.filter((_, i) => isAble[i])];
-}
+};
 
 // Déjà quelqu'un à la première mesure : resté là au départ, ou entré capteur muet. passage.model.js ne le compte pas ; ici, il se dit. Rend l'instant où la pièce s'est vidée, ou null.
 function stayedUntil(points, visits, from, to) {

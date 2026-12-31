@@ -2751,11 +2751,42 @@ test('demander si quelqu’un est passé, et où : une question sur l’absence,
         'any Entrée Bureau': ['est-ce que quelqu’un est passé dans l’entrée et dans le bureau en mon absence'],
         // Un autre moment, une pièce sans capteur de présence, un constat : la seconde écoute ne peut donner qu'une réponse.
         'à redire': ['est-ce que quelqu’un est passé hier', 'est-ce que quelqu’un est passé cette nuit', 'est-ce que quelqu’un est passé dans le salon', 'est-ce que quelqu’un est passé au bureau de poste', 'quelqu’un est passé en mon absence', 'quelqu’un est passé',
-            'est-ce que quelqu’un est passé éteins tout', 'est-ce que le facteur est passé', 'y a-t-il quelqu’un', 'est-ce qu’il y a quelqu’un dans l’entrée', 'est-ce que quelqu’un va passer', 'est-ce que quelqu’un', 'qui est passé éteindre le salon', 'quelqu’un a éteint le salon'],
+            'est-ce que quelqu’un est passé éteins tout', 'est-ce que le facteur est passé', 'est-ce que quelqu’un va passer', 'est-ce que quelqu’un', 'qui est passé éteindre le salon', 'quelqu’un a éteint le salon'],
         refused: ['en mon absence, éteins le salon', 'le facteur est passé', 'personne n’est passé en mon absence', 'je suis passé au salon', 'passe en mon absence'],
     })) for (const phrase of phrases) assert.equal(lire(phrase), attendu, phrase);
     assert.match(understand('est-ce que quelqu’un est passé dans le salon', maison).reason, /^Pas de capteur de présence de ce nom\. Les pièces : .*Entrée/);
     assert.match(understand('est-ce que quelqu’un est passé hier', maison).reason, /que pendant une absence/);
+});
+
+test('demander s’il y a quelqu’un en ce moment : une question, jamais un ordre', () => {
+    const vu = (room) => capteur(room, undefined, { measures: { presence: false } });
+    const maison = { ...PIECES, sensors: [vu('Salon'), vu('Chambre'), vu('Salle de bain'), vu('Entrée'), capteur('Bureau', 20, { measures: {} }), capteur('Cave', 12, { measures: { temperature: 12 } })] };
+    const lire = (phrase) => {
+        const { type, about, asked, sensors, isAsked } = understand(phrase, maison);
+        return about === 'presence' ? [asked, ...(sensors ?? []).map(({ room }) => room)].join(' ') : about ?? (type === 'refused' && isAsked ? 'à redire' : type);
+    };
+    for (const [attendu, phrases] of Object.entries({
+        any: ['Y a-t-il quelqu’un ?', 'y a-t-il quelqu’un dans la maison', 'est-ce qu’il y a quelqu’un à la maison', 'est-ce qu’il y a quelqu’un chez moi en ce moment', 'est-ce que quelqu’un est là', 'est-ce qu’il y a encore quelqu’un ici', 'est-ce qu’il y a du monde à la maison',
+            'dis-moi s’il y a quelqu’un à la maison', 'est-ce que tu vois quelqu’un', 'à la maison, est-ce qu’il y a quelqu’un', 'est-ce que la maison est occupée', 'Et a-t-il quelqu’un à la maison', 'Est-il quelqu’un dans la maison', 'est-ce qu’il y a un intrus dans la maison'],
+        'any Salon': ['Y a-t-il quelqu’un dans le salon ?', 'est-ce qu’il y a quelqu’un dans le salon', 'est-ce qu’il y a quelqu’un dans le salon en ce moment', 'est-ce que quelqu’un est dans le salon', 'quelqu’un est-il dans le salon', 'est-ce que quelqu’un est encore au salon', 'dans le salon, y a-t-il quelqu’un',
+            'est-ce que le salon est occupé', 'le salon est-il occupé', 'vois-tu quelqu’un dans le salon', 'peux-tu me dire s’il y a quelqu’un dans le salon, s’il te plaît'],
+        'any Salle de bain': ['est-ce qu’il y a quelqu’un dans la salle de bain', 'est-ce que la salle de bain est occupée'], 'any Entrée': ['y a-t-il quelqu’un dans l’entrée'], 'any Bureau': ['y a-t-il quelqu’un dans le bureau'],
+        'any Salon Chambre': ['y a-t-il quelqu’un dans le salon et dans la chambre'],
+        none: ['est-ce qu’il n’y a personne', 'est-ce que la maison est vide', 'la maison est-elle vide', 'n’y a-t-il personne à la maison', 'est-ce qu’il n’y a plus personne à la maison'],
+        'none Chambre': ['est-ce que la chambre est vide', 'est-ce qu’il n’y a personne dans la chambre', 'dis-moi si la chambre est vide'],
+        where: ['Où y a-t-il quelqu’un ?', 'où est-ce qu’il y a quelqu’un', 'dans quelle pièce y a-t-il quelqu’un', 'dans quelles pièces est-ce qu’il y a quelqu’un', 'quelles pièces sont occupées'],
+        who: ['Qui est là ?', 'qui est à la maison'], 'who Salon': ['qui est dans le salon', 'qui y a-t-il dans le salon'],
+        // Au passé, c'est l'absence.
+        visits: ['y a-t-il quelqu’un en mon absence', 'est-ce qu’il y a eu quelqu’un dans l’entrée en mon absence', 'est-ce que quelqu’un est passé'],
+        // Un lieu sans capteur de présence, un autre moment, un constat, un ordre au bout.
+        'à redire': ['y a-t-il quelqu’un dans la cave', 'y a-t-il quelqu’un dans la cuisine', 'y a-t-il quelqu’un à la porte', 'y a-t-il quelqu’un dans le ballon', 'y a-t-il quelqu’un dans le salon hier', 'il y a quelqu’un', 'il y a quelqu’un dans le salon', 'quelqu’un est dans le salon', 'il n’y a personne', 'il n’y a personne dans la chambre',
+            'y a-t-il quelqu’un dans le salon éteins tout', 'est-ce qu’il y a quelqu’un dans le salon et éteins la chambre', 'y a-t-il quelqu’un qui dort', 'est-ce que quelqu’un est malade', 'est-ce que la ligne est occupée', 'est-ce que le bac est vide', 'est-ce que quelqu’un', 'quelqu’un', 'dans quelle pièce est-ce que quelqu’un est', 'quand il y a quelqu’un dans le salon'],
+        refused: ['il y a quelqu’un à la porte', 'le salon est vide', 'personne', 's’il y a quelqu’un allume le salon', 'je suis dans le salon', 'vide le salon', 'il y a quelqu’un dans le salon éteins tout'],
+    })) for (const phrase of phrases) assert.equal(lire(phrase), attendu, phrase);
+    assert.match(understand('y a-t-il quelqu’un dans la cave', maison).reason, /^Pas de capteur de présence de ce nom\. Les pièces : Salon, .*Bureau\.$/);
+    assert.match(understand('y a-t-il quelqu’un dans le salon', { ...maison, sensors: [] }).reason, /^Aucun capteur de présence/);
+    assert.match(understand('il y a quelqu’un dans le salon', maison).reason, /est-ce qu’il y a quelqu’un dans le salon/);
+    assert.equal(comprendre('Y a-t-il quelqu’un', { ...maison, ambiances: [{ id: 'fete', name: 'Y a-t-il quelqu’un' }] }), 'fete', 'le nom d’une ambiance passe avant');
 });
 
 test('demander si la fenêtre d’une pièce est ouverte : une question, jamais un ordre', () => {

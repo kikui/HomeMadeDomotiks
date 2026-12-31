@@ -44,6 +44,8 @@ const HOUSE = whole('(?:(?:(?:a|dans|de) (?:toute )?(?:(?:la|ma|notre) maison|l 
 // Un autre moment : la maison ne guette personne quand on y vit.
 const OTHER_TIME = /(?:^| )(?:hier|avant hier|aujourd hui|cete nuit|la nuit|ce (?:matin|soir|midi)|cet apres midi|demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|semaine|tout a l heure|recement|journe)(?= |$)/;
 
+Object.assign(exports, { HOUSE, OTHER_TIME, THEY, WHERE, WHO });
+
 // isAsked : la seconde écoute ne peut alors donner qu'une réponse.
 const refuse = (reason) => ({ type: 'refused', reason, isAsked: true });
 

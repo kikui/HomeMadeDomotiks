@@ -575,6 +575,7 @@ Ce qui se dit :
 - la nuit dernière, aujourd'hui ou hier, dans une pièce : « est-ce qu'il a fait froid cette nuit dans la chambre ? », « est-ce que la salle de bain a été humide hier ? », « combien a-t-il fait cette nuit dans la chambre ? », « quelle a été l'humidité de la salle de bain aujourd'hui ? », « quelle a été la température la plus basse cette nuit dans la chambre ? » ;
 - ce que la maison a fait : « qu'est-ce qui s'est passé aujourd'hui ? », « que s'est-il passé hier ? », « qu'est-ce qui s'est passé en mon absence ? », « raconte-moi la journée » ;
 - qui est passé : « est-ce que quelqu'un est passé en mon absence ? », « où est-ce que quelqu'un est passé ? », « est-ce que quelqu'un est entré dans la chambre en mon absence ? » ;
+- s'il y a quelqu'un en ce moment : « y a-t-il quelqu'un dans le salon ? », « est-ce que la maison est vide ? », « dans quelle pièce y a-t-il quelqu'un ? », « est-ce que la salle de bain est occupée ? » ;
 - le réveil : « réveille-moi à 7 heures », « réveille-moi lundi à 6 heures 30 avec le chevet », « pas de réveil demain », « annule le réveil », à confirmer dans la page ; « arrête le réveil » éteint celui qui monte ;
 - les règles d'une pièce : « pas d'automatismes au salon pendant deux heures », « mets les règles du salon en pause pendant une heure », « coupe les règles de la chambre pendant 30 minutes » ; « reprends les règles du salon », « annule la pause », « reprends toutes les règles » ;
 - sauter un horaire une seule fois : « pas de Bonne nuit ce soir », « pas d'aspirateur demain », « ne lance pas Bonne nuit samedi », « saute le prochain horaire » ; le remettre : « rétablis Bonne nuit ce soir », à confirmer dans la page ;
@@ -677,6 +678,10 @@ Ce qui touche à l'ouverture de la porte n'est dit que si la voix **et** le comp
 Les règles sont celles de l'[alerte](#alertes) : ni les cinq premières minutes, ni celui qui rentre. Une pièce peut être dite ; la réponse cite alors aussi les autres. « Non » seulement si tous les capteurs ont écouté tout le temps ; sinon « Pas d'après les capteurs », puis ce qui manque :
 capteur sans réponse dix minutes ou plus, pièce retirée dans la page Règles, pièce déjà occupée à la première mesure (quelqu'un est peut-être resté là), journal de huit jours. « Qui est passé ? » : un capteur ne reconnaît personne, la réponse le dit. « Hier », ou une pièce sans capteur de présence, est refusé ; « quelqu'un est passé » ne demande rien.
 
+« Y a-t-il quelqu'un dans le salon ? » dit ce que les capteurs de présence voient à l'instant : « Oui. Quelqu'un en ce moment : Salon. » ou « Non. Je ne vois personne en ce moment : Salon. Quelqu'un vu la dernière fois : 12 h 11. » (« Oui » et « Non » s'échangent à « est-ce que la chambre est vide ? »). Vu il y a moins de cinq minutes, elle
+ajoute que quelqu'un d'immobile ne se voit pas toujours. « Non » seulement si tous les capteurs dont on parle répondent : un capteur muet ou illisible donne « Je ne sais pas », et il est nommé, même s'il voyait quelqu'un, ou personne, juste avant. Avec deux capteurs dans une pièce, un seul qui voit quelqu'un suffit, il les faut tous pour dire « personne ».
+Sans pièce, c'est toute la maison, et les pièces regardées sont nommées ; hors absence, une seule pièce occupée, c'est peut-être celui qui demande. Les pièces retirées des alertes d'absence comptent ici. « Qui est là ? » : un capteur ne reconnaît personne. Une pièce sans capteur de présence, ou un autre moment, est refusé ; « il y a quelqu'un » ne demande rien.
+
 ### Erreurs mesurées
 
 `npm run voix:mesurer` écoute de vraies personnes (Speech-MASSIVE) et des voix de synthèse (Piper). Tout, ou une partie :
@@ -711,6 +716,7 @@ Jamais deux mesures à la fois. Les chiffres :
 | voix de synthèse, 144 questions sur le trop froid, trop chaud ou trop humide d'un moment passé, et sur hier (« est-ce qu'il a fait froid cette nuit dans la chambre ? », « combien a-t-il fait hier dans le salon ? »), mesurées à part | 90 % (129) | 10 % (15) | 0 |
 | voix de synthèse, 144 questions sur ce qui s'est passé (« qu'est-ce qui s'est passé aujourd'hui ? », « que s'est-il passé pendant mon absence ? »), mesurées à part | 90 % (129) | 10 % (15) | 0 |
 | voix de synthèse, 144 questions sur quelqu'un passé pendant l'absence (« est-ce que quelqu'un est passé en mon absence ? », « dans quelle pièce est-ce que quelqu'un est passé ? »), mesurées à part | 94 % (135) | 6 % (9) | 0 |
+| voix de synthèse, 144 questions sur quelqu'un en ce moment (« y a-t-il quelqu'un dans le salon ? », « est-ce que la maison est vide ? »), mesurées à part | 97 % (140) | 3 % (4) | 0 |
 | voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
 | voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
 | voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
@@ -772,6 +778,9 @@ Pour la fenêtre d'une pièce, une première mesure donnait 136 bonnes réponses
 (« la fenêtre du salon est ouverte », « ferme la fenêtre de la chambre », « est-ce que la fenêtre de la voiture est ouverte ? »), 32 enregistrements, n'ont rien déclenché.
 Parmi 22 731 phrases écrites et bouts de phrase, 223 sont lus par ces nouvelles formes : la seule différence avec le code d'avant y est une réponse, ou un refus plus précis, là où il y avait un refus ; aucune différence sur 1 810 autres, une sur vingt-cinq. Les douze phrases de cette ligne ont servi à la mise au point ;
 les autres lignes n'ont pas été remesurées.
+
+Pour quelqu'un en ce moment, 140 bonnes réponses sur 144 à la première écoute, sans aucune mise au point : « est-ce qu'il n'y a personne » est la plus mal entendue (« Hertil n'y a personne »). Huit phrases proches (« il y a quelqu'un dans le salon », « vide le salon », « s'il y a quelqu'un, éteins le salon »), 32 enregistrements, n'ont rien
+déclenché. Parmi 23 483 phrases écrites et bouts de phrase, 176 sont lus par ces nouvelles formes : la seule différence avec le code d'avant y est une réponse, ou un autre refus, là où il y avait un refus ; aucune différence sur 2 914 autres, une sur huit. Les autres lignes n'ont pas été remesurées.
 
 Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
 sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.

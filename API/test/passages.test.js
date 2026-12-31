@@ -19,6 +19,7 @@ const Journal = require('../src/models/journal.model');
 const Lumos = require('../src/models/lumos.model');
 const Passage = require('../src/models/passage.model');
 const User = require('../src/models/user.model');
+const { tellPresence } = require('../src/voix/apercevoir');
 const { tellVisits } = require('../src/voix/guetter');
 const { tellJournal } = require('../src/voix/raconter');
 const { tellAlerts } = require('../src/voix/signaler');
@@ -395,4 +396,73 @@ test('refus : sans connexion, capteur inconnu, demande mal formée', async () =>
     assert.equal((await appeler('PUT', '/passages/demo/grenier', { isWatched: false })).status, 404);
     for (const corps of [{}, { isWatched: 'non' }, { isWatched: null }]) assert.equal((await appeler('PUT', '/passages/demo/salon', corps)).status, 400);
     assert.deepEqual(Passage.getSettings(), { ignored: [] });
+});
+
+// La réponse à « y a-t-il quelqu'un en ce moment ? ».
+const maintenant = (asked = 'any', ...ids) => tellPresence({ asked, sensors: ids.length === 0 ? null : ids.map((id) => ({ card: 'demo', id, room: { salon: 'Salon', chambre: 'Chambre', cave: 'Cave' }[id] })) });
+
+test('à la voix, quelqu’un en ce moment : où, et la dernière fois si personne', async () => {
+    assert.equal(await maintenant(), "Oui. Quelqu'un en ce moment : Salon. C'est peut-être vous.");
+    assert.equal(await maintenant('none'), "Non. Quelqu'un en ce moment : Salon. C'est peut-être vous.");
+    assert.equal(await maintenant('where'), "Quelqu'un en ce moment : Salon. C'est peut-être vous.");
+    assert.equal(await maintenant('who', 'salon'), "Je ne sais pas qui : un capteur ne reconnaît personne. Quelqu'un en ce moment : Salon.");
+    assert.equal(await maintenant('any', 'chambre'), "Non. Je ne vois personne en ce moment : Chambre. Ailleurs, quelqu'un en ce moment : Salon.");
+    assert.equal(await maintenant('any', 'salon', 'chambre'), "Oui. Quelqu'un en ce moment : Salon. Personne de vu : Chambre.");
+    assert.equal(await maintenant('any', 'cave'), "Je ne sais pas : aucun capteur de présence (Cave). Ailleurs, quelqu'un en ce moment : Salon.");
+    la = { salon: false, chambre: false };
+    await passer(2);
+    assert.equal(await maintenant(), "Non. Je ne vois personne en ce moment : Salon et Chambre. Quelqu'un vu la dernière fois : 12 h (Salon). C'est récent : quelqu'un d'immobile ne se voit pas toujours.");
+    await passer(10);
+    assert.equal(await maintenant('any', 'salon'), "Non. Je ne vois personne en ce moment : Salon. Quelqu'un vu la dernière fois : 12 h.");
+    assert.equal(await maintenant('none', 'chambre'), 'Oui. Je ne vois personne en ce moment : Chambre.');
+    la = { salon: true, chambre: true };
+    await partir();
+    await passer(1);
+    assert.equal(await maintenant(), "Oui. Quelqu'un en ce moment : Salon et Chambre.");
+    la.chambre = false;
+    await passer(1);
+    assert.equal(await maintenant(), "Oui. Quelqu'un en ce moment : Salon.", 'pendant une absence, ce n’est pas vous');
+});
+
+test('à la voix, quelqu’un en ce moment : un capteur muet n’est jamais « personne »', async () => {
+    la = { salon: false, chambre: false };
+    await passer(20);
+    la.chambre = null;
+    await passer(1);
+    assert.equal(await maintenant(), "Je ne sais pas. Je ne vois personne en ce moment : Salon. Chambre : le capteur n'arrive pas à voir s'il y a quelqu'un. Quelqu'un vu la dernière fois : 12 h (Salon).");
+    la.salon = true;
+    await passer(1);
+    assert.equal(await maintenant(), "Oui. Quelqu'un en ce moment : Salon. C'est peut-être vous. Chambre : le capteur n'arrive pas à voir s'il y a quelqu'un.");
+    la.chambre = false;
+    await passer(1);
+    // Toute la carte se tait, alors qu'elle voyait quelqu'un au salon.
+    await passer(2, { echange: false });
+    for (const asked of ['any', 'none', 'where', 'who']) {
+        assert.equal(await maintenant(asked), "Je ne sais pas. Salon et Chambre : le capteur ne répond pas en ce moment. Quelqu'un vu la dernière fois : 12 h 23 (Salon).", asked);
+    }
+    assert.equal(await maintenant('none', 'chambre'), 'Je ne sais pas. Chambre : le capteur ne répond pas en ce moment.');
+    await passer(10, { echange: false });
+    await Alerte.run();
+    await passer(10, { echange: false });
+    await Alerte.run();
+    assert.match(await maintenant('any', 'chambre'), /^Je ne sais pas\. Chambre : le capteur ne répond plus depuis 12 h\.$/);
+    // Un redémarrage : la carte n'est pas revenue, l'historique dit que ces capteurs voient les gens.
+    await Capteur.flush();
+    Lumos.clear();
+    Capteur.record('demo', []);
+    assert.match(await maintenant(), /^Je ne sais pas\. .*Salon.*Chambre.* : le capteur ne répond plus depuis /);
+});
+
+test('à la voix, quelqu’un en ce moment : deux capteurs dans une pièce', async () => {
+    let autre = false;
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', lamps: [], sensors: [{ id: 'salon', room: 'Salon', read: () => ({ presence: la.salon }) }, { id: 'canape', room: 'salon', read: () => ({ presence: autre }) }] });
+    la.salon = false;
+    await passer(1);
+    assert.match(await maintenant('any', 'salon'), /^Non\. Je ne vois personne en ce moment : Salon\./);
+    autre = null;
+    await passer(1);
+    assert.match(await maintenant('any', 'salon'), /^Je ne sais pas\. Salon : le capteur n'arrive pas/);
+    la.salon = true;
+    await passer(1);
+    assert.equal(await maintenant('any', 'salon'), "Oui. Quelqu'un en ce moment : Salon.");
 });

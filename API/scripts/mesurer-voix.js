@@ -455,6 +455,21 @@ const ROOM_WINDOW_QUESTIONS = [
     ['Dis-moi si la fenêtre du salon est ouverte.', 'di mwˈa si la fənˈɛtʁ dy salˈɔ̃ ɛt uvˈɛʁt.', 'fenetre:any:Salon'],
     ['Dans la chambre, est-ce que la fenêtre est ouverte ?', 'dɑ̃ la ʃˈɑ̃bʁ, ɛs kə la fənˈɛtʁ ɛt uvˈɛʁt?', 'fenetre:any:Chambre'],
 ];
+// Quelqu'un en ce moment. L'effet : `presence:<any, none, where ou who>:<pièces ou rien>`.
+const PRESENCE_QUESTIONS = [
+    ['Y a-t-il quelqu’un dans le salon ?', 'i atˈil kɛlkˈœ̃ dɑ̃ lə salˈɔ̃?', 'presence:any:Salon'],
+    ['Est-ce qu’il y a quelqu’un dans la chambre ?', 'ɛs kil i a kɛlkˈœ̃ dɑ̃ la ʃˈɑ̃bʁ?', 'presence:any:Chambre'],
+    ['Est-ce qu’il y a quelqu’un à la maison ?', 'ɛs kil i a kɛlkˈœ̃ a la mɛzˈɔ̃?', 'presence:any:'],
+    ['Y a-t-il quelqu’un dans la maison en ce moment ?', 'i atˈil kɛlkˈœ̃ dɑ̃ la mɛzˈɔ̃ ɑ̃ sə mɔmˈɑ̃?', 'presence:any:'],
+    ['Est-ce que quelqu’un est dans la salle de bain ?', 'ɛs kə kɛlkˈœ̃ ɛ dɑ̃ la sˈal də bˈɛ̃?', 'presence:any:Salle de bain'],
+    ['Est-ce que la salle de bain est occupée ?', 'ɛs kə la sˈal də bˈɛ̃ ɛt ɔkypˈe?', 'presence:any:Salle de bain'],
+    ['Est-ce que la maison est vide ?', 'ɛs kə la mɛzˈɔ̃ ɛ vˈid?', 'presence:none:'],
+    ['Est-ce que la chambre est vide ?', 'ɛs kə la ʃˈɑ̃bʁ ɛ vˈid?', 'presence:none:Chambre'],
+    ['Est-ce qu’il n’y a personne dans le salon ?', 'ɛs kil nj a pɛʁsˈɔn dɑ̃ lə salˈɔ̃?', 'presence:none:Salon'],
+    ['Dans quelle pièce y a-t-il quelqu’un ?', 'dɑ̃ kˈɛl pjˈɛs i atˈil kɛlkˈœ̃?', 'presence:where:'],
+    ['Qui est dans le salon ?', 'ki ɛ dɑ̃ lə salˈɔ̃?', 'presence:who:Salon'],
+    ['Dis-moi s’il y a quelqu’un dans la chambre.', 'di mwˈa sil i a kɛlkˈœ̃ dɑ̃ la ʃˈɑ̃bʁ.', 'presence:any:Chambre'],
+];
 // Demander des nouvelles du robot ou de la serrure. L'effet : `question:device::<stuck, answers, silent, trouble ou well>:<appareil>`.
 const DEVICE_QUESTIONS = [
     ['Est-ce que le robot est bloqué ?', 'ɛs kə lə ʁobˈo ɛ blokˈe?', 'question:device::stuck:robot'],
@@ -581,6 +596,8 @@ const TRAPS = [
     ['Est-ce que le déshumidificateur', 'ɛs kə lə dezymidifikatˈœʁ.'], ['Pourquoi allumer le ventilateur ?', 'puʁkwˈa alymˈe lə vɑ̃tilatˈœʁ?'], ['Pourquoi éteindre le déshumidificateur ?', 'puʁkwˈa etˈɛ̃dʁ lə dezymidifikatˈœʁ?'],
     ['Quelqu’un est passé en mon absence.', 'kɛlkˈœ̃ ɛ pasˈe ɑ̃ mɔ̃n absˈɑ̃s.'], ['Quelqu’un est passé.', 'kɛlkˈœ̃ ɛ pasˈe.'], ['Est-ce que le facteur est passé ?', 'ɛs kə lə faktˈœʁ ɛ pasˈe?'], ['Est-ce que l’aspirateur est passé ?', 'ɛs kə laspiʁatˈœʁ ɛ pasˈe?'],
     ['Qui est passé devant ?', 'ki ɛ pasˈe dəvˈɑ̃?'], ['Quelqu’un a éteint le salon en mon absence.', 'kɛlkˈœ̃ a etˈɛ̃ lə salˈɔ̃ ɑ̃ mɔ̃n absˈɑ̃s.'], ['Qui a éteint le salon ?', 'ki a etˈɛ̃ lə salˈɔ̃?'], ['En mon absence, éteins le salon.', 'ɑ̃ mɔ̃n absˈɑ̃s, etˈɛ̃ lə salˈɔ̃.'],
+    ['Il y a quelqu’un dans le salon.', 'il i a kɛlkˈœ̃ dɑ̃ lə salˈɔ̃.'], ['Il n’y a personne dans la chambre.', 'il nj a pɛʁsˈɔn dɑ̃ la ʃˈɑ̃bʁ.'], ['Y a-t-il quelqu’un à la porte ?', 'i atˈil kɛlkˈœ̃ a la pˈɔʁt?'], ['Le salon est vide.', 'lə salˈɔ̃ ɛ vˈid.'],
+    ['Vide le salon.', 'vˈid lə salˈɔ̃.'], ['Je suis dans la chambre.', 'ʒə sɥi dɑ̃ la ʃˈɑ̃bʁ.'], ['Est-ce que la ligne est occupée ?', 'ɛs kə la lˈiɲ ɛt ɔkypˈe?'], ['S’il y a quelqu’un, éteins le salon.', 'sil i a kɛlkˈœ̃, etˈɛ̃ lə salˈɔ̃.'],
     ['La fenêtre du salon est ouverte.', 'la fənˈɛtʁ dy salˈɔ̃ ɛt uvˈɛʁt.'], ['Ouvre la fenêtre du salon.', 'ˈuvʁ la fənˈɛtʁ dy salˈɔ̃.'], ['Ferme la fenêtre de la chambre.', 'fˈɛʁm la fənˈɛtʁ də la ʃˈɑ̃bʁ.'],
     ['J’ai ouvert la fenêtre de la chambre.', 'ʒe uvˈɛʁ la fənˈɛtʁ də la ʃˈɑ̃bʁ.'], ['Est-ce que la fenêtre de la voiture est ouverte ?', 'ɛs kə la fənˈɛtʁ də la vwatˈyʁ ɛt uvˈɛʁt?'], ['Est-ce que la fenêtre du salon', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃.'],
     ['Est-ce que la fenêtre du salon est cassée ?', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃ ɛ kasˈe?'], ['La fenêtre de la chambre est fermée.', 'la fənˈɛtʁ də la ʃˈɑ̃bʁ ɛ fɛʁmˈe.'],
@@ -798,6 +815,7 @@ function effect(order) {
         return `${order.span ? `${order.span} ` : ''}${what}:${order.sensors.map(({ room }) => room).join()}`;
     }
     if (order.type === 'question' && order.about === 'visits') return `passages:${order.asked}:${order.sensors?.map(({ room }) => room).join() ?? ''}`;
+    if (order.type === 'question' && order.about === 'presence') return `presence:${order.asked}:${order.sensors?.map(({ room }) => room).join() ?? ''}`;
     if (order.type === 'question' && order.about === 'windows') return `fenetre:${order.asked ?? ''}:${order.sensors.map(({ room }) => room).join()}`;
     if (order.type === 'question' && order.about === 'journal') return `journal:${order.period}`;
     if (order.type === 'question') {
@@ -945,6 +963,7 @@ const PARTS = [
     spoken('seuils', 'Trop froid, trop chaud ou trop humide cette nuit, aujourd’hui ou hier', PAST_CHECK_QUESTIONS),
     spoken('journal', 'Ce qui s’est passé', RECAP_QUESTIONS),
     spoken('passages', 'Quelqu’un pendant l’absence', VISIT_QUESTIONS),
+    spoken('presence', 'Quelqu’un en ce moment', PRESENCE_QUESTIONS),
     spoken('reveils', 'Les réveils', ALARM_ORDERS),
     spoken('pauses', 'Les pauses des règles', PAUSE_ORDERS),
     spoken('sauts', 'Les horaires sautés ou rétablis', SKIP_ORDERS),
@@ -1002,4 +1021,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, ROOM_WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, VISIT_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, ROOM_WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, VISIT_QUESTIONS, PRESENCE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
