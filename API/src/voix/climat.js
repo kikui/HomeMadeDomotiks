@@ -7,16 +7,18 @@ const { NOW, START, WHETHER } = require('./questions');
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const IS_IT = '(?:fait il|il fait|y a t il|il y a|est ce qu il fait|est ce qu il y a)';
-const HUMIDITY = '(?:(?:taux (?:d )?)?humidite|hygrometrie)';
-const NOUN = `(?:(?:la |l |le )?(?:temperature|${HUMIDITY}))`;
+// Admis ici seulement, car une question ne change rien : « humilité » (« humidité »), « faites-y froid » (« fait-il »), « était l'humide » (« est-elle humide »), « à température ».
+const DAMP = 'humi[dl]ite';
+const HUMIDITY = `(?:(?:taux (?:d )?)?${DAMP}|hygrometrie)`;
+const NOUN = `(?:(?:la |l |le |a )?(?:temperature|${HUMIDITY}))`;
 const NOUNS = `${NOUN}(?: et ${NOUN})?`;
 const PLACE = '(?: (?<place>.+?))?';
 // « Dans la chambre, il fait combien ? »
 const FIRST = '(?:(?<first>(?:dans|a|au) .+?) )?';
 // Une valeur. La plus longue façon de demander d'abord : le reste est la pièce.
 const VALUES = [
-    `quele?s? ${NOUNS} ${IS_IT}`, `combien (?:de degres |d humidite )?${IS_IT}`, `(?:il fait|il y a|y a t il) combien (?:de degres|d humidite)`,
-    'il fait (?:combien|quele? temperature)', `(?:il y a|y a t il) quel (?:taux d )?humidite`, 'combien (?:de degres|d humidite)',
+    `quele?s? ${NOUNS} ${IS_IT}`, `combien (?:de degres |d ${DAMP} )?${IS_IT}`, `(?:il fait|il y a|y a t il) combien (?:de degres|d ${DAMP})`,
+    'il fait (?:combien|quele? temperature)', `(?:il y a|y a t il) quel (?:taux d )?${DAMP}`, `combien (?:de degres|d ${DAMP})`,
     `(?:(?:quele?s? (?:est|et|sont)|c est quoi|done[rsz]?(?: moi)?) )?${NOUNS}`, `quele?s? ${NOUNS}`,
 ].map((words) => whole(START, FIRST, `(?<asked>${words})`, PLACE, NOW));
 
@@ -26,10 +28,10 @@ const STATE = `${HOW}(?:(?<humid>humides?)|(?<hot>chaude?s?)|(?<cold>froide?s?))
 const IS = '(?:est|et|sont|son|reste)';
 const CHECKS = [
     whole(WHETHER, FIRST, `(?:il fait|c est) ${STATE}`, PLACE, NOW),
-    whole(START, FIRST, `fait il ${STATE}`, PLACE, NOW),
-    whole(`(?:${WHETHER}il y a|${START}y a t il) (?:(?:trop|beaucoup|encore) )*(?:d |de l )(?<humid>humidite)`, PLACE, NOW),
+    whole(START, FIRST, `(?:fait il|faites (?:il|y)) ${STATE}`, PLACE, NOW),
+    whole(`(?:${WHETHER}il y a|${START}y a t il) (?:(?:trop|beaucoup|encore) )*(?:d |de l )(?<humid>${DAMP})`, PLACE, NOW),
     whole(WHETHER, `(?<place>.+?) ${IS} ${STATE}`, NOW),
-    whole(START, `(?<place>.+?) (?:est|sont) (?:t )?(?:il|ele)s? ${STATE}`, NOW),
+    whole(START, `(?<place>.+?) (?:(?:est|sont) (?:t )?(?:il|ele)s?|etait l) ${STATE}`, NOW),
 ];
 // « La salle de bain est humide » : un constat, ou une question dont le début s'est perdu.
 const SAID = [whole(BEFORE, `(?:il fait|c est) ${STATE}`, PLACE, AFTER), whole(BEFORE, `(?<place>.+?) ${IS} ${STATE}`, AFTER)];
@@ -60,7 +62,7 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
 function readAsked(sentence) {
     const value = matchOne(VALUES, sentence);
     if (value) {
-        const isHumidity = /humidite|hygrometrie/.test(value.asked);
+        const isHumidity = /humi[dl]ite|hygrometrie/.test(value.asked);
         const measures = [(!isHumidity || /temperature/.test(value.asked)) && 'temperature', isHumidity && 'humidity'].filter(Boolean);
         return { asked: null, measures, place: value.first && value.place ? `${value.first} ${value.place}` : value.first ?? value.place };
     }
