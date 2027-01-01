@@ -595,6 +595,8 @@ Ce qui se dit :
 Les lampes et les ambiances s'appellent comme dans l'application. Un mot inconnu, une condition ou deux ordres à la fois : rien n'est
 fait, et la réponse dit pourquoi. Refus : `400` enregistrement illisible, `403` voix non reconnue, `409` modèles absents, aucune voix
 apprise ou lampes injoignables, `413` trop long, `422` rien entendu ou pas compris. Une phrase pas comprise est réécoutée une fois, autrement, avant ce refus.
+Si elle ressemblait à un retour ou à une ambiance, `message` a une seconde ligne : la tournure qui s'entend mieux (« « La nuit » : Je ne connais pas « nuit ». », puis « Pour cette ambiance, « lance l'ambiance Bonne nuit » s'entend mieux. »).
+Ce n'est qu'un conseil : rien n'est fait ni proposé. Aucun après un « pas », une question, une heure ou une durée, ni si deux ambiances se ressemblent.
 
 Une pièce se dit comme la carte l'écrit, au pluriel près : « éteins le salon », « baisse la lumière du salon », « éteins le salon et la chambre »,
 « allume le plafonnier de la chambre ». Dès qu'une pièce est dite, la phrase doit avoir la forme d'un ordre : « il était dans le salon », « le salon est
@@ -770,11 +772,24 @@ Sur 24 800 phrases écrites, entendues ou coupées après chaque mot, 280 sont l
 devenue une vraie question (« combien a-t-il fait hier dans la chambre ? ») sort de cette liste : un essai vérifie que chacune est refusée telle qu'elle est écrite.
 
 **Ce qui passe mal, et quoi dire à la place** :
-- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; une fois, « mais bonne mute », à redire). « Bonne nuit » seul se perd (5) : « lance l'ambiance bonne nuit » passe mieux (1), et se lance sans confirmer ;
+- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; une fois, « mais bonne mute », à redire). « bonne nuit » seul s'entend « donne-lui », ou rien : voir les tournures ci-dessous ;
 - « huit heures » s'entend « six heures », « dix heures » ou « guitare », « lundi » « jeudi » : trois réveils sur 192 étaient faux. C'est pourquoi un réveil se confirme, comme une pause des règles ou un horaire sauté ;
 - « trente minutes » s'entend « huit cent trente minutes » : à redire, jamais un arrêt immédiat ;
-- « je suis rentré » s'entend « je s'y rentrais » (6 fois sur 12) : « je suis de retour » passe mieux (1). « Je pars » est refusé, car « je parle » s'entend pareil ;
+- « je suis rentré » s'entend « je s'y rentrais » : « je suis de retour » passe mieux. « Je pars » est refusé, car « je parle » s'entend pareil ;
 - « éteins » s'entend « il sent » ou « et ça » (« éteins le salon », 5 fois sur 12) : « peux-tu éteindre… » passe mieux (4 sur 48).
+
+**Quelle tournure passe le mieux.** Mesuré à part, 40 fois par phrase (`npm run voix:mesurer -- demo autrement ambiances maison --fois 10`, 12 minutes) ; c'est de là que viennent les conseils donnés après une phrase à redire (`src/voix/conseiller.js`) :
+
+| Dit | À redire sur 40 |
+|---|---|
+| « je suis rentré » ; « je suis de retour » | 12 ; 5 |
+| « bonne nuit » ; « lance l'ambiance bonne nuit » | 17 ; 2 |
+| « mets bonne nuit », « lance bonne nuit », « peux-tu lancer bonne nuit » | 6, 7, 10 |
+| « mode soirée film », « passe en mode soirée film » | 16, 15 |
+| « soirée film » ; « lance l'ambiance soirée film » | 4 ; 8 |
+
+« Lance l'ambiance… » est donc la plus sûre des tournures qui valent pour tout nom (10 sur 80, contre 21 pour le nom seul), mais pas pour chacun : « soirée film » passe aussi bien seul. Un conseil a suivi 15 des 17 « bonne nuit » perdus et 6 des 12 « je suis rentré ».
+Cette mesure a aussi donné un mauvais ordre sur 3 040 : « augmente le chevet », entendu « au blanc de chevet », l'a mis en blanc.
 
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 

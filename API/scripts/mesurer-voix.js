@@ -808,7 +808,7 @@ async function listenAll(phrases, progress = new Map(), ears = createEars()) {
                 const samples = readWav(fs.readFileSync(path.join(DATA, phrase.file)).subarray(0, 44 + 10 * 2 * SAMPLE_RATE));
                 const seconds = samples.length / SAMPLE_RATE;
                 const { text, print: voice, order } = phrase.house ? await hear(ear, samples, phrase.house) : await ear.listen(samples, { needsText: false });
-                progress.set(keyOf(phrase), order ? { seconds, heard: text, done: effect(order), isProposal: isProposal(order) } : { seconds, voice: Array.from(voice) });
+                progress.set(keyOf(phrase), order ? { seconds, heard: text, done: effect(order), isProposal: isProposal(order), advice: order.advice } : { seconds, voice: Array.from(voice) });
             }
         }));
     } finally {
@@ -892,7 +892,7 @@ function report(title, phrases) {
     print(`\n${title}\n  mots faux : ${wordErrors(phrases)}`);
     print(`  bon ordre : ${count('juste')} ; rien fait, à redire : ${count('rien')} ; mauvais ordre : ${count('faux')}`);
     if (phrases.some((phrase) => phrase.isProposal)) print(`  mal entendu, montré et à ne pas confirmer : ${count('proposé')}`);
-    for (const { text, heard, outcome, done } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »${done === null ? '' : ` → ${done}`}`);
+    for (const { text, heard, outcome, done, advice } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »${done === null ? '' : ` → ${done}`}${advice ? ` ; conseil : ${advice}` : ''}`);
 }
 
 function reportUnwanted(title, phrases) {
