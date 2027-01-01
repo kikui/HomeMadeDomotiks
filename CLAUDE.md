@@ -273,7 +273,7 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
     `reprise-mesure.js` : la mesure en cours, écrite phrase par phrase dans `modeles/mesure/en-cours-*.jsonl`. Elle vaut pour la même demande et le même code (`CODE`) : toucher à `src/voix` ou au script la fait
     recommencer, sons neufs compris (mais pas réécouter). Un résultat gardé est du JSON : y mettre ce que l'ordre fait (`done`), jamais l'ordre lui-même.
   - `mesurer-voix.js` : 1 Go de mémoire environ (`--expose-gc` et `freeMemory` : la synthèse aussi ne rend ses sons qu'au ramasse-miettes), jamais deux à la fois. Arrêté ou tué faute de mémoire : relancer la même commande, il reprend. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
-  - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
+  - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Le tableau vient d'une seule mesure, tout avec le même code : une ligne de plus se mesure avec les autres (`--neufs` sur sa partie, puis tout, sans réécouter). Changer de modèle
     d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
   - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
 - Porte : `src/models/porte.model.js` ; `src/serrures/simule.js` décrit et simule la serrure (`read`, `unlock`, `lock`). Ouvrir, dans l'ordre :

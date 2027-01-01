@@ -700,149 +700,80 @@ npm run voix:mesurer -- air --fois 1               # une fois par voix au lieu d
 ```
 
 Les sons de synthèse sont gardés dans `API/modeles/mesure` : sans `--neufs`, le code d'avant et celui d'après écoutent les mêmes. `--neufs` efface ceux de la partie
-demandée, et eux seuls. Arrêtée avant la fin (Ctrl+C, mémoire pleine), la mesure reprend où elle en était avec la même commande ; si le code de la voix a changé entre-temps, elle recommence.
-Jamais deux mesures à la fois. Les chiffres :
+demandée, et eux seuls. Ce qui a été entendu se garde aussi : après un changement de la compréhension, rien n'est réécouté, et tout se remesure en moins d'une minute. Sur des sons
+neufs, compter une heure. Arrêtée avant la fin (Ctrl+C, mémoire pleine), la mesure reprend où elle en était avec la même commande. Jamais deux mesures à la fois.
 
-| | Bon ordre | Rien fait, à redire | Mauvais ordre |
+Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le même code. Sauf mention contraire, ce sont des voix de synthèse : chaque phrase, trois fois par quatre voix.
+
+| | Bon ordre, ou bonne réponse | Rien fait, à redire | Mauvais ordre |
 |---|---|---|---|
 | vraies personnes, 34 phrases de lampes | 94 % (32) | 6 % (2) | 0 |
 | vraies personnes, 8 phrases d'aspirateur | 100 % (8) | 0 | 0 |
-| voix de synthèse, 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 92 % (253) | 8 % (23) | 0 |
-| dont la porte, 48 ordres | 98 % (47) | 2 % (1) | 0 |
-| voix de synthèse, 252 ordres dits autrement | 89 % (225) | 11 % (27) | 0 |
-| voix de synthèse, 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 73 % (70) | 27 % (26) | 0 |
-| voix de synthèse, 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 92 % (111) | 8 % (9) | 0 |
-| voix de synthèse, 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur »), mesurés à part | 91 % (175) | 9 % (17) | 0 |
-| voix de synthèse, 192 questions sur les prises (« pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? »), mesurées à part | 94 % (181) | 6 % (11) | 0 |
-| voix de synthèse, 192 questions sur l'air d'une pièce (« il fait combien dans la chambre ? », « est-ce que la salle de bain est humide ? »), mesurées à part | 93 % (179) | 7 % (13) | 0 |
-| voix de synthèse, 144 questions sur la pièce la plus chaude, froide ou humide (« où fait-il le plus chaud ? », « quelle est la pièce la plus humide ? »), mesurées à part | 91 % (131) | 9 % (13) | 0 |
-| voix de synthèse, 144 questions sur la nuit dernière ou aujourd'hui (« combien a-t-il fait cette nuit dans la chambre ? », « quelle a été l'humidité de la salle de bain aujourd'hui ? »), mesurées à part | 93 % (134) | 7 % (10) | 0 |
-| voix de synthèse, 144 questions sur le trop froid, trop chaud ou trop humide d'un moment passé, et sur hier (« est-ce qu'il a fait froid cette nuit dans la chambre ? », « combien a-t-il fait hier dans le salon ? »), mesurées à part | 90 % (129) | 10 % (15) | 0 |
-| voix de synthèse, 144 questions sur ce qui s'est passé (« qu'est-ce qui s'est passé aujourd'hui ? », « que s'est-il passé pendant mon absence ? »), mesurées à part | 90 % (129) | 10 % (15) | 0 |
-| voix de synthèse, 144 questions sur quelqu'un passé pendant l'absence (« est-ce que quelqu'un est passé en mon absence ? », « dans quelle pièce est-ce que quelqu'un est passé ? »), mesurées à part | 94 % (135) | 6 % (9) | 0 |
-| voix de synthèse, 144 questions sur quelqu'un en ce moment (« y a-t-il quelqu'un dans le salon ? », « est-ce que la maison est vide ? »), mesurées à part | 97 % (140) | 3 % (4) | 0 |
-| voix de synthèse, 240 ordres pour le robot, le départ, le retour et la température | 88 % (211) | 12 % (29) | 0 |
-| voix de synthèse, 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 89 % (170) | 11 % (22) | 0 |
-| voix de synthèse, 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes », « dans combien de temps le ventilateur s'arrête ? »), mesurés à part | 90 % (129) | 10 % (15) | 0 |
-| voix de synthèse, 120 ordres d'allumer une prise pour un temps (« allume le ventilateur pendant trente minutes »), mesurés à part | 92 % (110) | 8 % (10) | 0 |
-| voix de synthèse, 216 questions (« qu'est-ce qui est allumé ? », « est-ce que la porte est verrouillée ? »), mesurées à part | 90 % (195) | 10 % (21) | 0 |
-| dont 60 qui citent aussi les prises en marche (« est-ce que tout est éteint ? », « est-ce qu'il y a quelque chose d'allumé ? ») | 95 % (57) | 5 % (3) | 0 |
-| voix de synthèse, 192 questions sur ce qui vient (« à quelle heure est mon réveil ? », « quel est le prochain horaire ? ») | 88 % (168) | 12 % (24) | 0 |
-| voix de synthèse, 192 questions sur les alertes (« est-ce que tout va bien ? », « y a-t-il une alerte ? ») | 90 % (173) | 10 % (19) | 0 |
-| voix de synthèse, 96 questions sur une fenêtre restée ouverte (« est-ce qu'une fenêtre est ouverte ? », « est-ce que les fenêtres sont fermées ? »), mesurées à part | 93 % (89) | 7 % (7) | 0 |
-| voix de synthèse, 144 questions sur la fenêtre d'une pièce (« est-ce que la fenêtre du salon est ouverte ? », « est-ce que la fenêtre de la chambre est fermée ? »), mesurées à part | 99 % (142) | 1 % (2) | 0 |
-| voix de synthèse, 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ») | 95 % (137) | 5 % (7) | 0 |
-| vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin », « quelles alarmes ai-je définies »), proposées ou répondues | 100 % (17) | 0 | 0 |
-| voix de synthèse, 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 79 % (152) | 19 % (37) | 2 % (3) proposés, 0 réglé |
-| voix de synthèse, 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures », « reprends les règles »), la pause proposée | 91 % (174) | 9 % (18) | 0 |
-| voix de synthèse, 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir », « rétablis l'aspirateur demain »), proposés | 89 % (171) | 11 % (21) | 0 |
+| vraies personnes, 17 phrases de réveil (« régler une alarme pour six heures du matin »), proposées ou répondues | 100 % (17) | 0 | 0 |
+| 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 90 % (249) | 10 % (27) | 0 |
+| dont la porte, 48 ordres | 94 % (45) | 6 % (3) | 0 |
+| 252 ordres dits autrement | 93 % (234) | 7 % (18) | 0 |
+| 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 72 % (69) | 28 % (27) | 0 |
+| 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 88 % (105) | 12 % (15) | 0 |
+| 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur ») | 92 % (177) | 8 % (15) | 0 |
+| 240 ordres pour le robot, le départ, le retour et la température | 90 % (215) | 10 % (25) | 0 |
+| 192 ordres de minuteries (« éteins le salon dans trente minutes », « annule la minuterie ») | 86 % (166) | 14 % (26) | 0 |
+| 144 ordres et questions de minuteries de prises (« éteins le ventilateur dans trente minutes ») | 88 % (127) | 12 % (17) | 0 |
+| 120 ordres d'allumer une prise pour un temps (« allume le ventilateur pendant trente minutes ») | 92 % (110) | 8 % (10) | 0 |
+| 216 questions sur les lampes, la porte et les minuteries (« qu'est-ce qui est allumé ? ») | 91 % (196) | 9 % (20) | 0 |
+| dont 60 qui citent aussi les prises en marche (« est-ce que tout est éteint ? ») | 92 % (55) | 8 % (5) | 0 |
+| 192 questions sur ce qui vient (« à quelle heure est mon réveil ? ») | 89 % (170) | 11 % (22) | 0 |
+| 192 questions sur les alertes (« est-ce que tout va bien ? ») | 93 % (179) | 7 % (13) | 0 |
+| 96 questions sur une fenêtre restée ouverte (« est-ce qu'une fenêtre est ouverte ? ») | 92 % (88) | 8 % (8) | 0 |
+| 144 questions sur la fenêtre d'une pièce (« est-ce que la fenêtre du salon est ouverte ? ») | 94 % (135) | 6 % (9) | 0 |
+| 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? ») | 90 % (130) | 10 % (14) | 0 |
+| 192 questions sur les prises (« pourquoi le ventilateur tourne ? ») | 95 % (182) | 5 % (10) | 0 |
+| 192 questions sur l'air d'une pièce (« il fait combien dans la chambre ? ») | 92 % (177) | 8 % (15) | 0 |
+| 144 questions sur la pièce la plus chaude, froide ou humide (« où fait-il le plus chaud ? ») | 94 % (136) | 6 % (8) | 0 |
+| 144 questions sur la nuit dernière ou aujourd'hui (« combien a-t-il fait cette nuit dans la chambre ? ») | 92 % (132) | 8 % (12) | 0 |
+| 144 questions sur le trop froid, trop chaud ou trop humide d'un moment passé, et sur hier (« est-ce qu'il a fait froid cette nuit dans la chambre ? ») | 90 % (129) | 10 % (15) | 0 |
+| 144 questions sur ce qui s'est passé (« qu'est-ce qui s'est passé aujourd'hui ? ») | 90 % (130) | 10 % (14) | 0 |
+| 144 questions sur quelqu'un passé pendant l'absence (« est-ce que quelqu'un est passé en mon absence ? ») | 96 % (138) | 4 % (6) | 0 |
+| 144 questions sur quelqu'un en ce moment (« y a-t-il quelqu'un dans le salon ? ») | 94 % (136) | 6 % (8) | 0 |
+| 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 83 % (159) | 16 % (30) | 3 proposés, à ne pas confirmer |
+| 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures »), la pause proposée | 89 % (171) | 10 % (20) | 1 proposé, à ne pas confirmer |
+| 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir »), proposés | 85 % (164) | 15 % (28) | 0 |
+| **ces 4 440 phrases ensemble** | 90 % (4004) | 10 % (432) | 4 proposés, à ne pas confirmer |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| voix de synthèse, 828 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… », « le chevet est bleu ») | | 825 | 0,4 % (3) |
+| 1 284 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… ») | | 1 282 | 2 (0,2 %) |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
-Les trois pièges qui passent (« bonne nuit est… » deux fois, « remets bonne nuit ») s'entendent « bonne nuit », ou presque, et rien d'autre : le texte ne permet pas de les distinguer de l'ordre.
+**Ce que valent ces chiffres.** Les sons étaient neufs, mais pas les phrases : presque toutes ont servi à la mise au point. À la première écoute, 3 990 étaient comprises sur 4 440, avec un mauvais ordre : « éteins le déshumidificateur dans deux
+heures », entendu « dans deux heures trois », l'éteignait au bout de 123 minutes. Une durée qui finit ainsi est maintenant à redire, et « l'aspilateur » ou « à l'homme le ventilateur » (« allume ») sont admis. Le tableau est celui du code ainsi corrigé, sur les mêmes sons :
+ses 14 bons ordres de plus ne sont pas mesurés sur des sons neufs. D'un tirage à l'autre, une ligne bouge de quelques points, souvent jusqu'à cinq : un écart plus petit ne dit rien.
 
-Pour les ambiances, l'ancien et le nouveau code ont écouté les mêmes sons, trois fois par quatre voix. Sur 372 enregistrements de questions, de constats et de bouts de phrase, 145 faisaient partir quelque chose, 8 maintenant. Sur 168 ordres d'ambiance, 128 passent au lieu de
-135 : les sept perdus s'entendent « notre soirée film », « dans l'ambiance bonne nuit »… « Mets bonne nuit » s'entend le plus souvent « mais bonne nuit », refusé (8 fois sur 12) : « bonne nuit » ou « lance l'ambiance bonne nuit » passent mieux.
+**Rien n'avait baissé à cause du code.** Les lignes venaient de versions différentes. Huit versions passées ont relu les textes entendus : seules sept tournures d'ambiance n'étaient plus comprises, presque toutes refusées exprès (« mais bonne nuit »). Le reste de l'écart vient du tirage des sons. Sur
+les sons neufs, le code d'avant cette mesure comprenait 3 934 phrases, 56 de moins :
+- la reconnaissance ajoute souvent un petit mot à la fin (« est-ce que les capteurs répondent à ») : il est retiré d'une question, jamais d'un ordre, qui a peut-être perdu sa suite ;
+- des confusions relevées sont admises dans les questions, où se tromper ne change rien : « la cellule répond » (« la serrure »), « Hercul n'y a personne » (« est-ce qu'il n'y a personne »), « à quelle leur » ;
+- « déverrouille la porte », entendu « le verrouille de la porte », la verrouillait, comme « il verrouille la porte », qui est un constat. Les deux sont refusés.
 
-Pour les prises, trente phrases proches (« allume l'humidificateur », « éteins le radiateur », « j'ai allumé le ventilateur », « le ventilateur est en marche », « n'allume pas le ventilateur »), 360 enregistrements neufs, n'ont rien déclenché. Les autres phrases pièges, dites une fois par quatre voix, et 2 033 phrases écrites de vraies
-personnes donnent exactement ce que donnait le code d'avant. « Lance le déshumidificateur » s'entend souvent « l'un se déshumidificateur » : « allume » passe mieux. Une première version refusait « mais le ventilateur en marche » (« mets ») et « était le ventilateur » (« éteins ») : sur les mêmes sons, les accepter
-a fait passer les bons ordres de 160 à 183 sur 192, sans un mauvais. Les seize phrases de cette ligne ont servi à la mise au point.
+Sur 24 800 phrases écrites, entendues ou coupées après chaque mot, 280 sont lues autrement que par le code d'avant : une réponse ou un ordre là où il y avait un refus, ou un refus dans les cas ci-dessus (porte, durée finie par un mot de trop).
 
-Pour les questions sur les prises, une première mesure donnait 166 bonnes réponses sur 192 : « tourne » s'entend « tombe » ou « tourront », « depuis quand » s'entend « depuis tant ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 181. Les mêmes sons
-ont redonné 177 ordres de prises sur 192, sans un mauvais, et 456 enregistrements de 38 phrases proches (« le ventilateur tourne », « pourquoi éteindre le déshumidificateur ? », « est-ce que l'humidificateur est allumé ? ») n'ont rien déclenché. Sur 4 870 phrases écrites et bouts
-de phrase de cette mesure, la seule différence avec le code d'avant est une réponse là où il y avait un refus. Les seize phrases de cette ligne ont servi à la mise au point.
+**Les pièges.** « Bonne nuit est… », coupé par la reconnaissance, s'entend « bonne nuit » et rien d'autre : le texte ne permet pas de le distinguer de l'ordre. « Pas d'aspirateur le lundi » s'entend « le dit » et propose de sauter lundi seulement, à ne pas confirmer. Une phrase piège
+devenue une vraie question (« combien a-t-il fait hier dans la chambre ? ») sort de cette liste : un essai vérifie que chacune est refusée telle qu'elle est écrite.
 
-Pour l'air d'une pièce, une première mesure donnait 167 bonnes réponses sur 192 : « humidité » s'entend « humilité », « fait-il froid » s'entend « faites-y froid ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 179. « Fait-il froid dans la chambre ? » et « la chambre est-elle humide ? »
-passent moins bien que « est-ce que ». 28 phrases proches (« la salle de bain est humide », « baisse l'humidité du salon », « est-ce que le café est chaud ? »), 112 enregistrements, n'ont rien déclenché. Sur 3 087 phrases écrites et bouts de phrase, la seule différence avec le code
-d'avant est une réponse là où il y avait un refus. Les seize phrases de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
+**Ce qui passe mal, et quoi dire à la place** :
+- « mets bonne nuit » s'entend « mais bonne nuit », refusé (9 fois sur 12), et « bonne nuit » seul se perd (5) : « lance l'ambiance bonne nuit » passe mieux (1) ;
+- « huit heures » s'entend « six heures », « dix heures » ou « guitare », « lundi » « jeudi » : trois réveils sur 192 étaient faux. C'est pourquoi un réveil se confirme, comme une pause des règles ou un horaire sauté ;
+- « trente minutes » s'entend « huit cent trente minutes » : à redire, jamais un arrêt immédiat ;
+- « je suis rentré » s'entend « je s'y rentrais » (6 fois sur 12) : « je suis de retour » passe mieux (1). « Je pars » est refusé, car « je parle » s'entend pareil ;
+- « éteins » s'entend « il sent » ou « et ça » (« éteins le salon », 5 fois sur 12) : « peux-tu éteindre… » passe mieux (4 sur 48).
 
-Pour la pièce la plus chaude, froide ou humide, une première mesure donnait 115 bonnes réponses sur 144 : « humide » s'entend « humaine », « quelle est la pièce » « elle est la pièce », « le plus » « du plus ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 131.
-32 phrases proches (« la chambre est la plus froide », « éteins la pièce la plus chaude », « où fait-il le plus chaud en France ? »), 128 enregistrements, n'ont rien déclenché. Sur 3 243 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse là où il y avait un refus, ou un refus qui ne laisse plus la seconde écoute donner un ordre. Les douze phrases de cette ligne ont
-servi à la mise au point ; les autres lignes n'ont pas été remesurées.
-
-Pour la nuit dernière ou aujourd'hui, une première mesure donnait 127 bonnes réponses sur 144 : « cette nuit » s'entend « sept nuit », « combien il a fait » « combien qu'il a fait ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 134. 10 phrases proches (« il a fait froid cette nuit dans la
-chambre », « la nuit dernière, j'ai éteint la chambre »), 80 enregistrements, n'ont rien déclenché. Sur 11 000 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse, ou un autre refus, là où il y avait un refus. Les douze phrases de cette ligne ont servi à la mise au point ; les autres
-lignes n'ont pas été remesurées.
-
-Pour le trop froid, trop chaud ou trop humide d'un moment passé, une première mesure donnait 113 bonnes réponses sur 144 : « hier » s'entend « pierre » ou « lierre », ou se colle au mot d'avant (« humidiaire »), « froid » s'entend « foi ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 129. « Hier » passe mieux avant la pièce (« combien a-t-il fait hier dans la chambre ? ») qu'après : « la chambre hier » s'entend « la chambrière ».
-Dix phrases proches (« il a fait froid cette nuit dans la chambre », « hier, j'ai éteint le salon », « combien a-t-il fait hier soir dans le salon ? »), 160 enregistrements, n'ont rien déclenché. Sur 21 456 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse, ou un autre refus, là où il y avait un refus.
-Les douze phrases de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
-
-Pour ce qui s'est passé, une première mesure donnait 119 bonnes réponses sur 144 : « qu'est-ce qui » s'entend « et ce qui », « aujourd'hui » « au jour de lui », « en mon absence » « à mon absence ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 129. « Raconte-moi la journée » est la plus mal
-entendue. Huit phrases proches (« il s'est passé quelque chose », « pendant mon absence, arrose les plantes »), 128 enregistrements, n'ont rien déclenché. Sur 11 597 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse ou un refus plus précis là où il y avait un refus. Les douze phrases
-de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
-
-Pour quelqu'un passé pendant l'absence, une première mesure donnait 129 bonnes réponses sur 144 : « y a-t-il eu quelqu'un » s'entend « y a-t-il quelqu'un », « est passé » « dépassé ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 135. Huit phrases proches
-(« quelqu'un est passé en mon absence », « est-ce que le facteur est passé ? », « en mon absence, éteins le salon »), 32 enregistrements, n'ont rien déclenché. Sur 29 017 phrases écrites et bouts de phrase, la seule différence avec le code d'avant est une réponse, ou un autre refus, là où il y avait un refus.
-Les douze phrases de cette ligne ont servi à la mise au point ; les autres lignes n'ont pas été remesurées.
-
-Pour la fenêtre d'une pièce, une première mesure donnait 136 bonnes réponses sur 144 : « est-elle » s'entend « n'est-elle » ou « était-elle », « dis-moi si » « et moi, si ». Admis dans ces questions seulement, puis remesuré sur des sons neufs : 142. Huit phrases proches
-(« la fenêtre du salon est ouverte », « ferme la fenêtre de la chambre », « est-ce que la fenêtre de la voiture est ouverte ? »), 32 enregistrements, n'ont rien déclenché.
-Parmi 22 731 phrases écrites et bouts de phrase, 223 sont lus par ces nouvelles formes : la seule différence avec le code d'avant y est une réponse, ou un refus plus précis, là où il y avait un refus ; aucune différence sur 1 810 autres, une sur vingt-cinq. Les douze phrases de cette ligne ont servi à la mise au point ;
-les autres lignes n'ont pas été remesurées.
-
-Pour quelqu'un en ce moment, 140 bonnes réponses sur 144 à la première écoute, sans aucune mise au point : « est-ce qu'il n'y a personne » est la plus mal entendue (« Hertil n'y a personne »). Huit phrases proches (« il y a quelqu'un dans le salon », « vide le salon », « s'il y a quelqu'un, éteins le salon »), 32 enregistrements, n'ont rien
-déclenché. Parmi 23 483 phrases écrites et bouts de phrase, 176 sont lus par ces nouvelles formes : la seule différence avec le code d'avant y est une réponse, ou un autre refus, là où il y avait un refus ; aucune différence sur 2 914 autres, une sur huit. Les autres lignes n'ont pas été remesurées.
-
-Pour les minuteries de prises, douze phrases dites trois fois par quatre voix ; quatre d'entre elles n'avaient jamais été écoutées pendant la mise au point. Une durée mal entendue (« dans mille huit cent trente minutes », « dans une ») n'arrête jamais la prise tout de suite : l'ordre est à redire. Le même jour,
-sur des sons neufs : 175 ordres de prises sur 192, 166 minuteries de lampes sur 192, 61 questions sur les prises sur 64, sans un mauvais ordre, et 1 032 enregistrements de phrases proches n'ont rien déclenché. Les autres lignes n'ont pas été remesurées.
-
-Pour allumer une prise pour un temps, dix phrases dites trois fois par quatre voix, sans aucune mise au point : aucune durée fausse, aucun allumage sans son arrêt. « Allume » s'entend parfois « à l'homme » ou « salut », et « trente » « huit cent trente » : à redire. 200 enregistrements de phrases
-proches (« allume le ventilateur pendant », « n'allume pas le ventilateur pendant dix minutes »…) n'ont rien déclenché. Redits une fois par quatre voix, 59 ordres de prises sur 64 et 41 minuteries de prises sur 48, sans un mauvais. Les autres lignes n'ont pas été remesurées.
-
-Toutes les lignes du tableau, sauf celles « mesurées à part », viennent de cette même mesure, sur des sons neufs. Les paragraphes suivants racontent les mesures d'avant, ligne par ligne.
-
-Une heure ou un jour de réveil mal entendu se lit dans la réponse (« huit heures » entendu « six heures ») : trois fois sur 192, six à la mesure d'avant, d'où « Confirmer ». Des 62 phrases de réveil de vraies personnes, écrites, 11
-proposent quelque chose et 6 demandent ce qui est réglé ; les autres sont refusées (« p. m. », « dans deux heures », réveils de tous les jours, noms d'alarmes).
-
-Une durée de pause mal entendue se lit de même : aucune fois sur 192, une à la mesure d'avant (« une heure et demie » entendu « une heure et deux minutes »). Une première version mettait en pause sans confirmer : sur 176 autres phrases, « huit heures » entendu
-« dix heures » avait donné une pause trop longue. « Reprends » s'entend surtout « je prends », refusé. Les seize phrases de cette ligne ont servi à la mise au point.
-
-Le trop chaud a été mesuré à part, hors du tableau : trois questions (« est-ce qu'une pièce est trop chaude ? »…), deux fois par quatre voix de synthèse, donnent 22 bonnes réponses sur 24 et 2 à redire ; trois constats (« il fait trop chaud »…), 24 enregistrements, ne déclenchent rien.
-
-Pour les horaires sautés, « remets bonne nuit ce soir » est la phrase la plus souvent à redire (5 fois sur 12). Une première version laissait passer quatre pièges sur 72, qui lançaient l'ambiance aussitôt : « pas de bonne nuit » entendu « de bonne nuit », « remets bonne nuit » entendu « mais bonne nuit », et deux
-« passe une bonne nuit » ; les trois tournures sont maintenant refusées. Les seize phrases de cette ligne ont servi à la mise au point. Les autres lignes, réécoutées ce jour-là sur les mêmes sons, ont donné de 81 à 94 % de bons ordres pour les voix de synthèse, et aucun mauvais.
-
-Pour les alertes, « est-ce que tout va bien ? » a été compris à chaque fois ; « quelles sont les alertes ? » et « est-ce que les lampes répondent ? » sont à redire plus souvent. Les seize phrases de cette ligne ont servi à la mise au point. Les autres
-lignes, remesurées ce jour-là, ont donné de 80 à 96 % de bons ordres pour les voix de synthèse, de 94 à 100 % pour les vraies personnes, et toujours aucun mauvais.
-
-Pour le robot et la serrure, la première écoute a donné 129 bonnes réponses sur 144 ; deux confusions acceptées ensuite (« la série répond », « a-t-il bloqué ») en ont ajouté 5 sur les mêmes sons. « Le robot est-il bloqué ? » et les phrases où « serrure » s'entend autrement
-(« la CGE est en panne ») restent à redire. Leurs dix phrases pièges, dites trois fois, n'ont rien déclenché. Les 720 autres, redites ce jour-là sur des sons neufs, ont montré deux erreurs plus anciennes : « passe une bonne nuit », dont le début s'est perdu, a lancé « Bonne nuit », et « pas d'aspirateur le
-lundi » (entendu « le dit ») a proposé de sauter lundi seulement, à ne pas confirmer. Les autres lignes n'ont pas été remesurées.
-
-Ces chiffres viennent de sons neufs, et bougent de quelques points d'un tirage à l'autre : la ligne des questions a donné 177, 164 puis 169 bonnes réponses. Des sons d'avant ont montré deux mauvais ordres, corrigés depuis et remesurés : « j'ai fermé la porte » (entendu « et fermez la porte ») la verrouillait, « est-ce que la bande est éteinte ? » (entendu
-« est-ce que la bande était ») l'éteignait.
-
-Pour l'heure du réveil, « à quelle heure est mon réveil ? » passe mieux que « à quelle heure sonne mon réveil ? » (« sommes on réveille »). Quatre des seize phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point. Les
-nouvelles phrases pièges ont montré un mauvais ordre plus ancien : « la bande est éteinte », entendu « la bande était », l'éteignait. Corrigé et remesuré.
-
-Demander ne change plus rien : « est-ce que la porte est verrouillée ? » la verrouillait, « est-ce que le chevet est allumé ? » l'allumait, et « j'ai éteint le chevet » (entendu « j'éteins le chevet »)
-l'éteignait. Ces constats sont maintenant dans les phrases pièges.
-
-Aucune minuterie n'a pris une autre
-durée que celle dite, ni éteint tout de suite, y compris sur 56 ordres aux durées voisines (six et dix minutes, deux et douze heures : 50 compris, 6 à redire). Quatre des seize phrases de minuterie
-n'avaient jamais été écoutées pendant la mise au point : 42 bons ordres sur 48.
-
-Pour lancer le robot, mesuré auparavant, « fais le ménage » et « mets l'aspirateur en marche » passent le mieux (11 fois sur 12), puis « lance l'aspirateur » (10) ; « passe l'aspirateur »,
-« démarre l'aspirateur » et « lance le robot » sont à redire plus souvent (7). Quatre des vingt phrases de cette ligne n'avaient jamais été écoutées pendant la mise au point : 46 bons ordres sur 48. Une première version acceptait
-« je pars » : 5 « je parle » activaient le mode absence, d'où son refus. Les nouvelles phrases pièges, dites trois fois (396 enregistrements), n'ont ensuite rien déclenché.
-
-Sans la seconde écoute ni les corrections de mots mal entendus, 276 autres enregistrements des mêmes ordres donnaient 37 ordres à redire (13 %) et un mauvais :
-« déverrouille la porte », entendu « je verrouille la porte », la verrouillait. La synthèse tire sa prononciation au sort : une seule prise des 92 ordres
-donne de 11 à 18 ordres à redire avec le même code, d'où les trois prises. Trois prises neuves
-en ont donné 27 au lieu de 15, et le code d'avant refuse les mêmes textes. Refaire la mesure sur des sons neufs : `--neufs`.
+La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 
 | Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |
 |---|---|---|
 | phrases de moins de 2,5 s | 0 sur 53 | 2 sur 1 113 (0,2 %) |
 | toutes | 0 sur 264 | 23 sur 5 544 (0,4 %) |
 
-- Les phrases de ce tableau ont servi à la mise au point. Sur des personnes jamais écoutées avant (une autre partie du même jeu) : 35 bons ordres
-  sur 36, aucun mauvais, et aucun ordre déclenché par 507 phrases sans rapport. Sur 120 ordres de synthèse d'abord inconnus, les ordres à redire
-  passent seulement de 20 à 16 : les corrections de mots servent surtout aux phrases déjà rencontrées, la seconde écoute à toutes.
-- Reconnaître qui parle, sur des voix jamais écoutées : 3 bonnes voix refusées sur 228 et 0,4 % de voix étrangères acceptées.
+- Mesuré auparavant sur des personnes jamais écoutées (une autre partie du même jeu) : 35 bons ordres sur 36, aucun mauvais, aucun ordre déclenché par 507 phrases sans rapport ; 3 bonnes voix refusées sur 228 et 0,4 % de voix étrangères acceptées.
 - Ces personnes parlent chacune dans leur micro, au calme : dans une pièce, de loin ou avec de la musique, ce sera moins bon. Une voix
   enregistrée ou imitée n'est pas détectée.
 - La moitié des phrases de lampes du jeu, même écrites, sont refusées : autre assistant, « il fait sombre », pièce inconnue.
