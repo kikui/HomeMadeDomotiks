@@ -66,6 +66,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /regles/pause/confirm` | compte connecté | confirmer la pause proposée par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /reveils/confirm` | compte connecté | confirmer le réveil proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /horaires/confirm` | compte connecté | confirmer l'horaire à sauter ou à rétablir proposé par une phrase (`proposal` de `POST /voix/ordre`) |
+| `POST /ambiances/confirm` | compte connecté | lancer l'ambiance proposée par une phrase mal entendue (`proposal` de `POST /voix/ordre`) |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /prevu` | compte connecté | ce que la maison va faire seule d'ici demain soir, dans l'ordre |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir ; `backAt` : le dernier retour, pendant un jour |
@@ -625,8 +626,10 @@ réponse demande ce qui manque ; « jusqu'à 22 heures » n'est pas une durée. 
 
 Sauter un horaire demande ce qui se lance et le jour, et fait la même chose que `PUT /horaires/:id/skipped`. La phrase ne fait que proposer : la réponse dit chaque lancement, son jour et son heure (`proposal`), et « Confirmer » les saute ou les rétablit
 (`POST /horaires/confirm`), tous ou aucun. « Ce soir » va de 16 h à 4 h, « matin » de 4 h à midi, « après-midi » de midi à 18 h ; un jour entier, de 4 h à 4 h : « Bonne nuit » à 0 h 30 est encore ce soir. Sans jour, l'appli demande lequel, car « remets Bonne nuit »
-s'entend « mets Bonne nuit » ; seul « le prochain horaire » s'en passe. Dit deux fois, le suivant ne saute pas aussi. « Le lundi » ou « tous les soirs » renvoient à la page Règles. Mal entendue, une telle phrase ne lance jamais rien. Pour la même raison, « de bonne nuit », « mais bonne nuit » et « passe
-une bonne nuit » ne lancent plus l'ambiance ; « mets Bonne nuit » et « lance l'ambiance Bonne nuit », si.
+s'entend « mets Bonne nuit » ; seul « le prochain horaire » s'en passe. Dit deux fois, le suivant ne saute pas aussi. « Le lundi » ou « tous les soirs » renvoient à la page Règles. Mal entendue, une telle phrase ne lance jamais rien. Pour la même raison, « de bonne nuit » et « passe
+une bonne nuit » ne lancent pas l'ambiance ; « mets Bonne nuit » et « lance l'ambiance Bonne nuit », si.
+
+« Mais bonne nuit » est presque toujours « mets bonne nuit » mal entendu, mais peut être « remets bonne nuit » : la réponse demande « Lancer l'ambiance « Bonne nuit » ? » (`proposal`), et rien ne part avant « Confirmer » (`POST /ambiances/confirm`).
 
 Une ambiance ne se lance que si toute la phrase est un ordre : son nom seul, « mode… », « mets… », « passe en… », « est-ce que tu peux lancer… », avec ou sans politesse. Une question coupée (« est-ce que bonne nuit est… »), un constat (« j'ai lancé
 bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu sa fin (« lance bonne nuit dans… ») ne lancent rien. De même, « le chevet est bleu », « le chevet bleu » ou « la bande est à vingt pour cent » ne règlent aucune lampe ; « la bande en bleu », si.
@@ -719,7 +722,7 @@ Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le mêm
 | 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 90 % (249) | 10 % (27) | 0 |
 | dont la porte, 48 ordres | 94 % (45) | 6 % (3) | 0 |
 | 252 ordres dits autrement | 93 % (234) | 7 % (18) | 0 |
-| 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 74 % (71) | 26 % (25) | 0 |
+| 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film »), dont 8 proposées (« mais bonne nuit ») | 82 % (79) | 18 % (17) | 0 |
 | 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 88 % (105) | 12 % (15) | 0 |
 | 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur ») | 92 % (177) | 8 % (15) | 0 |
 | 240 ordres pour le robot, le départ, le retour et la température | 90 % (215) | 10 % (25) | 0 |
@@ -745,17 +748,17 @@ Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le mêm
 | 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 83 % (159) | 16 % (30) | 3 proposés, à ne pas confirmer |
 | 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures »), la pause proposée | 89 % (171) | 10 % (20) | 1 proposé, à ne pas confirmer |
 | 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir »), proposés | 85 % (164) | 15 % (28) | 0 |
-| **ces 4 584 phrases ensemble** | 90 % (4142) | 10 % (438) | 4 proposés, à ne pas confirmer |
+| **ces 4 584 phrases ensemble** | 91 % (4150) | 9 % (430) | 4 proposés, à ne pas confirmer |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| 1 300 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… ») | | 1 298 | 2 (0,2 %) |
+| 1 300 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… ») | | 1 296 | 4 (0,3 %), dont 3 proposés, à ne pas confirmer |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
 **Ce que valent ces chiffres.** Les sons étaient neufs, mais pas les phrases : presque toutes ont servi à la mise au point, sauf celles sur une fenêtre au passé, arrivées après et comprises ainsi dès la première écoute. Sans elles, à la première écoute, 3 990 étaient comprises sur 4 440, avec un mauvais ordre : « éteins le déshumidificateur dans deux
 heures », entendu « dans deux heures trois », l'éteignait au bout de 123 minutes. Une durée qui finit ainsi est maintenant à redire, et « l'aspilateur » ou « à l'homme le ventilateur » (« allume ») sont admis, comme de nouveau « mets l'ambiance en soirée film ». Le tableau est celui du code ainsi corrigé, sur les mêmes sons :
-ses 16 bons ordres de plus ne sont pas mesurés sur des sons neufs. D'un tirage à l'autre, une ligne bouge de quelques points, souvent jusqu'à cinq : un écart plus petit ne dit rien.
+ses 24 bons ordres de plus, dont 8 « mais bonne nuit » proposés, ne sont pas mesurés sur des sons neufs. D'un tirage à l'autre, une ligne bouge de quelques points, souvent jusqu'à cinq : un écart plus petit ne dit rien.
 
-**Presque rien n'avait baissé à cause du code.** Les lignes du tableau d'avant venaient de versions différentes. Huit versions passées ont relu tous les textes entendus : une dizaine seulement n'étaient plus compris, tous des lancements d'ambiance refusés exprès (« mais bonne nuit »), sauf « mets l'ambiance en soirée film », rendu depuis. Le reste de l'écart vient du tirage des sons. Sur
+**Presque rien n'avait baissé à cause du code.** Les lignes du tableau d'avant venaient de versions différentes. Huit versions passées ont relu tous les textes entendus : une dizaine seulement n'étaient plus compris, tous des lancements d'ambiance refusés exprès (« mais bonne nuit », proposé depuis), sauf « mets l'ambiance en soirée film », rendu depuis. Le reste de l'écart vient du tirage des sons. Sur
 les sons neufs, le code d'avant cette mesure comprenait 3 934 phrases, 56 de moins :
 - la reconnaissance ajoute souvent un petit mot à la fin (« est-ce que les capteurs répondent à ») : il est retiré d'une question, jamais d'un ordre, qui a peut-être perdu sa suite ;
 - des confusions relevées sont admises dans les questions, où se tromper ne change rien : « la cellule répond » (« la serrure »), « Hercul n'y a personne » (« est-ce qu'il n'y a personne »), « à quelle leur » ;
@@ -763,11 +766,11 @@ les sons neufs, le code d'avant cette mesure comprenait 3 934 phrases, 56 de moi
 
 Sur 24 800 phrases écrites, entendues ou coupées après chaque mot, 280 sont lues autrement que par le code d'avant : une réponse ou un ordre là où il y avait un refus, ou un refus dans les cas ci-dessus (porte, durée finie par un mot de trop).
 
-**Les pièges.** « Bonne nuit est… », coupé par la reconnaissance, s'entend « bonne nuit » et rien d'autre : le texte ne permet pas de le distinguer de l'ordre. « Pas d'aspirateur le lundi » s'entend « le dit » et propose de sauter lundi seulement, à ne pas confirmer. Une phrase piège
+**Les pièges.** « Bonne nuit est… », coupé par la reconnaissance, s'entend « bonne nuit » et rien d'autre : le texte ne permet pas de le distinguer de l'ordre. « Pas d'aspirateur le lundi » s'entend « le dit » et propose de sauter lundi seulement, à ne pas confirmer ; de même « remets bonne nuit », entendu « mais bonne nuit » (1 fois sur 4), et « mets soirée film à… », entendu « mais soirée fine ». Une phrase piège
 devenue une vraie question (« combien a-t-il fait hier dans la chambre ? ») sort de cette liste : un essai vérifie que chacune est refusée telle qu'elle est écrite.
 
 **Ce qui passe mal, et quoi dire à la place** :
-- « mets bonne nuit » s'entend « mais bonne nuit », refusé (9 fois sur 12), et « bonne nuit » seul se perd (5) : « lance l'ambiance bonne nuit » passe mieux (1) ;
+- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; une fois, « mais bonne mute », à redire). « Bonne nuit » seul se perd (5) : « lance l'ambiance bonne nuit » passe mieux (1), et se lance sans confirmer ;
 - « huit heures » s'entend « six heures », « dix heures » ou « guitare », « lundi » « jeudi » : trois réveils sur 192 étaient faux. C'est pourquoi un réveil se confirme, comme une pause des règles ou un horaire sauté ;
 - « trente minutes » s'entend « huit cent trente minutes » : à redire, jamais un arrêt immédiat ;
 - « je suis rentré » s'entend « je s'y rentrais » (6 fois sur 12) : « je suis de retour » passe mieux (1). « Je pars » est refusé, car « je parle » s'entend pareil ;
