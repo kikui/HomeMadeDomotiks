@@ -587,6 +587,7 @@ Ce qui se dit :
 - demander ce qui vient : « à quelle heure est mon réveil ? », « ai-je un réveil demain ? », « quel est le prochain horaire ? », « qu'est-ce qui est prévu ce soir ? », « à quelle heure est bonne nuit ? », « à quelle heure passe l'aspirateur ? » ;
 - demander si tout va bien : « est-ce que tout va bien ? », « y a-t-il une alerte ? », « est-ce que les lampes répondent ? », « y a-t-il un capteur muet ? », « est-ce qu'une pièce est trop froide ? » (ou « trop chaude », « trop humide »), « est-ce qu'une fenêtre est ouverte ? » ;
 - la fenêtre d'une pièce, d'après sa température : « est-ce que la fenêtre du salon est ouverte ? », « est-ce que la fenêtre de la chambre est fermée ? », « est-ce que j'ai oublié de fermer la fenêtre du salon ? » ;
+- si elle est restée ouverte cette nuit, aujourd'hui ou hier : « est-ce que la fenêtre du salon est restée ouverte cette nuit ? », « la fenêtre de la chambre était-elle ouverte hier ? », « est-ce qu'une fenêtre est restée ouverte toute la nuit ? » ;
 - demander des nouvelles d'un appareil : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? », « est-ce que l'aspirateur est en panne ? » ;
 - demander si une prise tourne, pourquoi et depuis quand : « pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? », « depuis quand le ventilateur tourne ? ».
 
@@ -652,6 +653,11 @@ pièce ne s'est refroidie d'un coup », jamais « elles sont fermées ». « La 
 « Est-ce que la fenêtre du salon est ouverte ? » répond pour cette pièce : « Peut-être. Salon : la température a chuté à partir de 12 h 12 (de 20 °C à 16 °C) et n'est pas remontée. » (« Peut-être pas. » à « … est fermée ? »), et cite les autres pièces en alerte. Elle n'attend pas les dix minutes de l'alerte (« C'est récent : peut-être juste pour aérer »)
 et répond aussi à 19 °C ou plus, ou seuil coupé (celui par défaut sert alors) : là, une chute n'est suivie que 30 minutes. Sans chute : « Je ne vois pas les fenêtres, seulement la température. Salon : 20 °C, pas de chute ces 30 dernières minutes. » ; la réponse dit depuis quand si la température vient de remonter ou si rien n'était mesuré
 avant. Capteur muet ou illisible : « Je ne sais pas », et la chute vue avant, s'il y en a une. Une pièce sans capteur de température est refusée.
+
+« Est-ce que la fenêtre du salon est restée ouverte cette nuit ? » répond d'après les moments gardés pour la courbe de la pièce (`drops`) : « Peut-être. Cette nuit, de 22 h à 8 h. Salon : la température a chuté de 2 h 03 à 3 h 02 (de 20 °C à 16 °C). », de la chute à la remontée.
+« Cette nuit », « toute la nuit », « aujourd'hui », « toute la journée » et « hier » seulement : « hier soir » ou « ce matin » sont refusés, en disant ce qui se demande. Sans pièce, toutes : « Cellier et Grenier : aucune chute durable de la température. » Jamais « elle était fermée », et ce que la maison n'a pas pu voir se dit :
+« Pas de mesure de 2 h 05 à 3 h », « À 19 °C ou plus, une chute n'est pas gardée » si la pièce a été assez chaude pour cela, « la surveillance des fenêtres y est coupée ». Aérer moins de dix minutes ne laisse rien, ni une alerte retirée par un changement de seuil. Une chute toujours en cours se dit aussi, même pas encore annoncée.
+« Est-ce qu'elle **est** ouverte cette nuit ? » est refusé : maintenant, ou la nuit passée ?
 
 « Est-ce que le robot est bloqué ? » et « est-ce que la serrure répond ? » interrogent l'appareil à l'instant, sans rien lui commander : « Oui, le robot aspirateur est bloqué depuis 12 h 01 (brosse coincée). Et 1 autre alerte : Serrure : ne répond plus depuis 12 h 01. » S'il ne
 répond pas, on ne sait pas s'il est bloqué, et la réponse le dit. « Le robot est bloqué », sans « est-ce que », ne demande rien. « Est-ce que la serrure est bloquée ? » (verrouillée ou coincée ?) et « est-ce que l'aspirateur marche ? » (répond-il, ou nettoie-t-il ?) sont refusés : la réponse tromperait une fois sur deux.
@@ -726,6 +732,7 @@ Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le mêm
 | 192 questions sur les alertes (« est-ce que tout va bien ? ») | 93 % (179) | 7 % (13) | 0 |
 | 96 questions sur une fenêtre restée ouverte (« est-ce qu'une fenêtre est ouverte ? ») | 92 % (88) | 8 % (8) | 0 |
 | 144 questions sur la fenêtre d'une pièce (« est-ce que la fenêtre du salon est ouverte ? ») | 94 % (135) | 6 % (9) | 0 |
+| 144 questions sur une fenêtre cette nuit, aujourd'hui ou hier (« est-ce que la fenêtre du salon est restée ouverte cette nuit ? ») | 94 % (136) | 6 % (8) | 0 |
 | 144 questions sur le robot et la serrure (« est-ce que le robot est bloqué ? ») | 90 % (130) | 10 % (14) | 0 |
 | 192 questions sur les prises (« pourquoi le ventilateur tourne ? ») | 95 % (182) | 5 % (10) | 0 |
 | 192 questions sur l'air d'une pièce (« il fait combien dans la chambre ? ») | 92 % (177) | 8 % (15) | 0 |
@@ -738,13 +745,13 @@ Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le mêm
 | 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 83 % (159) | 16 % (30) | 3 proposés, à ne pas confirmer |
 | 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures »), la pause proposée | 89 % (171) | 10 % (20) | 1 proposé, à ne pas confirmer |
 | 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir »), proposés | 85 % (164) | 15 % (28) | 0 |
-| **ces 4 440 phrases ensemble** | 90 % (4006) | 10 % (430) | 4 proposés, à ne pas confirmer |
+| **ces 4 584 phrases ensemble** | 90 % (4142) | 10 % (438) | 4 proposés, à ne pas confirmer |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
-| 1 284 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… ») | | 1 282 | 2 (0,2 %) |
+| 1 300 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… ») | | 1 298 | 2 (0,2 %) |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
-**Ce que valent ces chiffres.** Les sons étaient neufs, mais pas les phrases : presque toutes ont servi à la mise au point. À la première écoute, 3 990 étaient comprises sur 4 440, avec un mauvais ordre : « éteins le déshumidificateur dans deux
+**Ce que valent ces chiffres.** Les sons étaient neufs, mais pas les phrases : presque toutes ont servi à la mise au point, sauf celles sur une fenêtre au passé, arrivées après et comprises ainsi dès la première écoute. Sans elles, à la première écoute, 3 990 étaient comprises sur 4 440, avec un mauvais ordre : « éteins le déshumidificateur dans deux
 heures », entendu « dans deux heures trois », l'éteignait au bout de 123 minutes. Une durée qui finit ainsi est maintenant à redire, et « l'aspilateur » ou « à l'homme le ventilateur » (« allume ») sont admis, comme de nouveau « mets l'ambiance en soirée film ». Le tableau est celui du code ainsi corrigé, sur les mêmes sons :
 ses 16 bons ordres de plus ne sont pas mesurés sur des sons neufs. D'un tirage à l'autre, une ligne bouge de quelques points, souvent jusqu'à cinq : un écart plus petit ne dit rien.
 

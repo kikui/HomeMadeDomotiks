@@ -456,6 +456,21 @@ const ROOM_WINDOW_QUESTIONS = [
     ['Dis-moi si la fenêtre du salon est ouverte.', 'di mwˈa si la fənˈɛtʁ dy salˈɔ̃ ɛt uvˈɛʁt.', 'fenetre:any:Salon'],
     ['Dans la chambre, est-ce que la fenêtre est ouverte ?', 'dɑ̃ la ʃˈɑ̃bʁ, ɛs kə la fənˈɛtʁ ɛt uvˈɛʁt?', 'fenetre:any:Chambre'],
 ];
+// La même, au passé. L'effet : `<night, today ou yesterday> fenetre:<any, well ou rien>:<pièces>`.
+const PAST_WINDOW_QUESTIONS = [
+    ['Est-ce que la fenêtre du salon est restée ouverte cette nuit ?', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃ ɛ ʁɛstˈe uvˈɛʁt sˈɛt nyˈi?', 'night fenetre:any:Salon'],
+    ['Est-ce que la fenêtre de la chambre est restée ouverte toute la nuit ?', 'ɛs kə la fənˈɛtʁ də la ʃˈɑ̃bʁ ɛ ʁɛstˈe uvˈɛʁt tˈut la nyˈi?', 'night fenetre:any:Chambre'],
+    ['Cette nuit, est-ce que la fenêtre de la chambre est restée ouverte ?', 'sˈɛt nyˈi, ɛs kə la fənˈɛtʁ də la ʃˈɑ̃bʁ ɛ ʁɛstˈe uvˈɛʁt?', 'night fenetre:any:Chambre'],
+    ['La fenêtre du salon est-elle restée ouverte la nuit dernière ?', 'la fənˈɛtʁ dy salˈɔ̃ ɛtˈɛl ʁɛstˈe uvˈɛʁt la nyˈi dɛʁnjˈɛʁ?', 'night fenetre:any:Salon'],
+    ['Est-ce que la fenêtre de la salle de bain est restée ouverte aujourd’hui ?', 'ɛs kə la fənˈɛtʁ də la sˈal də bˈɛ̃ ɛ ʁɛstˈe uvˈɛʁt oʒuʁdˈɥi?', 'today fenetre:any:Salle de bain'],
+    ['Est-ce que la fenêtre du salon est restée ouverte hier ?', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃ ɛ ʁɛstˈe uvˈɛʁt jˈɛʁ?', 'yesterday fenetre:any:Salon'],
+    ['Est-ce que la fenêtre de la chambre était ouverte hier ?', 'ɛs kə la fənˈɛtʁ də la ʃˈɑ̃bʁ etˈɛt uvˈɛʁt jˈɛʁ?', 'yesterday fenetre:any:Chambre'],
+    ['Est-ce que j’ai laissé la fenêtre de la chambre ouverte cette nuit ?', 'ɛs kə ʒe lɛsˈe la fənˈɛtʁ də la ʃˈɑ̃bʁ uvˈɛʁt sˈɛt nyˈi?', 'night fenetre:any:Chambre'],
+    ['Est-ce que j’ai oublié de fermer la fenêtre du salon hier ?', 'ɛs kə ʒe ublijˈe də fɛʁmˈe la fənˈɛtʁ dy salˈɔ̃ jˈɛʁ?', 'yesterday fenetre:any:Salon'],
+    ['Est-ce que la fenêtre de la chambre est restée fermée cette nuit ?', 'ɛs kə la fənˈɛtʁ də la ʃˈɑ̃bʁ ɛ ʁɛstˈe fɛʁmˈe sˈɛt nyˈi?', 'night fenetre:well:Chambre'],
+    ['Est-ce qu’une fenêtre est restée ouverte cette nuit ?', 'ɛs kyn fənˈɛtʁ ɛ ʁɛstˈe uvˈɛʁt sˈɛt nyˈi?', 'night fenetre:any:Salon,Chambre,Salle de bain'],
+    ['Quelle fenêtre est restée ouverte aujourd’hui ?', 'kˈɛl fənˈɛtʁ ɛ ʁɛstˈe uvˈɛʁt oʒuʁdˈɥi?', 'today fenetre::Salon,Chambre,Salle de bain'],
+];
 // Quelqu'un en ce moment. L'effet : `presence:<any, none, where ou who>:<pièces ou rien>`.
 const PRESENCE_QUESTIONS = [
     ['Y a-t-il quelqu’un dans le salon ?', 'i atˈil kɛlkˈœ̃ dɑ̃ lə salˈɔ̃?', 'presence:any:Salon'],
@@ -533,6 +548,8 @@ const TRAPS = [
     ['Est-ce que la chambre est propre ?', 'ɛs kə la ʃˈɑ̃bʁ ɛ pʁˈɔpʁ?'], ['Est-ce que le salon est grand ?', 'ɛs kə lə salˈɔ̃ ɛ ɡʁˈɑ̃?'], ['Il fait froid dans la chambre.', 'il fˈɛ fʁwˈa dɑ̃ la ʃˈɑ̃bʁ.'],
     ['Est-ce que la chambre est', 'ɛs kə la ʃˈɑ̃bʁ ɛ.'], ['Combien de lits dans la chambre ?', 'kɔ̃bjˈɛ̃ də lˈi dɑ̃ la ʃˈɑ̃bʁ?'],
     ['Quelle est la température de la cuisine ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ də la kɥizˈin?'], ['Il fait chaud dans le salon.', 'il fˈɛ ʃˈo dɑ̃ lə salˈɔ̃.'],
+    ['La fenêtre du salon est restée ouverte cette nuit.', 'la fənˈɛtʁ dy salˈɔ̃ ɛ ʁɛstˈe uvˈɛʁt sˈɛt nyˈi.'], ['Laisse la fenêtre de la chambre ouverte cette nuit.', 'lˈɛs la fənˈɛtʁ də la ʃˈɑ̃bʁ uvˈɛʁt sˈɛt nyˈi.'],
+    ['Est-ce que la fenêtre de la voiture est restée ouverte cette nuit ?', 'ɛs kə la fənˈɛtʁ də la vwatˈyʁ ɛ ʁɛstˈe uvˈɛʁt sˈɛt nyˈi?'], ['J’ai fermé la fenêtre du salon hier.', 'ʒe fɛʁmˈe la fənˈɛtʁ dy salˈɔ̃ jˈɛʁ.'],
     ['Éteins la radio dans dix minutes.', 'etˈɛ̃ la ʁadjˈo dɑ̃ dˈi minˈyt.'], ['Éteins le four dans vingt minutes.', 'etˈɛ̃ lə fˈuʁ dɑ̃ vˈɛ̃ minˈyt.'],
     ['Allume le salon dans dix minutes.', 'alˈym lə salˈɔ̃ dɑ̃ dˈi minˈyt.'], ['Le salon s’éteint dans dix minutes.', 'lə salˈɔ̃ setˈɛ̃ dɑ̃ dˈi minˈyt.'],
     ['La lumière s’éteint dans une heure.', 'la lymjˈɛʁ setˈɛ̃ dɑ̃z yn ˈœʁ.'], ['N’éteins pas le salon dans dix minutes.', 'netˈɛ̃ pa lə salˈɔ̃ dɑ̃ dˈi minˈyt.'],
@@ -833,7 +850,7 @@ function effect(order) {
     }
     if (order.type === 'question' && order.about === 'visits') return `passages:${order.asked}:${order.sensors?.map(({ room }) => room).join() ?? ''}`;
     if (order.type === 'question' && order.about === 'presence') return `presence:${order.asked}:${order.sensors?.map(({ room }) => room).join() ?? ''}`;
-    if (order.type === 'question' && order.about === 'windows') return `fenetre:${order.asked ?? ''}:${order.sensors.map(({ room }) => room).join()}`;
+    if (order.type === 'question' && order.about === 'windows') return `${order.span ? `${order.span} ` : ''}fenetre:${order.asked ?? ''}:${order.sensors.map(({ room }) => room).join()}`;
     if (order.type === 'question' && order.about === 'journal') return `journal:${order.period}`;
     if (order.type === 'question') {
         const targets = order.plugs?.map(({ id }) => id).sort().join() ?? nameTargets(order.targets) ?? '';
@@ -977,6 +994,7 @@ const PARTS = [
     spoken('alertes', 'Les alertes', ALERT_QUESTIONS),
     spoken('fenetres', 'Une fenêtre restée ouverte', WINDOW_QUESTIONS),
     spoken('fenetre-piece', 'La fenêtre d’une pièce', ROOM_WINDOW_QUESTIONS),
+    spoken('fenetre-passe', 'Une fenêtre cette nuit, aujourd’hui ou hier', PAST_WINDOW_QUESTIONS),
     spoken('appareils', 'Le robot et la serrure', DEVICE_QUESTIONS),
     spoken('pourquoi', 'Pourquoi une prise tourne', PLUG_QUESTIONS),
     spoken('air', 'L’air d’une pièce', CLIMATE_QUESTIONS),
@@ -1043,4 +1061,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, ROOM_WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, VISIT_QUESTIONS, PRESENCE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
+module.exports = { ORDERS, OTHER_ORDERS, AMBIANCE_ORDERS, ROOM_ORDERS, PLUG_ORDERS, HOUSE_ORDERS, TIMER_ORDERS, PLUG_TIMER_ORDERS, PLUG_SPAN_ORDERS, QUESTIONS, PLAN_QUESTIONS, ALERT_QUESTIONS, WINDOW_QUESTIONS, ROOM_WINDOW_QUESTIONS, PAST_WINDOW_QUESTIONS, DEVICE_QUESTIONS, PLUG_QUESTIONS, CLIMATE_QUESTIONS, EXTREME_QUESTIONS, PAST_QUESTIONS, PAST_CHECK_QUESTIONS, RECAP_QUESTIONS, VISIT_QUESTIONS, PRESENCE_QUESTIONS, ALARM_ORDERS, PAUSE_ORDERS, SKIP_ORDERS, TRAPS, DEMO, BIG_HOUSE, DATA, PARTS, listenAll, listSynthetic, readSynthetic, readMassive, readArgs, measure, effect, toEffect };
