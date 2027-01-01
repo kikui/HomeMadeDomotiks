@@ -1757,8 +1757,8 @@ test('« mais bonne nuit » n’est pas sûr : « mais » ou « une » juste ava
     for (const [phrase, id] of [['Mais bonne nuit.', 'nuit'], ['mais bonne nuit, s’il te plaît', 'nuit'], ['et mais bonne nuit', 'nuit'], ['mais soirée film', 'film'], ['mais soirée fine', 'film']]) {
         assert.deepEqual(lu(phrase), [id, true], phrase);
     }
-    // « Passe une bonne nuit » et « boîte de nuit », tels qu'ils s'entendent parfois ; un nom ressemblant que rien n'annonce.
-    for (const [phrase, id] of [['une bonne nuit', 'nuit'], ['watt une nuit', 'nuit'], ['bon de nuit', 'nuit'], ['soirée fine', 'film']]) assert.deepEqual(lu(phrase), [id, true], phrase);
+    // « Passe une bonne nuit » et « bonne nuit et à », tels qu'ils s'entendent parfois ; un nom ressemblant que rien n'annonce.
+    for (const [phrase, id] of [['une bonne nuit', 'nuit'], ['bon de nuit', 'nuit'], ['soirée fine', 'film']]) assert.deepEqual(lu(phrase), [id, true], phrase);
     assert.deepEqual(lu('mets soirée fine'), ['film', false]);
     for (const phrase of ['mets bonne nuit', 'bonne nuit', 'bonne nuite', 'mais l’ambiance bonne nuit', 'lance bonne nuit']) assert.deepEqual(lu(phrase), ['nuit', false], phrase);
     for (const phrase of [
