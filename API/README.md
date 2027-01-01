@@ -637,6 +637,8 @@ une bonne nuit » ne lancent pas l'ambiance ; « mets Bonne nuit » et « lance 
 De même quand le nom ou le verbe est un peu déformé aux deux écoutes (« peux-tu danser bonne nuit », « mais bonne mute », « bleu nuit », « passe un monde soirifisme ») : l'ambiance est proposée, jamais lancée. Il faut que l'un des deux soit bien entendu et que la phrase garde la forme d'un
 ordre ; un « pas », une heure ou une durée, ou deux ambiances qui se ressemblent autant : rien n'est proposé. Un nom seul, à peu près (« soirée fine »), et « une bonne nuit », ce qui reste de « passe une bonne nuit », ne sont plus que proposés. « Soirée foot » ou « je te souhaite une bonne nuit » ne proposent rien.
 
+« Bonne nuit » dit seul s'entend parfois « donne-lui », « l'ennui » ou « le nuit » : l'ambiance de ce nom est proposée de même, si les deux écoutes n'ont entendu que cela (ou rien). « Donne-lui la lampe », « je m'ennuie », « cette nuit » ou « la nuit » ne proposent rien.
+
 « Éteins le salon » s'entend parfois « il sent le salon » ou « et ça le salon », des phrases qui se disent vraiment : la réponse demande « Éteindre Salon ? » (`proposal`), et rien ne s'éteint avant « Confirmer » (`POST /lumos/confirm`). Il ne faut rien d'autre que la pièce, à son nom exact, ou ses lumières :
 « il était dans le salon », « il sent bon », « il sent le savon », « et ça, c'est le salon », un « pas » ou une durée ne proposent rien.
 
@@ -779,7 +781,7 @@ Sur 24 800 phrases écrites, entendues ou coupées après chaque mot, 280 sont l
 devenue une vraie question (« combien a-t-il fait hier dans la chambre ? ») sort de cette liste : un essai vérifie que chacune est refusée telle qu'elle est écrite.
 
 **Ce qui passe mal, et quoi dire à la place** :
-- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; « mais bonne mute » l'est maintenant aussi). « bonne nuit » seul s'entend « donne-lui », ou rien : voir les tournures ci-dessous ;
+- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; « mais bonne mute » l'est maintenant aussi). « bonne nuit » seul s'entend « donne-lui » (proposé aussi), ou rien : voir les tournures ci-dessous ;
 - « huit heures » s'entend « six heures », « dix heures » ou « guitare », « lundi » « jeudi » : trois réveils sur 192 étaient faux. C'est pourquoi un réveil se confirme, comme une pause des règles ou un horaire sauté ;
 - « trente minutes » s'entend « huit cent trente minutes » : à redire, jamais un arrêt immédiat ;
 - « je suis rentré » s'entend « je s'y rentrais » : « je suis de retour » passe mieux. « Je pars » est refusé, car « je parle » s'entend pareil ;
@@ -816,7 +818,7 @@ Cette mesure a aussi donné un mauvais ordre sur 3 040 : « augmente le chevet �
 | à redire | 45 (14 %) | 30 (9 %) |
 | mauvaise ambiance | 0 | 0 |
 
-Ce qui reste à redire : un nom et un verbe déformés ensemble, une phrase coupée ou pleine de bruit, « bonne nuit » entendu « m'ennuie ». Sur les 1 332 phrases pièges, 7 passent comme avant, mais 3 lancent au lieu de 5, et 4 ne font que proposer : « une bonne nuit » et « bon de nuit » ne lancent plus. Les 3 qui restent
+Ce qui reste à redire : un nom et un verbe déformés ensemble, une phrase coupée ou pleine de bruit, « bonne nuit » entendu « m'ennuie » (proposé depuis, voir plus bas). Sur les 1 332 phrases pièges, 7 passent comme avant, mais 3 lancent au lieu de 5, et 4 ne font que proposer : « une bonne nuit » et « bon de nuit » ne lancent plus. Les 3 qui restent
 (« remets bonne nuit », et deux fois « lance bonne nuit dans… ») ont été entendues comme un ordre, « bonne nuit » ou « lance bonne nuit », à l'une des deux écoutes.
 
 **« Éteins le salon » mal entendu.** Mesuré à part, sur des sons que la mise au point n'avait pas entendus : « éteins le salon », « éteins la chambre », « éteins les lumières du salon » et « éteins le salon et la chambre », 40 fois chacune. L'ancien code et le nouveau ont lu les mêmes textes :
@@ -830,6 +832,18 @@ Ce qui reste à redire : un nom et un verbe déformés ensemble, une phrase coup
 
 « Éteins le salon » seul, mise au point comprise : 8 fois sur 100 à redire au lieu de 13. Restent une pièce déformée (« éteint le samon ») et un début méconnaissable (« sans la chambre », qui peut être une exception). Vingt-quatre constats proches, huit fois chacun (« il était dans le salon », « il sent bon », « il teint le salon ») : aucun des 192
 n'éteint rien. 31 font poser la question, parce qu'ils s'entendent exactement comme l'ordre (« il sent le salon », « et ça, le salon ? », « il éteint le salon »).
+
+**« Bonne nuit » dit seul.** Mesuré à part, 120 fois, sur des sons que la mise au point n'avait pas entendus. L'ancien code et le nouveau ont lu les mêmes textes :
+
+| 120 « bonne nuit » | Avant | Maintenant |
+|---|---|---|
+| lancés directement | 73 | 73 |
+| proposés, à confirmer | 1 | 15 |
+| à redire | 46 (38 %) | 32 (27 %) |
+| mauvaise ambiance | 0 | 0 |
+
+Ce qui reste : le plus souvent, les deux écoutes n'entendent rien du tout (15 fois), ou des mots sans rapport ; « lance l'ambiance bonne nuit » passe toujours mieux. Onze phrases proches, vingt fois chacune (« donne-lui la lampe », « je m'ennuie », « ça m'ennuie », « cette nuit », « pas de bonne nuit »…) : aucune des 220 ne propose ni ne lance rien.
+« Donne-lui », dit seul pour de bon, s'entend comme l'ambiance : proposé 16 fois sur 20 (et lancé une fois, avant comme maintenant, entendu « bon nuit »).
 
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 
