@@ -1718,8 +1718,6 @@ test('une phrase à redire : la tournure qui s’entend mieux, pour un retour ou
     for (const phrase of ['De nuit', 'La nuit', 'Donne-lui', 'Donne-lui s’il te plaît', 'Donne-nous', 'L’ennui', 'Lavande la bonne nuit', 'Peux-tu danser bonne nuit']) assert.equal(await conseiller(phrase), LANCER('Bonne nuit'), phrase);
     assert.equal(await conseiller('Le lit', 'La nuit'), LANCER('Bonne nuit'), 'entendu à la seconde écoute seulement');
     assert.equal(await conseiller('Peux-tu danser bonne mute', 'Peux-tu dans si bonne nuit'), LANCER('Bonne nuit'), 'un « si » qui n’est qu’un bruit');
-    for (const phrase of ['Lance les autres robots', 'Lance le genre robot', 'Lance deux roboteur de']) assert.match(await conseiller(phrase), /« lance l’aspirateur » s’entend mieux/, phrase);
-    for (const phrase of ['Répare le robot', 'Le robot est bloqué', 'Lance le robot pour', 'Lance le robot demain', 'Lance le robot de cuisine', 'Ne lance pas le robot']) assert.equal(await conseiller(phrase), null, phrase);
     assert.match(await conseiller(''), /^Deux mots seuls se perdent parfois : .*« lance l’ambiance », puis son nom/);
     assert.equal(await conseiller('', undefined, { ...MAISON, ambiances: [] }), null);
     assert.equal(await conseiller('Donne-lui', undefined, { ...MAISON, ambiances: [MAISON.ambiances.find(({ id }) => id === 'film')] }), null, 'pas d’ambiance « Bonne nuit » ici');

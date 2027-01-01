@@ -634,7 +634,7 @@ une bonne nuit » ne lancent pas l'ambiance ; « mets Bonne nuit » et « lance 
 « Mais bonne nuit » est presque toujours « mets bonne nuit » mal entendu, mais peut être « remets bonne nuit » : la réponse demande « Lancer l'ambiance « Bonne nuit » ? » (`proposal`), et rien ne part avant « Confirmer » (`POST /ambiances/confirm`).
 
 Une ambiance ne se lance que si toute la phrase est un ordre : son nom seul, « mode… », « mets… », « passe en… », « est-ce que tu peux lancer… », avec ou sans politesse. Une question coupée (« est-ce que bonne nuit est… »), un constat (« j'ai lancé
-bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu sa fin (« lance bonne nuit dans… ») ne lancent rien. De même, « le chevet est bleu », « le chevet bleu » ou « la bande est à vingt pour cent » ne règlent aucune lampe ; « la bande en bleu », si.
+bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu sa fin (« lance bonne nuit dans… ») ne lancent rien. De même, « le chevet est bleu », « le chevet bleu », « au blanc de chevet » ou « la bande est à vingt pour cent » ne règlent aucune lampe ; « la bande en bleu », si.
 
 Une question commence comme une question (« est-ce que… », « quelles lampes… », « la porte est-elle… ») : le ton ne s'entend pas dans le texte, donc « le chevet est allumé » ou « la porte est fermée » ne
 font rien. Comme les ordres, elle demande une voix apprise. Une lampe dont la carte ne répond plus est citée à part, son état inconnu. Une question mal entendue ou coupée (« est-ce que la bande était… ») ne devient jamais un ordre.
@@ -789,7 +789,16 @@ devenue une vraie question (« combien a-t-il fait hier dans la chambre ? ») so
 | « soirée film » ; « lance l'ambiance soirée film » | 4 ; 8 |
 
 « Lance l'ambiance… » est donc la plus sûre des tournures qui valent pour tout nom (10 sur 80, contre 21 pour le nom seul), mais pas pour chacun : « soirée film » passe aussi bien seul. Un conseil a suivi 15 des 17 « bonne nuit » perdus et 6 des 12 « je suis rentré ».
-Cette mesure a aussi donné un mauvais ordre sur 3 040 : « augmente le chevet », entendu « au blanc de chevet », l'a mis en blanc.
+Cette mesure a aussi donné un mauvais ordre sur 3 040 : « augmente le chevet », entendu « au blanc de chevet », l'a mis en blanc ; cette phrase est maintenant refusée.
+
+**« Augmente le chevet » et « lance le robot ».** Le tableau date d'avant ce changement. À redire, sur les mêmes sons neufs (80 par phrase) relus par les deux codes, sans mauvais ordre :
+
+| Dit | Avant | Maintenant |
+|---|---|---|
+| « augmente le chevet » (« on mente le cheval », « aux demandes le chevet ») | 29 | 7 |
+| « lance le robot » (« lince le robot », « lance un roboteur ») | 29 | 20 |
+
+« Lance l'aspirateur » passe mieux : 6 à redire sur 48. « On monte le chevet » et « on demande le chevet », qui se disent vraiment, restent à redire : dits 48 fois chacun, avec « on monte le cheval », « grâce au robot » et « ils lancent leur robot », ils n'ont rien réglé ni lancé. Sur 3 137 textes (phrases de la mesure, entières ou coupées après chaque mot, et textes entendus), seules ces confusions-là sont lues autrement qu'avant. Les 1 300 phrases pièges n'ont pas été redites.
 
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 

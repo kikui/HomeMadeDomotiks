@@ -270,7 +270,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Encore à redire : `src/voix/conseiller.js` (`advise`, appelé par `entendre.js`) ajoute au refus la tournure qui s'entend mieux (`order.advice`, seconde ligne de `message`), pour un retour ou une ambiance (`nearAmbiance`). Ne conseiller qu'une tournure mesurée
     meilleure (`--fois 10` : 12 essais ne départagent pas), et garder le silence après un « pas », une question ou un temps. Un refus `isFinal` sans seconde écoute n'en a pas : sa raison dit déjà quoi dire. La mesure écrit le conseil derrière chaque phrase perdue.
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
-    qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
+    qu'après un verbe d'ordre. « On monte le chevet » et « on demande le chevet » se disent vraiment : laissés à redire, même si « augmente le chevet » s'entend ainsi. Une couleur devant la lampe, sans verbe
+    (« au blanc de chevet », `isDescription`), ne règle rien : c'est « augmente » mal entendu. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
   - Mesurer ce qu'on change, sans script à part : `npm run voix:mesurer -- <parties>` (`--liste` les donne), puis `--neufs` une fois la mise au point finie. Une liste de phrases de plus : une ligne
     `spoken(…)` dans `PARTS` (`mesurer-voix.js`) et son nom dans les exports ; un essai refuse une liste sans partie. Ajouter `pieges` si la grammaire accepte plus qu'avant.
     Un autre essai vérifie que, telles qu'écrites, les phrases à comprendre le sont et que les pièges sont refusés : un piège devenu une vraie question quitte `TRAPS`, sinon sa réponse compte comme un ordre parti.

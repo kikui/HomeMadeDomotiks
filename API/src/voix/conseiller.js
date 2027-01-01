@@ -5,8 +5,6 @@ const { wordsOf } = require('./mots');
 
 // « Je suis rentré » s'entend « je s'y rentrais », « je sais rentrer ». Rien après : « je suis rentré tard » ne revient pas.
 const CAME_BACK = /^(?:(?:bonjour|salut) )?(?:je|on|nous)(?: (?:suis|sais|somes|est|s|y|si|sy|cis|cite)){0,2} r?entr(?:e[rsz]?|es|ais?|ait|ez)$/;
-// « Lance les autres robots » : « lance le robot » se perd bien plus souvent que « lance l'aspirateur ».
-const LAUNCH_ROBOT = /^l[ai]nce (?:.* )?robot(?:s|eur)?(?: \S+)?$/;
 const isOther = ({ type, text, isAsked, isTimed, isAlarm, isPause, isSkip }) => type !== 'refused' || isAsked || isTimed || isAlarm || isPause || isSkip || saysRefused(text);
 
 /**
@@ -16,7 +14,6 @@ exports.advise = function (heard, { ambiances }) {
     if (heard.some(isOther)) return null;
     for (const { text } of heard) {
         if (CAME_BACK.test(wordsOf(text).join(' '))) return 'Pour dire que vous rentrez, « je suis de retour » s’entend mieux.';
-        if (LAUNCH_ROBOT.test(wordsOf(text).join(' '))) return 'Pour lancer le robot, « lance l’aspirateur » s’entend mieux.';
         const ambiance = nearAmbiance(text, ambiances);
         if (ambiance) return `Pour cette ambiance, « lance l’ambiance ${ambiance.name} » s’entend mieux.`;
     }
