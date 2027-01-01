@@ -129,6 +129,41 @@ test('à la voix : une ambiance se lance sur un ordre, pas sur une question coup
     await expect.poll(async () => (await maison.lamps()).plafond).toBe(false);
 });
 
+test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part avant', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const confirm = page.getByRole('button', { name: 'Confirmer', exact: true });
+    await say('Allume tout');
+    const lit = { plafond: true, chevet: true, bande: true };
+    await expect.poll(() => maison.lamps()).toEqual(lit);
+
+    await say('Mais bonne nuit');
+    await expect(page.getByText('Lancer l’ambiance « Bonne nuit » ? À confirmer.')).toBeVisible();
+    await expect(confirm).toBeVisible();
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('mais-bonne-nuit.png') });
+    // Fermer y renonce.
+    await page.getByRole('button', { name: 'Fermer la réponse' }).click();
+    await expect(confirm).toHaveCount(0);
+    for (const text of ['Pas de bonne nuit', 'Remets bonne nuit', 'De bonne nuit']) {
+        await say(text);
+        await expect(page.getByRole('alert')).toContainText(text);
+        await expect(confirm).toHaveCount(0);
+    }
+    expect(await maison.lamps()).toEqual(lit);
+
+    await say('Mais bonne nuit');
+    await confirm.click();
+    await expect(page.getByText('Ambiance « Bonne nuit » lancée, porte verrouillée.')).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    await expect.poll(async () => (await maison.lamps()).plafond).toBe(false);
+});
+
 test('à la voix : demander ce qui est allumé, l’état de la porte et le temps qui reste ne change rien', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await learnVoice(page);
@@ -229,13 +264,16 @@ test('« Parler » depuis n’importe quelle page : la page ouverte suit aussit�
     await open(page, 'Capteurs');
     await say('Je suis rentré');
     await expect(page.getByText(/mode absence terminé/)).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const button = await page.getByRole('button', { name: 'Parler' }).boundingBox();
-    const last = await page.evaluate(() => {
-        const main = document.querySelector('main');
-        return main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom);
-    });
-    expect(last).toBeLessThanOrEqual(button.y);
+    // Le résumé du retour s'ajoute ensuite à la page et l'allonge : défiler de nouveau.
+    await expect(async () => {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        const button = await page.getByRole('button', { name: 'Parler' }).boundingBox();
+        const last = await page.evaluate(() => {
+            const main = document.querySelector('main');
+            return main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).paddingBottom);
+        });
+        expect(last).toBeLessThanOrEqual(button.y);
+    }).toPass({ timeout: 10_000 });
 });
 
 test('« réveille-moi » et « pas de réveil » : réglé ou sauté pour un seul jour, visible dans la page Règles', async ({ page, maison }) => {
