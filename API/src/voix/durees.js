@@ -24,7 +24,9 @@ const FORMS = [
     [new RegExp(`^(.+) ${HOUR}$`), (n) => n * 60],
     [new RegExp(`^(.+) ${HOUR} et demie?$`), (n) => n * 60 + 30],
     [new RegExp(`^(.+) ${HOUR} et (?:un )?quart$`), (n) => n * 60 + 15],
-    [new RegExp(`^(.+?) ${HOUR} (?:et )?(.+?)(?: ${MINUTE})?$`), (n, more) => (more < 60 ? n * 60 + more : null)],
+    [new RegExp(`^(.+?) ${HOUR} (?:et )?(.+?) ${MINUTE}$`), (n, more) => (more < 60 ? n * 60 + more : null)],
+    // Sans « minutes », « dans deux heures trois » est « dans deux heures », et un mot que la reconnaissance ajoute : à redire.
+    [new RegExp(`^(.+?) ${HOUR} (?:et )?(.+?)$`), (n, more) => (more < 60 && (more > 9 || more === 5) ? n * 60 + more : null)],
     [/^(?:une )?demie? heure$/, () => 30], [/^(?:un )?quart d heure$/, () => 15], [/^(?:trois|3) quarts? d heure$/, () => 45],
 ];
 function readDuration(words) {

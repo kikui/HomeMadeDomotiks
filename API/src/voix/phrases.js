@@ -12,6 +12,8 @@ const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const ROBOT_WORDS = list('robot aspirateur');
 const ROBOT = exports.ROBOT = '(?:(?:l|la|le|mon|notre) )?(?:robot aspirateur|aspirateur robot|aspirateurs?|robot)';
+// « Lance l'aspilateur », « l'aspectateur », « l'astillateur » : rien d'autre ne s'appelle ainsi.
+exports.fixRobot = (sentence) => sentence.replace(/\b(?:aspirator|aspi(?:l|st)ateur|aspectateur|ast[ei]lateur)\b/, 'aspirateur');
 const CLEANING = exports.CLEANING = '(?:le )?(?:menage|netoyage)(?: (?:de|dans) (?:la maison|l apartement))?';
 // « Mais », « met » : « mets », tel qu'il s'entend.
 const PUT = '(?:mets?|mais|metez|metre)';
@@ -52,7 +54,7 @@ const refuse = (reason) => ({ type: 'refused', reason });
  * un refus, ou null si la phrase parle d'autre chose.
  */
 exports.findPhrase = function (text, { lamps }) {
-    const sentence = wordsOf(text).join(' ');
+    const sentence = exports.fixRobot(wordsOf(text).join(' '));
     // « Passé l'aspirateur » : c'est fait, pas à faire.
     const isPast = rawWordsOf(text).some((word) => /é(e?s?)$/.test(word.normalize('NFC')));
     const isLamp = lamps.some(({ name }) => wordsOf(name).some((word) => ROBOT_WORDS.has(word)));

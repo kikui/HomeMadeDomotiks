@@ -191,10 +191,11 @@ test('une question mal entendue, ou finie par un petit mot de trop, a sa répons
         ['Pourquoi le déshumidificateur est en match?', 'question:plugs:deshumidificateur:why'],
         // Des ordres qu'une autre phrase ne peut pas dire, ou seulement proposés.
         ['Annule la minutie', 'annuler:la seule'], ['Annule la minutie de la bande', 'annuler:bande'], ['Mais le ventilateur à marche', 'prise:ventilateur:on'],
-        ['Allume le ventilateur pendant d’une heure', 'pendant:60:prise ventilateur'], ['Pas d’aspilateur samedi', 'sauter:robot:6:'], ['Mais leur réveil à sept heures', 'réveil:07:00::'],
+        ['Allume le ventilateur pendant d’une heure', 'pendant:60:prise ventilateur'], ['Pas d’aspilateur samedi', 'sauter:robot:6:'], ['Lance l’aspilateur', 'robot:start'], ['Peux-tu lancer l’aspectateur?', 'robot:start'], ['Démarre l’astillateur', 'robot:start'],
+        ['À l’homme, le ventilateur pendant trente minutes', 'pendant:30:prise ventilateur'], ['Alu le déshumidificateur pendant deux heures', 'pendant:120:prise deshumidificateur'], ['Allume le ventilateur pendant une heure cinq', 'pendant:65:prise ventilateur'], ['Mais leur réveil à sept heures', 'réveil:07:00::'],
     ]) assert.equal(lire(phrase), attendu, phrase);
     for (const phrase of [
-        'éteins le salon et', 'allume la bande en', 'lance bonne nuit à', 'éteins le salon dans', 'allume le ventilateur pour', 'allume le ventilateur pendant d’une', 'mets le ventilateur à marcher',
+        'Éteint le déshumidificateur dans deux heures trois', 'éteins le salon dans une heure deux', 'à l’homme', 'donne à l’homme le ventilateur', 'à l’homme le salon', 'j’ai passé l’aspilateur', 'éteins le salon et', 'allume la bande en', 'lance bonne nuit à', 'éteins le salon dans', 'allume le ventilateur pour', 'allume le ventilateur pendant d’une', 'mets le ventilateur à marcher',
         'est-ce que le robot est bloqué et éteins tout', 'est-ce que quelqu’un a passé l’aspirateur en mon absence', 'est-ce que les langues sont vivantes', 'est-ce que la cellule est vide',
     ]) assert.equal(lire(phrase), null, phrase);
 });

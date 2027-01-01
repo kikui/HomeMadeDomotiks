@@ -13,6 +13,8 @@ const PUT = '(?:mets?|mais|metez|metre)';
 const RUNNING = 'en (?:marche|route)';
 const FORMS = [
     [true, `(?:r?alume|lance|demare)[rsz]? ${TARGET}`],
+    // « Allume », tel qu'il s'entend, tout au début et devant une prise : « à l'homme le ventilateur ».
+    [true, `(?<misheard>a l home|alu) (?=(?:le|la|les|l) )${TARGET}`],
     [true, `${PUT} (?:${RUNNING} ${TARGET})`],
     [true, `${PUT} ${TARGET} (?:${RUNNING}|a marche)`],
     [false, `(?:etein[st]?|eteindre|eteignez|(?:coupe|arete|stope)[rsz]?|stop) ${TARGET}`],

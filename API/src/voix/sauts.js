@@ -2,7 +2,7 @@
 // phrases entières, comme dans phrases.js, écrites comme les rend wordsOf. Le jour est obligatoire dès qu'on nomme ce qui se lance : sans lui,
 // « remets bonne nuit » entendu « mets bonne nuit » lancerait l'ambiance ; avec lui, aucun ordre fait tout de suite ne se comprend.
 const { rawWordsOf, wordsOf } = require('./mots');
-const { AFTER, BEFORE, CLEANING, ROBOT } = require('./phrases');
+const { AFTER, BEFORE, CLEANING, ROBOT, fixRobot } = require('./phrases');
 const { DAYS, readDay } = require('./reveils');
 
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
@@ -18,7 +18,7 @@ const readWhen = (words) => {
 // Tel qu'il s'entend (mesuré) : « l'aspirateur de main », « sauf de bonne nuit ce soir », « l'établi bonne nuit ce soir », « premier l'aspirateur
 // demain ». Une erreur se lit dans la réponse, à confirmer.
 const MISHEARD = [
-    [/\bde [mn]ains?\b/, 'demain'], [/ le dit$/, ' lundi'], [/\b(?:aspirator|a(?:spi|ste|sti)lateur|stylateur)\b/, 'aspirateur'], [/\b(?:pat|pate|fas) (?=d[eu]? )/, 'pas '],
+    [/\bde [mn]ains?\b/, 'demain'], [/ le dit$/, ' lundi'], [/\bstylateur\b/, 'aspirateur'], [/\b(?:pat|pate|fas) (?=d[eu]? )/, 'pas '],
     [/^(?:saude|sauf|saut)(?: d[eu]?)? /, 'saute '], [/^l etabli[st]? (?:d )?/, 'retablis '], [/^(?:premier|promet|romet|rome est|remede) (?:d )?/, 'remets '], [/\bne danse pas\b/, 'ne lance pas'],
 ];
 
@@ -51,7 +51,7 @@ const refuse = (reason) => ({ type: 'refused', reason });
  * ou null si la phrase parle d'autre chose.
  */
 exports.findSkip = function (text, readAmbiance) {
-    const sentence = MISHEARD.reduce((heard, [pattern, meant]) => heard.replace(pattern, meant), wordsOf(text).join(' '));
+    const sentence = MISHEARD.reduce((heard, [pattern, meant]) => heard.replace(pattern, meant), fixRobot(wordsOf(text).join(' ')));
     // « Annulé l'aspirateur de demain » : c'est fait, pas à faire. « Sauté », au début, est « sauter » ou « saute » tel qu'il s'entend.
     if (rawWordsOf(text.normalize('NFC')).some((word) => /^(annul|supprim|enlev|retir|coup)é(e?s?)$/.test(word))) return null;
     for (const [action, isNot, pattern] of SENTENCES) {

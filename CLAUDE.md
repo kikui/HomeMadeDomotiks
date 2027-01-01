@@ -261,14 +261,18 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
   - Lancer une ambiance : `isLaunch` (`comprendre.js`) demande la forme d'un ordre autour de son nom, même exact ; des mots de `FILLER` ne suffisent pas (« est-ce que bonne nuit est… », « bonne nuit et à… »,
     « j'ai lancé bonne nuit » la lançaient). Une façon de dire de plus : dans `WISH`, `LAUNCHES` ou `THE`. Le test coupe chaque phrase refusée après chaque mot : y ajouter la phrase normale qui lui ressemble.
     Refusé pour de bon, car la seconde écoute n'entendrait peut-être que le nom. Dans une question ou un horaire à sauter, le nom seul se lit (`isOrder: false`). Pareil pour une lampe : « le chevet est bleu » et « le chevet bleu » sont des constats, « le chevet en bleu » un ordre (`isDescription`).
+  - `LOST_END` (`comprendre.js`) : le petit mot que la reconnaissance ajoute souvent à la fin (« … répondent à », « … s'éteint et ») est retiré d'une question, jamais d'un ordre : il a peut-être perdu sa suite.
   - Pas compris : le même son est réécouté une fois, avec un silence de départ plus court (`isSecond`). Jamais après un « pas », un « sauf »… (`isFinal`), sauf dans une question.
   - `MISHEARD` (`comprendre.js`) : les confusions relevées, essayées seulement après un refus. Un vrai mot (« banque », « cheval ») n'y est corrigé
     qu'après un verbe d'ordre. En ajouter une : ajouter aussi à `TRAPS` (`mesurer-voix.js`) la phrase normale qui lui ressemble, puis mesurer.
   - Mesurer ce qu'on change, sans script à part : `npm run voix:mesurer -- <parties>` (`--liste` les donne), puis `--neufs` une fois la mise au point finie. Une liste de phrases de plus : une ligne
     `spoken(…)` dans `PARTS` (`mesurer-voix.js`) et son nom dans les exports ; un essai refuse une liste sans partie. Ajouter `pieges` si la grammaire accepte plus qu'avant.
+    Un autre essai vérifie que, telles qu'écrites, les phrases à comprendre le sont et que les pièges sont refusés : un piège devenu une vraie question quitte `TRAPS`, sinon sa réponse compte comme un ordre parti.
+    `ecoutes-mesure.js` : le texte entendu de chaque son, gardé dans `modeles/mesure/ecoutes.jsonl`. Après un changement de grammaire, la mesure relit les mêmes textes en moins d'une minute ; seuls `ecoute.js`, `modeles.js` ou `wav.js` changés (`LISTENING`), ou `--neufs`, font réécouter.
+    Toute la mesure sur des sons neufs : une heure environ (5 700 sons à dire, puis à écouter deux fois pour ceux pas compris).
     `reprise-mesure.js` : la mesure en cours, écrite phrase par phrase dans `modeles/mesure/en-cours-*.jsonl`. Elle vaut pour la même demande et le même code (`CODE`) : toucher à `src/voix` ou au script la fait
-    recommencer, sons neufs compris. Un résultat gardé est du JSON : y mettre ce que l'ordre fait (`done`), jamais l'ordre lui-même.
-  - `mesurer-voix.js` : 1 Go de mémoire environ, jamais deux à la fois. Arrêté ou tué faute de mémoire : relancer la même commande, il reprend. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
+    recommencer, sons neufs compris (mais pas réécouter). Un résultat gardé est du JSON : y mettre ce que l'ordre fait (`done`), jamais l'ordre lui-même.
+  - `mesurer-voix.js` : 1 Go de mémoire environ (`--expose-gc` et `freeMemory` : la synthèse aussi ne rend ses sons qu'au ramasse-miettes), jamais deux à la fois. Arrêté ou tué faute de mémoire : relancer la même commande, il reprend. Un flux de sherpa n'est rendu que par `global.gc()` (`--expose-gc`) : sans lui, 2 Go par processus.
   - Changer de modèle, de seuil ou de silence ajouté : refaire `npm run voix:mesurer` et les chiffres du README. Changer de modèle
     d'empreinte : changer aussi `SPEAKER_MODEL`, les voix sont alors à réapprendre.
   - Vérifier la licence de tout nouveau modèle : ceux de NVIDIA NeMo sur NGC, aussi bons, n'en ont pas une libre.
