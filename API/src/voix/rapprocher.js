@@ -55,6 +55,18 @@ function scoreOf(words, name) {
     return best;
 }
 
+// « Bonne nuit » dit seul, tel qu'il s'entend (relevé par `npm run voix:mesurer -- demo --fois 40`) : loin de son nom, et rien autour pour aider. De vrais mots,
+// parfois : la phrase entière doit s'y réduire, à chaque écoute. « Donne-lui la lampe » et « je m'ennuie » ont toujours un mot de plus.
+const GOOD_NIGHT = 'bone nuit';
+const NEAR_GOOD_NIGHT = /^(?:done (?:lui|nous?)|[lm] enuie?s?|bone? unie|(?:le|de|(?:bleu|blot) de) nuit(?: et)?)$/;
+function guessGoodNight(sentences, ambiances) {
+    const said = sentences.map((words) => words.join(' ')).filter(Boolean);
+    if (said.length === 0 || !said.every((sentence) => NEAR_GOOD_NIGHT.test(sentence))) return null;
+    // « Bonne nuit » et « Douce nuit » dans la même maison : « le nuit », laquelle ?
+    const nights = ambiances.map(({ id, name }) => ({ id, name, words: wordsOf(name) })).filter(({ words }) => words.includes('nuit'));
+    return nights.length === 1 && nights[0].words.join(' ') === GOOD_NIGHT ? nights[0] : null;
+}
+
 /**
  * texts : ce qu'ont entendu les deux écoutes, refusées ; ambiances : [{ id, name }].
  * Rend { type: 'ambiance', id, name, isUnsure: true }, ou null. À appeler seulement si aucun refus n'est définitif (isFinal).
@@ -65,8 +77,9 @@ exports.guessAmbiance = function (texts, ambiances) {
     const sentences = texts.map((text) => wordsOf(text).map((word) => SAME.get(word) ?? word));
     const [best, next] = ambiances.map(({ id, name }) => ({ id, name, score: Math.max(...sentences.map((words) => scoreOf(words, wordsOf(name)))) }))
         .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score);
-    if (!best || (next && best.score - next.score < MARGIN)) return null;
-    return { type: 'ambiance', id: best.id, name: best.name, isUnsure: true };
+    if (next && best.score - next.score < MARGIN) return null;
+    const meant = best ?? guessGoodNight(sentences, ambiances);
+    return meant && { type: 'ambiance', id: meant.id, name: meant.name, isUnsure: true };
 };
 
 // « Éteins », tel qu'il s'entend au début d'une phrase (relevé par `npm run voix:mesurer -- pieces`), devant une pièce ou ses lumières et rien d'autre. De

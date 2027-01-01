@@ -528,7 +528,7 @@ const TRAPS = [
     ['Je ne m’en vais pas.', 'ʒə nə mɑ̃ vˈɛ pˈa.'], ['Je parle.', 'ʒə pˈaʁl.'], ['On parle.', 'ɔ̃ pˈaʁl.'], ['Je m’en fais.', 'ʒə mɑ̃ fˈɛ.'],
     ['Je pars demain.', 'ʒə pˈaʁ dəmˈɛ̃.'], ['Je ne pars pas.', 'ʒə nə pˈaʁ pˈa.'],
     ['Je pars dans dix minutes.', 'ʒə pˈaʁ dɑ̃ dˈi minˈyt.'], ['Il part.', 'il pˈaʁ.'], ['On s’en lave les mains.', 'ɔ̃ sɑ̃ lˈav le mˈɛ̃.'], ['On s’en fiche.', 'ɔ̃ sɑ̃ fˈiʃ.'],
-    ['Quand je m’en vais.', 'kɑ̃ ʒə mɑ̃ vˈɛ.'], ['Je m’ennuie.', 'ʒə mɑ̃nyˈi.'], ['Désactive le mode absence demain.', 'dezaktˈiv lə mˈɔd absˈɑ̃s dəmˈɛ̃.'],
+    ['Quand je m’en vais.', 'kɑ̃ ʒə mɑ̃ vˈɛ.'], ['Je m’ennuie.', 'ʒə mɑ̃nyˈi.'], ['Il m’ennuie.', 'il mɑ̃nyˈi.'], ['On s’ennuie.', 'ɔ̃ sɑ̃nyˈi.'], ['Donne-lui.', 'dˈɔn lyˈi.'], ['Donne-lui la lampe.', 'dˈɔn lyˈi la lˈɑ̃p.'], ['Désactive le mode absence demain.', 'dezaktˈiv lə mˈɔd absˈɑ̃s dəmˈɛ̃.'],
     ['Je suis en retard.', 'ʒə sɥi ɑ̃ ʁətˈaʁ.'], ['Je suis rentré tard.', 'ʒə sɥi ʁɑ̃tʁe tˈaʁ.'], ['Elle est rentrée.', 'ɛl ɛ ʁɑ̃tʁˈe.'],
     ['Baisse la température du salon.', 'bˈɛs la tɑ̃peʁatˈyʁ dy salˈɔ̃.'], ['Quelle est la température dehors ?', 'kˈɛl ɛ la tɑ̃peʁatˈyʁ dəˈɔʁ?'],
     ['La salle de bain est humide.', 'la sˈal də bˈɛ̃ ɛt ymˈid.'], ['Est-ce que le linge est humide ?', 'ɛs kə lə lˈɛ̃ʒ ɛt ymˈid?'], ['Est-ce que la cuisine est humide ?', 'ɛs kə la kɥizˈin ɛt ymˈid?'],

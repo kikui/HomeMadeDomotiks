@@ -151,13 +151,13 @@ test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part a
     await page.getByRole('button', { name: 'Fermer la réponse' }).click();
     await expect(confirm).toHaveCount(0);
     // Le nom ou le verbe déformé : proposée aussi.
-    for (const text of ['Peux-tu danser bonne nuit', 'Mais bonne mute']) {
+    for (const text of ['Peux-tu danser bonne nuit', 'Mais bonne mute', 'Donne-lui']) {
         await say(text);
         await expect(page.getByText('Lancer l’ambiance « Bonne nuit » ? À confirmer.')).toBeVisible();
         await page.getByRole('button', { name: 'Fermer la réponse' }).click();
         await expect(confirm).toHaveCount(0);
     }
-    for (const text of ['Pas de bonne nuit', 'Remets bonne nuit', 'De bonne nuit']) {
+    for (const text of ['Pas de bonne nuit', 'Remets bonne nuit', 'De bonne nuit', 'Donne-lui la lampe', 'Je m’ennuie']) {
         await say(text);
         await expect(page.getByRole('alert')).toContainText(text);
         await expect(confirm).toHaveCount(0);

@@ -1715,7 +1715,7 @@ const conseiller = async (phrase, ensuite = phrase, maison = MAISON) => {
 
 test('une phrase à redire : la tournure qui s’entend mieux, pour un retour ou une ambiance', async () => {
     for (const phrase of ['Je s’y rentrais', 'Je s’y entrais', 'Je s’y entré', 'je rentrais', 'Je sais rentrer']) assert.equal(await conseiller(phrase), RETOUR, phrase);
-    for (const phrase of ['De nuit', 'La nuit', 'Donne-lui', 'Donne-lui s’il te plaît', 'Donne-nous', 'L’ennui', 'Lavande la bonne nuit', 'Peux lui danser bonne nuit']) assert.equal(await conseiller(phrase), LANCER('Bonne nuit'), phrase);
+    for (const phrase of ['La nuit', 'Donne-lui s’il te plaît', 'Donne-nous, s’il te plaît', 'Lavande la bonne nuit', 'Peux lui danser bonne nuit']) assert.equal(await conseiller(phrase), LANCER('Bonne nuit'), phrase);
     assert.equal(await conseiller('Le lit', 'La nuit'), LANCER('Bonne nuit'), 'entendu à la seconde écoute seulement');
     assert.equal(await conseiller('Peux lui danser bonne mute', 'Peux-tu dans si bonne nuit'), LANCER('Bonne nuit'), 'un « si » qui n’est qu’un bruit');
     assert.match(await conseiller(''), /^Deux mots seuls se perdent parfois : .*« lance l’ambiance », puis son nom/);
@@ -1826,6 +1826,44 @@ test('rien à proposer : deux mots déformés, un souhait, un « pas », un temp
     const jumelles = { ...MAISON, ambiances: [{ id: 'a', name: 'Bonne nuit' }, { id: 'b', name: 'Bande nuit' }] };
     assert.equal(await ecouter('bleu nuit', undefined, jumelles), 'refused', 'deux ambiances possibles');
     assert.equal(await ecouter('peux-tu danser bonne nuit', undefined, { ...MAISON, ambiances: [] }), 'refused');
+});
+
+test('« bonne nuit » dit seul et entendu « donne-lui » ou « m’ennuie » : proposée, jamais lancée', async () => {
+    for (const phrase of ['Donne-lui.', 'Donne-nous', 'Donne-nou', 'M’ennuie', 'L’ennui', 'L’ennuie', 'Le nuit', 'Le nuit et', 'De nuit', 'Bleu de nuit', 'Bon unie']) {
+        assert.equal(understand(phrase, MAISON).type, 'refused', `${phrase} : jamais un ordre`);
+        assert.deepEqual(await ecouter(phrase), ['nuit', true], phrase);
+    }
+    for (const [phrase, ensuite] of [['Donne-lui', 'De nuit'], ['', 'Le nuit'], ['Donne-lui', '']]) assert.deepEqual(await ecouter(phrase, ensuite), ['nuit', true], `${phrase}, ${ensuite}`);
+    assert.deepEqual(await ecouter('L’ennuie', 'Bonne nuit'), ['nuit', false], 'bien entendue une fois, elle se lance comme avant');
+});
+
+test('« donne-lui la lampe », « je m’ennuie » : une vraie phrase ne propose pas « Bonne nuit »', async () => {
+    for (const phrase of [
+        'donne-lui la lampe', 'donne-lui à boire', 'donne-lui des', 'donne-lui ça ce soir', 'il donne lui-même', 'donne-nous la lampe', 'donne', 'donne-moi', 'dis-lui', 'demande-lui', 'c’est lui', 'et lui', 'lui',
+        'je m’ennuie', 'je m’ennuie ce soir', 'il m’ennuie', 'tu m’ennuies', 'ça m’ennuie', 'on s’ennuie', 's’ennuie', 't’ennuie', 'il s’ennuie', 'quel ennui', 'l’ennui c’est le bruit', 'm’ennuie pas', 'ennui',
+        'la nuit', 'cette nuit', 'minuit', 'une nuit', 'il fait nuit', 'de nuit il fait froid', 'boîte de nuit', 'table de nuit', 'vos nuits', 'pas de nuit', 'de bonne nuit', 'de bonnes nuits', 'bonne idée', 'bonne année', '',
+    ]) assert.equal(await ecouter(phrase), 'refused', phrase);
+    // Chaque écoute compte : un mot de plus dans une seule suffit.
+    for (const [phrase, ensuite] of [['Donne-lui', 'Donne-lui la lampe'], ['Donne-lui la lampe', 'Donne-lui'], ['M’ennuie', 'Je m’ennuie'], ['Donne-lui', 'Ne donne pas'], ['De nuit', 'Pas de bonne nuit']]) {
+        assert.equal(await ecouter(phrase, ensuite), 'refused', `${phrase}, ${ensuite}`);
+    }
+    const sans = (ambiances) => ecouter('Donne-lui', undefined, { ...MAISON, ambiances });
+    assert.equal(await sans([{ id: 'film', name: 'Soirée film' }]), 'refused', 'pas d’ambiance « Bonne nuit » ici');
+    assert.equal(await sans([{ id: 'a', name: 'Douce nuit' }]), 'refused', 'une autre nuit s’entend autrement');
+    assert.equal(await sans([{ id: 'a', name: 'Bonne nuit' }, { id: 'b', name: 'Douce nuit' }]), 'refused', 'deux ambiances possibles');
+});
+
+test('« donne-lui » : rien ne part avant de confirmer', async () => {
+    await apprendre(lea, LEA);
+    await carte.sync();
+    const { id } = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    assert.equal((await dire('Donne-lui', INCONNU)).status, 403);
+    assert.equal((await dire('Donne-lui la lampe')).status, 422);
+    const { status, text, done, proposal } = await dire('Donne-lui');
+    assert.deepEqual([status, text, done, proposal], [202, 'Donne-lui', 'Lancer l’ambiance « Bonne nuit » ? À confirmer.', { action: 'launch', ambiance: id }]);
+    assert.deepEqual(await allumees(), [], 'pas confirmé : rien ne part');
+    assert.equal((await confirmerAmbiance(proposal)).status, 202);
+    assert.deepEqual(await allumees(), ['plafond']);
 });
 
 test('« peux-tu danser bonne nuit » : rien ne part avant de confirmer', async () => {
