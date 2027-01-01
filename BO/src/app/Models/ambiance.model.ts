@@ -18,6 +18,12 @@ export interface Ambiance {
     locksDoor: boolean;
 }
 
+// Une ambiance demandée à la voix et mal entendue, à rendre telle quelle pour la lancer.
+export interface AmbianceProposal {
+    action: 'launch';
+    ambiance: string;
+}
+
 // Le résultat d'un lancement : combien de lampes et de prises (isPlug) ont reçu leur ordre, celles qui n'ont pas pu, et la porte.
 export interface AmbianceLaunch {
     ordered: number;

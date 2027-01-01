@@ -214,6 +214,22 @@ describe('Commande vocale', () => {
         }
     });
 
+    it('« mais bonne nuit » se confirme auprès des ambiances, et dit ce qui a manqué', async () => {
+        const proposal = { action: 'launch', ambiance: 'a1' };
+        await open('/lumos', APPRISE);
+        (await speak('Parler', `${URL}/ordre`)).flush({ ...REPONSE, text: 'Mais bonne nuit', done: 'Lancer l’ambiance « Bonne nuit » ? À confirmer.', proposal });
+        await wait();
+        expect(text('app-parler .heard')).toBe('Léa : « Mais bonne nuit ». Lancer l’ambiance « Bonne nuit » ? À confirmer.');
+        api.expectNone('api/v1/ambiances/confirm');
+        await press('Confirmer');
+        const request = api.expectOne(r => r.method === 'POST' && r.url === 'api/v1/ambiances/confirm');
+        expect(request.request.body).toEqual(proposal);
+        request.flush({ done: 'Ambiance « Bonne nuit » lancée.', missed: [{ card: 'grenier', id: 'spot', message: 'x' }], isDoorLocked: false });
+        await wait();
+        expect([text('app-parler .heard'), button('Confirmer')]).toEqual(['Ambiance « Bonne nuit » lancée.', undefined]);
+        expect(text('app-parler [role=alert]')).toBe("Sans réponse : spot (carte grenier). La porte n'est pas verrouillée : la serrure ne répond pas.");
+    });
+
     it('dans Lumos, rien si le serveur ne sait pas écouter ; seulement le lien si aucune voix n’est apprise', async () => {
         await open('/lumos', { ...VOIX, isInstalled: false });
         expect([text('app-parler'), text('app-lien-voix')]).toEqual(['', '']);

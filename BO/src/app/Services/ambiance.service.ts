@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Ambiance, AmbianceLaunch } from '../Models/ambiance.model';
+import { Ambiance, AmbianceLaunch, AmbianceProposal } from '../Models/ambiance.model';
 
 const URL = API_URL + '/ambiances';
 
@@ -26,6 +26,11 @@ export class AmbianceService {
 
     remove(id: string): Observable<void> {
         return this.httpClient.delete<void>(`${URL}/${id}`);
+    }
+
+    // Rend aussi la phrase qui dit ce qui est fait.
+    confirm(proposal: AmbianceProposal): Observable<Omit<AmbianceLaunch, 'ordered'> & { done: string }> {
+        return this.httpClient.post<Omit<AmbianceLaunch, 'ordered'> & { done: string }>(`${URL}/confirm`, proposal);
     }
 
     launch(id: string): Observable<AmbianceLaunch> {

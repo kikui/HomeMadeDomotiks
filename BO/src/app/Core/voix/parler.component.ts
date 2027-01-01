@@ -2,9 +2,10 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import { distinctUntilChanged, EMPTY, filter, map, retry, startWith, switchMap, timeout } from 'rxjs';
+import { distinctUntilChanged, EMPTY, filter, map, Observable, retry, startWith, switchMap, timeout } from 'rxjs';
 import { NOT_LOCKED } from '../../Models/porte.model';
-import { VoixOrder } from '../../Models/voix.model';
+import { VoixConfirmed, VoixOrder } from '../../Models/voix.model';
+import { AmbianceService } from '../../Services/ambiance.service';
 import { HoraireService } from '../../Services/horaire.service';
 import { ParoleService } from '../../Services/parole.service';
 import { RegleService } from '../../Services/regle.service';
@@ -48,6 +49,7 @@ const RETRY_MS = 10_000;
 export class ParlerComponent {
 
     private voixService = inject(VoixService);
+    private ambianceService = inject(AmbianceService);
     private reveilService = inject(ReveilService);
     private regleService = inject(RegleService);
     private horaireService = inject(HoraireService);
@@ -59,16 +61,16 @@ export class ParlerComponent {
     // La page « Ma voix » a son propre micro tant que la voix n'est pas apprise.
     readonly isShown = computed(() => this.voixService.canSpeak()
         && !(this.url().startsWith('/voix') && !this.voixService.isLearned()));
-    readonly confirmed = signal('');
+    readonly confirmed = signal<VoixConfirmed | null>(null);
     readonly proposal = computed(() => this.confirmed() ? undefined : this.voixService.reply()?.proposal);
     readonly done = computed(() => {
         const reply = this.voixService.reply();
         // Confirmé : ce qui est fait remplace ce qui était proposé.
-        return this.confirmed() || (reply ? `${reply.person ? reply.person + ' : ' : ''}« ${reply.text} ». ${reply.done}` : '');
+        return this.confirmed()?.done || (reply ? `${reply.person ? reply.person + ' : ' : ''}« ${reply.text} ». ${reply.done}` : '');
     });
     readonly error = computed(() => {
-        const reply = this.voixService.reply();
-        const silent = reply?.missed.map(({ card, id }) => `${id} (carte ${card})`).join(', ');
+        const reply = this.confirmed() ?? this.voixService.reply();
+        const silent = reply?.missed?.map(({ card, id }) => `${id} (carte ${card})`).join(', ');
         return [this.action.error(), silent && `Sans réponse : ${silent}.`, reply?.isDoorLocked === false && NOT_LOCKED].filter(Boolean).join(' ');
     });
     // Sur la page Porte, la demande s'affiche déjà.
@@ -76,7 +78,7 @@ export class ParlerComponent {
 
     constructor() {
         // Lu à voix haute : ce qui est fait, sans répéter la phrase entendue, puis ce qui a manqué. À part, pour qu'une erreur ne fasse pas relire le reste.
-        for (const text of [() => this.confirmed() || this.voixService.reply()?.done || '', this.error]) {
+        for (const text of [() => this.confirmed()?.done || this.voixService.reply()?.done || '', this.error]) {
             const told = computed(text);
             effect(() => {
                 const said = told();
@@ -110,21 +112,22 @@ export class ParlerComponent {
         // Sans réponse montrée, ce qui se dit est une alerte : changer de page ne la coupe pas.
         if (this.done() || this.error()) this.parole.hush();
         this.action.clear();
-        this.confirmed.set('');
+        this.confirmed.set(null);
         this.voixService.reply.set(null);
     }
 
     confirm(proposal: NonNullable<VoixOrder['proposal']>) {
         this.parole.hush();
-        this.action.run(this.send(proposal), ({ done }) => {
+        this.action.run(this.send(proposal), confirmed => {
             // Fermée ou déjà suivie d'un autre ordre entre-temps : ne pas répondre à sa place.
-            if (this.voixService.reply()?.proposal === proposal) this.confirmed.set(done);
+            if (this.voixService.reply()?.proposal === proposal) this.confirmed.set(confirmed);
             this.voixService.ordered.next();
         });
     }
 
-    private send(proposal: NonNullable<VoixOrder['proposal']>) {
+    private send(proposal: NonNullable<VoixOrder['proposal']>): Observable<VoixConfirmed> {
         switch (proposal.action) {
+            case 'launch': return this.ambianceService.confirm(proposal);
             case 'pause': return this.regleService.confirmPause(proposal);
             case 'skip': case 'restore': return this.horaireService.confirm(proposal);
             default: return this.reveilService.confirm(proposal);
