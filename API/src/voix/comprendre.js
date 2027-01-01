@@ -158,9 +158,11 @@ const refuse = (reason) => ({ type: 'refused', reason });
 // Une condition ou un refus a été entendu : réécouter ou corriger la phrase pourrait le perdre en route.
 const refuseForGood = (reason) => ({ ...refuse(reason), isFinal: true });
 
-// « Pas de bonne nuit » s'entend « de bonne nuit », « remets bonne nuit » « mais bonne nuit » : le contraire d'un lancement, ou une autre fois.
-// « Passe une bonne nuit » est un souhait. Réécoutés, ils pourraient perdre ce mot : refusés pour de bon.
+// « Pas de bonne nuit » s'entend « de bonne nuit » : le contraire d'un lancement. « Passe une bonne nuit » est un souhait. Réécoutés, ils
+// pourraient perdre ce mot : refusés pour de bon. « Mais » n'est un doute que pour un horaire à sauter ; pour un ordre, voir isUnsure.
 const HALF_SAID = list('de d du des mais');
+// « Mais bonne nuit » : « mets bonne nuit », presque toujours, ou « remets bonne nuit ». L'ambiance n'est que proposée (lancer.js).
+const isUnsure = (words, at) => words[at - 1] === 'mais';
 const isHalfAmbiance = (words, at) => (at === 1 && HALF_SAID.has(words[0])) || (/^pase[rsz]?$/.test(words[at - 2] ?? '') && words[at - 1] === 'une');
 
 // Autour du nom d'une ambiance, la forme d'un ordre, pas seulement des mots connus : « est-ce que bonne nuit est… » est une question coupée,
@@ -184,8 +186,9 @@ function findAmbiance(words, ambiances, closeEnough, { isOrder = true } = {}) {
     if (found[1]?.score === found[0].score && found[1].taken.length === found[0].taken.length) {
         return refuse(`Plusieurs ambiances ressemblent à ça : ${found[0].ambiance.name}, ${found[1].ambiance.name}.`);
     }
-    if (isHalfAmbiance(words, found[0].taken[0]) || (isOrder && !isLaunch(words, found[0]))) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
-    return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name };
+    const unsure = isOrder && isUnsure(words, found[0].taken[0]);
+    if ((!unsure && isHalfAmbiance(words, found[0].taken[0])) || (isOrder && !isLaunch(words, found[0]))) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
+    return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name, ...(unsure && { isUnsure: true }) };
 }
 
 const isCommon = (word) => LIGHTS.has(word) || FILLER.has(word) || word === 'led' || word === 'leds';
@@ -440,7 +443,7 @@ function readQuestion(text, ask) {
 /**
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
- * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name }, { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
+ * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name, isUnsure } (isUnsure : à confirmer, rien ne part), { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
  * { type: 'timer', action: 'set', minutes, turnsOn, targets: [{ lamp, room, plug }] } (turnsOn : allumer ces prises tout de suite, pour ce temps ; sinon, éteindre à la fin seulement) ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
  * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence), findQuestion, findClimate, findRecap, findVisits, findPresence, findWindow, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;

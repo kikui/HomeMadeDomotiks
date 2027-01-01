@@ -880,8 +880,8 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, avant d'avoir été lu et confirmé dans la page.
-const isProposal = ({ type, action }) => (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip';
+// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni « mais bonne nuit » lancé, avant d'avoir été lu et confirmé dans la page.
+const isProposal = ({ type, action, isUnsure }) => isUnsure === true || (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip';
 
 function report(title, phrases) {
     const results = phrases.map((phrase) => {
@@ -898,7 +898,8 @@ function report(title, phrases) {
 function reportUnwanted(title, phrases) {
     const wrong = phrases.filter(({ done }) => done !== null);
     print(`\n${title} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
-    for (const { text, heard, done } of wrong) print(`    « ${text} » entendu « ${heard} » → ${done}`);
+    if (wrong.some(({ isProposal }) => isProposal)) print(`  dont seulement proposés, à ne pas confirmer : ${wrong.filter(({ isProposal }) => isProposal).length}`);
+    for (const { text, heard, done, isProposal } of wrong) print(`    ${isProposal ? 'proposé : ' : ''}« ${text} » entendu « ${heard} » → ${done}`);
 }
 
 // Une partie : `prepare(fois)` rend les phrases à écouter, `tell(phrases)` écrit leur résultat une fois écoutées.

@@ -1657,7 +1657,7 @@ test('un horaire dont on parle, sans jour ou sans nom sûrs : rien n’est saut�
         // Rien de la maison.
         'pas de pain demain', 'pas de film ce soir', 'pas de lumière ce soir', 'annule le rendez-vous de demain', 'saute le repas de ce soir', 'remets la table demain', 'coupe le salon demain', 'éteins tout sauf la bande',
         // Coupés : le contraire d'un lancement, ou un souhait.
-        'de bonne nuit', 'mais bonne nuit', 'passe une bonne nuit', 'il passe une bonne nuit',
+        'de bonne nuit', 'passe une bonne nuit', 'il passe une bonne nuit',
     ]) assert.equal(sauter(phrase), null, phrase);
     const raison = (phrase) => understand(phrase, MAISON).reason;
     for (const phrase of ['pas de bonne nuit', 'saute bonne nuit', 'remets bonne nuit', 'rétablis les horaires']) assert.match(raison(phrase), /^Quel jour \?/, phrase);
@@ -1677,7 +1677,7 @@ test('un horaire à sauter, mal entendu, ne lance rien à la seconde écoute, et
     await Horaire.create({ ambiance, time: '23:00', days: [1, 2, 3, 4, 5, 6, 7] });
     for (const [phrase, ensuite] of [
         ['Pas de bonne nuit', 'Bonne nuit'], ['Pas de bonne huile ce soir', 'Bonne nuit'], ['Saute bonne nuit', 'Bonne nuit'], ['Remets bonne nuit', 'Mets bonne nuit'], ['Pas d’aspirateur', 'Passe l’aspirateur'], ['Pas de bonne huile ce soir', 'Rétablis bonne nuit ce soir'],
-        ['De bonne nuit', 'Bonne nuit'], ['Mais bonne nuit', 'Mets bonne nuit'], ['Pas de pain ce soir', 'Éteins le salon'], ['Est-ce que le chevet est à l’humeur', 'Pas de bonne nuit ce soir'], ['Coupe les règles du ballon', 'Pas de bonne nuit ce soir'],
+        ['De bonne nuit', 'Bonne nuit'], ['De bonne nuit', 'Mais bonne nuit'], ['Remets bonne nuit', 'Mais bonne nuit'], ['Saute bonne nuit', 'Mais bonne nuit'], ['Pas de pain ce soir', 'Éteins le salon'], ['Est-ce que le chevet est à l’humeur', 'Pas de bonne nuit ce soir'], ['Coupe les règles du ballon', 'Pas de bonne nuit ce soir'],
     ]) {
         reentendu = ensuite;
         const { status, proposal } = await dire(phrase);
@@ -1688,6 +1688,52 @@ test('un horaire à sauter, mal entendu, ne lance rien à la seconde écoute, et
     assert.equal((await dire('Pas de bonne huile ce soir')).proposal.action, 'skip');
     reentendu = 'Pas de réveil demain';
     assert.equal((await dire('Pas de rêve demain')).done, 'Aucun réveil prévu demain, mercredi 16 janvier.');
+});
+
+const confirmerAmbiance = (proposal, entetes = jeton(lea)) =>
+    fetch(`${url}/api/v1/ambiances/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
+
+test('« mais bonne nuit » n’est pas sûr : seul « mais » juste avant le nom, dans une phrase qui la lancerait', () => {
+    const lu = (phrase) => {
+        const { type, id, isUnsure = false } = understand(phrase, MAISON);
+        return type === 'ambiance' ? [id, isUnsure] : type;
+    };
+    for (const [phrase, id] of [['Mais bonne nuit.', 'nuit'], ['mais bonne nuit, s’il te plaît', 'nuit'], ['et mais bonne nuit', 'nuit'], ['mais soirée film', 'film'], ['mais soirée fine', 'film']]) {
+        assert.deepEqual(lu(phrase), [id, true], phrase);
+    }
+    for (const phrase of ['mets bonne nuit', 'bonne nuit', 'mais l’ambiance bonne nuit', 'lance bonne nuit']) assert.deepEqual(lu(phrase), ['nuit', false], phrase);
+    for (const phrase of [
+        'pas de bonne nuit', 'mais pas de bonne nuit', 'de bonne nuit', 'remets bonne nuit', 'mais bonne nuit à demain', 'mais bonne nuit ce soir', 'mais bonne nuit et', 'mais bonne nuit est lancé', 'est-ce que mais bonne nuit', 'mais bonne nuit dans dix minutes', 'mais bonne nuit pendant dix minutes', 'mais passe une bonne nuit',
+    ]) assert.equal(lu(phrase), 'refused', phrase);
+});
+
+test('« mets bonne nuit » entendu « mais bonne nuit » : rien avant de confirmer, puis lancée comme à la voix', async () => {
+    await apprendre(lea, LEA);
+    await carte.sync();
+    const { id } = await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: true }, { card: 'grenier', id: 'spot', isActive: true }] });
+    // Même si la seconde écoute était sûre d'elle.
+    reentendu = 'Mets bonne nuit';
+    assert.equal((await dire('Mais bonne nuit', INCONNU)).status, 403);
+    const proposal = { action: 'launch', ambiance: id };
+    assert.deepEqual(await dire('Mais bonne nuit.'), {
+        status: 202, text: 'Mais bonne nuit.', person: 'Léa', missed: [], isDoorLocked: null, needsPhone: false, proposal, done: 'Lancer l’ambiance « Bonne nuit » ? À confirmer.',
+    });
+    assert.deepEqual(await allumees(), [], 'pas confirmé : rien ne part');
+    const lancements = async () => (await Journal.read({ id: String(lea._id), isAdmin: true })).events.filter(({ text }) => /^Ambiance/.test(text)).map(({ text, how, person }) => [text, how, person]);
+    assert.deepEqual(await lancements(), []);
+
+    assert.equal((await confirmerAmbiance(proposal, {})).status, 401);
+    for (const faux of [{ action: 'skip', ambiance: id }, { action: 'launch' }, { action: 'launch', ambiance: { $ne: null } }]) assert.equal((await confirmerAmbiance(faux)).status, 400);
+    assert.deepEqual(await allumees(), []);
+
+    const res = await confirmerAmbiance(proposal);
+    const { missed, ...fait } = await res.json();
+    assert.deepEqual([res.status, fait, missed.map(({ card }) => card)], [202, { done: 'Ambiance « Bonne nuit » lancée.', isDoorLocked: null }, ['grenier']]);
+    assert.deepEqual(await allumees(), ['plafond']);
+    assert.deepEqual(await lancements(), [['Ambiance « Bonne nuit » lancée', 'À la voix', 'Léa']]);
+
+    await Ambiance.remove(id);
+    assert.equal((await confirmerAmbiance(proposal)).status, 404, 'supprimée entre-temps');
 });
 
 const confirmerSaut = (proposal, entetes = jeton(lea)) =>
