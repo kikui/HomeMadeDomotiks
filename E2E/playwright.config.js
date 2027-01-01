@@ -2,33 +2,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ENGINE, ENVIRONMENT } = require('./navigateurs');
 const { defineConfig } = require('@playwright/test');
+const note = require('./son');
 
 const RESULTS = path.join(__dirname, 'resultats');
 const SOUND = path.join(RESULTS, 'micro.wav');
 
-// Ce que le faux micro entend, en boucle : une note tenue, assez pour que l'API y reconnaisse du son. Les mots viennent de maison.js.
-function writeSound() {
-    const rate = 16000;
-    const samples = 2 * rate;
-    const wav = Buffer.alloc(44 + 2 * samples);
-    wav.write('RIFF', 0);
-    wav.writeUInt32LE(wav.length - 8, 4);
-    wav.write('WAVEfmt ', 8);
-    wav.writeUInt32LE(16, 16);
-    wav.writeUInt16LE(1, 20);
-    wav.writeUInt16LE(1, 22);
-    wav.writeUInt32LE(rate, 24);
-    wav.writeUInt32LE(2 * rate, 28);
-    wav.writeUInt16LE(2, 32);
-    wav.writeUInt16LE(16, 34);
-    wav.write('data', 36);
-    wav.writeUInt32LE(2 * samples, 40);
-    for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(9000 * Math.sin(2 * Math.PI * 440 * i / rate)), 44 + 2 * i);
+// Ce que le faux micro entend, en boucle. Écrit une seule fois : chaque processus d'essai relit ce fichier, et Playwright vide
+// outputDir au départ (un sous-dossier, donc).
+if (!process.env.TEST_WORKER_INDEX) {
     fs.mkdirSync(RESULTS, { recursive: true });
-    fs.writeFileSync(SOUND, wav);
+    fs.writeFileSync(SOUND, note(2));
 }
-// Une seule fois : chaque processus d'essai relit ce fichier, et Playwright vide outputDir au départ (un sous-dossier, donc).
-if (!process.env.TEST_WORKER_INDEX) writeSound();
 
 // WebKit sous Linux n'a ni micro simulé ni MediaRecorder : essai.js les lui prête.
 const LAUNCH = {

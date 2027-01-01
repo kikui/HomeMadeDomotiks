@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, learnVoice, login, open, speak } = require('../essai');
+const { test, expect, expectToFit, knowVoice, login, open, speak } = require('../essai');
 
 test('mettre le salon en pause : entrer n’allume plus rien ; reprendre, et la règle allume de nouveau', async ({ page, maison }) => {
     const salon = async () => (await maison.read('regles')).rooms.find(({ room }) => room === 'Salon');
@@ -38,7 +38,7 @@ test('« pas d’automatismes au salon pendant six heures », puis « reprends l
     const left = async () => (await maison.read('regles')).rooms.find(({ room }) => room === 'Salon').minutesLeft;
     const pause = page.getByRole('combobox', { name: 'Pause : Salon' });
     await login(page, 'membre@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison, 'membre@exemple.test');
     await open(page, 'Règles');
     const say = async (text) => {
         await maison.hears(text);

@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, lamp, learnVoice, open, speak } = require('../essai');
+const { test, expect, expectToFit, login, lamp, knowVoice, open, speak } = require('../essai');
 
 test('éteindre et allumer une pièce entière, au doigt puis à la voix', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
@@ -11,7 +11,7 @@ test('éteindre et allumer une pièce entière, au doigt puis à la voix', async
     await expect(lamp(page, 'Bande LED')).toContainText('Éteinte');
     await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: true, bande: false });
 
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     await maison.hears('Allume le salon');
     await speak(page, 'Parler');

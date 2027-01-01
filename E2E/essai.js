@@ -2,8 +2,13 @@
 const { fork } = require('node:child_process');
 const path = require('node:path');
 const { test: base, expect } = require('@playwright/test');
+const note = require('./son');
 
 const START_MS = 40_000;
+// Le temps de parler. L'API refuse moins de 0,3 seconde de son pour un ordre et de 0,8 pour une phrase à apprendre ; le micro en rend
+// toujours au moins autant que l'attente.
+const ORDER_MS = 500;
+const LESSON_MS = 1000;
 
 class Maison {
     #child;
@@ -13,12 +18,7 @@ class Maison {
         this.#child = fork(path.join(__dirname, 'maison.js'), { silent: true });
         for (const stream of [this.#child.stdout, this.#child.stderr]) stream.on('data', (part) => { this.#log += part; });
         ({ url: this.url } = await this.#next());
-        const res = await fetch(`${this.url}/api/v1/user/login`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: 'admin@exemple.test', password: 'demo' }),
-        });
-        this.token = (await res.json()).token;
+        this.token = await this.#login('admin@exemple.test');
     }
 
     async stop() {
@@ -31,6 +31,18 @@ class Maison {
     // Ce que dira la prochaine phrase au micro, et qui la dit : « admin » ou « inconnu ».
     hears(text, voice = 'admin') {
         return this.#tell({ heard: { text, voice } });
+    }
+
+    // Apprend la voix de ce compte par la route de la page « Ma voix » : cinq phrases, sans attendre le micro.
+    async learns(email) {
+        const token = await this.#login(email);
+        for (let learned = 1; learned <= 5; learned++) {
+            const res = await fetch(`${this.url}/api/v1/voix/phrases`, {
+                method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'audio/wav' }, body: note(1),
+            });
+            expect(res.status, `phrase ${learned}`).toBe(201);
+            expect((await res.json()).learned).toBe(learned);
+        }
     }
 
     // Quelqu'un entre dans la pièce de ce capteur (« salon »), ou en sort.
@@ -68,6 +80,16 @@ class Maison {
     // { plafond: true, … } : l'état réel, annoncé par la carte.
     async lamps() {
         return Object.fromEntries((await this.read('lumos')).lumos.map(({ id, isActive }) => [id, isActive]));
+    }
+
+    async #login(email) {
+        const res = await fetch(`${this.url}/api/v1/user/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password: 'demo' }),
+        });
+        expect(res.status, `connexion de ${email}`).toBe(200);
+        return (await res.json()).token;
     }
 
     async #tell(message) {
@@ -228,23 +250,29 @@ async function open(page, name) {
 const lamp = (page, name) => page.getByRole('switch', { name });
 
 // Toucher, parler, toucher.
-async function speak(page, label) {
+async function speak(page, label, ms = ORDER_MS) {
     await page.getByRole('button', { name: label }).click();
     const stop = page.getByRole('button', { name: "J'ai fini" });
     await expect(stop).toBeVisible();
-    // Le temps de la phrase : l'API refuse moins de 0,8 seconde de son.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(ms);
     await stop.click();
 }
 
-// Depuis Lumos, les cinq phrases ; finit sur la page de la voix.
+// Depuis Lumos, les cinq phrases lues au micro ; finit sur la page de la voix. Dix secondes : pour les essais qui portent sur l'apprentissage.
 async function learnVoice(page) {
     await page.getByRole('link', { name: 'Apprendre ma voix' }).click();
     for (let i = 1; i <= 5; i++) {
         await expect(page.getByRole('heading', { name: `Phrase ${i} sur 5` })).toBeVisible();
-        await speak(page, 'Lire la phrase');
+        await speak(page, 'Lire la phrase', LESSON_MS);
     }
     await expect(page.getByRole('heading', { name: 'Votre voix est apprise' })).toBeVisible();
 }
 
-module.exports = { test, expect, expectToFit, learnVoice, lendVoice, login, open, lamp, speak };
+// Depuis Lumos, comme si le compte connecté avait déjà appris sa voix : une seconde au lieu de dix. Finit au même endroit que learnVoice.
+async function knowVoice(page, maison, email = 'admin@exemple.test') {
+    await maison.learns(email);
+    await page.getByRole('link', { name: 'Apprendre ma voix' }).click();
+    await expect(page.getByRole('heading', { name: 'Votre voix est apprise' })).toBeVisible();
+}
+
+module.exports = { test, expect, expectToFit, knowVoice, learnVoice, lendVoice, login, open, lamp, speak };

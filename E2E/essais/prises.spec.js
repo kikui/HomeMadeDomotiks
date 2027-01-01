@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, login, learnVoice, open, lamp, speak } = require('../essai');
+const { test, expect, expectToFit, login, knowVoice, open, lamp, speak } = require('../essai');
 
 const isOn = async (maison, id = 'ventilateur') => (await maison.read('lumos')).prises.find((prise) => prise.id === id).isActive;
 
@@ -72,7 +72,7 @@ test('Lumos dit pourquoi une prise tourne : trop humide, dans quelle pièce et d
 
 test('à la voix : pourquoi une prise tourne, comme dans Lumos, sans rien allumer ni éteindre', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);

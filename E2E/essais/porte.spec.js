@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, learnVoice, login, open, speak } = require('../essai');
+const { test, expect, expectToFit, knowVoice, learnVoice, login, open, speak } = require('../essai');
 
 // Un téléphone virtuel : sa clé, et si son propriétaire est reconnu (empreinte, visage ou code).
 async function addPhone(page, browserName) {
@@ -82,7 +82,7 @@ test('une ambiance verrouille la porte, au doigt puis à la voix', async ({ page
         await expect(page.locator('.status')).toHaveText('Ouverte');
     };
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Porte');
     await page.getByRole('button', { name: 'Enregistrer ce téléphone' }).click();
     await expect(page.getByRole('button', { name: 'Retirer ce téléphone' })).toBeVisible();

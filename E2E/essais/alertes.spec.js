@@ -1,11 +1,11 @@
-const { test, expect, expectToFit, lamp, learnVoice, lendVoice, login, open, speak } = require('../essai');
+const { test, expect, expectToFit, lamp, knowVoice, lendVoice, login, open, speak } = require('../essai');
 const { zone } = require('../heure');
 
 // Dans la démo, une minute d'alerte passe en une seconde : 30 secondes d'attente au lieu de 30 minutes.
 test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, et à la voix, puis l’alerte s’en va avec lui', async ({ page, maison }) => {
     test.setTimeout(120_000);
     await login(page, 'membre@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison, 'membre@exemple.test');
     await open(page, 'Capteurs');
     await expect(page.getByRole('list', { name: 'Alertes' })).toHaveCount(0);
     await page.getByText(/^Prévenir/).click();
@@ -46,7 +46,7 @@ test('un seuil réglé dans la page Capteurs prévient sur toutes les pages, et 
 test('une pièce qui se refroidit d’un coup prévient, et à la voix, jusqu’à ce que la température remonte', async ({ page, maison }) => {
     test.setTimeout(120_000);
     await login(page, 'membre@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison, 'membre@exemple.test');
     await maison.hears('Est-ce qu’une fenêtre est ouverte ?');
     await speak(page, 'Parler');
     await expect(page.getByText(/Je ne vois pas les fenêtres, mais aucune pièce ne s'est refroidie d'un coup\./)).toBeVisible();
@@ -109,7 +109,7 @@ test('une carte débranchée prévient sur toutes les pages, avec ses lampes, ju
 test('le robot bloqué et la serrure muette préviennent sur toutes les pages, et à la voix, jusqu’à leur retour', async ({ page, maison }) => {
     test.setTimeout(120_000);
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     await maison.blocks('brosse coincée');
     await maison.mutes(true);
@@ -155,7 +155,7 @@ test('une prise oubliée prévient sur toutes les pages au bout de la durée ré
     test.setTimeout(180_000);
     const ventilateur = async () => (await maison.read('lumos')).prises.find(({ id }) => id === 'ventilateur').isActive;
     await login(page, 'membre@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison, 'membre@exemple.test');
     await open(page, 'Lumos');
     await lamp(page, 'Ventilateur').click();
     await expect(lamp(page, 'Ventilateur')).toContainText('En marche');

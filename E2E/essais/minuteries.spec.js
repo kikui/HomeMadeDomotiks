@@ -1,4 +1,4 @@
-const { test, expect, expectToFit, learnVoice, login, open, lamp, speak } = require('../essai');
+const { test, expect, expectToFit, knowVoice, login, open, lamp, speak } = require('../essai');
 
 // Dans la démo, une minute de minuterie passe en une seconde.
 const minuterie = (page, name) => page.getByRole('combobox', { name: `Minuterie : ${name}` });
@@ -93,7 +93,7 @@ test('allumer le ventilateur pour un temps, d’un seul geste : il s’arrête �
 test('à la voix : arrêter le ventilateur plus tard, jamais tout de suite, et annuler', async ({ page, maison }) => {
     const tourne = async () => (await maison.read('lumos')).prises.find(({ id }) => id === 'ventilateur').isActive;
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => { await maison.hears(text); await speak(page, 'Parler'); };
     await say('Allume le ventilateur pendant une heure');

@@ -1,10 +1,10 @@
-const { test, expect, expectToFit, login, lamp, learnVoice, lendVoice, open, speak } = require('../essai');
+const { test, expect, expectToFit, login, lamp, knowVoice, learnVoice, lendVoice, open, speak } = require('../essai');
 
 test('à la voix : la température d’une pièce, l’aspirateur, puis partir et revenir', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await lamp(page, 'Plafonnier').click();
     await expect.poll(async () => (await maison.lamps()).plafond).toBe(true);
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -40,7 +40,7 @@ test('à la voix : la température d’une pièce, l’aspirateur, puis partir e
 // Dans la démo, une minute de minuterie passe en une seconde.
 test('à la voix : éteindre une pièce au bout d’un temps choisi, et annuler', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -71,7 +71,7 @@ test('à la voix : éteindre une pièce au bout d’un temps choisi, et annuler'
 
 test('à la voix : une prise se nomme, « allume tout » n’y touche pas', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await expect(page.getByText('« Allume le ventilateur » ou « Éteins le déshumidificateur »')).toBeVisible();
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('ma-voix.png'), fullPage: true });
@@ -107,7 +107,7 @@ test('à la voix : une prise se nomme, « allume tout » n’y touche pas', asyn
 
 test('à la voix : une ambiance se lance sur un ordre, pas sur une question coupée ni un constat', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -131,7 +131,7 @@ test('à la voix : une ambiance se lance sur un ordre, pas sur une question coup
 
 test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part avant', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -174,7 +174,7 @@ test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part a
 test('une phrase à redire : la tournure qui s’entend mieux, lue sous le refus, puis comprise', async ({ page, maison }) => {
     await page.addInitScript(lendVoice);
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await page.getByLabel('Lire les réponses à voix haute').check();
     await open(page, 'Lumos');
     const say = async (text) => {
@@ -212,7 +212,7 @@ test('une phrase à redire : la tournure qui s’entend mieux, lue sous le refus
 
 test('à la voix : demander ce qui est allumé, l’état de la porte et le temps qui reste ne change rien', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     const say = async (text) => {
         await maison.hears(text);
         await speak(page, 'Parler');
@@ -244,7 +244,7 @@ test('à la voix : demander ce qui est allumé, l’état de la porte et le temp
 
 test('à la voix : demander le prochain réveil et le prochain horaire ne change rien', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     const say = async (text) => {
         await maison.hears(text);
         await speak(page, 'Parler');
@@ -324,7 +324,7 @@ test('« Parler » depuis n’importe quelle page : la page ouverte suit aussit�
 
 test('« réveille-moi » et « pas de réveil » : réglé ou sauté pour un seul jour, visible dans la page Règles', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     const say = async (text) => {
         await maison.hears(text);
         await speak(page, 'Parler');
@@ -407,7 +407,7 @@ test('« pas de Bonne nuit ce soir » : à confirmer, puis sauté dans la page R
 test('à la voix : « est-ce que tout va bien ? » suit les alertes, sans rien y changer', async ({ page, maison }) => {
     test.setTimeout(120_000);
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     const say = async (text) => {
         await maison.hears(text);
         await speak(page, 'Parler');
@@ -435,7 +435,7 @@ test('à la voix : « est-ce que tout va bien ? » suit les alertes, sans rien y
 
 test('à la voix : la température et l’humidité d’une pièce, puis sa carte débranchée', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await expect(page.getByText(/Est-ce que la salle de bain est humide \?/)).toBeVisible();
     await expectToFit(page);
     await open(page, 'Lumos');
@@ -483,7 +483,7 @@ test('à la voix : la température et l’humidité d’une pièce, puis sa cart
 
 test('à la voix : ce que la maison a fait aujourd’hui et en mon absence, en quelques lignes', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -512,7 +512,7 @@ test('à la voix : ce que la maison a fait aujourd’hui et en mon absence, en q
 test('à la voix : si quelqu’un est passé en mon absence, et où', async ({ page, maison }) => {
     test.setTimeout(90_000);
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -539,7 +539,7 @@ test('à la voix : si quelqu’un est passé en mon absence, et où', async ({ p
 test('à la voix : s’il y a quelqu’un en ce moment, et un capteur muet n’est pas « personne »', async ({ page, maison }) => {
     test.setTimeout(90_000);
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     await open(page, 'Lumos');
     const say = async (text) => {
         await maison.hears(text);
@@ -571,7 +571,7 @@ test('à la voix : s’il y a quelqu’un en ce moment, et un capteur muet n’e
 test('lire les réponses à voix haute : coupé au départ, coché une fois pour cet appareil, muet quand on parle', async ({ page, maison }) => {
     await page.addInitScript(lendVoice);
     await login(page, 'admin@exemple.test');
-    await learnVoice(page);
+    await knowVoice(page, maison);
     const said = () => page.evaluate(() => window.essaiDit.splice(0));
     const say = async (text) => {
         await maison.hears(text);

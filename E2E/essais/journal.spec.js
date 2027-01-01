@@ -1,11 +1,11 @@
-const { test, expect, expectToFit, learnVoice, login, open, speak } = require('../essai');
+const { test, expect, expectToFit, knowVoice, login, open, speak } = require('../essai');
 
 const line = (page, text) => page.getByRole('listitem').filter({ hasText: text });
 
 test('le journal dit ce qui s’est passé, par qui, et ce qui a échoué', async ({ page, maison }) => {
     await login(page, 'membre@exemple.test');
     // « Parler » n'apparaît qu'une fois une voix apprise.
-    await learnVoice(page);
+    await knowVoice(page, maison, 'membre@exemple.test');
     await open(page, 'Ambiances');
     await page.getByRole('button', { name: 'Lancer : Soirée film' }).click();
     await expect(page.getByRole('status')).toHaveText('« Soirée film » est lancée.');

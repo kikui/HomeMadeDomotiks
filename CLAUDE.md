@@ -447,7 +447,9 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 - Machine déjà chargée : `npm test -- --workers=2`. À quatre, des essais échouent alors au hasard (délai dépassé, MongoDB pas démarré en 10 s), sans que le code y soit pour rien.
 - `essai.js` : à importer à la place de `@playwright/test`. `maison` : une API de démo neuve par essai (`maison.js`, un processus), avec
   `read(route)`, `lamps()`, `hears(texte, voix)`, `walks(capteur)` (quelqu'un entre ou sort), `feels(capteur, mesures)` (il y fait chaud, ou humide), `plugs(oui ou non)` (carte débranchée, rebranchée), `blocks('brosse coincée' ou null)` (robot bloqué, dégagé) et `mutes(oui ou non)` (serrure muette) ; `page` : surveillée (erreur JavaScript ou débordement en largeur = échec). Gestes
-  communs : `login`, `open` (par le menu), `lamp`, `learnVoice`, `speak` ; `lendVoice` (`page.addInitScript`) prête une voix qui note ce qu'elle dirait dans `essaiDit`.
+  communs : `login`, `open` (par le menu), `lamp`, `speak` ; `lendVoice` (`page.addInitScript`) prête une voix qui note ce qu'elle dirait dans `essaiDit`.
+- La voix déjà apprise : `knowVoice(page, maison, compte)` (par l'API, environ 1 s ; `compte` s'il n'est pas l'administrateur). `learnVoice(page)` lit les cinq phrases au micro (environ 10 s) : seulement
+  pour les trois essais qui portent dessus (administrateur, compte simple, ouverture de la porte). `speak` laisse 0,5 s de son à un ordre et 1 s à une phrase apprise, l'API en exige 0,3 et 0,8 : ne pas descendre plus bas.
 - Une page de plus : un fichier dans `essais/`, gestes par rôle et nom visible, puis l'état vérifié dans l'API, pas seulement à l'écran.
 - `maison.js` lance `main()` de `API/scripts/demo.js` : ses données d'exemple (ambiances, lampes, mot de passe) servent aux essais, les
   changer ensemble. L'heure y est fixée à 14 h par le fuseau (`heure.js` ; `TZ`, `TIME_ZONE`, et `timezoneId` pour un essai qui dépend de l'heure du navigateur), sinon la règle du salon allumerait une lampe selon l'heure ; `POSITION` suit ce fuseau, le soleil s'y couche vers 18 h.
