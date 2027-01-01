@@ -819,6 +819,18 @@ Cette mesure a aussi donné un mauvais ordre sur 3 040 : « augmente le chevet �
 Ce qui reste à redire : un nom et un verbe déformés ensemble, une phrase coupée ou pleine de bruit, « bonne nuit » entendu « m'ennuie ». Sur les 1 332 phrases pièges, 7 passent comme avant, mais 3 lancent au lieu de 5, et 4 ne font que proposer : « une bonne nuit » et « bon de nuit » ne lancent plus. Les 3 qui restent
 (« remets bonne nuit », et deux fois « lance bonne nuit dans… ») ont été entendues comme un ordre, « bonne nuit » ou « lance bonne nuit », à l'une des deux écoutes.
 
+**« Éteins le salon » mal entendu.** Mesuré à part, sur des sons que la mise au point n'avait pas entendus : « éteins le salon », « éteins la chambre », « éteins les lumières du salon » et « éteins le salon et la chambre », 40 fois chacune. L'ancien code et le nouveau ont lu les mêmes textes :
+
+| 160 ordres d'éteindre une pièce | Avant | Maintenant |
+|---|---|---|
+| faits directement | 138 | 138 |
+| proposés, à confirmer | 0 | 12 |
+| à redire | 22 (14 %) | 10 (6 %) |
+| mauvaise pièce | 0 | 0 |
+
+« Éteins le salon » seul, mise au point comprise : 8 fois sur 100 à redire au lieu de 13. Restent une pièce déformée (« éteint le samon ») et un début méconnaissable (« sans la chambre », qui peut être une exception). Vingt-quatre constats proches, huit fois chacun (« il était dans le salon », « il sent bon », « il teint le salon ») : aucun des 192
+n'éteint rien. 31 font poser la question, parce qu'ils s'entendent exactement comme l'ordre (« il sent le salon », « et ça, le salon ? », « il éteint le salon »).
+
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 
 | Qui parle (22 personnes, 5 phrases apprises chacune) | Bonne voix refusée | Autre voix acceptée |
