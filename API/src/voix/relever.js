@@ -37,7 +37,7 @@ function tellOne(sensor, { asked, measures: names }) {
 }
 
 const MOST = { humid: ['la plus humide', 'les plus humides'], hot: ['la plus chaude', 'les plus chaudes'], cold: ['la plus froide', 'les plus froides'] };
-const joinNames = (names) => names.join(', ').replace(/, ([^,]*)$/, ' et $1');
+const joinNames = exports.joinNames = (names) => names.join(', ').replace(/, ([^,]*)$/, ' et $1');
 
 // La pièce la plus chaude, la plus froide ou la plus humide, parmi les mesures de l'instant. Un capteur muet ou illisible ne compte pas, même s'il
 // avait la plus haute valeur : il est nommé, car la vraie réponse est peut-être chez lui.
@@ -73,13 +73,13 @@ const OF = { temperature: 'de température', humidity: "d'humidité" };
 const [NIGHT_FROM, NIGHT_TO] = ['22:00', '08:00'];
 // Au-delà, la page Capteurs se lit mieux.
 const MAX_GAPS = 3;
-const tellClock = (at) => {
+const tellClock = exports.tellClock = (at) => {
     const time = momentOf(at).slice(11);
     return time === '00:00' ? 'minuit' : tellTime(time);
 };
 
 // La nuit en cours, sinon la dernière. De 22 h à minuit, encore la dernière : celle qui commence n'a rien à raconter. La réponse dit toujours les heures comptées.
-function readSpan(span) {
+const readSpan = exports.readSpan = function (span) {
     const now = Date.now();
     const today = momentOf(now).slice(0, 10);
     const yesterday = shiftDay(today, -1);
@@ -91,14 +91,14 @@ function readSpan(span) {
     const isOver = end <= now;
     const start = `${name}, ${isOver ? `de ${tellClock(from)} à ${tellClock(end)}` : `depuis ${tellClock(from)}`}.`;
     return { from, to: isOver ? end : now, isOver, start };
-}
+};
 
 // Des moments, trous ou dépassements : « de 2 h à 3 h 30 et depuis 9 h ».
-function tellTimes(times, { to, isOver }) {
+const tellTimes = exports.tellTimes = function (times, { to, isOver }) {
     const told = times.slice(0, MAX_GAPS).map((gap) => (gap.to === to && !isOver ? `depuis ${tellClock(gap.from)}` : `de ${tellClock(gap.from)} à ${tellClock(gap.to)}`));
     const left = times.length - told.length;
     return joinNames(left > 0 ? [...told, `${left} autre${left > 1 ? 's' : ''} fois`] : told);
-}
+};
 
 // Le plus bas et le plus haut, avec l'heure. Les points sont des moyennes de 5 minutes, comme sur les courbes. Un trou se dit toujours : le plus froid y était peut-être.
 async function tellPast({ span: asked, measures: names, sensors }) {

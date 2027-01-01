@@ -460,7 +460,8 @@ exports.understand = function (said, house) {
     const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE, { isOrder: false });
     const sensors = house.sensors ?? [];
     const question = isAmbiance ? null : readQuestion(text, (asked) => findQuestion(asked, readPlace, readAmbiance, (target) => readPlugs(target, house))
-        ?? findClimate(asked, sensors) ?? findRecap(asked) ?? findVisits(asked, sensors) ?? findPresence(asked, sensors) ?? findWindow(asked, sensors));
+        // Avant l'air d'une pièce : « y a-t-il eu une fenêtre ouverte » a le début de « y a-t-il eu de l'humidité ».
+        ?? findWindow(asked, sensors) ?? findClimate(asked, sensors) ?? findRecap(asked) ?? findVisits(asked, sensors) ?? findPresence(asked, sensors));
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
     const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findTimedOn(text, house) ?? findCancel(text, house))) || readCorrected(text, house));

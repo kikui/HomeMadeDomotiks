@@ -241,7 +241,7 @@ test('un capteur enregistré avant cette alerte prend le seuil par défaut', asy
 });
 
 // La réponse à « est-ce que la fenêtre de la cave est ouverte ? » ; asked : 'well', « … est fermée ? ».
-const demander = async (asked = 'any') => (await answer({ type: 'question', about: 'windows', asked, sensors: [{ card: 'demo', id: 'cave', room: 'Cave' }] }, { isAdmin: false })).done;
+const demander = async (asked = 'any', span) => (await answer({ type: 'question', about: 'windows', asked, ...(span && { span }), sensors: [{ card: 'demo', id: 'cave', room: 'Cave' }] }, { isAdmin: false })).done;
 
 test('à la voix, la fenêtre d’une pièce : rien vu, chute récente, alerte, puis remontée', async () => {
     assert.equal(await demander(), 'Je ne vois pas les fenêtres, seulement la température. Cave : 20 °C, pas de chute depuis 12 h, pas de mesure juste avant.');
@@ -293,6 +293,87 @@ test('à la voix, la fenêtre d’une pièce au capteur muet : ne sait pas, et d
     assert.match(await demander(), /^Je ne sais pas\. Cave : .* Avant, la température a chuté /);
     await Alerte.clear();
     assert.equal(await demander(), 'Je ne sais pas. Cave : le capteur ne répond pas en ce moment.', 'un capteur pas encore suivi');
+});
+
+// Il est midi à la maison au début : 13 h 00 après une heure. `jusqua(heure)` y va sans rien changer.
+const jusqua = (heure) => passer((Date.parse(heure) - Date.now()) / MINUTE);
+
+test('à la voix, une fenêtre restée ouverte cette nuit, aujourd’hui ou hier : ce que la courbe montre, la même chose un redémarrage plus tard', async () => {
+    await jusqua('2030-01-16T01:00:00Z');
+    await aller(16, 10);
+    await passer(50);
+    assert.match(await demander('any', 'night'), /^Peut-être\. Cette nuit, depuis 22 h\. Cave : la température a chuté depuis 2 h 0\d sans remonter \(de 20 °C à 16 °C\)\.$/);
+    await aller(20, 5);
+    await jusqua('2030-01-16T09:00:00Z');
+    const NUIT = /^Peut-être\. Cette nuit, de 22 h à 8 h\. Cave : la température a chuté de 2 h 0\d à 3 h 02 \(de 20 °C à 16 °C\)\.$/;
+    assert.match(await demander('any', 'night'), NUIT);
+    assert.match(await demander('well', 'night'), /^Peut-être pas\. Cette nuit, /);
+    assert.match(await demander('any', 'today'), /^Peut-être\. Aujourd'hui, depuis minuit\. Cave : la température a chuté de 2 h 0\d à 3 h 02 /);
+    const HIER = "Je ne vois pas les fenêtres, seulement la température. Hier, de minuit à minuit. Cave : aucune chute durable de la température. Pas de mesure de minuit à 12 h.";
+    assert.equal(await demander('any', 'yesterday'), HIER);
+    assert.equal(await demander('well', 'yesterday'), HIER, 'jamais « elle était fermée »');
+    await redemarrer();
+    assert.match(await demander('any', 'night'), NUIT, 'pas encore réentendu : son passé reste');
+});
+
+test('à la voix, le passé d’une fenêtre : à cheval sur minuit, plusieurs fois, récente, toujours ouverte', async () => {
+    await jusqua('2030-01-15T22:30:00Z');
+    await aller(16, 10);
+    await passer(60);
+    await aller(20, 5);
+    assert.match(await demander('any', 'today'), /^Peut-être\. Aujourd'hui, depuis minuit\. Cave : la température a chuté du mardi 15 janvier, 23 h 3\d, à 0 h 42 \(de 20 °C à 16 °C\)\.$/);
+    assert.match(await demander('any', 'yesterday'), /Cave : la température a chuté de 23 h 3\d à 0 h 42 \(de 20 °C à 16 °C\)\./);
+    for (let i = 0; i < 4; i++) {
+        await passer(40);
+        await aller(16, 5);
+        await passer(20);
+        await aller(20, 5);
+    }
+    assert.match(await demander('any', 'night'), /^Peut-être\. .* a chuté (de \d+ h( \d+)? à \d h( \d+)? \(de 20 °C à 16 °C\)(, | et )){3}2 autres fois\.$/);
+    await passer(40);
+    await aller(16, 5);
+    assert.match(await demander('any', 'today'), / 2 autres fois\. En ce moment, la température a chuté à partir de \d h \d+ \(de 20 °C à 16 °C\) et n'est pas remontée\. C'est récent/);
+    await jusqua('2030-01-17T07:30:00Z');
+    assert.match(await demander('any', 'night'), /^Peut-être\. Cette nuit, de 22 h à 8 h\. Cave : la température a chuté depuis le mercredi 16 janvier, \d h \d+ sans remonter \(de 20 °C à 16 °C\)\.$/);
+});
+
+test('à la voix, le passé d’une fenêtre que la maison n’a pas pu voir : trou de mesure, pièce chaude, seuil coupé, aucune mesure', async () => {
+    await passer(40);
+    await aller(16, 10);
+    await passer(12);
+    await passer(60, { echange: false });
+    assert.match(await demander('any', 'today'), /^Peut-être\. Aujourd'hui, depuis minuit\. Cave : la température a chuté de 12 h 4\d à 13 h 02 au moins, sans mesure ensuite \(de 20 °C à 16 °C\)\. Pas de mesure de minuit à 12 h et depuis 13 h 05\.$/);
+    // Elle est remontée pendant le silence : personne ne sait quand, et le trou se dit toujours.
+    mesures.temperature = 20;
+    await passer(1);
+    assert.match(await demander('any', 'today'), / à 14 h 03 \(de 20 °C à 16 °C\)\. Pas de mesure de minuit à 12 h et de 13 h 05 à 14 h\.$/);
+    await jusqua('2030-01-16T01:00:00Z');
+    await passer(60, { echange: false });
+    await jusqua('2030-01-16T09:00:00Z');
+    assert.equal(await demander('any', 'night'), 'Je ne vois pas les fenêtres, seulement la température. Cette nuit, de 22 h à 8 h. Cave : aucune chute durable de la température. Pas de mesure de 2 h 05 à 3 h.');
+    // Au chaud, une chute ne s'annonce pas : la courbe n'en garde rien.
+    await jusqua('2030-01-16T12:00:00Z');
+    mesures.temperature = 25;
+    await passer(40);
+    await aller(20, 10);
+    await passer(60);
+    assert.match(await demander('any', 'today'), /^Je ne vois pas les fenêtres.* Cave : aucune chute durable de la température\. À 19 °C ou plus, une chute n'est pas gardée\. Pas de mesure de 2 h 05 à 3 h\.$/);
+    await regler(null);
+    assert.equal(await demander('any', 'yesterday').then((dit) => dit.slice(0, 12)), 'Peut-être. H', 'seuil coupé depuis : hier reste');
+    assert.equal(await demander('any', 'today'), "Je ne sais pas. Aujourd'hui, depuis minuit. Cave : la surveillance des fenêtres y est coupée, aucune chute n'est gardée. Pas de mesure de 2 h 05 à 3 h.");
+    await Promise.all([Capteur.clear(), Fenetre.clear()]);
+    assert.equal(await demander('any', 'night'), 'Je ne sais pas. Cette nuit, de 22 h à 8 h. Cave : aucune mesure de température.');
+});
+
+test('à la voix, le passé de toutes les fenêtres : celle qui a chuté d’abord, les autres ensemble', async () => {
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', sensors: [['cellier', 'Cellier'], ['cave', 'Cave'], ['grenier', 'Grenier']].map(([id, room]) => ({ id, room, read: () => (id === 'cave' ? { ...mesures } : { temperature: 15 }) })) });
+    await jusqua('2030-01-16T01:00:00Z');
+    await aller(16, 10);
+    await passer(50);
+    await aller(20, 5);
+    const sensors = [['cellier', 'Cellier'], ['cave', 'Cave'], ['grenier', 'Grenier']].map(([id, room]) => ({ card: 'demo', id, room }));
+    assert.match((await answer({ type: 'question', about: 'windows', asked: null, span: 'night', sensors }, { isAdmin: false })).done,
+        /^Peut-être\. Cette nuit, depuis 22 h\. Cave : la température a chuté de 2 h 0\d à 3 h 02 \(de 20 °C à 16 °C\)\. Cellier et Grenier : aucune chute durable de la température\.$/);
 });
 
 // Ce que la courbe de la pièce montre : les moments où une fenêtre a semblé ouverte, en minutes depuis le début, [début, fin, de, à, dure encore].

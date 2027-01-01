@@ -2842,12 +2842,47 @@ test('demander si la fenêtre d’une pièce est ouverte : une question, jamais 
     assert.equal(comprendre('Est-ce que la fenêtre du salon est ouverte', { ...maison, ambiances: [{ id: 'air', name: 'Est-ce que la fenêtre du salon est ouverte' }] }), 'air', 'le nom d’une ambiance passe avant');
 });
 
+test('demander si une fenêtre est restée ouverte cette nuit, aujourd’hui ou hier : une question, jamais un ordre', () => {
+    const maison = { ...CAPTEURS, sensors: [...CAPTEURS.sensors, capteur('Bureau', 20, { measures: {} })] };
+    const lire = (phrase) => {
+        const { type, about, asked, span, sensors, isAsked } = understand(phrase, maison);
+        if (about === 'windows') return [span, asked, sensors.length > 3 ? 'partout' : sensors.map(({ room }) => room).join(' ')].filter(Boolean).join(' ');
+        return about ?? (type === 'refused' && isAsked ? 'à redire' : type);
+    };
+    for (const [attendu, phrases] of Object.entries({
+        'night any Salon': ['Est-ce que la fenêtre du salon est restée ouverte cette nuit ?', 'est-ce que cette nuit la fenêtre du salon est restée ouverte', 'cette nuit, est-ce que la fenêtre du salon est restée ouverte', 'cette nuit, la fenêtre du salon est-elle restée ouverte',
+            'la fenêtre du salon est-elle restée ouverte la nuit dernière', 'est-ce que la fenêtre est restée ouverte cette nuit dans le salon', 'est-ce que la fenêtre du salon est restée ouverte toute la nuit', 'est-ce que la fenêtre du salon est restée ouverte pendant la nuit',
+            'est-ce que la fenêtre du salon est restée ouverte toute la nuit dernière', 'est-ce que la fenêtre du salon était ouverte cette nuit', 'la fenêtre du salon était-elle ouverte cette nuit', 'est-ce que la fenêtre du salon a été ouverte cette nuit', 'la fenêtre du salon a-t-elle été ouverte cette nuit',
+            'est-ce que j’ai laissé la fenêtre du salon ouverte cette nuit', 'ai-je laissé la fenêtre du salon ouverte cette nuit', 'est-ce qu’on a oublié de fermer la fenêtre du salon cette nuit', 'y a-t-il eu une fenêtre ouverte dans le salon cette nuit', 'est-ce qu’il y avait une fenêtre ouverte dans le salon cette nuit',
+            'est-ce qu’une fenêtre est restée ouverte dans le salon cette nuit', 'dis-moi si la fenêtre du salon est restée ouverte cette nuit, s’il te plaît', 'dans le salon, est-ce que la fenêtre est restée ouverte cette nuit', 'est-ce que les fenêtres du salon sont restées ouvertes cette nuit'],
+        'today any Chambre': ['Est-ce que la fenêtre de la chambre est restée ouverte aujourd’hui ?', 'est-ce que la fenêtre de la chambre est restée ouverte toute la journée', 'aujourd’hui, est-ce que la fenêtre de la chambre est restée ouverte', 'est-ce que la fenêtre de la chambre est restée ouverte dans la journée'],
+        'yesterday any Salle de bain': ['Est-ce que la fenêtre de la salle de bain est restée ouverte hier ?', 'la fenêtre de la salle de bain était-elle ouverte hier', 'est-ce que la fenêtre de la salle de bain est restée ouverte toute la journée d’hier', 'hier, est-ce que la fenêtre de la salle de bain était ouverte'],
+        'night well Chambre': ['Est-ce que la fenêtre de la chambre est restée fermée cette nuit ?', 'est-ce que la fenêtre de la chambre est bien restée fermée cette nuit', 'la fenêtre de la chambre est-elle restée fermée cette nuit', 'est-ce que la fenêtre de la chambre était bien fermée cette nuit'],
+        'night any Salon Chambre': ['est-ce que les fenêtres du salon et de la chambre sont restées ouvertes cette nuit'],
+        'night any Bureau': ['est-ce que la fenêtre du bureau est restée ouverte cette nuit'],
+        'night any partout': ['Est-ce qu’une fenêtre est restée ouverte cette nuit ?', 'est-ce que la fenêtre est restée ouverte cette nuit', 'est-ce qu’une fenêtre est restée ouverte cette nuit dans la maison', 'est-ce que j’ai laissé une fenêtre ouverte cette nuit'],
+        'night partout': ['quelle fenêtre est restée ouverte cette nuit'],
+        'night well partout': ['est-ce que les fenêtres sont restées fermées cette nuit'],
+        // Maintenant, ou la nuit passée ? Un autre moment, une autre fenêtre, un constat, une phrase coupée ou qui continue.
+        'à redire': ['est-ce que la fenêtre du salon est ouverte cette nuit', 'est-ce que la fenêtre du salon est fermée cette nuit', 'la fenêtre du salon est restée ouverte cette nuit', 'la fenêtre est restée ouverte hier', 'est-ce que la fenêtre du salon est restée ouverte hier soir', 'est-ce que la fenêtre du salon est restée ouverte avant-hier',
+            'est-ce que la fenêtre du salon est restée ouverte ce matin', 'est-ce que la fenêtre du salon est restée ouverte lundi', 'est-ce que la fenêtre de la voiture est restée ouverte cette nuit', 'est-ce que la fenêtre du garage est restée ouverte hier', 'est-ce que la fenêtre du salon cette nuit', 'est-ce que la fenêtre du salon est cassée cette nuit',
+            'est-ce que la fenêtre du salon est restée ouverte cette nuit éteins tout', 'est-ce que la fenêtre du salon est restée ouverte cette nuit et ouvre la porte', 'est-ce que la porte du garage est restée ouverte cette nuit'],
+        refused: ['ouvre la fenêtre du salon cette nuit', 'ferme la fenêtre du salon cette nuit', 'j’ai laissé la fenêtre du salon ouverte cette nuit', 'laisse la fenêtre du salon ouverte cette nuit', 'si la fenêtre du salon est restée ouverte cette nuit'],
+    })) for (const phrase of phrases) assert.equal(lire(phrase), attendu, phrase);
+    assert.match(understand('est-ce que la fenêtre du salon est ouverte cette nuit', maison).reason, /est restée ouverte cette nuit/);
+    assert.match(understand('est-ce que la fenêtre du salon est restée ouverte hier soir', maison).reason, /« cette nuit », « aujourd’hui » ou « hier »/);
+    assert.match(understand('est-ce que la fenêtre du garage est restée ouverte hier', maison).reason, /^Pas de capteur de température de ce nom/);
+    assert.match(understand('est-ce que la fenêtre du salon est restée ouverte hier', { ...maison, sensors: [] }).reason, /^Aucun capteur de température/);
+    // Le reste du passé ne change pas.
+    assert.equal(understand('est-ce qu’il y a eu de l’humidité cette nuit dans la salle de bain', { ...maison, sensors: [capteur('Salle de bain', 20, { measures: { temperature: 20, humidity: 60 } })] }).about, 'climate');
+});
+
 test('demander l’air d’une pièce n’allume ni n’éteint rien, prises comprises', async () => {
     await apprendre(lea, LEA);
     carte.feel('salle-de-bain', { humidity: 90 });
     await carte.sync();
     const avant = JSON.stringify([carte.lamps, carte.plugs]);
-    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?', 'Où fait-il le plus chaud ?', 'Quelle est la pièce la plus humide ?', 'Combien a-t-il fait cette nuit dans la chambre ?', 'Combien a-t-il fait aujourd’hui dans le salon ?', 'Est-ce qu’il a fait froid cette nuit dans la chambre ?', 'Est-ce que la salle de bain a été humide hier ?']) assert.equal((await dire(phrase)).status, 202, phrase);
+    for (const phrase of ['Est-ce que la salle de bain est humide ?', 'Il fait combien dans la chambre ?', 'Est-ce qu’il fait chaud dans le salon ?', 'Où fait-il le plus chaud ?', 'Quelle est la pièce la plus humide ?', 'Combien a-t-il fait cette nuit dans la chambre ?', 'Combien a-t-il fait aujourd’hui dans le salon ?', 'Est-ce qu’il a fait froid cette nuit dans la chambre ?', 'Est-ce que la salle de bain a été humide hier ?', 'Est-ce que la fenêtre de la chambre est restée ouverte cette nuit ?']) assert.equal((await dire(phrase)).status, 202, phrase);
     await carte.sync();
     assert.equal(JSON.stringify([carte.lamps, carte.plugs]), avant);
     assert.ok([...Lumos.findAll(), ...Prise.findAll()].every(({ wanted }) => wanted === null));

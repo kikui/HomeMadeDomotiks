@@ -27,7 +27,7 @@ const WHETHER_IT = `(?:${WHETHER}|${BEFORE}${TELL}s )il`;
 
 // Le passé : « combien a-t-il fait cette nuit dans la chambre ? ». Le moment se dit n'importe où dans la phrase : il en est retiré, et le reste se lit comme les autres.
 // Admis ici seulement : « sept nuit » ou « sept nuits » (« cette nuit »), « combien qu'il a fait », « combien d'il a fait », « combien l'a-t-il fait ».
-const SPANS = [['night', '(?:cete nuit|sept nuits?)(?: la)?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'],
+const SPANS = [['night', '(?:cete nuit|sept nuits?)(?: la(?! (?:porte )?fenetre))?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'],
     // « Hier soir » et « avant-hier » sont d'autres moments : jamais lus comme « hier ».
     ['yesterday', '(?<!avant )(?:(?:pendant |dans |de )?la journe d |d )?hier(?! (?:soir|matin|midi|apres|nuit|dans la nuit))'],
     ['today', '(?:(?:de|dans) la journe|aujourd hui)']]
@@ -117,10 +117,10 @@ const readPlaces = (place, sensors) => place.split(' et ').map((one) => sensorsA
 const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => found ?? pattern.exec(sentence), null)?.groups;
 
 // { span, rest } : le moment passé dont parle la phrase, et ce qui reste sans lui ; null si elle n'en dit aucun.
-function readSpan(sentence) {
+const readSpan = exports.readSpan = function (sentence) {
     for (const [span, pattern] of SPANS) if (pattern.test(sentence)) return { span, rest: sentence.replace(pattern, '').trim() };
     return null;
-}
+};
 
 function readAsked(sentence, isPast) {
     const value = (isPast && matchOne(PAST_VALUES, sentence)) || matchOne(VALUES, sentence);
