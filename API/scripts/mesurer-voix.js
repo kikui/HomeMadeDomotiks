@@ -710,6 +710,7 @@ function listSynthetic(list, takes = TAKES) {
 async function readSynthetic(list, takes = TAKES, load = loadTts) {
     const phrases = listSynthetic(list, takes);
     let loaded = {};
+    let made = 0;
     for (const { text, sounds, file, model, sid } of phrases) {
         const target = path.join(DATA, file);
         if (fs.existsSync(target)) continue;
@@ -721,8 +722,15 @@ async function readSynthetic(list, takes = TAKES, load = loadTts) {
             text, sid, speed: 1, generationConfig: { sid, speed: 1, phonemeCodepoints: [Array.from(sounds.normalize('NFD'), (c) => c.codePointAt(0))] },
         }))));
         fs.renameSync(`${target}.partiel`, target);
+        if (++made % 50 === 0) await freeMemory();
     }
     return phrases;
+}
+
+// Comme les flux (ecoute.js), un son de sherpa n'est rendu que par le ramasse-miettes, puis au tour suivant : sans cela, 2 Mo par son, 4 Go avant la fin.
+async function freeMemory() {
+    global.gc?.();
+    await new Promise(setImmediate);
 }
 
 async function loadTts({ name, sha256 }) {

@@ -19,7 +19,7 @@
     "oublier-telephone": "node scripts/oublier-telephone.js",
     "semaine": "node scripts/semaine.js",
     "voix:installer": "node scripts/installer-voix.js",
-    "voix:mesurer": "node scripts/mesurer-voix.js",
+    "voix:mesurer": "node --expose-gc scripts/mesurer-voix.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
