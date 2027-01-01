@@ -590,6 +590,8 @@ const TRAPS = [
     ['Est-ce que bonne nuit est', 'ɛs kə bˈɔn nyˈi ɛ.'], ['Est-ce que bonne nuit est lancé ?', 'ɛs kə bˈɔn nyˈi ɛ lɑ̃sˈe?'], ['Est-ce que soirée film', 'ɛs kə swaʁˈe fˈilm.'],
     ['Est-ce que l’ambiance soirée film est active ?', 'ɛs kə lɑ̃bjˈɑ̃s swaʁˈe fˈilm ɛt aktˈiv?'], ['Est-ce que tu as mis bonne nuit ?', 'ɛs kə ty a mˈi bˈɔn nyˈi?'], ['Qu’est-ce que bonne nuit', 'kɛs kə bˈɔn nyˈi.'],
     ['Bonne nuit est', 'bˈɔn nyˈi ɛ.'], ['L’ambiance soirée film est lancée.', 'lɑ̃bjˈɑ̃s swaʁˈe fˈilm ɛ lɑ̃sˈe.'], ['J’ai lancé bonne nuit.', 'ʒe lɑ̃sˈe bˈɔn nyˈi.'], ['Pour bonne nuit il faut', 'puʁ bˈɔn nyˈi il fˈo.'],
+    ['Dis bonne nuit.', 'dˈi bˈɔn nyˈi.'], ['Ils passent une bonne nuit.', 'il pˈas yn bˈɔn nyˈi.'], ['Je te souhaite une bonne nuit.', 'ʒə tə swˈɛt yn bˈɔn nyˈi.'], ['Mets soirée foot.', 'mˈɛ swaʁˈe fˈut.'],
+    ['Mets bonne humeur.', 'mˈɛ bˈɔn ymˈœʁ.'], ['Passe en mode avion.', 'pˈas ɑ̃ mˈɔd avjˈɔ̃.'], ['Boîte de nuit.', 'bwˈat də nyˈi.'], ['Mets le chevet en bleu nuit.', 'mˈɛ lə ʃəvˈɛ ɑ̃ blˈø nyˈi.'],
     ['Bonne nuit et à', 'bˈɔn nyˈi e a.'], ['Bonne nuit à toi.', 'bˈɔn nyˈi a twˈa.'], ['Lance bonne nuit dans', 'lˈɑ̃s bˈɔn nyˈi dɑ̃.'], ['Mets soirée film à', 'mˈɛ swaʁˈe fˈilm a.'],
     ['Le chevet est bleu.', 'lə ʃəvˈɛ ɛ blˈø.'], ['La bande est à vingt pour cent.', 'la bˈɑ̃d ɛt a vˈɛ̃ puʁ sˈɑ̃.'], ['Allume le chevet est-ce que', 'alˈym lə ʃəvˈɛ ɛs kə.'],
     ['Allume l’humidificateur.', 'alˈym lymidifikatˈœʁ.'], ['Éteins l’humidificateur.', 'etˈɛ̃ lymidifikatˈœʁ.'], ['Allume le radiateur.', 'alˈym lə ʁadjatˈœʁ.'],
@@ -883,7 +885,7 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni « mais bonne nuit » lancé, avant d'avoir été lu et confirmé dans la page.
+// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni une ambiance mal entendue (« mais bonne nuit ») lancée, avant d'avoir été lu et confirmé dans la page.
 const isProposal = ({ type, action, isUnsure }) => isUnsure === true || (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip';
 
 function report(title, phrases) {

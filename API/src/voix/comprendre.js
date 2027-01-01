@@ -5,7 +5,7 @@ const { findRecap } = require('./bilans');
 const { findClimate } = require('./climat');
 const { findDelays, findSpans, isDoubtful, soundsTimed, spaced } = require('./durees');
 const { findWindow } = require('./fenetres');
-const { list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
+const { distance, list, quote, rawWordsOf, roomKey, wordsOf } = require('./mots');
 const { AFTER, BEFORE, findPhrase } = require('./phrases');
 const { findPause, soundsNoResume, soundsPause } = require('./pauses');
 const { findPresence } = require('./presences');
@@ -72,18 +72,6 @@ function readPercent(words) {
     // « quatre vingt dix » : 4 × 20 + 10.
     for (const part of parts) value = part === 20 && value === 4 ? 80 : value + part;
     return { value, taken, isStep: words[at] === 'de' };
-}
-
-function distance(a, b) {
-    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= a.length; i++) {
-        const next = [i];
-        for (let j = 1; j <= b.length; j++) {
-            next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
-        }
-        row = next;
-    }
-    return row[b.length];
 }
 
 // Comme ça se prononce, à peu près : les finales muettes tombent, « ph » et « f » se valent.
@@ -178,8 +166,10 @@ const LAUNCHES = '(?:(?:lance|demare|pase|active)[rsz]?|lancement|mets?|mais|met
 const THE = '(?:en )?(?:(?:le|la|l|les|une?|cete|sa|ma|mon|notre) )?';
 const BEFORE_NAME = new RegExp(`^${WISH}(?:(?:${LAUNCHES} )?${THE}${MOOD} |${LAUNCHES} ${THE}${MOOD} en |${LAUNCHES} ${THE}|(?:une )?)$`);
 const AFTER_NAME = new RegExp(`^${AFTER}$`);
-const isLaunch = (words, { taken }) => BEFORE_NAME.test(words.slice(0, taken[0]).map((word) => `${word} `).join(''))
-    && AFTER_NAME.test(words.slice(taken.at(-1) + 1).map((word) => ` ${word}`).join(''));
+const isLaunchAround = (before, after) => BEFORE_NAME.test(before.map((word) => `${word} `).join('')) && AFTER_NAME.test(after.map((word) => ` ${word}`).join(''));
+const isLaunch = (words, { taken }) => isLaunchAround(words.slice(0, taken[0]), words.slice(taken.at(-1) + 1));
+// Pour une ambiance à proposer (rapprocher.js).
+Object.assign(exports, { isLaunchAround, likeness });
 
 // isOrder : la phrase entière doit lancer l'ambiance ; sinon, ce ne sont que les mots qui la nomment, dans une question ou un horaire à sauter.
 function findAmbiance(words, ambiances, closeEnough, { isOrder = true } = {}) {

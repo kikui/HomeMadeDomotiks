@@ -1,6 +1,11 @@
 // Un enregistrement à l'ordre : écouter, comprendre, et réécouter autrement une phrase pas comprise avant de la faire redire.
 const { understand } = require('./comprendre');
 const { advise } = require('./conseiller');
+const { guessAmbiance } = require('./rapprocher');
+
+// Rien à deviner dans un temps, un réveil, une pause, un horaire à sauter, ni après un refus définitif. Une question, si : « est-ce que tu peux mettre
+// l'ambiance sur les fils » ; rapprocher.js n'admet que cette forme-là.
+const canGuess = ({ type, isFinal, isTimed, isAlarm, isPause, isSkip }) => type === 'refused' && !(isFinal || isTimed || isAlarm || isPause || isSkip);
 
 /**
  * ear : { listen(samples, options) } ; house : { lamps, ambiances, sensors, plugs, rooms }, comme pour understand().
@@ -26,6 +31,9 @@ exports.hear = async function (ear, samples, house) {
     const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && !isPause && second.type !== 'timer')
         || (order.isAlarm && !isAnswer && !isAlarm) || (order.isPause && !isPause) || (order.isSkip && !isSkip);
     if (second.type !== 'refused' && !isLost) return { text: again.text, print, order: second };
+    // Ni l'une ni l'autre comprise, mais un lancement à peu près : proposé, jamais lancé.
+    const guess = canGuess(order) && canGuess(second) ? guessAmbiance([text, again.text], house.ambiances) : null;
+    if (guess) return { text, print, order: guess };
     const advice = advise([{ ...order, text }, { ...second, text: again.text }], house);
     return { text, print, order: advice ? { ...order, advice } : order };
 };
