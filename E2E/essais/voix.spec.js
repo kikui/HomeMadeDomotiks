@@ -164,6 +164,45 @@ test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part a
     await expect.poll(async () => (await maison.lamps()).plafond).toBe(false);
 });
 
+test('une phrase à redire : la tournure qui s’entend mieux, lue sous le refus, puis comprise', async ({ page, maison }) => {
+    await page.addInitScript(lendVoice);
+    await login(page, 'admin@exemple.test');
+    await learnVoice(page);
+    await page.getByLabel('Lire les réponses à voix haute').check();
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const alert = page.getByRole('alert');
+    await say('Je m’en vais');
+    await expect(page.getByText('Mode absence activé')).toBeVisible();
+    await say('Je s’y rentrais');
+    await expect(alert).toContainText('« je suis de retour » s’entend mieux.');
+    expect((await maison.read('absence')).isActive).toBe(true);
+    await say('Je suis de retour');
+    await expect(page.getByText('Bon retour : mode absence terminé.')).toBeVisible();
+    await expect(alert).toHaveCount(0);
+
+    await say('Allume tout');
+    await expect.poll(async () => (await maison.lamps()).plafond).toBe(true);
+    await page.evaluate(() => window.essaiDit.splice(0));
+    await say('La nuit');
+    await expect(alert).toContainText('« La nuit » : Je ne connais pas « nuit ».');
+    await expect(alert).toContainText('Pour cette ambiance, « lance l’ambiance Bonne nuit » s’entend mieux.');
+    await expect.poll(() => page.evaluate(() => window.essaiDit.join(' '))).toContain('lance l’ambiance Bonne nuit s’entend mieux');
+    await expectToFit(page);
+    await page.screenshot({ path: test.info().outputPath('conseil.png') });
+    await expect(page.getByRole('button', { name: 'Confirmer', exact: true })).toHaveCount(0);
+    expect((await maison.lamps()).plafond).toBe(true);
+    await say('Pas de bonne nuit');
+    await expect(alert).toContainText('Quel jour ?');
+    await expect(alert).not.toContainText('s’entend mieux');
+    await say('Lance l’ambiance Bonne nuit');
+    await expect(page.getByText('Ambiance « Bonne nuit » lancée, porte verrouillée.')).toBeVisible();
+    await expect.poll(async () => (await maison.lamps()).plafond).toBe(false);
+});
+
 test('à la voix : demander ce qui est allumé, l’état de la porte et le temps qui reste ne change rien', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await learnVoice(page);
