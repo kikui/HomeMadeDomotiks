@@ -191,6 +191,26 @@ function findAmbiance(words, ambiances, closeEnough, { isOrder = true } = {}) {
     return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name, ...(unsure && { isUnsure: true }) };
 }
 
+// Un « si » au milieu n'est qu'un bruit (« peux-tu dans si bonne nuit ») ; au début, une condition.
+exports.saysRefused = (text) => wordsOf(text).some((word, i) => REFUSED.has(word) && !(word === 'si' && i > 0));
+
+// L'ambiance dont une phrase refusée parle sans doute, pour conseiller comment la redire (conseiller.js) ; jamais pour la lancer. Son nom à peu près, dans
+// une phrase courte (« peux-tu danser bonne nuit »), ou un seul de ses mots et rien d'autre (« la nuit »). Null si aucune, ou plusieurs.
+const MAX_ORDER_WORDS = 7;
+exports.nearAmbiance = function (text, ambiances) {
+    // « Bonne nuit » s'entend surtout « donne-lui », et « lance bonne nuit » « l'ennui » : ce n'est l'ordre de rien ici.
+    const words = wordsOf(text).join(' ').replace(/^done (?:lui|nous?)(?= s il|$)|^l enui$/, 'bone nuit').split(' ');
+    // Déjà dite ainsi : le conseil la répéterait.
+    if (words.length > MAX_ORDER_WORDS || /^lan[cs]\w* l ambian/.test(words.join(' '))) return null;
+    const isEmpty = (word) => LAUNCH.has(word) || FILLER.has(word);
+    const isPart = (name) => {
+        const rest = words.filter((word) => !isEmpty(word));
+        return rest.length === 1 && rest[0].length >= 4 && name.includes(rest[0]);
+    };
+    const near = ambiances.filter(({ name }) => find(wordsOf(name), words, { closeEnough: CLOSE_AMBIANCE }) || isPart(wordsOf(name)));
+    return near.length === 1 ? near[0] : null;
+};
+
 const isCommon = (word) => LIGHTS.has(word) || FILLER.has(word) || word === 'led' || word === 'leds';
 // Sans les mots courants du début et de la fin : « chevet », « salle de bain ».
 const coreOf = (name) => name.slice(name.findIndex((word) => !isCommon(word)), name.findLastIndex((word) => !isCommon(word)) + 1);

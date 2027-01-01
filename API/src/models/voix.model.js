@@ -221,7 +221,7 @@ exports.order = async function (wav, account) {
         fail(403, 'Voix non reconnue : rien n’a été fait.');
     }
 
-    if (order.type === 'refused') fail(422, `« ${text} » : ${order.reason}`);
+    if (order.type === 'refused') fail(422, `« ${text} » : ${order.reason}${order.advice ? `\n${order.advice}` : ''}`);
     if (order.type === 'door') {
         await Porte.request(person);
         return { text, person: person.pseudo, done: 'Confirmez sur votre téléphone, dans la minute.', missed: [], isDoorLocked: null, needsPhone: true };

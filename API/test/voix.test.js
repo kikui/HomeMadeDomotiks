@@ -1690,6 +1690,48 @@ test('un horaire à sauter, mal entendu, ne lance rien à la seconde écoute, et
     assert.equal((await dire('Pas de rêve demain')).done, 'Aucun réveil prévu demain, mercredi 16 janvier.');
 });
 
+const RETOUR = 'Pour dire que vous rentrez, « je suis de retour » s’entend mieux.';
+const LANCER = (nom) => `Pour cette ambiance, « lance l’ambiance ${nom} » s’entend mieux.`;
+// Le conseil donné pour redire `phrase`, entendue `ensuite` à la seconde écoute ; null : aucun.
+const conseiller = async (phrase, ensuite = phrase, maison = MAISON) => {
+    const { order } = await hear({ listen: async (samples, { isSecond = false } = {}) => ({ text: isSecond ? ensuite : phrase, print: LEA }) }, null, maison);
+    assert.equal(order.type, 'refused', phrase);
+    return order.advice ?? null;
+};
+
+test('une phrase à redire : la tournure qui s’entend mieux, pour un retour ou une ambiance', async () => {
+    for (const phrase of ['Je s’y rentrais', 'Je s’y entrais', 'Je s’y entré', 'je rentrais', 'Je sais rentrer']) assert.equal(await conseiller(phrase), RETOUR, phrase);
+    for (const phrase of ['De nuit', 'La nuit', 'Donne-lui', 'Donne-lui s’il te plaît', 'Donne-nous', 'L’ennui', 'Lavande la bonne nuit', 'Peux-tu danser bonne nuit']) assert.equal(await conseiller(phrase), LANCER('Bonne nuit'), phrase);
+    assert.equal(await conseiller('Le lit', 'La nuit'), LANCER('Bonne nuit'), 'entendu à la seconde écoute seulement');
+    assert.equal(await conseiller('Peux-tu danser bonne mute', 'Peux-tu dans si bonne nuit'), LANCER('Bonne nuit'), 'un « si » qui n’est qu’un bruit');
+    assert.match(await conseiller(''), /^Deux mots seuls se perdent parfois : .*« lance l’ambiance », puis son nom/);
+    assert.equal(await conseiller('', undefined, { ...MAISON, ambiances: [] }), null);
+    assert.equal(await conseiller('Donne-lui', undefined, { ...MAISON, ambiances: [MAISON.ambiances.find(({ id }) => id === 'film')] }), null, 'pas d’ambiance « Bonne nuit » ici');
+    // Le nom est celui de la maison.
+    assert.equal(await conseiller('le calme', undefined, { ...MAISON, ambiances: [{ id: 'c', name: 'Grand calme' }] }), LANCER('Grand calme'));
+});
+
+test('aucun conseil quand la phrase parle d’autre chose, le dit déjà ainsi, ou porte un « pas », une question ou un temps', async () => {
+    for (const phrase of [
+        'je suis rentré tard', 'je suis rentré dans le mur', 'elle est rentrée', 'je ne suis pas rentré', 'je cite de repos', 'je parle', 'éteins la radio', 'bonne idée', 'il a fait froid la nuit', 'donne-lui la lampe', 'je vais rentrer', 'le soir il rentrait', 'si je rentrais', 'si bonne nuit',
+        'pas de bonne nuit', 'alors de la bonne nuit', 'remets bonne nuit', 'de bonne nuit', 'est-ce que bonne nuit est', 'bonne nuit dans dix minutes', 'bonne nuit demain', 'lance l’ambiance donne nuit la', 'est-ce que je suis rentré',
+    ]) assert.equal(await conseiller(phrase), null, phrase);
+    assert.equal(await conseiller('La nuit', 'Pas de bonne nuit'), null, 'un « pas » à la seconde écoute');
+    assert.equal(await conseiller('La nuit', undefined, { ...MAISON, ambiances: [{ id: 'a', name: 'Bonne nuit' }, { id: 'b', name: 'Douce nuit' }] }), null, 'deux ambiances possibles');
+});
+
+test('le conseil arrive sous la raison du refus, pour une voix connue, et rien n’est fait', async () => {
+    await apprendre(lea, LEA);
+    await Ambiance.create({ name: 'Bonne nuit', lamps: [{ card: 'demo', id: 'plafond', isActive: true }] });
+    const { status, message } = await dire('La nuit');
+    assert.deepEqual([status, message.split('\n')], [422, ['« La nuit » : Je ne connais pas « nuit ».', LANCER('Bonne nuit')]]);
+    assert.equal((await dire('La nuit', INCONNU)).message, 'Voix non reconnue : rien n’a été fait.');
+    await Absence.set({ isActive: true }, { how: 'À la main', user: lea._id });
+    assert.equal((await dire('Je s’y rentrais')).message.split('\n')[1], RETOUR);
+    assert.equal(Absence.isActive(), true);
+    assert.deepEqual(await allumees(), []);
+});
+
 const confirmerAmbiance = (proposal, entetes = jeton(lea)) =>
     fetch(`${url}/api/v1/ambiances/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
 

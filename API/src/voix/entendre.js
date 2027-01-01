@@ -1,9 +1,10 @@
 // Un enregistrement à l'ordre : écouter, comprendre, et réécouter autrement une phrase pas comprise avant de la faire redire.
 const { understand } = require('./comprendre');
+const { advise } = require('./conseiller');
 
 /**
  * ear : { listen(samples, options) } ; house : { lamps, ambiances, sensors, plugs, rooms }, comme pour understand().
- * Rend { text, print, order } : ce qui a été entendu, l'empreinte de la voix et l'ordre compris, ou son refus.
+ * Rend { text, print, order } : ce qui a été entendu, l'empreinte de la voix et l'ordre compris, ou son refus, avec `advice` s'il y a mieux à dire.
  */
 exports.hear = async function (ear, samples, house) {
     const { text, print } = await ear.listen(samples);
@@ -24,5 +25,7 @@ exports.hear = async function (ear, samples, house) {
     const isSkip = (second.type === 'skip' && !(order.isNoRestore && second.action === 'restore')) || (second.type === 'alarm' && second.action === 'cancel');
     const isLost = (order.isAsked && !isAnswer) || (order.isTimed && !isAnswer && !isAlarm && !isPause && second.type !== 'timer')
         || (order.isAlarm && !isAnswer && !isAlarm) || (order.isPause && !isPause) || (order.isSkip && !isSkip);
-    return second.type === 'refused' || isLost ? { text, print, order } : { text: again.text, print, order: second };
+    if (second.type !== 'refused' && !isLost) return { text: again.text, print, order: second };
+    const advice = advise([{ ...order, text }, { ...second, text: again.text }], house);
+    return { text, print, order: advice ? { ...order, advice } : order };
 };
