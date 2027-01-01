@@ -26,7 +26,7 @@ export interface VoixOrder {
     isDoorLocked: AmbianceLaunch['isDoorLocked'];
     // Ouvrir la porte : rien n'est fait tant que le téléphone n'a pas confirmé, page Porte.
     needsPhone: boolean;
-    // Un réveil à régler ou à couper, des règles à mettre en pause, un horaire à sauter, une ambiance (« mais bonne nuit ») : rien n'est fait tant que ce qui a
+    // Un réveil à régler ou à couper, des règles à mettre en pause, un horaire à sauter, une ambiance mal entendue (« mais bonne nuit ») : rien n'est fait tant que ce qui a
     // peut-être été mal entendu n'est pas confirmé.
     proposal?: ReveilProposal | PauseProposal | HoraireProposal | AmbianceProposal;
 }

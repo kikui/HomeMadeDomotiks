@@ -1749,7 +1749,7 @@ test('le conseil arrive sous la raison du refus, pour une voix connue, et rien n
 const confirmerAmbiance = (proposal, entetes = jeton(lea)) =>
     fetch(`${url}/api/v1/ambiances/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
 
-test('« mais bonne nuit » n’est pas sûr : seul « mais » juste avant le nom, dans une phrase qui la lancerait', () => {
+test('« mais bonne nuit » n’est pas sûr : « mais » ou « une » juste avant le nom, ou un nom à peu près que rien n’annonce', () => {
     const lu = (phrase) => {
         const { type, id, isUnsure = false } = understand(phrase, MAISON);
         return type === 'ambiance' ? [id, isUnsure] : type;
@@ -1757,7 +1757,10 @@ test('« mais bonne nuit » n’est pas sûr : seul « mais » juste avant le no
     for (const [phrase, id] of [['Mais bonne nuit.', 'nuit'], ['mais bonne nuit, s’il te plaît', 'nuit'], ['et mais bonne nuit', 'nuit'], ['mais soirée film', 'film'], ['mais soirée fine', 'film']]) {
         assert.deepEqual(lu(phrase), [id, true], phrase);
     }
-    for (const phrase of ['mets bonne nuit', 'bonne nuit', 'mais l’ambiance bonne nuit', 'lance bonne nuit']) assert.deepEqual(lu(phrase), ['nuit', false], phrase);
+    // « Passe une bonne nuit » et « boîte de nuit », tels qu'ils s'entendent parfois ; un nom ressemblant que rien n'annonce.
+    for (const [phrase, id] of [['une bonne nuit', 'nuit'], ['watt une nuit', 'nuit'], ['bon de nuit', 'nuit'], ['soirée fine', 'film']]) assert.deepEqual(lu(phrase), [id, true], phrase);
+    assert.deepEqual(lu('mets soirée fine'), ['film', false]);
+    for (const phrase of ['mets bonne nuit', 'bonne nuit', 'bonne nuite', 'mais l’ambiance bonne nuit', 'lance bonne nuit']) assert.deepEqual(lu(phrase), ['nuit', false], phrase);
     for (const phrase of [
         'pas de bonne nuit', 'mais pas de bonne nuit', 'de bonne nuit', 'remets bonne nuit', 'mais bonne nuit à demain', 'mais bonne nuit ce soir', 'mais bonne nuit et', 'mais bonne nuit est lancé', 'est-ce que mais bonne nuit', 'mais bonne nuit dans dix minutes', 'mais bonne nuit pendant dix minutes', 'mais passe une bonne nuit',
     ]) assert.equal(lu(phrase), 'refused', phrase);

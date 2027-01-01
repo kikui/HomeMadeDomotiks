@@ -633,6 +633,9 @@ une bonne nuit » ne lancent pas l'ambiance ; « mets Bonne nuit » et « lance 
 
 « Mais bonne nuit » est presque toujours « mets bonne nuit » mal entendu, mais peut être « remets bonne nuit » : la réponse demande « Lancer l'ambiance « Bonne nuit » ? » (`proposal`), et rien ne part avant « Confirmer » (`POST /ambiances/confirm`).
 
+De même quand le nom ou le verbe est un peu déformé aux deux écoutes (« peux-tu danser bonne nuit », « mais bonne mute », « bleu nuit », « passe un monde soirifisme ») : l'ambiance est proposée, jamais lancée. Il faut que l'un des deux soit bien entendu et que la phrase garde la forme d'un
+ordre ; un « pas », une heure ou une durée, ou deux ambiances qui se ressemblent autant : rien n'est proposé. Un nom seul, à peu près (« soirée fine »), et « une bonne nuit », ce qui reste de « passe une bonne nuit », ne sont plus que proposés. « Soirée foot » ou « je te souhaite une bonne nuit » ne proposent rien.
+
 Une ambiance ne se lance que si toute la phrase est un ordre : son nom seul, « mode… », « mets… », « passe en… », « est-ce que tu peux lancer… », avec ou sans politesse. Une question coupée (« est-ce que bonne nuit est… »), un constat (« j'ai lancé
 bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu sa fin (« lance bonne nuit dans… ») ne lancent rien. De même, « le chevet est bleu », « le chevet bleu », « au blanc de chevet » ou « la bande est à vingt pour cent » ne règlent aucune lampe ; « la bande en bleu », si.
 

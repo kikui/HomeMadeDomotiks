@@ -155,7 +155,9 @@ const refuseForGood = (reason) => ({ ...refuse(reason), isFinal: true });
 // pourraient perdre ce mot : refusés pour de bon. « Mais » n'est un doute que pour un horaire à sauter ; pour un ordre, voir isUnsure.
 const HALF_SAID = list('de d du des mais');
 // « Mais bonne nuit » : « mets bonne nuit », presque toujours, ou « remets bonne nuit ». L'ambiance n'est que proposée (lancer.js).
-const isUnsure = (words, at) => words[at - 1] === 'mais';
+// De même « une bonne nuit » (« passe une bonne nuit »), et un nom seulement ressemblant que rien n'annonce : « boîte de nuit » s'entend « une nuit ».
+const isUnsure = (words, { taken, score }) => ['mais', 'une'].includes(words[taken[0] - 1])
+    || (score < SAME_SOUND && !words.slice(0, taken[0]).some((word) => LAUNCH.has(word)));
 const isHalfAmbiance = (words, at) => (at === 1 && HALF_SAID.has(words[0])) || (/^pase[rsz]?$/.test(words[at - 2] ?? '') && words[at - 1] === 'une');
 
 // Autour du nom d'une ambiance, la forme d'un ordre, pas seulement des mots connus : « est-ce que bonne nuit est… » est une question coupée,
@@ -181,8 +183,8 @@ function findAmbiance(words, ambiances, closeEnough, { isOrder = true } = {}) {
     if (found[1]?.score === found[0].score && found[1].taken.length === found[0].taken.length) {
         return refuse(`Plusieurs ambiances ressemblent à ça : ${found[0].ambiance.name}, ${found[1].ambiance.name}.`);
     }
-    const unsure = isOrder && isUnsure(words, found[0].taken[0]);
-    if ((!unsure && isHalfAmbiance(words, found[0].taken[0])) || (isOrder && !isLaunch(words, found[0]))) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
+    const unsure = isOrder && isUnsure(words, found[0]);
+    if ((words[found[0].taken[0] - 1] !== 'mais' && isHalfAmbiance(words, found[0].taken[0])) || (isOrder && !isLaunch(words, found[0]))) return refuseForGood(`Pour lancer cette ambiance, dites « lance l’ambiance ${found[0].ambiance.name} ».`);
     return { type: 'ambiance', id: found[0].ambiance.id, name: found[0].ambiance.name, ...(unsure && { isUnsure: true }) };
 }
 
