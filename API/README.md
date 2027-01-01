@@ -713,7 +713,7 @@ Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le mêm
 | 276 ordres de la démo (23, trois fois, quatre voix), souvent de 2 à 4 mots | 90 % (249) | 10 % (27) | 0 |
 | dont la porte, 48 ordres | 94 % (45) | 6 % (3) | 0 |
 | 252 ordres dits autrement | 93 % (234) | 7 % (18) | 0 |
-| 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 72 % (69) | 28 % (27) | 0 |
+| 96 façons de lancer une ambiance (« lance bonne nuit », « passe en mode soirée film ») | 74 % (71) | 26 % (25) | 0 |
 | 120 ordres de pièces (« éteins le salon », « baisse la lumière du salon ») | 88 % (105) | 12 % (15) | 0 |
 | 192 ordres de prises (« allume le ventilateur », « éteins le déshumidificateur ») | 92 % (177) | 8 % (15) | 0 |
 | 240 ordres pour le robot, le départ, le retour et la température | 90 % (215) | 10 % (25) | 0 |
@@ -738,17 +738,17 @@ Tous les chiffres viennent d'une seule mesure, le 1er janvier 2027, avec le mêm
 | 192 phrases de réveil (« réveille-moi à sept heures », « pas de réveil demain »), proposées | 83 % (159) | 16 % (30) | 3 proposés, à ne pas confirmer |
 | 192 phrases de pause des règles (« pas d'automatismes au salon pendant deux heures »), la pause proposée | 89 % (171) | 10 % (20) | 1 proposé, à ne pas confirmer |
 | 192 phrases d'horaires sautés ou rétablis (« pas de bonne nuit ce soir »), proposés | 85 % (164) | 15 % (28) | 0 |
-| **ces 4 440 phrases ensemble** | 90 % (4004) | 10 % (432) | 4 proposés, à ne pas confirmer |
+| **ces 4 440 phrases ensemble** | 90 % (4006) | 10 % (430) | 4 proposés, à ne pas confirmer |
 | vraies personnes, 200 phrases sans rapport, de 6 mots au plus | | 200 | 0 |
 | 1 284 phrases pièges (« éteins la radio », « il était dans le salon », « est-ce que bonne nuit est… ») | | 1 282 | 2 (0,2 %) |
 
 Les 1 851 phrases sans rapport du même jeu, écrites, n'en déclenchent aucun non plus, dans une maison de sept pièces.
 
 **Ce que valent ces chiffres.** Les sons étaient neufs, mais pas les phrases : presque toutes ont servi à la mise au point. À la première écoute, 3 990 étaient comprises sur 4 440, avec un mauvais ordre : « éteins le déshumidificateur dans deux
-heures », entendu « dans deux heures trois », l'éteignait au bout de 123 minutes. Une durée qui finit ainsi est maintenant à redire, et « l'aspilateur » ou « à l'homme le ventilateur » (« allume ») sont admis. Le tableau est celui du code ainsi corrigé, sur les mêmes sons :
-ses 14 bons ordres de plus ne sont pas mesurés sur des sons neufs. D'un tirage à l'autre, une ligne bouge de quelques points, souvent jusqu'à cinq : un écart plus petit ne dit rien.
+heures », entendu « dans deux heures trois », l'éteignait au bout de 123 minutes. Une durée qui finit ainsi est maintenant à redire, et « l'aspilateur » ou « à l'homme le ventilateur » (« allume ») sont admis, comme de nouveau « mets l'ambiance en soirée film ». Le tableau est celui du code ainsi corrigé, sur les mêmes sons :
+ses 16 bons ordres de plus ne sont pas mesurés sur des sons neufs. D'un tirage à l'autre, une ligne bouge de quelques points, souvent jusqu'à cinq : un écart plus petit ne dit rien.
 
-**Rien n'avait baissé à cause du code.** Les lignes venaient de versions différentes. Huit versions passées ont relu les textes entendus : seules sept tournures d'ambiance n'étaient plus comprises, presque toutes refusées exprès (« mais bonne nuit »). Le reste de l'écart vient du tirage des sons. Sur
+**Presque rien n'avait baissé à cause du code.** Les lignes du tableau d'avant venaient de versions différentes. Huit versions passées ont relu tous les textes entendus : une dizaine seulement n'étaient plus compris, tous des lancements d'ambiance refusés exprès (« mais bonne nuit »), sauf « mets l'ambiance en soirée film », rendu depuis. Le reste de l'écart vient du tirage des sons. Sur
 les sons neufs, le code d'avant cette mesure comprenait 3 934 phrases, 56 de moins :
 - la reconnaissance ajoute souvent un petit mot à la fin (« est-ce que les capteurs répondent à ») : il est retiré d'une question, jamais d'un ordre, qui a peut-être perdu sa suite ;
 - des confusions relevées sont admises dans les questions, où se tromper ne change rien : « la cellule répond » (« la serrure »), « Hercul n'y a personne » (« est-ce qu'il n'y a personne »), « à quelle leur » ;
