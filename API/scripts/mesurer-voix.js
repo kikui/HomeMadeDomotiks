@@ -4,7 +4,7 @@
 //   npm run voix:installer && npm run voix:mesurer      tout : 7 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
 //   npm run voix:mesurer -- air pieges                  ces parties seulement (`--liste` les donne toutes)
 //   npm run voix:mesurer -- air --neufs                 redites d'abord : des sons que le code n'a jamais écoutés
-// Arrêtée avant la fin, la même commande reprend où elle en était, tant que le code n'a pas changé.
+// Arrêtée avant la fin, la même commande reprend où elle en était. Seul ce qui comprend a changé : les mêmes sons ne sont pas réécoutés.
 // Rien de tout cela n'est dans le dépôt : Speech-MASSIVE n'est pas pour un usage commercial.
 const { execFile } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -19,6 +19,7 @@ const Voix = require('../src/models/voix.model');
 const { understand } = require('../src/voix/comprendre');
 const { hear } = require('../src/voix/entendre');
 const { LocalEar } = require('../src/voix/local');
+const Ecoutes = require('./ecoutes-mesure');
 const Reprise = require('./reprise-mesure');
 
 const DATA = path.join(config.VOIX_MODELES, 'mesure');
@@ -768,10 +769,17 @@ function createTts(name, folder) {
     });
 }
 
+// Ce qui change le texte entendu : les modèles, leurs réglages et la lecture d'un son. Le reste de src/voix ne fait que le comprendre.
+const LISTENING = ['../src/voix/ecoute.js', '../src/voix/modeles.js', '../src/helpers/wav.js', '../node_modules/sherpa-onnx-node/package.json'].map((file) => path.join(__dirname, file));
+function createEars() {
+    const heard = Ecoutes.open(DATA, Reprise.codeOf(LISTENING));
+    return [new LocalEar(), new LocalEar()].map(heard.wrap);
+}
+
 // Écoute toutes les phrases, sur deux processus. Celles qui ont une maison (`house`) comme un ordre, réécoute comprise ; les autres
 // pour l'empreinte seule. Chacune reçoit `seconds`, `heard`, et `done` et `isProposal` (l'ordre) ou `voice`. `progress` : ce qui est
 // déjà écouté (reprise-mesure.js). Rend le nombre de phrases écoutées cette fois, et les ms par phrase.
-async function listenAll(phrases, progress = new Map(), ears = [new LocalEar(), new LocalEar()]) {
+async function listenAll(phrases, progress = new Map(), ears = createEars()) {
     const keyOf = ({ house, file }) => `${house ? 'ordre' : 'voix'}:${file}`;
     const left = phrases.filter((phrase) => !progress.get(keyOf(phrase)));
     const count = left.length;

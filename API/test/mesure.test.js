@@ -11,6 +11,7 @@ const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mesure-'));
 process.env.VOIX_MODELES = folder;
 process.env.TOKEN_SECRET ||= 'inutile';
 const Mesure = require('../scripts/mesurer-voix');
+const Ecoutes = require('../scripts/ecoutes-mesure');
 const Reprise = require('../scripts/reprise-mesure');
 const { understand } = require('../src/voix/comprendre');
 const { DATA, PARTS } = Mesure;
@@ -182,6 +183,26 @@ test('la reprise : une ligne coupée est oubliée, un autre code recommence', ()
     assert.deepEqual([changed.isResumed, changed.get('un'), isPrepared], [false, undefined, true]);
     changed.close();
     assert.equal(waiting().length, 1);
+});
+
+test('ce qui est entendu se garde : un son ne se réécoute que redit, ou par une autre oreille', async () => {
+    const calls = [];
+    const ear = { listen: async (samples, options) => { calls.push(options); return { text: `écoute ${calls.length}`, print: Float32Array.of(0.5, 1) }; }, stop() {} };
+    const [sound, other] = [Float32Array.of(0.1, 0.2), Float32Array.of(0.1, 0.3)];
+    const first = Ecoutes.open(DATA, 'a').wrap(ear);
+    assert.equal((await first.listen(sound)).text, 'écoute 1');
+    assert.equal((await first.listen(sound, { isSecond: true })).text, 'écoute 2');
+    assert.deepEqual(await first.listen(sound, { needsText: false }), { text: null, print: [0.5, 1] });
+    assert.equal((await first.listen(other)).text, 'écoute 4');
+    fs.appendFileSync(path.join(DATA, 'ecoutes.jsonl'), '["texte:');
+    // Une autre mesure, le même son : rien n'est réécouté.
+    const second = Ecoutes.open(DATA, 'a').wrap(ear);
+    assert.equal((await second.listen(Float32Array.from(sound))).text, 'écoute 1');
+    assert.equal((await second.listen(sound, { isSecond: true })).text, 'écoute 2');
+    assert.deepEqual((await second.listen(sound, { needsText: false })).print, [0.5, 1]);
+    assert.equal(calls.length, 4);
+    // D'autres modèles ou d'autres réglages : tout se réécoute.
+    assert.equal((await Ecoutes.open(DATA, 'b').wrap(ear).listen(sound)).text, 'écoute 5');
 });
 
 test('l’empreinte du code suit chaque fichier', () => {
