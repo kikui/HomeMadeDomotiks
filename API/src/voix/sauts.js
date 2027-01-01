@@ -18,8 +18,8 @@ const readWhen = (words) => {
 // Tel qu'il s'entend (mesuré) : « l'aspirateur de main », « sauf de bonne nuit ce soir », « l'établi bonne nuit ce soir », « premier l'aspirateur
 // demain ». Une erreur se lit dans la réponse, à confirmer.
 const MISHEARD = [
-    [/\bde [mn]ains?\b/, 'demain'], [/ le dit$/, ' lundi'], [/\baspirator\b/, 'aspirateur'], [/\b(?:pat|pate|fas) (?=d[eu]? )/, 'pas '],
-    [/^(?:saude|sauf)(?: d[eu]?)? /, 'saute '], [/^l etabli[st]? (?:d )?/, 'retablis '], [/^(?:premier|promet|romet|rome est|remede) (?:d )?/, 'remets '], [/\bne danse pas\b/, 'ne lance pas'],
+    [/\bde [mn]ains?\b/, 'demain'], [/ le dit$/, ' lundi'], [/\b(?:aspirator|a(?:spi|ste|sti)lateur|stylateur)\b/, 'aspirateur'], [/\b(?:pat|pate|fas) (?=d[eu]? )/, 'pas '],
+    [/^(?:saude|sauf|saut)(?: d[eu]?)? /, 'saute '], [/^l etabli[st]? (?:d )?/, 'retablis '], [/^(?:premier|promet|romet|rome est|remede) (?:d )?/, 'remets '], [/\bne danse pas\b/, 'ne lance pas'],
 ];
 
 const FIRST = `(?:(?:pour )?(?<before>${WHEN}) )?`;

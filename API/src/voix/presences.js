@@ -9,13 +9,13 @@ const { HOUSE, OTHER_TIME, THEY, WHERE, WHO } = require('./visites');
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const STILL = '(?:(?:encore|toujours|deja|bien) )?';
-const IS = '(?:est|et|sont|son)';
+const IS = '(?:(?:l )?est|et|sont|son)';
 const LIEU = '(?<place>(?:dans|a|au|en|chez) .+?|la|ici|quelque part|partout)';
 const PLACE = `(?: ${LIEU})??`;
 const FIRST = '(?<place>(?:dans|a|au|en|chez) .+?) ';
-// « Y a-t-il » s'entend « et a-t-il » ou « est-il ».
+// « Y a-t-il » s'entend « et a-t-il » ou « est-il » ; « est-ce qu'il n'y a personne », « Hercul n'y a personne ».
 const THERE = `(?:(?:${WHETHER}|${BEFORE}${TELL}s )il y a|${START}(?:(?:y|et) a t il|est il)) ${STILL}`;
-const THERE_NOT = `(?:(?:${WHETHER}|${BEFORE}${TELL}s )il (?:n )?y a|${START}(?:n )?(?:y|et) a t il) (?:vraiment |bien |plus )?persone`;
+const THERE_NOT = `(?:(?:${WHETHER}|${BEFORE}${TELL}s )il (?:n )?y a|${START}(?:n )?(?:y|et) a t il|her[a-z]{2,4} n y a) (?:vraiment |bien |plus )?persone`;
 const SEES = `(?:${WHETHER}(?:tu vois|vous voyez|la maison voit|les capteurs voient)|${START}(?:vois tu|voyez vous)) ${STILL}`;
 const EMPTY = '(?:vides?|deserte?s?|inocupe[ersz]*)';
 const BUSY = 'ocupe[ersz]*';

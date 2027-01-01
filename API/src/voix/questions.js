@@ -18,7 +18,8 @@ const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 const ON = '[rm]?alum(?:e[srz]?|ait|aient)';
 const OFF = 'd?etein(?:te?s?|es?|s)';
 const IS = '(?:est|et|sont|son|reste|restent)';
-const LAMPS = '(?:lumieres?|lampes?|ampoules?)';
+// « Quelles langues sont allumées » : des lampes.
+const LAMPS = '(?:lumieres?|lampes?|langues|ampoules?)';
 // Seulement si la phrase ne se comprend pas sans : « en ce moment » n'est pas un lieu.
 const PLACE = '(?: (?<place>(?:dans|du|de|des|d|a|au|en|sur) .+?))??';
 const ANY = `(?:une |des |de la |d autres )?(?:${LAMPS}|quelque chose)(?: d)?`;
@@ -70,13 +71,14 @@ const TIMERS = [
 ];
 
 // Le prochain réveil et le prochain horaire. « J'ai un réveil demain » et « mon réveil est à sept heures » sont des constats.
-const AT = '(?:(?:a |pour )?quele? heures?|quand)';
+// « À quelle leur passe l'aspirateur ».
+const AT = '(?:(?:a |pour )?quele? (?:heures?|leurs?)|quand)';
 const WHEN = `${AT}(?: est ce que?)?`;
 const onDay = (name = 'day') => `(?: (?:(?:de|du|d|pour) )?(?<${name}>${DAY}|aujourd hui|ce soir|ce matin))?`;
 const ON_DAY = onDay();
 const PLANNED = '(?:(?:bien |deja )?(?:regle|programe|active|enregistre|defini|prevu|mis)[ersz]*)';
-// « Mon réveil » s'entend aussi « mon éveil », « mon rêve » ; « sonne », « somme ». Se tromper ne change rien, et la réponse dit de quoi elle parle.
-const BELL = `(?:${NOUN}|p?r?eveil|reve)`;
+// « Mon réveil » s'entend aussi « mon éveil », « mon t'éveil », « mon rêve » ; « sonne », « somme ». Se tromper ne change rien, et la réponse dit de quoi elle parle.
+const BELL = `(?:${NOUN}|(?:t )?p?r?eveil|reve)`;
 const ALARM = `(?:(?:le|mon|notre|ce) (?:prochain )?${BELL}|(?:l|mon|ma|la) (?:prochaine )?alarme)`;
 const RINGS = `(?:(?:est|et|sera)(?:(?: (?:il|ele))? ${PLANNED})?|so[nm]e(?:ra|s)?|va soner)`;
 const WAKES_ME = `(?:(?:je (?:dois |vais )?me|(?:tu|vous) (?:me|nous)|on se) ${WAKE}|(?:me|nous) ${WAKE} tu)`;
@@ -107,7 +109,8 @@ const SCHEDULE_WHEN = [
     whole(START, `(?:c est|ce sera) ${AT} ${SCHEDULE}`, ON_DAY, NOW),
     whole(START, `(?:quele?s? (?:est|sont)|tel est|c est quoi) ${SCHEDULE}(?: ${PLANNED})?`, ON_DAY, NOW),
     whole(START, `quele?s? horaires? (?:est|sont) ${PLANNED}`, ON_DAY, NOW),
-    whole(`(?:${START}qu est |${BEFORE}${TELL})ce (?:qui est|qu il est|qu il y a de) (?:prevu|programe)`, ON_DAY, NOW),
+    // « Est-ce qui est prévu », « c'est ce qui est prévu ».
+    whole(`(?:${START}(?:qu |c )?est |${BEFORE}${TELL})ce (?:qui est|qu il est|qu il y a de) (?:prevu|programe)`, ON_DAY, NOW),
 ];
 const SCHEDULE_ANY = [
     whole(HAVE, ` (?:un|des|d autres)(?: autre)? horaires?(?: (?:de )?${PLANNED})?`, ON_DAY, NOW),
@@ -149,7 +152,8 @@ const ALL_WELL = '(?:(?:va|vas|marche|fonctione|se pase) (?:tres )?bien|(?:est|e
 // « Y a-t-il » s'entend « et a-t-il ».
 const THERE_IS = `(?:${WHETHER}(?:il y a|j ai|on a)|${START}(?:est ce qu il y a|(?:y|et) a t il|ai je|a t on))(?: encore)?`;
 const TROUBLE = '(?:alertes?|problemes?|soucis?|panes?|anomalies?)';
-const SILENT = '(?:muet(?:e?s?)|hors ligne|en pane|injoignables?|debranche[srz]?|deconecte[srz]?|(?:qui )?(?:ne )?repond(?:ent)? (?:pas|plus))';
+// « En panne » s'entend « en peine », « à panne ».
+const SILENT = '(?:muet(?:e?s?)|hors ligne|(?:en|a) (?:pane|peine)|injoignables?|debranche[srz]?|deconecte[srz]?|(?:qui )?(?:ne )?repond(?:ent)? (?:pas|plus))';
 const ANSWERS = '(?:(?:repond|marche|fonctione)(?:nt|ent)?(?: (?:bien|toutes|tous))*|(?:est|sont) (?:bien |toutes |tous )*(?:en ligne|conecte[srz]?|branche[srz]?))';
 // Ce qui se demande à part : le genre d'alerte (alerte.model.js, carte.model.js), et comment il se dit.
 // « Ouverte » s'entend « couverte », comme pour la porte. Aucune fenêtre n'a de capteur : la réponse ne parle que des températures.
@@ -161,7 +165,7 @@ const PARTS = [
     ['silent', 'capteurs?', SILENT],
     ['cold', 'pieces?', '(?:trop )?froide?s?'],
     ['hot', 'pieces?', '(?:trop )?chaude?s?'],
-    ['humid', 'pieces?', '(?:trop )?humides?'],
+    ['humid', 'pieces?', '(?:trop )?huma?i(?:d|n)es?'],
     ['drop', 'fenetres?', OPEN],
 ];
 const ALERTS = [
@@ -170,7 +174,7 @@ const ALERTS = [
     ['any', null, whole(THERE_IS, ` (?:une?|des|d|d autres|la moindre|le moindre) ${TROUBLE}(?: en cours)?`, HOME, NOW)],
     ['any', null, whole(THERE_IS, ' quelque chose (?:d anormal|qui (?:ne )?va pas|qui cloche)', HOME, NOW)],
     ['any', null, whole(WHETHER, 'quelque chose (?:ne )?va pas', HOME, NOW)],
-    [null, null, whole(START, `(?:(?:queles|quels) sont les|combien (?:il y a )?d|combien y a t il d) ${TROUBLE}(?: en cours| y a t il| il y a)?`, HOME, NOW)],
+    [null, null, whole(START, `(?:(?:queles|quels) sont (?:les|mes)|combien (?:il y a )?d|combien y a t il d) ${TROUBLE}(?: en cours| y a t il| il y a)?`, HOME, NOW)],
     [null, null, whole(`(?:${START}qu est |${BEFORE}${TELL})ce qui (?:ne )?va pas`, HOME, NOW)],
     [null, null, whole(BEFORE, TELL, '(?:les|mes) alertes(?: en cours)?', HOME, NOW)],
     [null, null, whole(START, 'coment va (?:la|ma|notre) maison', NOW)],
@@ -203,6 +207,8 @@ function findAlerts(sentence) {
 
 // Un appareil à la fois : « est-ce que le robot est bloqué ? », « est-ce que la serrure répond ? ». Les noms sont ceux d'appareil.model.js.
 const LOCK = '(?:(?:la|le|ma|notre) )?(?:serure|verou)(?: (?:de (?:la |ma |notre )?porte(?: d entre)?|d entre|de (?:la maison|l apartement)))?';
+// « La serrure » s'entend « la cellule », ou des lettres : « la CSE est en panne », « la CDE répond ».
+const LOCK_HEARD = 'la (?:celule|c[dgsv]e)';
 // « Est bloqué » s'entend « l'est bloqué ».
 const STUCK = `(?:[scl] )?(?:est|et|reste) ${STILL}(?:bloque|coince)[ersz]*`;
 const REPLIES = `repond(?:s|re|ent)? ?(?:bien|encore|toujours)?`;
@@ -223,6 +229,7 @@ const DEVICES = [
         ...(id === 'robot' ? [['stuck', whole(START, `${noun} (?:est|a) (?:t )?il ${STILL}(?:bloque|coince)[ersz]*`, HOME, NOW)]] : []),
         ['answers', whole(START, `${noun} repond (?:t )?(?:il|ele)(?: (?:bien|encore|toujours))?`, HOME, NOW)],
         ...(id === 'serrure' ? [['answers', whole(`(?:${WHETHER}la serie ${REPLIES}|${START}la serie repond (?:t )?ele)`, HOME, NOW)]] : []),
+        ...(id === 'serrure' ? states.slice(0, 3).map(([asked, state]) => [asked, whole(WHETHER, `${LOCK_HEARD} ${state}`, HOME, NOW)]) : []),
         ['trouble', whole(START, `${noun} est (?:t )?(?:il|ele) ${STILL}en pane`, HOME, NOW)],
         ['trouble', whole(THERE_IS, ` (?:une?|des) ${TROUBLE} (?:avec|sur) ${noun}`, NOW)],
         ['well', whole(WHETHER, `tout va bien (?:avec|pour) ${noun}`, NOW)],
@@ -243,8 +250,8 @@ function findDevice(sentence) {
 
 // Une prise, par son nom : « pourquoi le ventilateur tourne ? », « est-ce que le déshumidificateur est allumé ? ». Contrairement au robot, « marche » y est
 // admis : la réponse dit si elle tourne, et pourquoi.
-// Admis ici seulement, car une question ne change rien : « tombe » ou « tourront » (« tourne »), « en arche » (« en marche »), « été » (« éteint »), « depuis tant » (« depuis quand »).
-const PLUG_LIT = `(?:${ON}|en (?:m?arche|route)|(?:lance|demare|active)[rsz]?)`;
+// Admis ici seulement, car une question ne change rien : « tombe » ou « tourront » (« tourne »), « en arche », « en match » (« en marche »), « été » (« éteint »), « depuis tant » (« depuis quand »).
+const PLUG_LIT = `(?:${ON}|en (?:m?arche|matche?|route)|(?:lance|demare|active)[rsz]?)`;
 const PLUG_DARK = `(?:${OFF}|ete|arete[rsz]?|a l aret)`;
 const RUNS = '(?:(?:tourne|marche|fonctione)(?:s|nt)?|tombe|touront)';
 const PLUG_ON = `(?:${IS} ${STILL}${PLUG_LIT}|${RUNS}(?: (?:bien|encore|toujours|deja))?|[sc] est (?:${PLUG_LIT}|mise? en (?:marche|route)))`;
@@ -279,6 +286,9 @@ function findPlugs(sentence, readPlugs) {
 // Le nom d'une lampe, tel qu'il s'entend. Se tromper de lampe ne change rien dans la maison, et la réponse la nomme.
 const MISHEARD = [[/\bcheval\b/, 'chevet'], [/\bbanque\b/, 'bande']];
 
+// Dans une question entière : « tout ait été » (« tout est éteint »), « toutes est », « un réveil le dit » (« lundi »).
+const MISHEARD_ASKED = [[/\btout (?:ait|est) ete\b/, 'tout est eteint'], [/\btoutes est\b/, 'tout est'], [/\breveil (?:le|ne) dit$/, 'reveil lundi']];
+
 const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => found ?? pattern.exec(sentence), null);
 
 /**
@@ -293,7 +303,7 @@ const matchOne = (patterns, sentence) => patterns.reduce((found, pattern) => fou
  * { type: 'question', about: 'plugs', asked: 'why' (pourquoi ?), 'since' (depuis quand ?), 'on' ou 'off', plugs }, un refus, ou null si la phrase ne demande rien de tout cela.
  */
 exports.findQuestion = function (text, readTargets, readAmbiance = () => null, readPlugs = () => null) {
-    const sentence = wordsOf(text).join(' ');
+    const sentence = MISHEARD_ASKED.reduce((said, [pattern, meant]) => said.replace(pattern, meant), wordsOf(text).join(' '));
     const door = matchOne(DOOR_ASKED, sentence);
     if (door) return { type: 'question', about: 'door', asked: / etat de /.test(` ${sentence}`) ? null : door.groups?.open ? 'open' : 'locked' };
 

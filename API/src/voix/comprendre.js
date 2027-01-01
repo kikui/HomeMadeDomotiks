@@ -108,9 +108,9 @@ const KEY = list('cle clef cles');
 const OPEN = /^(ouvr(e|es|ir|ez)|deverouil(e|es|er|ez))$/;
 const LOCK = /^(ferm(e|es|er|ez)|verouil(e|es|er|ez))$/;
 
-// « Déverrouille » s'entend « je verrouille » ou « des verrouille » : le contraire de ce qui est dit, donc rien.
-// « J'ai verrouillé la porte » : c'est fait ; « j'ai fermé » s'entend aussi « et fermez ».
-const HALF_UNLOCK = list('je de des ai et');
+// « Déverrouille » s'entend « je verrouille », « des verrouille » ou « le verrouille » : le contraire de ce qui est dit, donc rien.
+// « J'ai verrouillé la porte » : c'est fait ; « il verrouille la porte » : un constat ; « j'ai fermé » s'entend aussi « et fermez ».
+const HALF_UNLOCK = list('je de des ai et le la les il');
 
 function findDoor(words) {
     if (words.some((word, i) => LOCK.test(word) && HALF_UNLOCK.has(words[i - 1]))) return null;
@@ -133,6 +133,7 @@ const MISHEARD = [
     [/\bl abandon\b/, 'la bande en'], [/\bl abande\b/, 'la bande'], [/\bla banc en\b/, 'la bande en'],
     // De vrais mots : seulement après un verbe d'ordre. « La banque est fermée » et « le cheval est blanc » ne règlent aucune lampe.
     [/^(alume|etein[st]?|baise)\b(.*) banque\b/, '$1$2 bande'], [/^(alume|etein[st]?|etait|baise|regle)\b(.*) cheval\b/, '$1$2 chevet'],
+    [/^(?:etein[st]?|etaient) (toutes les) langues?$/, 'eteins $1 lampes'],
     [/^lance ou ambiance\b/, 'lance l ambiance'], [/\bambiance ou\b/, 'ambiance'], [/\bambiant\b/, 'ambiance'],
 ];
 
@@ -167,7 +168,7 @@ const isHalfAmbiance = (words, at) => (at === 1 && HALF_SAID.has(words[0])) || (
 const MOOD = '(?:ambiance|mode|scene)(?: d[eu]?)?';
 const WISH = `(?:(?:et|merci|maintenant|tout de suite) )*${BEFORE}(?:(?:(?:est ce que )?(?:tu|vous) (?:peut|veux|pourais|pouriez)|(?:peut?|pouriez) (?:tu|vous)|je (?:veux|voudrais)|j aimerais|il (?:me |nous )?faut) )?(?:(?:me|nous) )?`;
 const LAUNCHES = '(?:(?:lance|demare|pase|active)[rsz]?|lancement|mets?|mais|metez|metre)(?: (?:moi|nous))?(?: (?:maintenant|tout de suite))?';
-const THE = '(?:en )?(?:(?:le|la|l|les|une?|cete|ma|mon|notre) )?';
+const THE = '(?:en )?(?:(?:le|la|l|les|une?|cete|sa|ma|mon|notre) )?';
 const BEFORE_NAME = new RegExp(`^${WISH}(?:(?:${LAUNCHES} )?${THE}${MOOD} |${LAUNCHES} ${THE}|(?:une )?)$`);
 const AFTER_NAME = new RegExp(`^${AFTER}$`);
 const isLaunch = (words, { taken }) => BEFORE_NAME.test(words.slice(0, taken[0]).map((word) => `${word} `).join(''))
@@ -382,9 +383,9 @@ function findTimedOn(text, house) {
     return { type: 'timer', action: 'set', turnsOn: true, minutes: span.minutes, targets: order.orders.map(plugTarget) };
 }
 
-// « Annu », « à nu la minuterie » : « annule », tel qu'il s'entend.
+// « Annu », « à nu la minuterie » : « annule », tel qu'il s'entend ; « la minutie », « la minuterie ».
 const CANCEL = new RegExp(`^${BEFORE}(?:anule[rsz]?|anul?|a nu|arete[rsz]?|stope[rsz]?|suprime[rsz]?|enleve[rsz]?|retire[rsz]?) `
-    + `(?:(?:la|ma|cete) minui?terie(?: (?<target>.+))?|(?<all>(?:toutes )?(?:les|mes) minui?teries?))$`);
+    + `(?:(?:la|ma|cete) (?:minui?terie|minutie)(?: (?<target>.+))?|(?<all>(?:toutes )?(?:les|mes) minui?teries?))$`);
 const TO_TARGET = list('de du d des la le les l et dans sur pour lampe lampes lumiere lumieres');
 
 function findCancel(text, { lamps, plugs }) {
@@ -425,6 +426,17 @@ function readAsked(words, lamps) {
     return readTargets(words.filter((word) => !ALL.has(word)), lamps) ?? refuse(`Je ne connais pas de lampe ni de pièce « ${words.join(' ')} ».`);
 }
 
+// Un petit mot que la reconnaissance ajoute après la fin (« est-ce que les capteurs répondent à », « le salon s'éteint et »). Retiré d'une question
+// seulement : elle ne change rien. Un ordre qui finit ainsi a perdu sa suite, et reste à redire.
+const LOST_END = / (?:et|ou|pour|en|a|aux?|qui|est ce)$/;
+function readQuestion(text, ask) {
+    const asked = ask(text);
+    if (asked?.type === 'question') return asked;
+    const sentence = wordsOf(text).join(' ');
+    const again = LOST_END.test(sentence) ? ask(sentence.replace(LOST_END, '')) : null;
+    return again?.type === 'question' ? again : asked;
+}
+
 /**
  * lamps : comme Lumos.findAll(), avec leur pièce (`room`, ou rien) ; ambiances : { id, name } ; sensors : comme Capteur.findAll() ;
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
@@ -446,7 +458,9 @@ exports.understand = function (said, house) {
     // Une question avant tout ordre : « est-ce que la porte est verrouillée » ne doit pas la verrouiller.
     const readPlace = (target) => readAsked(target, house.lamps);
     const readAmbiance = (name) => findAmbiance(name, house.ambiances, CLOSE_AMBIANCE, { isOrder: false });
-    const question = isAmbiance ? null : findQuestion(text, readPlace, readAmbiance, (target) => readPlugs(target, house)) ?? findClimate(text, house.sensors ?? []) ?? findRecap(text) ?? findVisits(text, house.sensors ?? []) ?? findPresence(text, house.sensors ?? []) ?? findWindow(text, house.sensors ?? []);
+    const sensors = house.sensors ?? [];
+    const question = isAmbiance ? null : readQuestion(text, (asked) => findQuestion(asked, readPlace, readAmbiance, (target) => readPlugs(target, house))
+        ?? findClimate(asked, sensors) ?? findRecap(asked) ?? findVisits(asked, sensors) ?? findPresence(asked, sensors) ?? findWindow(asked, sensors));
     const hasNamesake = house.lamps.some(({ name }) => soundsAlarm(wordsOf(name)));
     const rooms = [...new Set([...house.lamps, ...house.sensors ?? []].map(({ room }) => room).concat(house.rooms ?? []).filter(Boolean))];
     const order = question ?? (isAmbiance ? null : findAlarm(text, readPlace, { hasNamesake }) ?? findPause(text, rooms) ?? findSkip(text, readAmbiance)) ?? ((!isAmbiance && (findDelayedOff(text, house) ?? findTimedOn(text, house) ?? findCancel(text, house))) || readCorrected(text, house));

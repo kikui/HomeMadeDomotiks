@@ -10,8 +10,8 @@ const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 
 const WHO = '(?:quelqu un(?: d autre)?|une persone|(?:des|d autres) (?:gens|persones)|du monde|un (?:visiteur|inconu|intrus|voleur|cambrioleur)|des (?:visiteurs|inconus|intrus|voleurs|cambrioleurs))';
 const COME = '(?:pase|entre|rentre|venu|arive)[ersz]*';
-// Admis ici seulement, car une question ne change rien : « n'est passé », « de passait », « dépassé » (« est passé »), « dans mon absence », « en en absence ».
-const CAME = `(?:(?:(?:n )?est|et|sont|soit|serait) (?:(?:bien|deja|encore) )?${COME}|de pas(?:e[rsz]?|ait)|depase[rsz]?)`;
+// Admis ici seulement, car une question ne change rien : « a passé », « n'est passé », « de passait », « dépassé » (« est passé »), « dans mon absence », « en en absence ».
+const CAME = `(?:(?:(?:n )?est|et|sont|soit|serait) (?:(?:bien|deja|encore) )?${COME}|(?:a|avait) pase[rsz]?|de pas(?:e[rsz]?|ait)|depase[rsz]?)`;
 const THEY = '(?:t )?(?:il|ele)s?';
 const VISIT = '(?:du pasage|de la visite|(?:une|des|d autres) visites?|(?:un|des) pasages?)';
 const SEEN = '(?:vu|vue|detecte[rsz]?|repere[rsz]?|remarque[rsz]?|apercu)';
@@ -24,7 +24,7 @@ const AND = `(?: et (?:${WHERE}|${WHEN}|qui))?`;
 const PLACE = '(?: (?!et )(?<place>.+?))?';
 const ASKED = [
     ['any', whole(WHETHER, `${WHO} ${CAME}`, PLACE, AND, NOW)],
-    ['any', whole(START, `${WHO} (?:est|sont) ${THEY} ${COME}`, PLACE, AND, NOW)],
+    ['any', whole(START, `${WHO} (?:(?:est|sont) ${THEY} ${COME}|a t il pase)`, PLACE, AND, NOW)],
     ['any', whole(START, `est il ${COME} ${WHO}`, PLACE, AND, NOW)],
     ['any', whole(`(?:(?:${WHETHER}|${BEFORE}${TELL}s )il y a eu|${START}(?:y|et) a t il eu|${WHETHER}(?:j ai|on a) eu|${START}(?:ai je|a t on) eu) (?:${WHO}|${VISIT})`, PLACE, AND, NOW)],
     ['any', whole(`(?:${WHETHER}(?:tu as|vous avez|on a|la maison a|les capteurs ont)|${START}(?:as tu|avez vous|a t on|la maison a t ele|les capteurs ont ils)) ${SEEN} (?:${WHO}|${VISIT})`, PLACE, AND, NOW)],

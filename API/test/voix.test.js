@@ -177,17 +177,40 @@ test('comprend les ordres simples, tels que la reconnaissance les écrit', () =>
     ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
 });
 
+test('une question mal entendue, ou finie par un petit mot de trop, a sa réponse ; un ordre fini ainsi reste à redire', () => {
+    const { DEMO, effect } = require('../scripts/mesurer-voix');
+    const lire = (phrase) => effect(understand(phrase, DEMO));
+    for (const [phrase, attendu] of [
+        ['Est-ce que les capteurs répondent à', 'question:alerts::well:silent'], ['Y a-t-il un capteur en panne qui', 'question:alerts::any:silent'], ['Y a-t-il un capteur en peine?', 'question:alerts::any:silent'],
+        ['Dans combien de temps le ventilateur s’éteint et', 'question:timers:prise ventilateur:'], ['Est-ce que la serrure ne répond plus ou', 'question:device::silent:serrure'],
+        ['Est-ce que la cellule répond?', 'question:device::answers:serrure'], ['Est-ce que la CSE est en panne?', 'question:device::trouble:serrure'], ['Est-ce que la CVE ne répond plus', 'question:device::silent:serrure'],
+        ['Est-ce que tout ait été dans le salon', 'question:lamps+prises:Salon:off'], ['Est-ce que toutes est éteint dans le salon?', 'question:lamps+prises:Salon:off'], ['Quelles langues sont allumées dans la chambre', 'question:lamps:Chambre:'],
+        ['À quelle leur passe l’aspirateur?', 'question:schedules:::robot'], ['Quel est mon prochain t’éveil', 'question:alarms::'], ['Est-ce que j’ai un réveil le dit?', 'question:alarms:1:any'], ['C’est ce qui est prévu ce soir', 'question:schedules:today::'],
+        ['Est-ce que quelqu’un a passé en mon absence?', 'passages:any:'], ['Quelqu’un a-t-il passé à mon absence?', 'passages:any:'], ['Hercul n’y a personne dans le salon', 'presence:none:Salon'], ['Est-ce que quelqu’un l’est dans la salle de bain', 'presence:any:Salle de bain'],
+        ['Il a fait combien sept nuits dans la chambre', 'night température:Chambre'], ['Où est-ce qui fait le plus froid?', 'le plus:cold'], ['Que s’est-il passé au jour DI?', 'journal:today'], ['Raconte-moi à la journée', 'journal:today'],
+        ['Pourquoi le déshumidificateur est en match?', 'question:plugs:deshumidificateur:why'],
+        // Des ordres qu'une autre phrase ne peut pas dire, ou seulement proposés.
+        ['Annule la minutie', 'annuler:la seule'], ['Annule la minutie de la bande', 'annuler:bande'], ['Mais le ventilateur à marche', 'prise:ventilateur:on'],
+        ['Allume le ventilateur pendant d’une heure', 'pendant:60:prise ventilateur'], ['Pas d’aspilateur samedi', 'sauter:robot:6:'], ['Mais leur réveil à sept heures', 'réveil:07:00::'],
+    ]) assert.equal(lire(phrase), attendu, phrase);
+    for (const phrase of [
+        'éteins le salon et', 'allume la bande en', 'lance bonne nuit à', 'éteins le salon dans', 'allume le ventilateur pour', 'allume le ventilateur pendant d’une', 'mets le ventilateur à marcher',
+        'est-ce que le robot est bloqué et éteins tout', 'est-ce que quelqu’un a passé l’aspirateur en mon absence', 'est-ce que les langues sont vivantes', 'est-ce que la cellule est vide',
+    ]) assert.equal(lire(phrase), null, phrase);
+});
+
 test('des mots mal entendus, qui ne peuvent vouloir dire autre chose', () => {
     for (const [phrase, attendu] of [
         ['Allume le cheval', { chevet: ON }], ['Et steint nos chevets', { chevet: OFF }], ['Il eint le chevet', { chevet: OFF }],
         ['Éteint la banque', { bande: OFF }], ['Et Tintou', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
         ['Mais la bande en verre', { bande: { ...ON, color: '#00ff00' } }], ['Mais l’abandon rouge', { bande: { ...ON, color: '#ff0000' } }],
-        ['Daisse la bande', { bande: { ...ON, brightness: 35 } }], ['Lance ou ambiance soirée film', 'film'], ['Lance l’ambiance ou bonne nuit', 'nuit'],
+        ['Daisse la bande', { bande: { ...ON, brightness: 35 } }], ['Lance ou ambiance soirée film', 'film'], ['Lance l’ambiance ou bonne nuit', 'nuit'], ['Lance sa soirée film', 'film'],
+        ['Éteint toutes les langues', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }], ['étaient toutes les langues', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
     ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
     // Ces mots-là existent : sans verbe d'ordre, ils gardent leur sens.
     for (const phrase of [
         'La banque est fermée', 'Mais la banque est fermée', 'Le cheval est blanc', 'C’était le cheval', 'Et c’est tout', 'un verre', 'l’abandon',
-        'Éteintouf la bande', 'éteins tout sauf le cheval', 'vers où il va', 'l’ambiance ou la lumière',
+        'toutes les langues', 'apprends toutes les langues', 'éteins la langue', 'Éteintouf la bande', 'éteins tout sauf le cheval', 'vers où il va', 'l’ambiance ou la lumière',
     ]) assert.equal(comprendre(phrase), null, phrase);
     const lamps = [lampe('c', 'Cheval'), lampe('d', 'Chevet')];
     assert.deepEqual(comprendre('allume le cheval', { lamps, ambiances: [] }), { c: ON }, 'le vrai nom d’abord');
@@ -220,7 +243,7 @@ test('la porte : ouvrir ou verrouiller, et rien d’autre dans la phrase', () =>
         'ouvre la porte du garage', 'la porte est ouverte', 'qui a ouvert la porte', 'ouvre la porte à clé', 'ouvre les volets', 'éteins la porte',
         'ne verrouille pas la porte', 'ouvre l’entrée',
         // « Déverrouille », mal entendu : surtout pas verrouiller.
-        'Je verrouille la porte', 'Des verrouille la porte', 'Vers où il apporte et éteins tout',
+        'Je verrouille la porte', 'Des verrouille la porte', 'Le verrouille de la porte', 'Les verrouille la porte', 'il verrouille la porte', 'Vers où il apporte et éteins tout',
     ]) assert.equal(porte(phrase), null, phrase);
     const lamps = [lampe('p', 'Lampe de la porte')];
     assert.deepEqual(understand('éteins la lampe de la porte', { lamps, ambiances: [] }).orders, [{ card: 'demo', id: 'p', isActive: false }]);
@@ -517,7 +540,7 @@ test('parler du temps qu’il fait, d’une autre pièce ou d’un réglage : ni
         const mots = phrase.split(' ');
         for (let fin = 1; fin < mots.length; fin++) relever(mots.slice(0, fin).join(' '));
     }
-    for (const phrase of ['est-ce que la salle de bain est humide au', 'fait-il chaud au', 'quelle est la température de la cuisine', 'quelle est l’humidité', 'la salle de bain est humide']) {
+    for (const phrase of ['est-ce que la salle de bain est humide du', 'fait-il chaud au', 'quelle est la température de la cuisine', 'quelle est l’humidité', 'la salle de bain est humide']) {
         assert.equal((await hear(oreilleQui(phrase, 'éteins tout'), null, AIRS)).order.type, 'refused', phrase);
     }
     assert.equal((await hear(oreilleQui('est-ce que la salle de bain est une', 'est-ce que la salle de bain est humide'), null, AIRS)).order.asked, 'humid');

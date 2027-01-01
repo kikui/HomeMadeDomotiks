@@ -26,8 +26,8 @@ const VALUES = [
 const WHETHER_IT = `(?:${WHETHER}|${BEFORE}${TELL}s )il`;
 
 // Le passé : « combien a-t-il fait cette nuit dans la chambre ? ». Le moment se dit n'importe où dans la phrase : il en est retiré, et le reste se lit comme les autres.
-// Admis ici seulement : « sept nuit » (« cette nuit »), « combien qu'il a fait », « combien d'il a fait », « combien l'a-t-il fait ».
-const SPANS = [['night', '(?:cete|sept) nuit(?: la)?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'],
+// Admis ici seulement : « sept nuit » ou « sept nuits » (« cette nuit »), « combien qu'il a fait », « combien d'il a fait », « combien l'a-t-il fait ».
+const SPANS = [['night', '(?:cete nuit|sept nuits?)(?: la)?|(?:pendant |durant |dans |de )?la nuit (?:derniere|pase)'],
     // « Hier soir » et « avant-hier » sont d'autres moments : jamais lus comme « hier ».
     ['yesterday', '(?<!avant )(?:(?:pendant |dans |de )?la journe d |d )?hier(?! (?:soir|matin|midi|apres|nuit|dans la nuit))'],
     ['today', '(?:(?:de|dans) la journe|aujourd hui)']]
@@ -77,7 +77,7 @@ const PAST_CHECKS = [
 ];
 
 // La pièce la plus chaude, la plus froide ou la plus humide : toute la maison, toujours. Une pièce ou un autre lieu dit après : refusé, pas ignoré.
-// Admis ici seulement : « humaine » (« humide »), « du plus », « eu plus » (« le plus »), « elle est la pièce » (« quelle est »), « vous fait-il » et « où va-t-il fait » (« où fait-il », « où est-ce qu'il fait »).
+// Admis ici seulement : « humaine » (« humide »), « du plus », « eu plus » (« le plus »), « elle est la pièce » (« quelle est »), « vous fait-il », « où est-ce qui fait » et « où va-t-il fait » (« où fait-il », « où est-ce qu'il fait »).
 const MOST = '(?:(?:la|le|les|du|de|eu) )?plus (?:(?<humid>humides?|humaine?s?)|(?<hot>chaude?s?)|(?<cold>froide?s?))';
 const MOST_DAMP = `(?:le )?plus (?:d |de l )?(?<humid>${DAMP})`;
 const ROOM = '(?:pieces?|chambres?|endroits?)';
@@ -85,7 +85,7 @@ const IN_HOUSE = '(?: (?:dans|de|a|en) (?:(?:toute )?(?:la |l |ma |notre )?(?:ma
 const WHICH = '(?:quele?s?|ele)';
 const WHERE = `(?:ou|vous|(?:dans|a|en) quele? ${ROOM})(?: est ce que?)?`;
 const MOSTS = [
-    whole(START, WHERE, IN_HOUSE, ` (?:fait(?: il)?|il fait|faites (?:il|y)|(?:va|laise) t il fait|c est|est ce) ${MOST}`, IN_HOUSE, NOW),
+    whole(START, WHERE, IN_HOUSE, ` (?:fait(?: il)?|il fait|faites (?:il|y)|(?:va|laise) t il fait|(?:est )?ce qui fait|c est|est ce) ${MOST}`, IN_HOUSE, NOW),
     whole(START, WHERE, IN_HOUSE, ` (?:y a t il|il y a) ${MOST_DAMP}`, IN_HOUSE, NOW),
     whole(START, `(?:${WHICH} (?:est|et|sont)|c est (?:quoi|ou)) (?:la |l |les )?${ROOM}`, IN_HOUSE, `(?: qui est)? ${MOST}`, IN_HOUSE, NOW),
     whole(START, `${WHICH} ${ROOM}`, IN_HOUSE, ` ${IS} ${MOST}`, IN_HOUSE, NOW),

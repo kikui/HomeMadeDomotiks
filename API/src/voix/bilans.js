@@ -6,7 +6,7 @@ const { NOW, START } = require('./questions');
 
 const TELL = '(?:(?:me |nous )?(?:dis|dites|dire|montre[rz]?|raconte[rz]?|resume[rz]?)(?: moi| nous)? )';
 // Admis ici seulement, car une question ne change rien : « c'est passé », « s'était passé » (« s'est passé »), « et ce qui » ou « est-ce qui » (« qu'est-ce qui »), « à faire » (« a fait »),
-// « au jour de lui » ou « au jour de vie » (« aujourd'hui »), « à mon absence », « en absence », « d'hier ».
+// « au jour de lui », « au jour de vie » ou « au jour dit » (« aujourd'hui »), « raconte-moi à la journée », « à mon absence », « en absence », « d'hier ».
 const ASK = '(?:qu est|est|et|et est)';
 const HAPPENED = '[sc] (?:est|etait) (?:t )?(?:il )?(?:pase|arive|produit)[ersz]*';
 const HOUSE = '(?:la|ma|notre) maison';
@@ -21,14 +21,14 @@ const WHAT = [
     `${START}(?:quoi de (?:neuf|nouveau)|quele?s? (?:sont les )?nouveles)`,
 ].join('|');
 // « La journée » dit déjà quand.
-const THE_DAY = `${BEFORE}(?:${TELL}(?:(?:le |un )?(?:resume|bilan) de )?|(?:(?:fais|faites|done[rz]?)(?: (?:moi|nous))? )?(?:le |un )?(?:resume|bilan) de )(?:la|ma|notre) journe(?<yesterday> d hier)?`;
+const THE_DAY = `${BEFORE}(?:(?:raconte|racontons) (?:ou )?moi a |racontons moi |raconte ou moi |${TELL}(?:(?:le |un )?(?:resume|bilan) de )?|(?:(?:fais|faites|done[rz]?)(?: (?:moi|nous))? )?(?:le |un )?(?:resume|bilan) de )(?:la|ma|notre) journe(?<yesterday> d hier)?`;
 
 const GONE = '(?:(?:(?:j|je|on|nous) (?:n )?(?:etais|etait|etions)|je suis|on est|nous somes) (?:(?:pas|plus) (?:la|a la maison)|(?:partie?s?|sortie?s?|absente?s?|dehors)))';
 const AWAY = exports.AWAY = `(?:(?:en|pendant|durant|depuis|a) (?:(?:mon|notre|l) )?absence|depuis (?:mon|notre|le) depart|(?:pendant que?|quand|lorsque?|depuis que?|tant que?) ${GONE})`;
 const PERIODS = [
     ['away', AWAY],
     ['yesterday', '(?:pendant |d )?(?:hier|la journe d hier|dans la journe d hier)'],
-    ['today', '(?:aujourd hui|au jour de (?:lui|vie)|(?:dans|pendant) la journe|depuis ce matin)'],
+    ['today', '(?:aujourd hui|au jour (?:de (?:lui|vie)|di)|(?:dans|pendant) la journe|depuis ce matin)'],
 ];
 const whole = (...parts) => new RegExp(`^${parts.join('')}$`);
 const ASKED = PERIODS.map(([period, words]) => [period, [

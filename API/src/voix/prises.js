@@ -8,13 +8,13 @@ const { AFTER, BEFORE } = require('./phrases');
 const KIND_NAMES = { fan: ['ventilateur', 'ventilo'], dehumidifier: ['déshumidificateur'] };
 
 const TARGET = '(?<target>.+?)';
-// « Mais » : « mets », tel qu'il s'entend, seulement devant « … en marche ». Pas « active », la fin de « désactive ».
+// « Mais » : « mets », tel qu'il s'entend, seulement devant « … en marche » (ou « … à marche »). Pas « active », la fin de « désactive ».
 const PUT = '(?:mets?|mais|metez|metre)';
 const RUNNING = 'en (?:marche|route)';
 const FORMS = [
     [true, `(?:r?alume|lance|demare)[rsz]? ${TARGET}`],
     [true, `${PUT} (?:${RUNNING} ${TARGET})`],
-    [true, `${PUT} ${TARGET} ${RUNNING}`],
+    [true, `${PUT} ${TARGET} (?:${RUNNING}|a marche)`],
     [false, `(?:etein[st]?|eteindre|eteignez|(?:coupe|arete|stope)[rsz]?|stop) ${TARGET}`],
     // « Éteins », tel qu'il s'entend, tout au début : « c'était le ventilateur » n'en est pas un.
     [false, `(?<misheard>etait|etais) (?=(?:le|la|les|l) )${TARGET}`],

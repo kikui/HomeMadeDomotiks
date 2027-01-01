@@ -57,8 +57,8 @@ function findDurations(words, startOf) {
 // Tous les « dans … » de la phrase qui disent une durée.
 exports.findDelays = (words) => findDurations(words, (at) => (words[at] === 'dans' ? at + 1
     : words[at] === 'au' && words[at + 1] === 'bout' && ['de', 'd'].includes(words[at + 2]) ? at + 3 : null));
-// Tous les « pendant … », « pour … ».
-exports.findSpans = (words) => findDurations(words, (at) => (['pendant', 'durant', 'pour'].includes(words[at]) ? at + 1 : null));
+// Tous les « pendant … », « pour … » ; « pendant une heure » s'entend « pendant d'une heure ».
+exports.findSpans = (words) => findDurations(words, (at) => (words[at] === 'pendant' && words[at + 1] === 'd' ? at + 2 : ['pendant', 'durant', 'pour'].includes(words[at]) ? at + 1 : null));
 
 // « Pendant trente minutes » s'entend « pendant huit cent trente minutes » : plus de 99 minutes se disent en heures.
 exports.isDoubtful = (words, { minutes, at, end }) => minutes > 99 && !words.slice(at, end).some((word) => /^h(eures?)?$/.test(word));

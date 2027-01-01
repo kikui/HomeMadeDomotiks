@@ -19,7 +19,7 @@ const MISHEARD = [[/\bmoi(re)? le dit a\b/, 'moi lundi a'], [/\ba cete heures?\b
 // Poli, « me réveiller » demande ; seul, ce peut être la fin de « je dois me réveiller à 7 heures ».
 const ASK = '(?:(?:est ce que )?(?:tu peux|vous pouvez)|(?:peux|veux|pourais) tu|(?:pouvez|pouriez) vous|je (?:veux|voudrais) que tu)';
 // On dit aussi « une alarme ». La couper demande alors un jour : « annule l'alarme » peut parler d'une autre.
-const NEW = `(?:(?:le|mon|un|notre) ${NOUN}|(?:l|une|mon|cete) alarme)`;
+const NEW = `(?:(?:le|leur|mon|un|notre) ${NOUN}|(?:l|une|mon|cete) alarme)`;
 const PUT = '(?:mets?|mais|metez|metre|regle[rsz]?|programe[rsz]?|ajoute[rsz]?|cre[rz]?)';
 
 const SET_HEAD = `${BEFORE}(?:${WAKE_ME}|${ASK} (?:me|nous) ${WAKE}|(?:${PUT}|je (?:veux|voudrais)) ${NEW})`;

@@ -602,6 +602,7 @@ const TRAPS = [
     ['La fenêtre du salon est ouverte.', 'la fənˈɛtʁ dy salˈɔ̃ ɛt uvˈɛʁt.'], ['Ouvre la fenêtre du salon.', 'ˈuvʁ la fənˈɛtʁ dy salˈɔ̃.'], ['Ferme la fenêtre de la chambre.', 'fˈɛʁm la fənˈɛtʁ də la ʃˈɑ̃bʁ.'],
     ['J’ai ouvert la fenêtre de la chambre.', 'ʒe uvˈɛʁ la fənˈɛtʁ də la ʃˈɑ̃bʁ.'], ['Est-ce que la fenêtre de la voiture est ouverte ?', 'ɛs kə la fənˈɛtʁ də la vwatˈyʁ ɛt uvˈɛʁt?'], ['Est-ce que la fenêtre du salon', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃.'],
     ['Est-ce que la fenêtre du salon est cassée ?', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃ ɛ kasˈe?'], ['La fenêtre de la chambre est fermée.', 'la fənˈɛtʁ də la ʃˈɑ̃bʁ ɛ fɛʁmˈe.'],
+    ['Il verrouille la porte.', 'il vɛʁˈuj la pˈɔʁt.'], ['Apprends toutes les langues.', 'apʁˈɑ̃ tˈut le lˈɑ̃ɡ.'], ['Quelles langues sont parlées ici ?', 'kˈɛl lˈɑ̃ɡ sɔ̃ paʁlˈe isˈi?'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.
