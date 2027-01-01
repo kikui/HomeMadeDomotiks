@@ -159,6 +159,19 @@ describe('Commande vocale', () => {
         expect(router.url).toBe('/lumos');
     });
 
+    it('une phrase à redire montre le conseil sur sa propre ligne, effacé quand on reparle', async () => {
+        await open('/lumos', APPRISE);
+        const message = '« La nuit » : Je ne connais pas « nuit ».\nPour cette ambiance, « lance l’ambiance Bonne nuit » s’entend mieux.';
+        (await speak('Parler', `${URL}/ordre`)).flush({ message }, { status: 422, statusText: 'x' });
+        await wait();
+        const alert = page.querySelector<HTMLElement>('app-parler [role=alert]')!;
+        expect(alert.textContent).toBe(message);
+        expect(getComputedStyle(alert).whiteSpace).toContain('pre-line');
+        expect(button('Confirmer')).toBeUndefined();
+        await press('Parler');
+        expect(text('app-parler [role=alert]')).toBeNull();
+    });
+
     it('un réveil demandé à la voix : rien avant « Confirmer », et un refus garde la proposition', async () => {
         const proposal = { action: 'set', lamp: { card: 'demo', id: 'bande' }, date: '2030-01-16', time: '07:00' };
         const reply = { ...REPONSE, text: 'Réveille-moi à sept heures', done: 'Réveil demain, à 7 h : Bande LED. À confirmer.', proposal };

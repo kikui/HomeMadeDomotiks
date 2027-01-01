@@ -30,7 +30,7 @@
                 @if (isLearned()) {
                     <h2>Votre voix est apprise</h2>
                     <p>Touchez « Parler », en bas de chaque page, puis dites par exemple « Éteins toutes les lumières »,
-                        le nom d'une ambiance, « Lance l'aspirateur » ou « Quelle est la température du salon ? ».</p>
+                        « Lance l'ambiance Bonne nuit », « Lance l'aspirateur » ou « Quelle est la température du salon ? ».</p>
                     <p>« Mets Bonne nuit » s'entend parfois mal : l'ambiance est alors proposée, et ne part qu'une fois « Confirmer » touché.</p>
                     <p>« Éteins le salon dans 30 minutes » éteint plus tard une lampe, une pièce ou une prise (« Éteins le
                         ventilateur dans une heure ») ; « Annule la minuterie » y renonce.</p>
@@ -68,7 +68,7 @@
                         quelle heure un capteur a vu quelqu'un, et ce qui n'a pas pu être vu.</p>
                     <p>« Y a-t-il quelqu'un dans le salon ? » ou « Est-ce que la maison est vide ? » dit où un capteur voit quelqu'un en ce
                         moment. Un capteur qui ne répond pas est nommé : il ne compte jamais comme « personne ».</p>
-                    <p>« Je m'en vais » active le mode absence, « Je suis rentré » y met fin.</p>
+                    <p>« Je m'en vais » active le mode absence, « Je suis de retour » y met fin.</p>
                 } @else {
                     <h2>Phrase {{ voix.learned + 1 }} sur {{ voix.phrases.length }}</h2>
                     <p class="phrase">« {{ voix.phrases[voix.learned] }} »</p>

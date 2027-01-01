@@ -58,6 +58,8 @@ app-micro {
 
 .error {
     margin: 0;
+    // Le conseil pour redire la phrase est sur sa propre ligne.
+    white-space: pre-line;
 
     .heard:not(:empty) + & {
         margin-top: 0.5rem;
