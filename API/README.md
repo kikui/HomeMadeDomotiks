@@ -775,7 +775,7 @@ Sur 24 800 phrases écrites, entendues ou coupées après chaque mot, 280 sont l
 devenue une vraie question (« combien a-t-il fait hier dans la chambre ? ») sort de cette liste : un essai vérifie que chacune est refusée telle qu'elle est écrite.
 
 **Ce qui passe mal, et quoi dire à la place** :
-- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; une fois, « mais bonne mute », à redire). « bonne nuit » seul s'entend « donne-lui », ou rien : voir les tournures ci-dessous ;
+- « mets bonne nuit » s'entend « mais bonne nuit » : l'ambiance est proposée, à confirmer d'un toucher (8 fois sur 12 ; « mais bonne mute » l'est maintenant aussi). « bonne nuit » seul s'entend « donne-lui », ou rien : voir les tournures ci-dessous ;
 - « huit heures » s'entend « six heures », « dix heures » ou « guitare », « lundi » « jeudi » : trois réveils sur 192 étaient faux. C'est pourquoi un réveil se confirme, comme une pause des règles ou un horaire sauté ;
 - « trente minutes » s'entend « huit cent trente minutes » : à redire, jamais un arrêt immédiat ;
 - « je suis rentré » s'entend « je s'y rentrais » : « je suis de retour » passe mieux. « Je pars » est refusé, car « je parle » s'entend pareil ;
@@ -802,6 +802,18 @@ Cette mesure a aussi donné un mauvais ordre sur 3 040 : « augmente le chevet �
 | « lance le robot » (« lince le robot », « lance un roboteur ») | 29 | 20 |
 
 « Lance l'aspirateur » passe mieux : 6 à redire sur 48. « On monte le chevet » et « on demande le chevet », qui se disent vraiment, restent à redire : dits 48 fois chacun, avec « on monte le cheval », « grâce au robot » et « ils lancent leur robot », ils n'ont rien réglé ni lancé. Sur 3 137 textes (phrases de la mesure, entières ou coupées après chaque mot, et textes entendus), seules ces confusions-là sont lues autrement qu'avant. Les 1 300 phrases pièges n'ont pas été redites.
+
+**Une ambiance un peu déformée.** Mesuré à part, après le tableau ci-dessus : les 8 mêmes tournures, 40 fois chacune, sur des sons que la mise au point n'avait pas entendus. L'ancien code et le nouveau ont lu les mêmes textes :
+
+| 320 lancements d'ambiance | Avant | Maintenant |
+|---|---|---|
+| lancés directement | 245 | 245 |
+| proposés, à confirmer | 30 | 45 |
+| à redire | 45 (14 %) | 30 (9 %) |
+| mauvaise ambiance | 0 | 0 |
+
+Ce qui reste à redire : un nom et un verbe déformés ensemble, une phrase coupée ou pleine de bruit, « bonne nuit » entendu « m'ennuie ». Sur les 1 332 phrases pièges, 7 passent comme avant, mais 3 lancent au lieu de 5, et 4 ne font que proposer : « une bonne nuit » et « bon de nuit » ne lancent plus. Les 3 qui restent
+(« remets bonne nuit », et deux fois « lance bonne nuit dans… ») ont été entendues comme un ordre, « bonne nuit » ou « lance bonne nuit », à l'une des deux écoutes.
 
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 
