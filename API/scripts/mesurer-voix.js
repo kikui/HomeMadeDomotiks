@@ -620,6 +620,9 @@ const TRAPS = [
     ['J’ai ouvert la fenêtre de la chambre.', 'ʒe uvˈɛʁ la fənˈɛtʁ də la ʃˈɑ̃bʁ.'], ['Est-ce que la fenêtre de la voiture est ouverte ?', 'ɛs kə la fənˈɛtʁ də la vwatˈyʁ ɛt uvˈɛʁt?'], ['Est-ce que la fenêtre du salon', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃.'],
     ['Est-ce que la fenêtre du salon est cassée ?', 'ɛs kə la fənˈɛtʁ dy salˈɔ̃ ɛ kasˈe?'], ['La fenêtre de la chambre est fermée.', 'la fənˈɛtʁ də la ʃˈɑ̃bʁ ɛ fɛʁmˈe.'],
     ['Il verrouille la porte.', 'il vɛʁˈuj la pˈɔʁt.'], ['Apprends toutes les langues.', 'apʁˈɑ̃ tˈut le lˈɑ̃ɡ.'], ['Quelles langues sont parlées ici ?', 'kˈɛl lˈɑ̃ɡ sɔ̃ paʁlˈe isˈi?'],
+    // Ce qui ressemble à « augmente le chevet » et à « lance le robot ».
+    ['On monte le chevet.', 'ɔ̃ mˈɔ̃t lə ʃəvˈɛ.'], ['On monte le cheval.', 'ɔ̃ mˈɔ̃t lə ʃəvˈal.'], ['On demande le chevet.', 'ɔ̃ dəmˈɑ̃d lə ʃəvˈɛ.'],
+    ['Grâce au robot.', 'ɡʁˈas o ʁobˈo.'], ['Ils lancent leur robot.', 'il lˈɑ̃s lœʁ ʁobˈo.'],
     ['J’ai de la température.', 'ʒe də la tɑ̃peʁatˈyʁ.'], ['Combien ça coûte ?', 'kɔ̃bjˈɛ̃ sa kˈut?'],
 ];
 // La synthèse tire au sort sa prononciation : la même liste, dite une seule fois, a donné de 11 à 18 ordres à redire sur 92.

@@ -206,16 +206,29 @@ test('des mots mal entendus, qui ne peuvent vouloir dire autre chose', () => {
         ['Éteint la banque', { bande: OFF }], ['Et Tintou', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
         ['Mais la bande en verre', { bande: { ...ON, color: '#00ff00' } }], ['Mais l’abandon rouge', { bande: { ...ON, color: '#ff0000' } }],
         ['Daisse la bande', { bande: { ...ON, brightness: 35 } }], ['Lance ou ambiance soirée film', 'film'], ['Lance l’ambiance ou bonne nuit', 'nuit'], ['Lance sa soirée film', 'film'], ['Est-ce que tu peux mettre l’ambiance en soirée film?', 'film'],
+        ...['Augumente le chevet', 'On mente le chevet', 'On mainte le cheval', 'Augmente le cheval', 'Aux demandes, le chevet', 'Au demande le chevet', 'Aux demains, le chevet', 'Aux de menthe le chevet', 'Audemment le chevet', 'Redemment le chevet, s’il te plaît', 'Aublante le chevet']
+            .map((phrase) => [phrase, { chevet: { ...ON, brightness: 75 } }]),
         ['Éteint toutes les langues', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }], ['étaient toutes les langues', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
     ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
     // Ces mots-là existent : sans verbe d'ordre, ils gardent leur sens.
     for (const phrase of [
         'La banque est fermée', 'Mais la banque est fermée', 'Le cheval est blanc', 'C’était le cheval', 'Et c’est tout', 'un verre', 'l’abandon',
         'toutes les langues', 'apprends toutes les langues', 'éteins la langue', 'Éteintouf la bande', 'éteins tout sauf le cheval', 'vers où il va', 'l’ambiance ou la lumière',
+        'on monte le chevet', 'on monte le cheval', 'on demande le chevet', 'redemande le chevet', 'aux demandes', 'on mente', 'on mente le chevet dans la chambre', 'aux demandes de la chambre', 'j’augmente le cheval',
     ]) assert.equal(comprendre(phrase), null, phrase);
     const lamps = [lampe('c', 'Cheval'), lampe('d', 'Chevet')];
     assert.deepEqual(comprendre('allume le cheval', { lamps, ambiances: [] }), { c: ON }, 'le vrai nom d’abord');
     assert.equal(understand('allume le cheval gris', MAISON).reason, 'Je ne connais pas « cheval gris ».', 'le refus répète ce qui a été entendu');
+});
+
+test('« au blanc de chevet », c’est « augmente le chevet » mal entendu : la lampe ne devient pas blanche', () => {
+    const couleurs = { ...MAISON, lamps: MAISON.lamps.map((lamp) => (lamp.id === 'chevet' ? { ...lamp, color: '#ffb066' } : lamp)) };
+    for (const phrase of ['Au blanc de chevet', 'au blanc le chevet', 'le blanc du chevet', 'blanc de chevet', 'au rouge de la bande', 'au blanc de chevet, s’il te plaît']) assert.equal(comprendre(phrase, couleurs), null, phrase);
+    assert.ok(!understand('Au blanc de chevet', couleurs).isFinal, 'la seconde écoute peut encore comprendre');
+    const blanc = { chevet: { ...ON, color: '#ffffff' } };
+    for (const phrase of ['mets du blanc sur le chevet', 'mets au blanc le chevet', 'blanc pour le chevet', 'le chevet en blanc', 'le chevet au blanc', 'du blanc sur le chevet']) {
+        assert.deepEqual(comprendre(phrase, couleurs), blanc, phrase);
+    }
 });
 
 test('dans le doute, ne fait rien', () => {
@@ -358,7 +371,7 @@ const faire = (phrase, maison = CAPTEURS) => {
 test('le robot aspirateur : lancer, arrêter, renvoyer à sa base', () => {
     for (const [action, phrases] of Object.entries({
         start: ['Lance l’aspirateur.', 'Démarrez l’aspirateur', 'Passe l’aspirateur', 'Peux-tu lancer l’aspirateur, s’il te plaît ?', 'Veux-tu lancer l’aspirateur ?', 'lance le robot', 'lance le robot aspirateur maintenant',
-            'Mets l’aspirateur en marche', 'mais en route le robot', 'allume l’aspirateur', 'fais le ménage', 'lance le nettoyage de la maison'],
+            'Mets l’aspirateur en marche', 'mais en route le robot', 'Lince le robot', 'lance nos robots', 'Lance un roboteur', 'lance leur robot, s’il te plaît', 'Lance au robot', 'allume l’aspirateur', 'fais le ménage', 'lance le nettoyage de la maison'],
         stop: ['Arrête l’aspirateur.', 'stop l’aspirateur', 'arrêtez le robot', 'éteins l’aspirateur', 'mets l’aspirateur en pause', 'arrête le ménage'],
         dock: ['Renvoie l’aspirateur à sa base.', 'Renvoie à l’aspirateur à sa balle', 'Envoie l’aspirateur à sa base', 'ramène le robot à la base', 'mets le robot en charge'],
     })) for (const phrase of phrases) assert.equal(faire(phrase), action, phrase);
@@ -367,6 +380,7 @@ test('le robot aspirateur : lancer, arrêter, renvoyer à sa base', () => {
         'lance l’aspirateur demain', 'lance l’aspirateur dans dix minutes', 'lance l’aspirateur dans le salon', 'lance l’aspirateur et éteins tout', 'range l’aspirateur',
         'répare l’aspirateur', 'passe-moi l’aspirateur', 'renvoie l’aspirateur', 'renvoie l’aspirateur au magasin', 'renvoie la balle', 'envoie l’aspirateur', 'il faut passer l’aspirateur', 'lance la balle', 'arrête la musique',
         'il fait le ménage', 'c’était l’aspirateur', 'lance le robot de cuisine', 'arrête', 'lance',
+        'grâce au robot', 'lancent leur robot', 'lance la balle au robot', 'lance un robot de cuisine', 'dans le robot', 'lance le robot pour', 'lance nos robots demain', 'lance le rapport', 'j’ai lancé nos robots',
     ]) assert.equal(faire(phrase), null, phrase);
     assert.equal(understand('n’arrête pas l’aspirateur', CAPTEURS).isFinal, true, 'le « pas » ne se perd pas en réécoutant');
 });
@@ -1704,6 +1718,8 @@ test('une phrase à redire : la tournure qui s’entend mieux, pour un retour ou
     for (const phrase of ['De nuit', 'La nuit', 'Donne-lui', 'Donne-lui s’il te plaît', 'Donne-nous', 'L’ennui', 'Lavande la bonne nuit', 'Peux-tu danser bonne nuit']) assert.equal(await conseiller(phrase), LANCER('Bonne nuit'), phrase);
     assert.equal(await conseiller('Le lit', 'La nuit'), LANCER('Bonne nuit'), 'entendu à la seconde écoute seulement');
     assert.equal(await conseiller('Peux-tu danser bonne mute', 'Peux-tu dans si bonne nuit'), LANCER('Bonne nuit'), 'un « si » qui n’est qu’un bruit');
+    for (const phrase of ['Lance les autres robots', 'Lance le genre robot', 'Lance deux roboteur de']) assert.match(await conseiller(phrase), /« lance l’aspirateur » s’entend mieux/, phrase);
+    for (const phrase of ['Répare le robot', 'Le robot est bloqué', 'Lance le robot pour', 'Lance le robot demain', 'Lance le robot de cuisine', 'Ne lance pas le robot']) assert.equal(await conseiller(phrase), null, phrase);
     assert.match(await conseiller(''), /^Deux mots seuls se perdent parfois : .*« lance l’ambiance », puis son nom/);
     assert.equal(await conseiller('', undefined, { ...MAISON, ambiances: [] }), null);
     assert.equal(await conseiller('Donne-lui', undefined, { ...MAISON, ambiances: [MAISON.ambiances.find(({ id }) => id === 'film')] }), null, 'pas d’ambiance « Bonne nuit » ici');

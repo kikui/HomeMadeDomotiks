@@ -130,9 +130,14 @@ const MISHEARD = [
     [/^((et|il) )?(steint|eint|feint)\b/, 'eteins'], [/^(estin|instin|peteins?|etant)\b/, 'eteins'],
     [/^(et|les) tintous?$/, 'eteins tout'],
     [/^daise\b/, 'baisse'],
+    // « Augmente » : des mots qui n'existent pas, ou pas devant une lampe. Rien après elle : « on monte le chevet dans la chambre » la déplace.
+    // « On monte » et « on demande » se disent vraiment : ils restent à redire.
+    [new RegExp(`^(?:aug[ue]mente|aubumente|au[gb]lante|(?:au|re)dement|on m(?:en|ain)te|aux? (?:demandes?|demand|demains?|de menthe))(?= l(?:e|a|es) \\S+${AFTER}$)`), 'augmente'],
+    // « Lance le robot », et rien d'autre : « lancent leur robot » a perdu son sujet, « lance la balle au robot » n'est pas pour lui.
+    [new RegExp(`^(?:lance|lince) (?:(?:le|les|un|nos|vos|leurs?|au) )?robot(?:s|eur)?(?=${AFTER}$)`), 'lance le robot'],
     [/\bl abandon\b/, 'la bande en'], [/\bl abande\b/, 'la bande'], [/\bla banc en\b/, 'la bande en'],
     // De vrais mots : seulement après un verbe d'ordre. « La banque est fermée » et « le cheval est blanc » ne règlent aucune lampe.
-    [/^(alume|etein[st]?|baise)\b(.*) banque\b/, '$1$2 bande'], [/^(alume|etein[st]?|etait|baise|regle)\b(.*) cheval\b/, '$1$2 chevet'],
+    [/^(alume|etein[st]?|baise)\b(.*) banque\b/, '$1$2 bande'], [/^(alume|etein[st]?|etait|baise|regle|augmente)\b(.*) cheval\b/, '$1$2 chevet'],
     [/^(?:etein[st]?|etaient) (toutes les) langues?$/, 'eteins $1 lampes'],
     [/^lance ou ambiance\b/, 'lance l ambiance'], [/\bambiance ou\b/, 'ambiance'], [/\bambiant\b/, 'ambiance'],
 ];
@@ -644,6 +649,8 @@ function isDescription(words, names, color) {
     const isObject = (word, i) => names.has(i) || LIGHTS.has(word) || EVERYWHERE.has(word);
     const first = words.findIndex(isObject);
     if (first === -1 || words.some((word, i) => !names.has(i) && (CHANGE.has(word) || VERBS.some(([, pattern]) => pattern.test(word))))) return false;
+    // « Au blanc de chevet » : « augmente le chevet », mal entendu. « Blanc pour le chevet » reste un ordre.
+    if (color !== null && color.at < first && ((color.at === 1 && words[0] === 'au') || ['de', 'du', 'd'].includes(words[color.at + 1]))) return true;
     return ['est', 'sont'].includes(words[words.findLastIndex(isObject) + 1]) || (color !== null && color.at > first && !['en', 'au', 'couleur'].includes(words[color.at - 1]));
 }
 
