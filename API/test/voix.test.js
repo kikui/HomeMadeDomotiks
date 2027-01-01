@@ -1840,6 +1840,66 @@ test('« peux-tu danser bonne nuit » : rien ne part avant de confirmer', async 
     assert.deepEqual(await allumees(), ['plafond']);
 });
 
+const confirmerPiece = (proposal, entetes = jeton(lea)) =>
+    fetch(`${url}/api/v1/lumos/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
+// Les pièces proposées après deux écoutes, ou le type de l'ordre.
+const proposer = async (phrase, ensuite = phrase, maison = PIECES) => {
+    const { order } = await hear({ listen: async (samples, { isSecond = false } = {}) => ({ text: isSecond ? ensuite : phrase, print: LEA }) }, null, maison);
+    return order.type === 'roomsOff' ? order.rooms : order.type;
+};
+
+test('« éteins le salon » entendu « il sent le salon » : la pièce est proposée, jamais éteinte', async () => {
+    for (const [phrase, ...pieces] of [
+        ['Il sent le salon.', 'Salon'], ['Et ça, le salon', 'Salon'], ['Et ça le salon, s’il te plaît', 'Salon'], ['il sent la chambre', 'Chambre'], ['Et ça les lumières du salon', 'Salon'],
+        ['il sent le salon et la chambre', 'Salon', 'Chambre'], ['et ça la salle de bain', 'Salle de bain'], ['et ça l’entrée', 'Entrée'],
+        ...['Il teint', 'Il tint', 'Il tend', 'Il éteint', 'Il était', 'Il streint', 'Et saint', 'Et sint', 'Essin', 'Essaint', 'Éseint', 'Ésind', 'Écint', 'Isaint', 'Éteinge', 'État'].map((debut) => [`${debut} le salon`, 'Salon']),
+        // « Éteins » bien entendu, et un petit mot de trop ou à la place d'un autre.
+        ['Éteint le salon et', 'Salon'], ['Éteint au salon', 'Salon'], ['Éteint de salon', 'Salon'], ['éteins le salon et la chambre et', 'Salon', 'Chambre'],
+    ]) {
+        assert.equal(understand(phrase, PIECES).type, 'refused', `${phrase} : jamais un ordre`);
+        assert.deepEqual(await proposer(phrase), pieces, phrase);
+    }
+    assert.deepEqual(await proposer('Il sent le savant', 'Il sent le salon'), ['Salon'], 'à la seconde écoute seulement');
+    assert.equal(await proposer('Il sent le salon', 'Éteins le salon'), 'lamps', 'bien entendue une fois, elle se fait comme avant');
+});
+
+test('un constat, un « pas », un temps ou une autre phrase : ni éteint, ni proposé', async () => {
+    for (const phrase of [
+        'il était dans le salon', 'il sent bon', 'ça sent bon', 'ça sent bon dans le salon', 'il sent bon dans le salon', 'il sent le savon', 'il sent le ballon', 'il sent le café dans le salon', 'il sent la cuisine', 'et ça',
+        'et ça c’est le salon', 'c’était le salon', 'il est dans le salon', 'il range le salon', 'il aime le salon', 'il attend dans la chambre', 'elle était dans la chambre', 'on est au salon', 'et le salon', 'et dans le salon',
+        'il sent le chevet', 'et ça le plafonnier du salon', 'et ça le salon et le chevet', 'il sent le salon en rouge', 'il sent le salon et', 'et ça dans le salon', 'il sent tout', 'et ça toute la maison', 'est-ce qu’il sent le salon',
+        'éteint le ballon et', 'éteins au ballon', 'éteins le plafonnier et', 'éteins le salon et le chevet et', 'éteins le salon dans', 'éteins dans le salon', 'éteins de la cuisine', 'et sans le salon', 'il tient le salon', 'il a éteint le salon', 'j’ai éteint le salon', 'il peint le salon', 'il teint ses cheveux', 'il était une fois',
+        'il ne sent pas le salon', 'il sent le salon ce soir', 'il sent le salon dans dix minutes', 'il sent le salon quand je cuisine',
+    ]) assert.equal(await proposer(phrase), 'refused', phrase);
+    for (const ensuite of ['n’éteins pas le salon', 'il sent le salon demain', 'éteins le salon dans une lame minute']) assert.equal(await proposer('il sent le salon', ensuite), 'refused', ensuite);
+    assert.equal(await proposer('il sent le salon', undefined, MAISON), 'refused', 'aucune pièce de ce nom');
+});
+
+test('« il sent le salon » : rien ne s’éteint avant de confirmer', async () => {
+    await apprendre(lea, LEA);
+    await carte.sync();
+    await dire('Allume tout');
+    const avant = await allumees();
+    assert.ok(avant.includes('plafond'));
+    assert.equal((await dire('Il sent le salon', INCONNU)).status, 403);
+    assert.equal((await dire('Il sent bon')).status, 422);
+    const proposal = { action: 'off', rooms: ['Salon'] };
+    assert.deepEqual(await dire('Il sent le salon'), {
+        status: 202, text: 'Il sent le salon', person: 'Léa', missed: [], isDoorLocked: null, needsPhone: false, proposal, done: 'Éteindre Salon ? À confirmer.',
+    });
+    assert.deepEqual(await allumees(), avant, 'pas confirmé : rien ne s’éteint');
+
+    assert.equal((await confirmerPiece(proposal, {})).status, 401);
+    for (const faux of [{ ...proposal, action: 'launch' }, { action: 'off' }, { action: 'off', rooms: [] }, { action: 'off', rooms: [{ $ne: null }] }]) assert.equal((await confirmerPiece(faux)).status, 400);
+    assert.equal((await confirmerPiece({ action: 'off', rooms: ['Grenier'] })).status, 404);
+    assert.deepEqual(await allumees(), avant);
+
+    const res = await confirmerPiece(proposal);
+    const salon = Lumos.findAll().filter(({ room }) => room === 'Salon');
+    assert.deepEqual([res.status, await res.json()], [202, { done: `Éteint : ${salon.map(({ name }) => name).join(', ')}.`, missed: [] }]);
+    assert.deepEqual(await allumees(), avant.filter((id) => !salon.some((lamp) => lamp.id === id)), 'le salon seulement');
+});
+
 const confirmerSaut = (proposal, entetes = jeton(lea)) =>
     fetch(`${url}/api/v1/horaires/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(proposal) });
 

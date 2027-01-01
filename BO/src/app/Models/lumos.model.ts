@@ -1,3 +1,9 @@
+// Une pièce à éteindre demandée à la voix et mal entendue, à rendre telle quelle pour le faire.
+export interface LumosProposal {
+    action: 'off';
+    rooms: string[];
+}
+
 // Ce qui se règle sur une lampe.
 export interface LumosSettings {
     isActive: boolean;

@@ -2,9 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Lumos, LumosSettings } from '../Models/lumos.model';
+import { Lumos, LumosProposal, LumosSettings } from '../Models/lumos.model';
 import { Minuterie, MinuterieRequest } from '../Models/minuterie.model';
 import { Prise } from '../Models/prise.model';
+import { VoixConfirmed } from '../Models/voix.model';
 
 @Injectable({
     providedIn: 'root'
@@ -25,6 +26,11 @@ export class LumosService {
     // Rend la lampe avec l'ordre en attente : elle ne change qu'une fois la carte passée.
     order({ card, id }: Lumos, changes: Partial<LumosSettings>): Observable<Lumos> {
         return this.httpClient.put<Lumos>(`${API_URL}/lumos/${card}/${id}`, changes);
+    }
+
+    // Éteint la pièce proposée par une phrase mal entendue.
+    confirm(proposal: LumosProposal): Observable<VoixConfirmed> {
+        return this.httpClient.post<VoixConfirmed>(API_URL + '/lumos/confirm', proposal);
     }
 
     // Éteint au bout de ce temps ; remplace la minuterie de cette lampe ou de cette pièce, s'il y en a une.

@@ -67,6 +67,7 @@ curl http://127.0.0.1:7000/api/v1/user/all -H 'Authorization: Bearer …'
 | `POST /reveils/confirm` | compte connecté | confirmer le réveil proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /horaires/confirm` | compte connecté | confirmer l'horaire à sauter ou à rétablir proposé par une phrase (`proposal` de `POST /voix/ordre`) |
 | `POST /ambiances/confirm` | compte connecté | lancer l'ambiance proposée par une phrase mal entendue (`proposal` de `POST /voix/ordre`) |
+| `POST /lumos/confirm` | compte connecté | éteindre la pièce proposée par une phrase mal entendue (`proposal` de `POST /voix/ordre`) |
 | `GET /soleil` | compte connecté | lever et coucher du soleil aujourd'hui (`sunrise`, `sunset`) ; `null` si `POSITION` n'est pas réglée |
 | `GET /prevu` | compte connecté | ce que la maison va faire seule d'ici demain soir, dans l'ordre |
 | `GET /absence`, `PUT /absence` | compte connecté | mode absence : lire, partir ou revenir ; `backAt` : le dernier retour, pendant un jour |
@@ -635,6 +636,9 @@ une bonne nuit » ne lancent pas l'ambiance ; « mets Bonne nuit » et « lance 
 
 De même quand le nom ou le verbe est un peu déformé aux deux écoutes (« peux-tu danser bonne nuit », « mais bonne mute », « bleu nuit », « passe un monde soirifisme ») : l'ambiance est proposée, jamais lancée. Il faut que l'un des deux soit bien entendu et que la phrase garde la forme d'un
 ordre ; un « pas », une heure ou une durée, ou deux ambiances qui se ressemblent autant : rien n'est proposé. Un nom seul, à peu près (« soirée fine »), et « une bonne nuit », ce qui reste de « passe une bonne nuit », ne sont plus que proposés. « Soirée foot » ou « je te souhaite une bonne nuit » ne proposent rien.
+
+« Éteins le salon » s'entend parfois « il sent le salon » ou « et ça le salon », des phrases qui se disent vraiment : la réponse demande « Éteindre Salon ? » (`proposal`), et rien ne s'éteint avant « Confirmer » (`POST /lumos/confirm`). Il ne faut rien d'autre que la pièce, à son nom exact, ou ses lumières :
+« il était dans le salon », « il sent bon », « il sent le savon », « et ça, c'est le salon », un « pas » ou une durée ne proposent rien.
 
 Une ambiance ne se lance que si toute la phrase est un ordre : son nom seul, « mode… », « mets… », « passe en… », « est-ce que tu peux lancer… », avec ou sans politesse. Une question coupée (« est-ce que bonne nuit est… »), un constat (« j'ai lancé
 bonne nuit »), un au revoir (« bonne nuit à toi ») ou un ordre qui a perdu sa fin (« lance bonne nuit dans… ») ne lancent rien. De même, « le chevet est bleu », « le chevet bleu », « au blanc de chevet » ou « la bande est à vingt pour cent » ne règlent aucune lampe ; « la bande en bleu », si.

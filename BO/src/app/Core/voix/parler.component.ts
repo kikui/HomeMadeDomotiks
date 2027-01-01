@@ -7,6 +7,7 @@ import { NOT_LOCKED } from '../../Models/porte.model';
 import { VoixConfirmed, VoixOrder } from '../../Models/voix.model';
 import { AmbianceService } from '../../Services/ambiance.service';
 import { HoraireService } from '../../Services/horaire.service';
+import { LumosService } from '../../Services/lumos.service';
 import { ParoleService } from '../../Services/parole.service';
 import { RegleService } from '../../Services/regle.service';
 import { ReveilService } from '../../Services/reveil.service';
@@ -50,6 +51,7 @@ export class ParlerComponent {
 
     private voixService = inject(VoixService);
     private ambianceService = inject(AmbianceService);
+    private lumosService = inject(LumosService);
     private reveilService = inject(ReveilService);
     private regleService = inject(RegleService);
     private horaireService = inject(HoraireService);
@@ -128,6 +130,7 @@ export class ParlerComponent {
     private send(proposal: NonNullable<VoixOrder['proposal']>): Observable<VoixConfirmed> {
         switch (proposal.action) {
             case 'launch': return this.ambianceService.confirm(proposal);
+            case 'off': return this.lumosService.confirm(proposal);
             case 'pause': return this.regleService.confirmPause(proposal);
             case 'skip': case 'restore': return this.horaireService.confirm(proposal);
             default: return this.reveilService.confirm(proposal);

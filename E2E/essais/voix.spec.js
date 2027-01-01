@@ -129,7 +129,7 @@ test('à la voix : une ambiance se lance sur un ordre, pas sur une question coup
     await expect.poll(async () => (await maison.lamps()).plafond).toBe(false);
 });
 
-test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part avant', async ({ page, maison }) => {
+test('à la voix : « mais bonne nuit » se lance et « il sent le salon » s’éteint d’un toucher, rien ne part avant', async ({ page, maison }) => {
     await login(page, 'admin@exemple.test');
     await knowVoice(page, maison);
     await open(page, 'Lumos');
@@ -162,7 +162,22 @@ test('à la voix : « mais bonne nuit » se lance d’un toucher, rien ne part a
         await expect(page.getByRole('alert')).toContainText(text);
         await expect(confirm).toHaveCount(0);
     }
+    // « Éteins le salon », mal entendu : proposé ; un constat, rien.
+    await say('Il sent le salon');
+    await expect(page.getByText('Éteindre Salon ? À confirmer.')).toBeVisible();
+    await expectToFit(page);
+    for (const text of ['Il était dans le salon', 'Il sent bon']) {
+        await say(text);
+        await expect(page.getByRole('alert')).toContainText(text);
+        await expect(confirm).toHaveCount(0);
+    }
     expect(await maison.lamps()).toEqual(lit);
+    await say('Et ça le salon');
+    await confirm.click();
+    await expect(page.getByText('Éteint : Plafonnier, Bande LED.')).toBeVisible();
+    await expect.poll(() => maison.lamps()).toEqual({ plafond: false, chevet: true, bande: false });
+    await say('Allume tout');
+    await expect.poll(() => maison.lamps()).toEqual(lit);
 
     await say('Mais bonne nuit');
     await confirm.click();

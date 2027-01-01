@@ -243,6 +243,22 @@ describe('Commande vocale', () => {
         expect(text('app-parler [role=alert]')).toBe("Sans réponse : spot (carte grenier). La porte n'est pas verrouillée : la serrure ne répond pas.");
     });
 
+    it('« il sent le salon » se confirme auprès des lampes, et dit celles qui n’ont pas suivi', async () => {
+        const proposal = { action: 'off', rooms: ['Salon'] };
+        await open('/lumos', APPRISE);
+        (await speak('Parler', `${URL}/ordre`)).flush({ ...REPONSE, text: 'Il sent le salon', done: 'Éteindre Salon ? À confirmer.', proposal });
+        await wait();
+        expect(text('app-parler .heard')).toBe('Léa : « Il sent le salon ». Éteindre Salon ? À confirmer.');
+        api.expectNone('api/v1/lumos/confirm');
+        await press('Confirmer');
+        const request = api.expectOne(r => r.method === 'POST' && r.url === 'api/v1/lumos/confirm');
+        expect(request.request.body).toEqual(proposal);
+        request.flush({ done: 'Éteint : Plafonnier.', missed: [{ card: 'grenier', id: 'spot', message: 'x' }] });
+        await wait();
+        expect([text('app-parler .heard'), button('Confirmer')]).toEqual(['Éteint : Plafonnier.', undefined]);
+        expect(text('app-parler [role=alert]')).toBe('Sans réponse : spot (carte grenier).');
+    });
+
     it('dans Lumos, rien si le serveur ne sait pas écouter ; seulement le lien si aucune voix n’est apprise', async () => {
         await open('/lumos', { ...VOIX, isInstalled: false });
         expect([text('app-parler'), text('app-lien-voix')]).toEqual(['', '']);

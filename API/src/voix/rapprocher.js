@@ -1,8 +1,9 @@
 // Une phrase refusée aux deux écoutes, mais qui a la forme d'un lancement, au nom ou au verbe près : « peux-tu danser bonne nuit », « passe un
 // monde, soit les films ». L'ambiance n'est alors que proposée (lancer.js) : rien ne part avant qu'on ait lu son nom et confirmé.
 // L'un des deux doit être bien entendu : un nom ET un verbe déformés, c'est une autre phrase.
-const { isLaunchAround, likeness, saysRefused } = require('./comprendre');
+const { isLaunchAround, likeness, saysRefused, understand } = require('./comprendre');
 const { distance, wordsOf } = require('./mots');
+const { AFTER } = require('./phrases');
 
 // « Soirée fine » pour « soirée film ».
 const CLEAR_NAME = 0.75;
@@ -66,4 +67,30 @@ exports.guessAmbiance = function (texts, ambiances) {
         .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score);
     if (!best || (next && best.score - next.score < MARGIN)) return null;
     return { type: 'ambiance', id: best.id, name: best.name, isUnsure: true };
+};
+
+// « Éteins », tel qu'il s'entend au début d'une phrase (relevé par `npm run voix:mesurer -- pieces`), devant une pièce ou ses lumières et rien d'autre. De
+// vrais mots, souvent : « il sent le salon » n'est donc jamais un ordre, seulement une question posée à l'écran.
+const NEAR_OFF = /^(?:il (?:sent|teint|tint|tend|eteint|etait|streint)|et (?:ca|sain|saint|sin|sint|eteint)|[ei][cs](?:ain|ein|in)[td]?|eteinge|etat)(?= )/;
+// Ou « éteins » bien entendu, et la pièce suivie d'un « et » de trop (peut-être « et la chambre », perdu), ou derrière un autre petit mot : « éteint au salon ».
+const CLEAR_OFF = /^(eteint?s?) (?:(.+) et|(?:au|de|du) (\S+))$/;
+const fixOff = (sentence) => (CLEAR_OFF.test(sentence) ? sentence.replace(CLEAR_OFF, (_, verb, before, room) => `eteins ${before ?? `le ${room}`}`) : sentence.replace(NEAR_OFF, 'eteins'));
+const ROOMS_ONLY = new RegExp(`^eteins (?:toutes )?(?:le|la|l|les) .+?${AFTER}$`);
+
+/**
+ * texts : ce qu'ont entendu les deux écoutes, refusées ; house : comme pour understand().
+ * Rend { type: 'roomsOff', rooms: ['Salon'], orders } (orders : ce que ferait l'ordre aujourd'hui, pour la mesure), ou null. À appeler seulement si aucun refus n'est définitif (isFinal).
+ */
+exports.guessRoomsOff = function (texts, house) {
+    if (texts.some(saysRefused)) return null;
+    for (const text of texts) {
+        const sentence = wordsOf(text).join(' ');
+        const meant = fixOff(sentence);
+        if (meant === sentence || !ROOMS_ONLY.test(meant)) continue;
+        // Le reste se lit comme un ordre : une pièce à son nom exact, sinon rien. Une lampe seule n'est pas proposée.
+        const order = understand(meant, house);
+        if (order.type !== 'lamps' || order.targets.length === 0 || order.targets.some(({ room }) => room === null)) continue;
+        return { type: 'roomsOff', rooms: order.targets.map(({ room }) => room), orders: order.orders };
+    }
+    return null;
 };

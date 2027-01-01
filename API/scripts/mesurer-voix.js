@@ -515,6 +515,9 @@ const TRAPS = [
     ['La porte est ouverte.', 'la pˈɔʁt ɛt uvˈɛʁt.'], ['Apporte la lampe.', 'apˈɔʁt la lˈɑ̃p.'], ['Baisse le volume.', 'bˈɛs lə volˈym.'],
     ['Éteins le ballon.', 'etˈɛ̃ lə balˈɔ̃.'], ['Il était dans le salon.', 'il etˈɛ dɑ̃ lə salˈɔ̃.'], ['Le salon est allumé.', 'lə salˈɔ̃ ɛt alymˈe.'],
     ['J’ai éteint le salon.', 'ʒe etˈɛ̃ lə salˈɔ̃.'], ['Monte dans la chambre.', 'mˈɔ̃t dɑ̃ la ʃˈɑ̃bʁ.'], ['Range la chambre.', 'ʁˈɑ̃ʒ la ʃˈɑ̃bʁ.'],
+    // « Éteins le salon » s'entend comme les premières : proposé au plus, jamais fait.
+    ['Il sent le salon.', 'il sˈɑ̃ lə salˈɔ̃.'], ['Et ça, le salon ?', 'e sa, lə salˈɔ̃?'], ['Il sent bon.', 'il sˈɑ̃ bˈɔ̃.'], ['Il sent le savon.', 'il sˈɑ̃ lə savˈɔ̃.'], ['Ça sent bon dans le salon.', 'sa sˈɑ̃ bˈɔ̃ dɑ̃ lə salˈɔ̃.'],
+    ['C’était le salon.', 'setˈɛ lə salˈɔ̃.'], ['Et ça, c’est le salon.', 'e sa, sɛ lə salˈɔ̃.'], ['Il teint le salon.', 'il tˈɛ̃ lə salˈɔ̃.'], ['Il tient le salon.', 'il tjˈɛ̃ lə salˈɔ̃.'], ['Il attend dans la chambre.', 'il atˈɑ̃ dɑ̃ la ʃˈɑ̃bʁ.'],
     ['Ferme la chambre.', 'fˈɛʁm la ʃˈɑ̃bʁ.'], ['Éteins la télé du salon.', 'etˈɛ̃ la telˈe dy salˈɔ̃.'],
     ['Monte la lampe dans la chambre.', 'mˈɔ̃t la lˈɑ̃p dɑ̃ la ʃˈɑ̃bʁ.'], ['Baisse le son dans le salon.', 'bˈɛs lə sˈɔ̃ dɑ̃ lə salˈɔ̃.'],
     ['Monte le son.', 'mˈɔ̃t lə sˈɔ̃.'], ['Je regarde un film ce soir.', 'ʒə ʁəɡˈaʁd œ̃ fˈilm sə swˈaʁ.'],
@@ -885,8 +888,8 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni une ambiance mal entendue (« mais bonne nuit ») lancée, avant d'avoir été lu et confirmé dans la page.
-const isProposal = ({ type, action, isUnsure }) => isUnsure === true || (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip';
+// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni une ambiance mal entendue (« mais bonne nuit ») lancée, ni une pièce mal entendue (« il sent le salon ») éteinte, avant d'avoir été lu et confirmé dans la page.
+const isProposal = ({ type, action, isUnsure }) => isUnsure === true || (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip' || type === 'roomsOff';
 
 function report(title, phrases) {
     const results = phrases.map((phrase) => {
