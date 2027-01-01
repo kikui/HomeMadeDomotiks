@@ -73,4 +73,4 @@ exports.look = function (track, value, now, limit, minuteMs) {
         hasRisen: track.from > 0 && first - track.from <= 5 * minuteMs,
     };
 };
-exports.WINDOW_MINUTES = WINDOW_MINUTES;
+Object.assign(exports, { WINDOW_MINUTES, WARM });

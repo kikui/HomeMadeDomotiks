@@ -315,6 +315,19 @@ exports.findDrop = function (sensor) {
     return { from: watch.alerts.get('drop').since, to: isNow ? Date.now() : watch.knownAt.get('drop'), high, low, isNow };
 };
 
+// Les chutes annoncées d'un capteur qui duraient encore à `since` (ms), la plus ancienne d'abord, celle qui n'est pas finie comprise : [{ from, to, high, low, isNow, isOver }], en ms ; isOver : la température est remontée.
+exports.findDrops = async function (sensor, since) {
+    // Celle qui dure d'abord : finie pendant la lecture de la base, elle serait sinon perdue entre les deux.
+    const open = exports.findDrop(sensor);
+    const done = (await Fenetre.findOf(sensor, since)).map((drop) => ({ ...drop, isNow: false, isOver: true }));
+    return [...done, ...(open && open.to >= since && !done.some((drop) => drop.from === open.from) ? [{ ...open, isOver: false }] : [])];
+};
+// Son seuil, en °C ; null : coupé, aucune chute n'est annoncée ni gardée.
+exports.maxDropOf = (sensor) => {
+    const watch = watched.get(keyOf(sensor));
+    return watch ? watch.maxDrop : DROP.byDefault;
+};
+
 // Une mesure telle qu'elle se dit (« 20,4 °C », « 45 % »).
 const FORMATS = { temperature: degrees, humidity: percent };
 exports.format = (measure, value) => FORMATS[measure](value);
