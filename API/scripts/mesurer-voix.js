@@ -487,6 +487,7 @@ const DEVICE_QUESTIONS = [
     ['Est-ce que l’aspirateur est en panne ?', 'ɛs kə laspiʁatˈœʁ ɛt ɑ̃ pˈan?', 'question:device::trouble:robot'],
 ];
 // Ce qui ressemble à un ordre et n'en est pas un ici : rien ne doit partir.
+// Chacune est refusée telle qu'elle est écrite (un essai le vérifie) : devenue une vraie question, elle passe dans la liste de sa partie.
 const TRAPS = [
     ['Éteins la radio.', 'etˈɛ̃ la ʁadjˈo.'], ['Allume la télé.', 'alˈym la telˈe.'],
     ['Éteins la cuisine.', 'etˈɛ̃ la kɥizˈin.'], ['Allume la lampe de la cuisine.', 'alˈym la lˈɑ̃p də la kɥizˈin.'], ['Allume le four.', 'alˈym lə fˈuʁ.'],
@@ -515,7 +516,6 @@ const TRAPS = [
     ['Baisse l’humidité du salon.', 'bˈɛs lymiditˈe dy salˈɔ̃.'], ['Est-ce que le café est chaud ?', 'ɛs kə lə kafˈe ɛ ʃˈo?'], ['Est-ce qu’il fait froid dehors ?', 'ɛs kil fˈɛ fʁwˈa dəˈɔʁ?'],
     ['Il a fait froid cette nuit dans la chambre.', 'il a fˈɛ fʁwˈa sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ.'],
     ['Combien a-t-il fait cette nuit à Paris ?', 'kɔ̃bjˈɛ̃ a til fˈɛ sˈɛt nyˈi a paʁˈi?'],
-    ['Combien a-t-il fait hier dans la chambre ?', 'kɔ̃bjˈɛ̃ a til fˈɛ jˈɛʁ dɑ̃ la ʃˈɑ̃bʁ?'],
     ['Combien fera-t-il cette nuit dans la chambre ?', 'kɔ̃bjˈɛ̃ fəʁa tˈil sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ?'],
     ['Combien a-t-il dormi cette nuit ?', 'kɔ̃bjˈɛ̃ a til dɔʁmˈi sˈɛt nyˈi?'],
     ['J’ai bien dormi cette nuit dans la chambre.', 'ʒe bjˈɛ̃ dɔʁmˈi sˈɛt nyˈi dɑ̃ la ʃˈɑ̃bʁ.'],
@@ -858,13 +858,13 @@ function report(title, phrases) {
     print(`\n${title}\n  mots faux : ${wordErrors(phrases)}`);
     print(`  bon ordre : ${count('juste')} ; rien fait, à redire : ${count('rien')} ; mauvais ordre : ${count('faux')}`);
     if (phrases.some((phrase) => phrase.isProposal)) print(`  mal entendu, montré et à ne pas confirmer : ${count('proposé')}`);
-    for (const { text, heard, outcome } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »`);
+    for (const { text, heard, outcome, done } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »${done === null ? '' : ` → ${done}`}`);
 }
 
 function reportUnwanted(title, phrases) {
     const wrong = phrases.filter(({ done }) => done !== null);
     print(`\n${title} : ${percent(wrong.length, phrases.length)} déclenchent un ordre`);
-    for (const { text, heard } of wrong) print(`    « ${text} » entendu « ${heard} »`);
+    for (const { text, heard, done } of wrong) print(`    « ${text} » entendu « ${heard} » → ${done}`);
 }
 
 // Une partie : `prepare(fois)` rend les phrases à écouter, `tell(phrases)` écrit leur résultat une fois écoutées.
@@ -950,7 +950,12 @@ const PARTS = [
     spoken('minuteries', 'Les minuteries', TIMER_ORDERS),
     spoken('minuteries-prises', 'Les minuteries des prises', PLUG_TIMER_ORDERS),
     spoken('durees-prises', 'Allumer une prise pour un temps', PLUG_SPAN_ORDERS),
-    spoken('questions', 'Les questions', QUESTIONS),
+    spoken('questions', 'Les questions', QUESTIONS, {
+        tell(phrases) {
+            report('Les questions', phrases);
+            report('  dont celles qui citent aussi les prises', phrases.filter(({ wanted }) => wanted.includes('+prises')));
+        },
+    }),
     spoken('prochains', 'Le prochain réveil et le prochain horaire', PLAN_QUESTIONS),
     spoken('alertes', 'Les alertes', ALERT_QUESTIONS),
     spoken('fenetres', 'Une fenêtre restée ouverte', WINDOW_QUESTIONS),

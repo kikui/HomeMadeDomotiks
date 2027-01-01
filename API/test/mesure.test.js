@@ -12,6 +12,7 @@ process.env.VOIX_MODELES = folder;
 process.env.TOKEN_SECRET ||= 'inutile';
 const Mesure = require('../scripts/mesurer-voix');
 const Reprise = require('../scripts/reprise-mesure');
+const { understand } = require('../src/voix/comprendre');
 const { DATA, PARTS } = Mesure;
 
 const partOf = (key) => PARTS.find((part) => part.key === key);
@@ -66,6 +67,13 @@ test('chaque liste de phrases a sa partie, au nom unique', () => {
     assert.ok(lists.length > 20);
     for (const [name, list] of lists) assert.equal(PARTS.filter((part) => part.list === list).length, 1, name);
     assert.equal(new Set(PARTS.map(({ key }) => key)).size, PARTS.length);
+});
+
+test('telles qu’écrites, les phrases à comprendre sont comprises, et les pièges refusés', () => {
+    const { DEMO, effect, toEffect } = Mesure;
+    for (const { key, list } of PARTS.filter((part) => part.list)) {
+        for (const [text, , expected = null] of list) assert.equal(effect(understand(text, DEMO)), expected && toEffect(expected), `${key} : ${text}`);
+    }
 });
 
 test('la commande liste les parties, et refuse une partie inconnue', () => {
