@@ -205,7 +205,7 @@ test('des mots mal entendus, qui ne peuvent vouloir dire autre chose', () => {
         ['Allume le cheval', { chevet: ON }], ['Et steint nos chevets', { chevet: OFF }], ['Il eint le chevet', { chevet: OFF }],
         ['Éteint la banque', { bande: OFF }], ['Et Tintou', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
         ['Mais la bande en verre', { bande: { ...ON, color: '#00ff00' } }], ['Mais l’abandon rouge', { bande: { ...ON, color: '#ff0000' } }],
-        ['Daisse la bande', { bande: { ...ON, brightness: 35 } }], ['Lance ou ambiance soirée film', 'film'], ['Lance l’ambiance ou bonne nuit', 'nuit'], ['Lance sa soirée film', 'film'],
+        ['Daisse la bande', { bande: { ...ON, brightness: 35 } }], ['Lance ou ambiance soirée film', 'film'], ['Lance l’ambiance ou bonne nuit', 'nuit'], ['Lance sa soirée film', 'film'], ['Est-ce que tu peux mettre l’ambiance en soirée film?', 'film'],
         ['Éteint toutes les langues', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }], ['étaient toutes les langues', { plafond: OFF, chevet: OFF, bande: OFF, bain: OFF }],
     ]) assert.deepEqual(comprendre(phrase), attendu, phrase);
     // Ces mots-là existent : sans verbe d'ordre, ils gardent leur sens.

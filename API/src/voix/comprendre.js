@@ -169,7 +169,7 @@ const MOOD = '(?:ambiance|mode|scene)(?: d[eu]?)?';
 const WISH = `(?:(?:et|merci|maintenant|tout de suite) )*${BEFORE}(?:(?:(?:est ce que )?(?:tu|vous) (?:peut|veux|pourais|pouriez)|(?:peut?|pouriez) (?:tu|vous)|je (?:veux|voudrais)|j aimerais|il (?:me |nous )?faut) )?(?:(?:me|nous) )?`;
 const LAUNCHES = '(?:(?:lance|demare|pase|active)[rsz]?|lancement|mets?|mais|metez|metre)(?: (?:moi|nous))?(?: (?:maintenant|tout de suite))?';
 const THE = '(?:en )?(?:(?:le|la|l|les|une?|cete|sa|ma|mon|notre) )?';
-const BEFORE_NAME = new RegExp(`^${WISH}(?:(?:${LAUNCHES} )?${THE}${MOOD} |${LAUNCHES} ${THE}|(?:une )?)$`);
+const BEFORE_NAME = new RegExp(`^${WISH}(?:(?:${LAUNCHES} )?${THE}${MOOD} |${LAUNCHES} ${THE}${MOOD} en |${LAUNCHES} ${THE}|(?:une )?)$`);
 const AFTER_NAME = new RegExp(`^${AFTER}$`);
 const isLaunch = (words, { taken }) => BEFORE_NAME.test(words.slice(0, taken[0]).map((word) => `${word} `).join(''))
     && AFTER_NAME.test(words.slice(taken.at(-1) + 1).map((word) => ` ${word}`).join(''));
