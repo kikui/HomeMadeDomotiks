@@ -51,18 +51,19 @@ test('une pièce qui se refroidit d’un coup prévient, et à la voix, jusqu’
     await speak(page, 'Parler');
     await expect(page.getByText(/Je ne vois pas les fenêtres, mais aucune pièce ne s'est refroidie d'un coup\./)).toBeVisible();
     await open(page, 'Capteurs');
-    await maison.feels('salon', { temperature: 20.5 });
+    // Plus que ce que le salon de la démo peut atteindre seul (21,5 °C, selon le jour) : la chute part bien de là.
+    await maison.feels('salon', { temperature: 22 });
     await page.waitForTimeout(4000);
     await maison.feels('salon', { temperature: 16.8 });
     const alertes = page.getByRole('list', { name: 'Alertes' });
-    await expect(alertes).toContainText(/Salon : fenêtre peut-être ouverte \(de 20,5\s°C à 16,8\s°C\), depuis/, { timeout: 60_000 });
+    await expect(alertes).toContainText(/Salon : fenêtre peut-être ouverte \(de 22\s°C à 16,8\s°C\), depuis/, { timeout: 60_000 });
     await expect(page.getByRole('button', { name: /^Salon/ })).toContainText('fenêtre peut-être ouverte');
     await expect(page.getByRole('banner').getByRole('link', { name: /Capteurs 1 alerte/ })).toBeVisible();
     await speak(page, 'Parler');
-    await expect(page.getByText(/Peut-être : 1 alerte\. Salon : fenêtre peut-être ouverte depuis \d+ h[^(]* \(de 20,5\s°C à 16,8\s°C\)\.$/)).toBeVisible();
+    await expect(page.getByText(/Peut-être : 1 alerte\. Salon : fenêtre peut-être ouverte depuis \d+ h[^(]* \(de 22\s°C à 16,8\s°C\)\.$/)).toBeVisible();
     await maison.hears('Est-ce que la fenêtre du salon est ouverte ?');
     await speak(page, 'Parler');
-    await expect(page.getByText(/Peut-être\. Salon : la température a chuté à partir de \d+ h[^(]* \(de 20,5\s°C à 16,8\s°C\) et n'est pas remontée\.$/)).toBeVisible();
+    await expect(page.getByText(/Peut-être\. Salon : la température a chuté à partir de \d+ h[^(]* \(de 22\s°C à 16,8\s°C\) et n'est pas remontée\.$/)).toBeVisible();
     await maison.hears('Est-ce que la fenêtre de la chambre est fermée ?');
     await speak(page, 'Parler');
     await expect(page.getByText(/Je ne vois pas les fenêtres, seulement la température\. Chambre : .* Ailleurs : Salon : fenêtre peut-être ouverte depuis/)).toBeVisible();

@@ -167,12 +167,13 @@ test('la courbe de température de la page Capteurs montre les moments où une f
         await open(page, 'Lumos');
         await open(page, 'Capteurs');
     };
-    await maison.feels('salon', { temperature: 20.5 });
+    // Plus que ce que le salon de la démo peut atteindre seul (21,5 °C, selon le jour).
+    await maison.feels('salon', { temperature: 22 });
     await page.waitForTimeout(4000);
     await maison.feels('salon', { temperature: 16.8 });
     await expect(alertes).toContainText(/Salon : fenêtre peut-être ouverte/, { timeout: 60_000 });
     await revenir();
-    await expect(fenetre).toHaveText(/: 2 fois, .* en tout ; la dernière en ce moment, depuis \d\d:\d\d ; température tombée de 20,5\s°C à 16,8\s°C$/);
+    await expect(fenetre).toHaveText(/: 2 fois, .* en tout ; la dernière en ce moment, depuis \d\d:\d\d ; température tombée de 22,0\s°C à 16,8\s°C$/);
     await expect(band).toHaveCount(2);
     await expectToFit(page);
 
@@ -180,9 +181,9 @@ test('la courbe de température de la page Capteurs montre les moments où une f
     await maison.feels('salon', { temperature: 18 });
     await expect(alertes).toHaveCount(0, { timeout: 30_000 });
     await revenir();
-    await expect(fenetre).toHaveText(/: 2 fois, .* en tout ; la dernière de \d\d:\d\d à \d\d:\d\d ; température tombée de 20,5\s°C à 16,8\s°C$/);
+    await expect(fenetre).toHaveText(/: 2 fois, .* en tout ; la dernière de \d\d:\d\d à \d\d:\d\d ; température tombée de 22,0\s°C à 16,8\s°C$/);
     await expect(band).toHaveCount(2);
     const apres = (await maison.read('capteurs/demo/salon/history?period=week')).drops;
-    expect(apres.map((drop) => [drop.high, drop.low, drop.isNow])).toEqual([[high, low, false], [20.5, 16.8, false]]);
+    expect(apres.map((drop) => [drop.high, drop.low, drop.isNow])).toEqual([[high, low, false], [22, 16.8, false]]);
     expect(Date.parse(apres[1].to) - Date.parse(apres[1].from)).toBeGreaterThanOrEqual(10_000);
 });
