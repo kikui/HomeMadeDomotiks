@@ -94,9 +94,10 @@ function testBack(state) {
     return true;
 }
 
-// Reconstruit seulement si le back-office a changé depuis la dernière construction faite ici.
+// Reconstruit seulement si le back-office a changé depuis la dernière construction. La marque est dans le dossier que `ng build` vide :
+// construit autrement (à la main, par `npm test` dans E2E/), il n'en a plus, et on reconstruit.
 function build(state) {
-    const mark = path.join(ROOT, 'BO/dist/empreinte');
+    const mark = path.join(ROOT, 'BO/dist/BO/empreinte');
     const wanted = state && `${state.back} ${state.shared.bo}`;
     if (wanted && fs.existsSync(mark) && fs.readFileSync(mark, 'utf8') === wanted) return;
     fs.rmSync(mark, { force: true });
