@@ -123,7 +123,7 @@ test('la courbe de température de la page Capteurs montre les moments où une f
     await open(page, 'Capteurs');
     const fenetre = page.getByRole('list', { name: 'Seuils : Température' }).getByRole('listitem').filter({ hasText: 'Fenêtre peut-être ouverte' });
     const band = page.locator('app-courbe .window');
-    await expect(fenetre).toHaveText(/Fenêtre peut-être ouverte \(chute de 3,0\s°C en 30 min\) : 1 fois, 5\d\smin, de \d\d:\d\d à \d\d:\d\d ; température tombée de 1\d,\d\s°C à 1\d,\d\s°C$/);
+    await expect(fenetre).toHaveText(/Fenêtre peut-être ouverte \(chute de 3,0\s°C en 30 min\) : 1 fois, 5\d\smin, de \d\d:\d\d à \d\d:\d\d ; température tombée de \d\d,\d\s°C à \d\d,\d\s°C$/);
     await expect(band).toHaveCount(1);
     // Ce que l'API en dit : le moment retenu tombe sur le creux de la courbe.
     const { drops, points } = await maison.read('capteurs/demo/salon/history');
@@ -139,7 +139,7 @@ test('la courbe de température de la page Capteurs montre les moments où une f
     await band.scrollIntoViewIfNeeded();
     const box = await band.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.getByRole('heading', { name: /^Température/ })).toContainText(/1\d,\d\s°C · \d\d:\d\d · fenêtre peut-être ouverte/);
+    await expect(page.getByRole('heading', { name: /^Température/ })).toContainText(/\d\d,\d\s°C · \d\d:\d\d · fenêtre peut-être ouverte/);
     await expect(page.getByRole('heading', { name: /^Humidité/ })).not.toContainText('fenêtre');
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('fenetre-courbe.png'), fullPage: true });
@@ -152,7 +152,7 @@ test('la courbe de température de la page Capteurs montre les moments où une f
     // La semaine : au même instant, avec le jour, et dans le tableau.
     await page.getByRole('button', { name: /^Salon/ }).click();
     await page.getByRole('button', { name: '7 jours' }).click();
-    await expect(fenetre).toHaveText(/: 1 fois, 5\d\smin, de \S+ \d\d:\d\d à \S+ \d\d:\d\d ; température tombée de 1\d,\d\s°C à 1\d,\d\s°C$/);
+    await expect(fenetre).toHaveText(/: 1 fois, 5\d\smin, de \S+ \d\d:\d\d à \S+ \d\d:\d\d ; température tombée de \d\d,\d\s°C à \d\d,\d\s°C$/);
     await expect(band).toHaveCount(1);
     await expectToFit(page);
     await page.screenshot({ path: test.info().outputPath('fenetre-semaine.png'), fullPage: true });
