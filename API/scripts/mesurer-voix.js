@@ -1,7 +1,7 @@
 // Mesure les erreurs de la commande vocale, avec les vrais modèles et le vrai code, sur des voix d'exemple :
 //   - Speech-MASSIVE (FBK, CC BY-NC-SA 4.0) : de vraies personnes, chacune avec son micro, qui parlent à un assistant ;
 //   - Piper : trois modèles de voix de synthèse libres (CC0, CC BY, CC BY-SA) qui disent les ordres de cette maison.
-//   npm run voix:installer && npm run voix:mesurer      tout : 7 min environ ; 1 Go téléchargé la première fois, gardé dans API/modeles
+//   npm run voix:installer && npm run voix:mesurer      tout : 1 h 15 la première fois (1 Go téléchargé, gardé dans API/modeles), 1 min ensuite
 //   npm run voix:mesurer -- air pieges                  ces parties seulement (`--liste` les donne toutes)
 //   npm run voix:mesurer -- air --neufs                 redites d'abord : des sons que le code n'a jamais écoutés
 // Arrêtée avant la fin, la même commande reprend où elle en était. Seul ce qui comprend a changé : les mêmes sons ne sont pas réécoutés.

@@ -56,7 +56,8 @@ Chemins relatifs à `API/`. Les questions posées à la maison : `voix-questions
     `spoken(…)` dans `PARTS` (`mesurer-voix.js`) et son nom dans les exports ; un essai refuse une liste sans partie. Ajouter `pieges` si la grammaire accepte plus qu'avant.
     Un autre essai vérifie que, telles qu'écrites, les phrases à comprendre le sont et que les pièges sont refusés : un piège devenu une vraie question quitte `TRAPS`, sinon sa réponse compte comme un ordre parti.
     `ecoutes-mesure.js` : le texte entendu de chaque son, gardé dans `modeles/mesure/ecoutes.jsonl`. Après un changement de grammaire, la mesure relit les mêmes textes en moins d'une minute ; seuls `ecoute.js`, `modeles.js` ou `wav.js` changés (`LISTENING`), ou `--neufs`, font réécouter.
-    Toute la mesure sur des sons neufs : une heure environ (5 700 sons à dire, puis à écouter deux fois pour ceux pas compris).
+    Toute la mesure sur des sons neufs : une heure et quart environ (6 000 sons à dire, 6 600 phrases à écouter, deux fois pour celles pas comprises).
+    Pour séparer le tirage des sons de l'effet du code : faire relire les mêmes sons par le `src/` d'avant (copie à côté, son propre `modeles/mesure` en liens durs).
     `reprise-mesure.js` : la mesure en cours, écrite phrase par phrase dans `modeles/mesure/en-cours-*.jsonl`. Elle vaut pour la même demande et le même code (`CODE`) : toucher à `src/voix` ou au script la fait
     recommencer, sons neufs compris (mais pas réécouter). Un résultat gardé est du JSON : y mettre ce que l'ordre fait (`done`), jamais l'ordre lui-même.
     `isGarbled` : un son bien trop long pour sa phrase (la voix gilles bafouille sur les plus courtes) est raté par la synthèse, ni écouté ni compté ; la mesure écrit lesquels. Seule la durée décide, jamais ce qui a été entendu. Les chiffres d'avant le 2 janvier 2027 les comptaient « à redire ».
