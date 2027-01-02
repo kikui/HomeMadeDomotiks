@@ -1957,7 +1957,7 @@ test('une lampe ou une prise, le verbe mal entendu : proposée, jamais allumée 
         ['Allule le ventilateur', 'allumer ventilateur'], ['Adam le ventilateur', 'allumer ventilateur'], ['Allume la bande et', 'allumer bande'], ['Allule le déshumidificateur de la salle de bain', 'allumer sec'],
         // Un constat qui dit la même chose : une question, au plus.
         ['Il allume la bande', 'allumer bande'], ['Il éteint le chevet', 'éteindre chevet'], ['Il teint nos chevets', 'éteindre chevet'], ['Il allume le ventilateur', 'allumer ventilateur'], ['Il éteint le ventilateur', 'éteindre ventilateur'],
-        ['Il éteint tout', 'éteindre plafond bande plafond2 chevet'], ['Il allume toutes les lumières', 'allumer plafond bande plafond2 chevet'],
+        ['Il éteint tout', 'éteindre plafond bande plafond2 chevet'], ['Il était tout', 'éteindre plafond bande plafond2 chevet'], ['Il allume toutes les lumières', 'allumer plafond bande plafond2 chevet'],
     ]) {
         const attendus = attendu.split(' ').sort();
         assert.equal(understand(phrase, APPAREILS).type, 'refused', `${phrase} : jamais un ordre`);

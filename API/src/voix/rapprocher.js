@@ -114,7 +114,7 @@ const SWITCH_OFF = /^(?:(?:est|etait) ele|(?:(?:et )?il |et )?(?:eteint?e?s?|eta
 const SWITCH_ON = /^(?:(?:il )?alume[rsz]?|il alument|alule|alue?|adlume|adule|adam|a[hm]ume|a l home)(?= )/;
 // « Éteins tout » : seulement si le verbe est là. « Il sent tout » n'est rien.
 const WHOLE = /^tou(?:t|tes les (?:lampes|lumieres))$/;
-const TOLD = /^il (?:eteint?|teint|alume) /;
+const TOLD = /^il (?:eteint?|etait|teint|alume) /;
 const HAS_ARTICLE = /^(?:le|la|les|l|nos|vos|mon|ma|mes) /;
 const LINKS = list('le la les l nos vos mon ma mes de du des d et dans au lampe lampes lumiere lumieres');
 const END = new RegExp(`${AFTER}$`);
