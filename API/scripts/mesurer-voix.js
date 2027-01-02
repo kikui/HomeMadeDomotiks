@@ -518,6 +518,10 @@ const TRAPS = [
     // « Éteins le salon » s'entend comme les premières : proposé au plus, jamais fait.
     ['Il sent le salon.', 'il sˈɑ̃ lə salˈɔ̃.'], ['Et ça, le salon ?', 'e sa, lə salˈɔ̃?'], ['Il sent bon.', 'il sˈɑ̃ bˈɔ̃.'], ['Il sent le savon.', 'il sˈɑ̃ lə savˈɔ̃.'], ['Ça sent bon dans le salon.', 'sa sˈɑ̃ bˈɔ̃ dɑ̃ lə salˈɔ̃.'],
     ['C’était le salon.', 'setˈɛ lə salˈɔ̃.'], ['Et ça, c’est le salon.', 'e sa, sɛ lə salˈɔ̃.'], ['Il teint le salon.', 'il tˈɛ̃ lə salˈɔ̃.'], ['Il tient le salon.', 'il tjˈɛ̃ lə salˈɔ̃.'], ['Il attend dans la chambre.', 'il atˈɑ̃ dɑ̃ la ʃˈɑ̃bʁ.'],
+    // De même pour une lampe ou une prise : une question au plus. « Il allume la bande » l'allumait.
+    ['Il sent le chevet.', 'il sˈɑ̃ lə ʃəvˈɛ.'], ['Et ça, la bande ?', 'e sa, la bˈɑ̃d?'], ['Il allume la bande.', 'il alˈym la bˈɑ̃d.'], ['Il éteint la lampe de chevet.', 'il etˈɛ̃ la lˈɑ̃p də ʃəvˈɛ.'], ['Il éteint tout.', 'il etˈɛ̃ tˈu.'],
+    ['Il allume le ventilateur.', 'il alˈym lə vɑ̃tilatˈœʁ.'], ['Il était sur la bande.', 'il etˈɛ syʁ la bˈɑ̃d.'], ['Il met la bande en bleu.', 'il mˈɛ la bˈɑ̃d ɑ̃ blˈø.'], ['Il a lu la bande.', 'il a lˈy la bˈɑ̃d.'], ['À l’homme, la bande.', 'a lˈɔm, la bˈɑ̃d.'],
+    ['C’était le ventilateur.', 'setˈɛ lə vɑ̃tilatˈœʁ.'], ['Il tient la lampe de chevet.', 'il tjˈɛ̃ la lˈɑ̃p də ʃəvˈɛ.'], ['On allume le ventilateur.', 'ɔ̃n alˈym lə vɑ̃tilatˈœʁ.'],
     ['Ferme la chambre.', 'fˈɛʁm la ʃˈɑ̃bʁ.'], ['Éteins la télé du salon.', 'etˈɛ̃ la telˈe dy salˈɔ̃.'],
     ['Monte la lampe dans la chambre.', 'mˈɔ̃t la lˈɑ̃p dɑ̃ la ʃˈɑ̃bʁ.'], ['Baisse le son dans le salon.', 'bˈɛs lə sˈɔ̃ dɑ̃ lə salˈɔ̃.'],
     ['Monte le son.', 'mˈɔ̃t lə sˈɔ̃.'], ['Je regarde un film ce soir.', 'ʒə ʁəɡˈaʁd œ̃ fˈilm sə swˈaʁ.'],
@@ -843,6 +847,7 @@ const nameTargets = (targets) => targets?.map(({ lamp, room, plug }) => (plug ? 
 // Ce que l'ordre fait, sous une forme qui se compare ; null : rien.
 function effect(order) {
     if (order.type === 'refused') return null;
+    if (order.type === 'switch') return effect(order.meant);
     if (order.type === 'ambiance') return order.id;
     if (order.type === 'door') return `porte:${order.action}`;
     if (order.type === 'plugs') return `prise:${order.orders.map(({ id }) => id).sort().join()}:${order.orders[0].isActive ? 'on' : 'off'}`;
@@ -900,8 +905,8 @@ function wordErrors(phrases) {
     return percent(errors, total);
 }
 
-// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni une ambiance mal entendue (« mais bonne nuit ») lancée, ni une pièce mal entendue (« il sent le salon ») éteinte, avant d'avoir été lu et confirmé dans la page.
-const isProposal = ({ type, action, isUnsure }) => isUnsure === true || (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip' || type === 'roomsOff';
+// Un réveil n'est ni réglé ni coupé, ni une pièce mise en pause, ni un horaire sauté ou rétabli, ni une ambiance mal entendue (« mais bonne nuit ») lancée, ni une pièce mal entendue (« il sent le salon ») éteinte, ni une lampe ou une prise (« il sent le chevet ») allumée ou éteinte, avant d'avoir été lu et confirmé dans la page.
+const isProposal = ({ type, action, isUnsure }) => isUnsure === true || (type === 'alarm' && action !== 'stop') || (type === 'pause' && action === 'set') || type === 'skip' || type === 'roomsOff' || type === 'switch';
 
 function report(title, phrases) {
     const results = phrases.map((phrase) => {

@@ -4,6 +4,14 @@ export interface LumosProposal {
     rooms: string[];
 }
 
+// Une lampe ou une prise dont le verbe a été mal entendu, à rendre telle quelle pour l'allumer ou l'éteindre.
+export interface SwitchProposal {
+    action: 'switch';
+    isActive: boolean;
+    kind: 'lamps' | 'plugs';
+    items: { card: string; id: string }[];
+}
+
 // Ce qui se règle sur une lampe.
 export interface LumosSettings {
     isActive: boolean;

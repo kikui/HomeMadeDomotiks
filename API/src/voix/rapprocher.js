@@ -2,7 +2,7 @@
 // monde, soit les films ». L'ambiance n'est alors que proposée (lancer.js) : rien ne part avant qu'on ait lu son nom et confirmé.
 // L'un des deux doit être bien entendu : un nom ET un verbe déformés, c'est une autre phrase.
 const { isLaunchAround, likeness, saysRefused, understand } = require('./comprendre');
-const { distance, wordsOf } = require('./mots');
+const { distance, list, roomKey, wordsOf } = require('./mots');
 const { AFTER } = require('./phrases');
 
 // « Soirée fine » pour « soirée film ».
@@ -100,10 +100,54 @@ exports.guessRoomsOff = function (texts, house) {
         const sentence = wordsOf(text).join(' ');
         const meant = fixOff(sentence);
         if (meant === sentence || !ROOMS_ONLY.test(meant)) continue;
-        // Le reste se lit comme un ordre : une pièce à son nom exact, sinon rien. Une lampe seule n'est pas proposée.
+        // Le reste se lit comme un ordre : une pièce à son nom exact, sinon rien. Une lampe : guessSwitch.
         const order = understand(meant, house);
         if (order.type !== 'lamps' || order.targets.length === 0 || order.targets.some(({ room }) => room === null)) continue;
         return { type: 'roomsOff', rooms: order.targets.map(({ room }) => room), orders: order.orders };
     }
     return null;
+};
+
+// Une lampe ou une prise, le verbe mal entendu (relevé par `npm run voix:mesurer -- demo autrement prises`), à la place ou en plus des débuts de NEAR_OFF. « Il allume
+// la bande » et « il éteint le chevet » se disent vraiment, comme « il sent le chevet » : une question à l'écran, jamais un ordre.
+const SWITCH_OFF = /^(?:(?:est|etait) ele|(?:(?:et )?il |et )?(?:eteint?e?s?|etait|teint)|est un|etant)(?= )/;
+const SWITCH_ON = /^(?:(?:il )?alume[rsz]?|il alument|alule|alue?|adlume|adule|adam|a[hm]ume|a l home)(?= )/;
+// « Éteins tout » : seulement si le verbe est là. « Il sent tout » n'est rien.
+const WHOLE = /^tou(?:t|tes les (?:lampes|lumieres))$/;
+const TOLD = /^il (?:eteint?|teint|alume) /;
+const HAS_ARTICLE = /^(?:le|la|les|l|nos|vos|mon|ma|mes) /;
+const LINKS = list('le la les l nos vos mon ma mes de du des d et dans au lampe lampes lumiere lumieres');
+const END = new RegExp(`${AFTER}$`);
+
+// Ce qui s'allume ou s'éteint si la phrase est cet ordre-là, ou null. Le verbe corrigé, le reste se lit comme un ordre ; rien d'autre qu'un nom exact.
+function readSwitch(sentence, house) {
+    const isOn = SWITCH_ON.test(sentence);
+    const heard = (isOn ? SWITCH_ON : NEAR_OFF.test(sentence) ? NEAR_OFF : SWITCH_OFF).exec(sentence);
+    if (!heard) return null;
+    // « Éteins la bande et » : un petit mot de trop. « Éteins de déshumidificateur » : un autre à la place de « le ».
+    const said = sentence.slice(heard[0].length + 1).replace(END, '').replace(/ et$/, '');
+    const isWhole = WHOLE.test(said) && TOLD.test(sentence);
+    for (const target of new Set([said, said.replace(/^(?:ne|de|des|du|au) /, 'le ')])) {
+        const order = understand(`${isOn ? 'alume' : 'eteins'} ${target}`, house);
+        // Ni couleur, ni intensité : allumer ou éteindre, c'est tout.
+        if (!['lamps', 'plugs'].includes(order.type) || !order.orders.every(({ card, id, isActive, ...settings }) => isActive === isOn && Object.keys(settings).length === 0)) continue;
+        if (order.type === 'plugs' || isWhole) return order;
+        // Une pièce : guessRoomsOff. Pour une lampe, les mots exacts : « il sent la banque » et « il sent le cheval » parlent d'autre chose, « il était sur la bande » aussi.
+        if (order.targets.length === 0 || order.targets.some(({ room }) => room !== null) || !HAS_ARTICLE.test(target)) continue;
+        const names = new Set(house.lamps.flatMap(({ name, room }) => wordsOf(`${name} ${room ?? ''}`)).map((word) => roomKey([word])));
+        if (target.split(' ').every((word) => LINKS.has(word) || names.has(roomKey([word])))) return order;
+    }
+    return null;
+}
+
+/**
+ * texts : ce qu'ont entendu les deux écoutes ; house : comme pour understand().
+ * Rend { type: 'switch', isActive, meant } (meant : l'ordre de lampes ou de prises à confirmer), ou null. À appeler seulement si aucun refus n'est définitif (isFinal).
+ */
+exports.guessSwitch = function (texts, house) {
+    if (texts.some(saysRefused)) return null;
+    const found = texts.map((text) => readSwitch(wordsOf(text).join(' '), house)).filter(Boolean);
+    // Une écoute allume et l'autre éteint, ou pas la même lampe : laquelle croire ?
+    if (found.length === 0 || new Set(found.map(({ orders }) => JSON.stringify(orders))).size > 1) return null;
+    return { type: 'switch', isActive: found[0].orders[0].isActive, meant: found[0] };
 };

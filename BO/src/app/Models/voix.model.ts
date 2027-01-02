@@ -1,6 +1,6 @@
 import { AmbianceLaunch, AmbianceProposal } from './ambiance.model';
 import { HoraireProposal } from './horaire.model';
-import { LumosProposal } from './lumos.model';
+import { LumosProposal, SwitchProposal } from './lumos.model';
 import { PauseProposal } from './regle.model';
 import { ReveilProposal } from './reveil.model';
 
@@ -27,10 +27,10 @@ export interface VoixOrder {
     isDoorLocked: AmbianceLaunch['isDoorLocked'];
     // Ouvrir la porte : rien n'est fait tant que le téléphone n'a pas confirmé, page Porte.
     needsPhone: boolean;
-    // Un réveil à régler ou à couper, des règles à mettre en pause, un horaire à sauter, une ambiance ou une pièce à éteindre mal entendues (« mais bonne nuit », « il sent le salon ») : rien n'est fait tant que ce qui a
+    // Un réveil à régler ou à couper, des règles à mettre en pause, un horaire à sauter, une ambiance, une pièce, une lampe ou une prise mal entendue (« mais bonne nuit », « il sent le salon ») : rien n'est fait tant que ce qui a
     // peut-être été mal entendu n'est pas confirmé.
-    proposal?: ReveilProposal | PauseProposal | HoraireProposal | AmbianceProposal | LumosProposal;
+    proposal?: ReveilProposal | PauseProposal | HoraireProposal | AmbianceProposal | LumosProposal | SwitchProposal;
 }
 
-// Ce qui est fait une fois la proposition confirmée ; missed : une ambiance ou une pièce ; isDoorLocked : une ambiance seulement.
+// Ce qui est fait une fois la proposition confirmée ; missed : une ambiance, une pièce, une lampe ou une prise ; isDoorLocked : une ambiance seulement.
 export type VoixConfirmed = Pick<VoixOrder, 'done'> & Partial<Pick<VoixOrder, 'missed' | 'isDoorLocked'>>;

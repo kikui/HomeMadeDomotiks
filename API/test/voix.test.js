@@ -1905,8 +1905,8 @@ test('un constat, un « pas », un temps ou une autre phrase : ni éteint, ni pr
     for (const phrase of [
         'il était dans le salon', 'il sent bon', 'ça sent bon', 'ça sent bon dans le salon', 'il sent bon dans le salon', 'il sent le savon', 'il sent le ballon', 'il sent le café dans le salon', 'il sent la cuisine', 'et ça',
         'et ça c’est le salon', 'c’était le salon', 'il est dans le salon', 'il range le salon', 'il aime le salon', 'il attend dans la chambre', 'elle était dans la chambre', 'on est au salon', 'et le salon', 'et dans le salon',
-        'il sent le chevet', 'et ça le plafonnier du salon', 'et ça le salon et le chevet', 'il sent le salon en rouge', 'il sent le salon et', 'et ça dans le salon', 'il sent tout', 'et ça toute la maison', 'est-ce qu’il sent le salon',
-        'éteint le ballon et', 'éteins au ballon', 'éteins le plafonnier et', 'éteins le salon et le chevet et', 'éteins le salon dans', 'éteins dans le salon', 'éteins de la cuisine', 'et sans le salon', 'il tient le salon', 'il a éteint le salon', 'j’ai éteint le salon', 'il peint le salon', 'il teint ses cheveux', 'il était une fois',
+        'et ça le salon et le chevet', 'il sent le salon en rouge', 'il sent le salon et', 'et ça dans le salon', 'il sent tout', 'et ça toute la maison', 'est-ce qu’il sent le salon',
+        'éteint le ballon et', 'éteins au ballon', 'éteins le salon et le chevet et', 'éteins le salon dans', 'éteins dans le salon', 'éteins de la cuisine', 'et sans le salon', 'il tient le salon', 'il a éteint le salon', 'j’ai éteint le salon', 'il peint le salon', 'il teint ses cheveux', 'il était une fois',
         'il ne sent pas le salon', 'il sent le salon ce soir', 'il sent le salon dans dix minutes', 'il sent le salon quand je cuisine',
     ]) assert.equal(await proposer(phrase), 'refused', phrase);
     for (const ensuite of ['n’éteins pas le salon', 'il sent le salon demain', 'éteins le salon dans une lame minute']) assert.equal(await proposer('il sent le salon', ensuite), 'refused', ensuite);
@@ -1936,6 +1936,88 @@ test('« il sent le salon » : rien ne s’éteint avant de confirmer', async ()
     const salon = Lumos.findAll().filter(({ room }) => room === 'Salon');
     assert.deepEqual([res.status, await res.json()], [202, { done: `Éteint : ${salon.map(({ name }) => name).join(', ')}.`, missed: [] }]);
     assert.deepEqual(await allumees(), avant.filter((id) => !salon.some((lamp) => lamp.id === id)), 'le salon seulement');
+});
+
+// « éteindre chevet », ce qui est proposé après deux écoutes ; sinon le type de l'ordre.
+const APPAREILS = { ...PIECES, plugs: PRISES.plugs };
+const basculer = async (phrase, ensuite = phrase, maison = APPAREILS) => {
+    const { order } = await hear({ listen: async (samples, { isSecond = false } = {}) => ({ text: isSecond ? ensuite : phrase, print: LEA }) }, null, maison);
+    if (order.type !== 'switch') return order.type;
+    assert.ok(order.meant.orders.every(({ isActive }) => isActive === order.isActive));
+    return `${order.isActive ? 'allumer' : 'éteindre'} ${order.meant.orders.map(({ id }) => id).join(' ')}`;
+};
+
+test('une lampe ou une prise, le verbe mal entendu : proposée, jamais allumée ni éteinte', async () => {
+    for (const [phrase, attendu] of [
+        ['Il sent le chevet.', 'éteindre chevet'], ['Et ça, la bande', 'éteindre bande'], ['Et ça la bande, s’il te plaît', 'éteindre bande'], ['Il streint nos chevets', 'éteindre chevet'], ['et ça le plafonnier du salon', 'éteindre plafond'],
+        ['Est-elle la lampe du chevet ?', 'éteindre chevet'], ['Était-elle la lampe de chevet ?', 'éteindre chevet'], ['il sent le chevet et la bande', 'éteindre bande chevet'], ['Éteins la bande et', 'éteindre bande'],
+        ['Il sent le ventilateur', 'éteindre ventilateur'], ['Et ça le ventilateur du salon', 'éteindre ventilateur'], ['Est-elle déshumidificateur ?', 'éteindre sec'], ['était-elle des humidificateurs', 'éteindre sec'],
+        ['Éteinte le déshumidificateur', 'éteindre sec'], ['Éteint de déshumidificateur', 'éteindre sec'], ['Et était de déshumidificateur', 'éteindre sec'],
+        ...['Allule', 'Alllule', 'Alue', 'Alu', 'Ahume', 'Amume', 'Adule', 'Adlume', 'Adam', 'À l’homme'].map((debut) => [`${debut} la bande`, 'allumer bande']),
+        ['Allule le ventilateur', 'allumer ventilateur'], ['Adam le ventilateur', 'allumer ventilateur'], ['Allume la bande et', 'allumer bande'], ['Allule le déshumidificateur de la salle de bain', 'allumer sec'],
+        // Un constat qui dit la même chose : une question, au plus.
+        ['Il allume la bande', 'allumer bande'], ['Il éteint le chevet', 'éteindre chevet'], ['Il teint nos chevets', 'éteindre chevet'], ['Il allume le ventilateur', 'allumer ventilateur'], ['Il éteint le ventilateur', 'éteindre ventilateur'],
+        ['Il éteint tout', 'éteindre plafond bande plafond2 chevet'], ['Il allume toutes les lumières', 'allumer plafond bande plafond2 chevet'],
+    ]) {
+        const attendus = attendu.split(' ').sort();
+        assert.equal(understand(phrase, APPAREILS).type, 'refused', `${phrase} : jamais un ordre`);
+        const propose = await basculer(phrase);
+        // Toutes les lampes de la maison d'essai, quel que soit leur nombre.
+        if (/tout/.test(phrase)) assert.equal(propose.split(' ').length, 1 + APPAREILS.lamps.length, phrase);
+        else assert.deepEqual(propose.split(' ').sort(), attendus, phrase);
+    }
+    assert.equal(await basculer('Il sent le savant', 'Il sent le chevet'), 'éteindre chevet', 'à la seconde écoute seulement');
+    assert.equal(await basculer('Il sent le chevet', 'Éteins le chevet'), 'lamps', 'bien entendue une fois, elle se fait comme avant');
+    for (const [phrase, ensuite, attendu] of [['Il allume la bande', 'Allume la bande', 'allumer bande'], ['Il éteint le ventilateur', 'Éteins le ventilateur', 'éteindre ventilateur']]) {
+        assert.equal(await basculer(phrase, ensuite), attendu, 'le « il » perdu à la seconde écoute : toujours à confirmer');
+    }
+});
+
+test('un constat, un « pas », un temps ou une autre phrase : aucune lampe, aucune prise, et rien de proposé', async () => {
+    for (const phrase of [
+        'il était sur la bande', 'il était dans la bande', 'il est sur le chevet', 'il sent la banque', 'il sent le cheval', 'il sent la lampe', 'il sent tout', 'et ça tout', 'et la bande', 'et le ventilateur', 'c’était la bande', 'c’était le ventilateur',
+        'il tient la lampe de chevet', 'il aime la bande', 'il a allumé la bande', 'il a lu la bande', 'il a lu la bande dessinée', 'il répare le ventilateur', 'il attend le plafonnier', 'il était devant le ventilateur', 'elle allume la bande', 'on éteint le ventilateur',
+        'à l’homme', 'donne à l’homme la bande', 'Adam', 'Adam aime la bande', 'Adam est sur la bande', 'j’allume la bande', 'j’ai allumé la bande', 'la bande est allumée', 'est-ce qu’il allume la bande', 'allume l’humidificateur', 'il sent l’humidificateur', 'il sent le radiateur',
+        'il met la bande en bleu', 'il règle le chevet à vingt pour cent', 'il baisse la bande', 'il allume la bande en rouge', 'allule la bande en bleu', 'il sent la bande en bleu', 'et ça la bande et le ventilateur', 'il n’allume pas la bande', 'il allume la bande ce soir',
+        'il sent le chevet dans dix minutes', 'il allume la bande quand je rentre', 'allule le ventilateur pendant dix minutes', 'il allume le salon', 'allule le salon',
+    ]) assert.equal(await basculer(phrase), 'refused', phrase);
+    for (const ensuite of ['n’éteins pas le chevet', 'il sent le chevet demain', 'éteins le chevet dans une lame minute', 'allule le chevet', 'il sent la bande']) assert.equal(await basculer('il sent le chevet', ensuite), 'refused', ensuite);
+    assert.equal(await basculer('Il met la bande en bleu', 'Mets la bande en bleu'), 'refused', 'rien à proposer : à redire');
+    assert.equal(await basculer('il sent le ventilateur', undefined, PIECES), 'refused', 'aucune prise de ce nom');
+    for (const phrase of ['allume la bande, s’il te plaît', 's’il vous plaît, éteins le chevet', 'il faut allumer la bande', 'il me faut la bande en bleu']) assert.equal(await basculer(phrase), 'lamps', phrase);
+});
+
+test('« il sent le chevet », « à l’homme la bande » : rien ne change avant de confirmer', async () => {
+    await apprendre(lea, LEA);
+    carte = new SimulatedCard({ url, key: KEY, id: 'demo', plugs: PLUGS });
+    await carte.sync();
+    const prises = () => Prise.findAll().filter(({ isActive, wanted }) => wanted?.isActive ?? isActive).map(({ id }) => id);
+    await dire('Allume tout');
+    const avant = await allumees();
+    assert.ok(avant.includes('chevet'));
+    assert.equal((await dire('Il sent le chevet', INCONNU)).status, 403);
+    assert.equal((await dire('Il était sur la bande')).status, 422);
+    const chevet = { action: 'switch', isActive: false, kind: 'lamps', items: [{ card: 'demo', id: 'chevet' }] };
+    assert.deepEqual(await dire('Il sent le chevet'), {
+        status: 202, text: 'Il sent le chevet', person: 'Léa', missed: [], isDoorLocked: null, needsPhone: false, proposal: chevet, done: 'Éteindre Lampe de chevet ? À confirmer.',
+    });
+    assert.equal((await dire('Il éteint tout')).done, 'Éteindre toutes les lampes ? À confirmer.');
+    const ventilateur = await dire('Allule le ventilateur');
+    assert.deepEqual([ventilateur.done, ventilateur.proposal], ['Allumer Ventilateur ? À confirmer.', { action: 'switch', isActive: true, kind: 'plugs', items: [{ card: 'demo', id: 'ventilateur' }] }]);
+    assert.deepEqual([await allumees(), prises()], [avant, []], 'pas confirmé : rien ne change');
+
+    assert.equal((await confirmerPiece(chevet, {})).status, 401);
+    for (const faux of [{ isActive: 'non' }, { kind: 'door' }, { kind: 'constructor' }, { items: [] }, { items: 'chevet' }, { items: [null] }, { items: [{ card: 'demo', id: { $ne: null } }] }]) {
+        assert.equal((await confirmerPiece({ ...chevet, ...faux })).status, 400, JSON.stringify(faux));
+    }
+    for (const kind of ['lamps', 'plugs']) assert.equal((await confirmerPiece({ ...chevet, kind, items: [{ card: 'demo', id: 'inconnu' }] })).status, 409);
+    assert.deepEqual([await allumees(), prises()], [avant, []]);
+
+    const eteint = await confirmerPiece(chevet);
+    assert.deepEqual([eteint.status, await eteint.json()], [202, { done: 'Éteint : Lampe de chevet.', missed: [] }]);
+    assert.deepEqual(await allumees(), avant.filter((id) => id !== 'chevet'), 'le chevet seulement');
+    const allume = await confirmerPiece(ventilateur.proposal);
+    assert.deepEqual([allume.status, await allume.json(), prises()], [202, { done: 'Allumé : Ventilateur.', missed: [] }, ['ventilateur']]);
 });
 
 const confirmerSaut = (proposal, entetes = jeton(lea)) =>

@@ -130,7 +130,7 @@ export class ParlerComponent {
     private send(proposal: NonNullable<VoixOrder['proposal']>): Observable<VoixConfirmed> {
         switch (proposal.action) {
             case 'launch': return this.ambianceService.confirm(proposal);
-            case 'off': return this.lumosService.confirm(proposal);
+            case 'off': case 'switch': return this.lumosService.confirm(proposal);
             case 'pause': return this.regleService.confirmPause(proposal);
             case 'skip': case 'restore': return this.horaireService.confirm(proposal);
             default: return this.reveilService.confirm(proposal);

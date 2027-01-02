@@ -3,6 +3,7 @@
 const mongoose = require('mongoose');
 const fail = require('../helpers/fail');
 const { readWav, soundSeconds } = require('../helpers/wav');
+const { answer: answerSwitch, orderPlugs } = require('../voix/commuter');
 const { tellMinutes } = require('../voix/durees');
 const { hear } = require('../voix/entendre');
 const { answer: answerOff } = require('../voix/eteindre');
@@ -181,24 +182,9 @@ function cancelTimers(targets) {
     return { done: `${chosen.length > 1 ? 'Minuteries annulées' : 'Minuterie annulée'} : ${namesOf(chosen)}.` };
 }
 
-// Une prise dont la carte ne répond pas n'empêche pas les autres.
-function orderPlugs({ orders, done }) {
-    const missed = [];
-    for (const { card, id, isActive } of orders) {
-        try {
-            Prise.order(card, id, { isActive }, 'voice');
-        } catch (err) {
-            if (!err.status) throw err;
-            missed.push({ card, id, message: err.message });
-        }
-    }
-    if (missed.length === orders.length) fail(409, `${orders.length > 1 ? 'Ces prises ne répondent' : 'Cette prise ne répond'} pas (${missed[0].message.toLowerCase()}) : rien n’a été fait.`);
-    return { done, missed };
-}
-
 // Écoute un ordre et le fait, si la voix est celle d'un compte de la maison. Rend ce qui a été entendu, par qui, et ce qui est fait ;
 // needsPhone : rien n'est encore fait, le téléphone doit confirmer ; isDoorLocked : null si l'ordre ne verrouille pas la porte ;
-// proposal : un réveil, une pause, un horaire à sauter, une ambiance ou une pièce à éteindre mal entendues, à confirmer dans la page (POST /reveils/confirm,
+// proposal : un réveil, une pause, un horaire à sauter, une ambiance, une pièce, une lampe ou une prise mal entendue, à confirmer dans la page (POST /reveils/confirm,
 // /regles/pause/confirm, /horaires/confirm, /ambiances/confirm, /lumos/confirm), rien n'est encore fait.
 // Seul « verrouille la porte » est accepté de n'importe quelle voix.
 // account : le compte connecté (req.user). La voix commande, mais ce qui touche à l'ouverture de la porte ne se dit que si les deux sont d'un administrateur : une voix
@@ -230,6 +216,7 @@ exports.order = async function (wav, account) {
     const answer = { text, person: person.pseudo, missed: [], isDoorLocked: null, needsPhone: false };
     if (order.type === 'ambiance') return { ...answer, ...await answerAmbiance(order, { how: 'À la voix', user: person._id }) };
     if (order.type === 'roomsOff') return { ...answer, ...answerOff(order) };
+    if (order.type === 'switch') return { ...answer, ...answerSwitch(order) };
     if (order.type === 'question') return { ...answer, ...await answerQuestion(order, { isAdmin: person.isAdmin === true && account.isAdmin === true }) };
     if (order.type === 'robot') return { ...answer, ...await orderRobot(order.action) };
     if (order.type === 'plugs') return { ...answer, ...orderPlugs(order) };

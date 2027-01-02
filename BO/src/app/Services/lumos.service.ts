@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { API_URL } from '../api';
-import { Lumos, LumosProposal, LumosSettings } from '../Models/lumos.model';
+import { Lumos, LumosProposal, LumosSettings, SwitchProposal } from '../Models/lumos.model';
 import { Minuterie, MinuterieRequest } from '../Models/minuterie.model';
 import { Prise } from '../Models/prise.model';
 import { VoixConfirmed } from '../Models/voix.model';
@@ -28,8 +28,8 @@ export class LumosService {
         return this.httpClient.put<Lumos>(`${API_URL}/lumos/${card}/${id}`, changes);
     }
 
-    // Éteint la pièce proposée par une phrase mal entendue.
-    confirm(proposal: LumosProposal): Observable<VoixConfirmed> {
+    // Éteint la pièce, ou allume ou éteint la lampe ou la prise, proposée par une phrase mal entendue.
+    confirm(proposal: LumosProposal | SwitchProposal): Observable<VoixConfirmed> {
         return this.httpClient.post<VoixConfirmed>(API_URL + '/lumos/confirm', proposal);
     }
 

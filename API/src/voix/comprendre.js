@@ -462,12 +462,13 @@ function readQuestion(text, ask) {
  * plugs : comme Prise.findAll(), ou rien ; rooms : les pièces qui ont des règles, en plus de celles des lampes et des capteurs.
  * Rend { type: 'door', action: 'open' ou 'lock' }, { type: 'ambiance', id, name, isUnsure } (isUnsure : à confirmer, rien ne part), { type: 'lamps', orders: [{ card, id, …réglages }], done, targets, withPlugs } (done : la phrase qui le dit ; targets : les lampes ou les pièces nommées, aucune pour toute la maison ; withPlugs : « éteins tout », dire les prises encore en marche)
  * { type: 'timer', action: 'set', minutes, turnsOn, targets: [{ lamp, room, plug }] } (turnsOn : allumer ces prises tout de suite, pour ce temps ; sinon, éteindre à la fin seulement) ou { type: 'timer', action: 'cancel', targets } (targets : null pour « la minuterie », 'all' pour toutes),
- * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence), findQuestion, findClimate, findRecap, findVisits, findPresence, findWindow, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore } (isFinal : ne pas réécouter en espérant mieux ;
+ * ou ce que rendent findPlugOrder (prises), findPhrase (robot, absence), findQuestion, findClimate, findRecap, findVisits, findPresence, findWindow, findAlarm, findPause et findSkip, ou { type: 'refused', reason, isFinal, isTimed, isAsked, isAlarm, isNoAlarm, isPause, isNoResume, isSkip, isNoRestore, isTold } (isFinal : ne pas réécouter en espérant mieux ;
  * isTimed : un temps a été dit, une seconde écoute ne peut donner qu'une minuterie, jamais un ordre fait tout de suite ;
  * isAsked : une question a été posée, une seconde écoute ne peut donner qu'une réponse ;
  * isAlarm : on a parlé d'un réveil, elle ne peut donner que cela ; isNoAlarm : avec un « pas », que l'annuler ;
  * isPause, isNoResume : pareil pour les règles d'une pièce, qu'un « pas » ou une durée ne peut pas reprendre ;
- * isSkip, isNoRestore : pareil pour un horaire à sauter, qu'un « pas » ne peut pas rétablir).
+ * isSkip, isNoRestore : pareil pour un horaire à sauter, qu'un « pas » ne peut pas rétablir ;
+ * isTold : « il allume… », « il éteint… » : une seconde écoute ne peut que proposer d'allumer ou d'éteindre).
  */
 exports.understand = function (said, house) {
     const text = spaced(said);
@@ -490,7 +491,7 @@ exports.understand = function (said, house) {
         const isAnswer = isAmbiance || order.type === 'question';
         return isAnswer || !soundsAsked(words) ? order : { ...refuse('Je n’ai pas compris la question.'), isAsked: true };
     }
-    return { ...order, ...(soundsTimed(words) && { isTimed: true }), ...(soundsAsked(words) && { isAsked: true }),
+    return { ...order, ...(soundsTold(words) && { isTold: true }), ...(soundsTimed(words) && { isTimed: true }), ...(soundsAsked(words) && { isAsked: true }),
         ...(soundsAlarm(words) && { isAlarm: true }), ...(soundsNoAlarm(words) && { isNoAlarm: true }),
         ...(soundsPause(words) && { isPause: true }), ...(soundsNoResume(words) && { isNoResume: true }) };
 };
@@ -598,6 +599,8 @@ function read(text, { lamps, ambiances, plugs = [] }) {
     if (verb === 'off' && (color || level !== null)) return refuse('Éteindre, ou régler : un seul ordre à la fois.');
     if (lamps.length === 0) return refuse("Aucune lampe ne s'est annoncée.");
     if (isStatement(words, raw, names)) return refuse('Pour le demander, dites « est-ce que », puis la lampe : « est-ce que le chevet est allumé ? ».');
+    // Une pièce a sa propre règle, plus bas (doubtRooms).
+    if (rooms.length === 0 && isTold(words, names)) return refuse('Dites le verbe d’abord : « allume la bande », « éteins le chevet ».');
     if (isDescription(words, names, color)) return refuse('Pour régler une lampe, dites d’abord « mets » : « mets le chevet en bleu ».');
 
     if (rooms.length > 0) {
@@ -634,6 +637,11 @@ function isStatement(words, raw, names) {
         return NOT_ASKED.has(words[i - 1]) || (i > 1 && ['est', 'sont'].includes(words[i - 1])) || (isDone && lastObject !== -1 && i > lastObject);
     });
 }
+
+// « Il allume la bande », « il était sur la bande » : on parle de quelqu'un. « S'il te plaît », « il me faut » : non.
+const isTold = (words, names) => words.some((word, i) => word === 'il' && !names.has(i) && !['te', 'vous', 'nous', 'me', 'faut', 'plait', 'plais'].includes(words[i + 1]));
+// Le même début, quoi qu'il suive : une seconde écoute qui perd le « il » ne donne plus qu'une proposition (entendre.js).
+const soundsTold = (words) => words[0] === 'il' && words.length > 1 && (CHANGE.has(words[1]) || VERBS.some(([, pattern]) => pattern.test(words[1])));
 
 // « Le chevet est bleu », « la bande est à vingt pour cent » : un constat. « Le chevet bleu » aussi, dont le « est » s'est perdu ; « le chevet
 // en bleu » est un ordre. Avec un verbe devant la lampe, plus de doute.

@@ -259,6 +259,20 @@ describe('Commande vocale', () => {
         expect(text('app-parler [role=alert]')).toBe('Sans réponse : spot (carte grenier).');
     });
 
+    it('« allule le ventilateur » se confirme d’un toucher, rien ne part avant', async () => {
+        const proposal = { action: 'switch', isActive: true, kind: 'plugs', items: [{ card: 'demo', id: 'ventilateur' }] };
+        await open('/lumos', APPRISE);
+        (await speak('Parler', `${URL}/ordre`)).flush({ ...REPONSE, text: 'Allule le ventilateur', done: 'Allumer Ventilateur ? À confirmer.', proposal });
+        await wait();
+        api.expectNone('api/v1/lumos/confirm');
+        await press('Confirmer');
+        const request = api.expectOne(r => r.method === 'POST' && r.url === 'api/v1/lumos/confirm');
+        expect(request.request.body).toEqual(proposal);
+        request.flush({ done: 'Allumé : Ventilateur.', missed: [] });
+        await wait();
+        expect([text('app-parler .heard'), button('Confirmer')]).toEqual(['Allumé : Ventilateur.', undefined]);
+    });
+
     it('dans Lumos, rien si le serveur ne sait pas écouter ; seulement le lien si aucune voix n’est apprise', async () => {
         await open('/lumos', { ...VOIX, isInstalled: false });
         expect([text('app-parler'), text('app-lien-voix')]).toEqual(['', '']);

@@ -200,6 +200,41 @@ test('à la voix : « il sent le salon » propose de l’éteindre, d’un touch
     await expect(confirm).toHaveCount(0);
 });
 
+test('à la voix : « il sent le chevet » et « allule le ventilateur » se confirment d’un toucher ; un constat ne change rien', async ({ page, maison }) => {
+    await login(page, 'admin@exemple.test');
+    await knowVoice(page, maison);
+    await open(page, 'Lumos');
+    const say = async (text) => {
+        await maison.hears(text);
+        await speak(page, 'Parler');
+    };
+    const confirm = page.getByRole('button', { name: 'Confirmer', exact: true });
+    await say('Allume tout');
+    const lit = { plafond: true, chevet: true, bande: true };
+    await expect.poll(() => maison.lamps()).toEqual(lit);
+
+    await say('Il éteint la bande');
+    await expect(page.getByText('Éteindre Bande LED ? À confirmer.')).toBeVisible();
+    await expectToFit(page);
+    await say('Il était sur la bande');
+    await expect(page.getByRole('alert')).toContainText('Il était sur la bande');
+    await expect(confirm).toHaveCount(0);
+    expect(await maison.lamps()).toEqual(lit);
+
+    await say('Il sent le chevet');
+    await confirm.click();
+    await expect(page.getByText('Éteint : Lampe de chevet.')).toBeVisible();
+    await expect.poll(() => maison.lamps()).toEqual({ ...lit, chevet: false });
+
+    await expect(lamp(page, 'Ventilateur')).toContainText("À l'arrêt");
+    await say('Allule le ventilateur');
+    await expect(page.getByText('Allumer Ventilateur ? À confirmer.')).toBeVisible();
+    await expect(lamp(page, 'Ventilateur')).toContainText("À l'arrêt");
+    await confirm.click();
+    await expect(page.getByText('Allumé : Ventilateur.')).toBeVisible();
+    await expect(lamp(page, 'Ventilateur')).not.toContainText("À l'arrêt");
+});
+
 test('une phrase à redire : la tournure qui s’entend mieux, lue sous le refus, puis comprise', async ({ page, maison }) => {
     await page.addInitScript(lendVoice);
     await login(page, 'admin@exemple.test');
