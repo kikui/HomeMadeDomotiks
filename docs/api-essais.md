@@ -4,7 +4,7 @@ Chemins relatifs à `API/`. Sommaire : [CLAUDE.md](../CLAUDE.md).
 
 - Essayer : `cd API && npm ci && npm run demo` (MongoDB en mémoire, comptes `admin@exemple.test` et `membre@exemple.test`,
   mot de passe `demo`, port 7000, une carte simulée `demo` avec les lampes `plafond` et `chevet` et la bande LED `bande`, les prises `ventilateur` et `deshumidificateur`, les capteurs `salon`, `chambre` et `salle-de-bain` avec une semaine de mesures (dont une fenêtre du salon restée ouverte le dernier matin à 9 h, `FENETRE` de `demo.js`), deux ambiances, une règle salon → plafond, une règle salle de bain trop humide → déshumidificateur, un horaire « Bonne nuit » à 23 h, un robot aspirateur simulé dont une minute passe en une seconde, comme celles des alertes, des minuteries et des pauses, une porte simulée). Pour y accéder depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`.
-- Tester : `npm test` (`node:test`, 1 à 2 min, le temps de `semaine.test.js` ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
+- Tester ce qui est touché : `node outils/tester.js api` à la racine ([tests.md](tests.md)). Tout : `npm test` (`node:test`, 1 à 5 min selon la charge, le temps de `semaine.test.js` ; le premier lancement télécharge MongoDB dans `node_modules/.cache`).
 - `test/lumos.test.js` : lampes et protocole, avec la vraie carte simulée et sans base ; seule l'heure (`Date`) est simulée.
 - `test/minuteries.test.js` : minuteries, avec une base ; l'heure est simulée, `passer(durée)` fait échanger les cartes et appelle `Minuterie.run()`.
 - `test/ambiances.test.js` : ambiances, avec une base et deux cartes simulées.
@@ -29,3 +29,4 @@ Chemins relatifs à `API/`. Sommaire : [CLAUDE.md](../CLAUDE.md).
 - `test/voix.test.js` : commande vocale, avec une base et une oreille simulée (`Voix.use`) ; aucun modèle à installer.
 - `test/porte.test.js` : porte, avec une base, une oreille et un téléphone simulés (les signatures sont vraies) ; `figer(t)` fige l'heure et rend `avancer(durée)`, qui appelle `Porte.run()`.
 - `test/connexion.test.js` : la connexion et les comptes (la voix et le téléphone d'un compte supprimé : `test/porte.test.js`) ; `test/infos.test.js` : l'état du serveur, base arrêtée comprise ; `test/demarrage.test.js` : les vraies commandes, chacune dans son processus.
+- `test/touches.test.js` : le tri de `outils/tester.js`, sur de faux fichiers.

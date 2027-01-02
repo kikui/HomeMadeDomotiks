@@ -30,6 +30,7 @@
     "sherpa-onnx-node": "^2.0.4"
   },
   "devDependencies": {
+    "acorn": "^8.19.2",
     "hyparquet": "^1.35.3",
     "mongodb-memory-server": "^12.1.0"
   }

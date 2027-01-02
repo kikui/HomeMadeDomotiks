@@ -37,6 +37,8 @@ npm test            # une fois
 npm run test:watch  # relance à chaque modification
 ```
 
+Seulement ce que les changements touchent, API, back-office et navigateur compris : `node outils/tester.js`, à la racine du dépôt ([`docs/tests.md`](../docs/tests.md)).
+
 Les tests tournent sans navigateur (Vitest et jsdom). Pour essayer l'application entière dans un vrai navigateur : [`../E2E/README.md`](../E2E/README.md).
 
 ## Construire

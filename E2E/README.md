@@ -16,6 +16,8 @@ npm test -- --project=téléphone         # une seule largeur
 npm run essais                          # sans reconstruire le back-office
 ```
 
+Seulement ce que les changements touchent, API, back-office et navigateur compris : `node outils/tester.js`, à la racine du dépôt ([`docs/tests.md`](../docs/tests.md)).
+
 Dans Firefox et dans WebKit, l'un après l'autre, avec les mêmes essais :
 
 ```sh

@@ -1,8 +1,11 @@
 // Ce que chaque essai reçoit : `maison`, neuve et à lui seul, et `page`, surveillée.
 const { fork } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 const path = require('node:path');
 const { test: base, expect } = require('@playwright/test');
 const note = require('./son');
+const { collect } = require('../outils/traces');
 
 const START_MS = 40_000;
 // Le temps de parler. L'API refuse moins de 0,3 seconde de son pour un ordre et de 0,8 pour une phrase à apprendre ; le micro en rend
@@ -10,12 +13,22 @@ const START_MS = 40_000;
 const ORDER_MS = 500;
 const LESSON_MS = 1000;
 
+// Ce que cet essai a exécuté de l'API et les pages qu'il a ouvertes : outils/tester.js en déduit quand le relancer. Rien sans lui.
+function trace(file, content) {
+    const folder = path.join(process.env.MAISON_TRACES, path.basename(file));
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, `${crypto.randomUUID()}.json`), JSON.stringify(content));
+}
+
 class Maison {
     #child;
+    #reports;
     #log = '';
 
     async start() {
-        this.#child = fork(path.join(__dirname, 'maison.js'), { silent: true });
+        if (process.env.MAISON_TRACES) this.#reports = fs.mkdtempSync(path.join(process.env.MAISON_TRACES, 'maison-'));
+        const env = { ...process.env, ...(this.#reports && { NODE_V8_COVERAGE: this.#reports }) };
+        this.#child = fork(path.join(__dirname, 'maison.js'), { silent: true, env });
         for (const stream of [this.#child.stdout, this.#child.stderr]) stream.on('data', (part) => { this.#log += part; });
         ({ url: this.url } = await this.#next());
         this.token = await this.#login('admin@exemple.test');
@@ -26,6 +39,13 @@ class Maison {
         const stopped = new Promise((resolve) => this.#child.once('exit', resolve));
         this.#child.kill();
         await stopped;
+    }
+
+    // Une fois arrêtée : { 'API/src/app.js': débuts des fonctions appelées }.
+    called() {
+        const seen = collect(this.#reports, {});
+        fs.rmSync(this.#reports, { recursive: true });
+        return Object.fromEntries(Object.entries(seen).map(([file, starts]) => [file, [...starts]]));
     }
 
     // Ce que dira la prochaine phrase au micro, et qui la dit : « admin » ou « inconnu ».
@@ -201,17 +221,28 @@ function lendMicrophone() {
 }
 
 const test = base.extend({
-    context: async ({ context, browserName }, use) => {
+    context: async ({ browser, context, browserName }, use, { file }) => {
         if (browserName === 'webkit') await context.addInitScript(lendMicrophone);
+        const visited = new Set();
+        const watch = (one) => one.on('page', (page) => page.on('framenavigated', (frame) => {
+            if (frame.url().startsWith('http')) visited.add(new URL(frame.url()).pathname);
+        }));
+        watch(context);
+        // Un second navigateur, ouvert par l'essai lui-même (un autre compte), compte aussi.
+        const { newContext } = browser;
+        browser.newContext = async (...args) => watch(await newContext.apply(browser, args));
         await use(context);
+        browser.newContext = newContext;
+        if (process.env.MAISON_TRACES) trace(file, { visited: [...visited] });
     },
-    maison: async ({}, use) => {
+    maison: async ({}, use, { file }) => {
         const maison = new Maison();
         try {
             await maison.start();
             await use(maison);
         } finally {
             await maison.stop();
+            if (process.env.MAISON_TRACES) trace(file, { seen: maison.called() });
         }
     },
     baseURL: async ({ maison }, use) => use(maison.url),

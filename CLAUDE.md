@@ -24,6 +24,7 @@ porte publique limitée à `POST /card/sync`) et ce qui est sûr ou non pour le 
 | fichier de réglages, **et tout réglage nouveau d'un modèle** | `docs/api-reglages.md` |
 | voix : ordres, grammaire, confirmations, mesure, modèles | `docs/voix-ordres.md` |
 | voix : questions posées à la maison et réponses | `docs/voix-questions.md` |
+| `outils/`, ce qui fait relancer un test ou non | `docs/tests.md` |
 | essais de l'API (quel fichier, quels outils d'essai) | `docs/api-essais.md` |
 | semaine en accéléré, **et toute chose nouvelle que la maison fait seule** | `docs/api-semaine.md` |
 | back-office : charte, onglets, connexion, réouverture | `docs/back-office.md` |
@@ -35,11 +36,13 @@ Ce que l'application fait, pour qui s'en sert : `API/README.md`, `BO/README.md`,
 ## Lancer et tester
 - API : `cd API && npm ci && npm run demo` (port 7000, MongoDB en mémoire, `admin@exemple.test` et `membre@exemple.test`, mot de passe `demo`,
   une maison simulée complète). Depuis l'extérieur d'un conteneur : `HOST=0.0.0.0`. Sans mot de passe : `MAISON_CONNEXION_AUTO=1 npm run demo`.
-- API, essais : `npm test` (`node:test`, 1 à 2 min ; le premier lancement télécharge MongoDB). Un seul fichier : `node --test test/lumos.test.js`.
+- **Avant de livrer : `node outils/tester.js`**, à la racine. Il ne lance que les tests touchés (API, back-office, navigateur), tous si du code commun
+  change, et construit le back-office s'il a changé. `--liste` : lesquels et pourquoi ; `--tout` : tout, au moindre doute ; `--workers=2` : machine chargée.
+- API, tous les essais : `npm test` (`node:test`, 1 à 5 min ; le premier lancement télécharge MongoDB). Un seul fichier : `node --test test/lumos.test.js`.
 - Semaine en accéléré : `npm run semaine -- [nombre] [graine]`, après tout changement des règles, horaires, réveils, minuteries ou de l'absence.
 - Back-office : l'API de démo d'un côté, `cd BO && npm ci && npm start` de l'autre (`http://localhost:4200` ; `-- --host 0.0.0.0` hors conteneur).
   `npm test` (Vitest, environ 10 s), `npm run build`.
-- Bout en bout : `cd E2E && npm test` (environ 2 min), après tout changement d'une page ou d'une route ; `npm run essais` sans reconstruire (`BO/` inchangé).
+- Bout en bout, tous les essais : `cd E2E && npm test` (2 min et plus) ; `npm run essais` sans reconstruire (`BO/` inchangé).
   Firefox et WebKit (`NAVIGATEUR=firefox,webkit npm test`) : après une montée de version d'Angular ou de Material, ou un changement du micro, du
   téléphone, d'un formulaire ou de la charte. Machine chargée : `npm test -- --workers=2`.
 - Voix : `npm run voix:mesurer -- <parties>` (`--liste`), 1 Go, jamais deux à la fois.
@@ -78,6 +81,8 @@ s'appuie, hors de ce dépôt, sur les noms ci-dessous. En changer un, ou casser 
 
 **Back-office** (`BO/src/app/`) : `app.routes.ts` (pages sous `Core/menu/`, derrière `authGuard`) → `Core/<page>/` ; `Services/` (appels à l'API),
 `Models/` (majuscule), `api.ts`, `auth.interceptor.ts` ; charte commune `src/styles.scss`.
+
+**Tri des tests** (`outils/`) : `tester.js` (la commande), `touches.js` (quoi relancer), `morceaux.js` (fonctions d'un fichier), `traces.js` (code exécuté).
 
 **Essais de bout en bout** (`E2E/`) : `essais/*.spec.js` ; `essai.js` (une maison neuve par essai) ; `maison.js` lance la démo de l'API.
 

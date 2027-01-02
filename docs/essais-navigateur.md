@@ -2,7 +2,8 @@
 
 Chemins relatifs à `E2E/`. Sommaire : [CLAUDE.md](../CLAUDE.md).
 
-- Lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`).
+- Lancer ce qui est touché : `node outils/tester.js e2e` à la racine ([tests.md](tests.md)).
+- Tout lancer : `cd E2E && npm test` (`lancer.js` : installe ce qui manque, construit le back-office, lance tout ; environ 2 min, dont l'attente de la minute suivante par `horaires.spec.js`).
   `npm run essais` : sans reconstruire, donc seulement si `BO/` n'a pas changé. À lancer après tout changement d'une page ou d'une route.
 - Firefox et WebKit (le moteur de Safari) : `NAVIGATEUR=firefox,webkit npm test`, l'un après l'autre ; `NAVIGATEUR=webkit npm run essais -- porte` pour un seul. À lancer après une montée de version
   d'Angular ou de Material, et après tout changement du micro, du téléphone qui confirme, d'un formulaire ou de la charte. `navigateurs.js` : lequel, et son environnement ; à charger avant Playwright.

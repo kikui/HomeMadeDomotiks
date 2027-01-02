@@ -864,7 +864,8 @@ Pour essayer : `MAISON_CONNEXION_AUTO=1 npm run demo`.
 ## Tester
 
 ```sh
-npm test
+npm test                       # tout
+node ../outils/tester.js api   # seulement ce que les changements touchent
 ```
 
 Les tests lancent leur propre MongoDB en mémoire et n'ont pas besoin des modèles de la commande vocale.
