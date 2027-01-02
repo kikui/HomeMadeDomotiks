@@ -733,7 +733,14 @@ function listSynthetic(list, takes = TAKES) {
     })).flat();
 }
 
-// Les mêmes, une fois dites : seuls les sons qui manquent sont fabriqués.
+// Une voix de synthèse bafouille parfois une phrase très courte : 4 s de bruits de bouche pour « bonne nuit », où personne n'entendrait rien. Se voit à
+// la durée, sans regarder ce qui a été entendu : sur 1 900 sons bien dits, 0,103 s par son de la prononciation au plus, les 4 du début et de la fin compris.
+const MAX_SOUND_SECONDS = 0.12;
+function isGarbled(seconds, sounds) {
+    return seconds > MAX_SOUND_SECONDS * (sounds.replace(/\P{L}/gu, '').length + 4);
+}
+
+// Les mêmes, une fois dites : seuls les sons qui manquent sont fabriqués, et ceux que la synthèse a ratés ne sont pas rendus.
 async function readSynthetic(list, takes = TAKES, load = loadTts) {
     const phrases = listSynthetic(list, takes);
     let loaded = {};
@@ -751,7 +758,12 @@ async function readSynthetic(list, takes = TAKES, load = loadTts) {
         fs.renameSync(`${target}.partiel`, target);
         if (++made % 50 === 0) await freeMemory();
     }
-    return phrases;
+    const clear = phrases.filter(({ file, sounds }) => !isGarbled((fs.statSync(path.join(DATA, file)).size - 44) / 2 / SAMPLE_RATE, sounds));
+    if (clear.length < phrases.length) {
+        const lost = Map.groupBy(phrases.filter((phrase) => !clear.includes(phrase)), ({ text }) => text);
+        print(`Ratés par la synthèse, pas écoutés : ${percent(phrases.length - clear.length, phrases.length)} : ${[...lost].map(([text, { length }]) => `« ${text} » × ${length}`).join(', ')}`);
+    }
+    return clear;
 }
 
 // Comme les flux (ecoute.js), un son de sherpa n'est rendu que par le ramasse-miettes, puis au tour suivant : sans cela, 2 Mo par son, 4 Go avant la fin.

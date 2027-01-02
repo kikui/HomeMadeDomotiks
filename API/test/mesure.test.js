@@ -163,6 +163,30 @@ test('un son se garde entier ou pas du tout', async () => {
     assert.equal(new Set(phrases.map(({ file }) => file)).size, phrases.length);
 });
 
+test('un son raté par la synthèse, bien trop long pour sa phrase, n’est ni écouté ni compté', async () => {
+    // La première prise de chaque phrase dure dix secondes, les autres une demie.
+    const said = new Set();
+    const mumbling = { generate({ text }) {
+        const seconds = said.has(text) ? 0.5 : 10;
+        said.add(text);
+        return { samples: new Float32Array(seconds * 16000).fill(0.1), sampleRate: 16000 };
+    } };
+    const { list } = partOf('extremes');
+    const all = Mesure.listSynthetic(list, 2).length;
+    const log = mock.method(console, 'log', () => {});
+    try {
+        const phrases = await Mesure.readSynthetic(list, 2, async () => mumbling);
+        assert.equal(phrases.length, all - list.length);
+        assert.ok(log.mock.calls.some(({ arguments: [line] }) => line.startsWith(`Ratés par la synthèse, pas écoutés : ${list.length}/${all}`) && line.includes(`« ${list[0][0]} » × 1`)));
+    } finally {
+        log.mock.restore();
+    }
+    // Gardés sur le disque, ils sont écartés de la même façon à la mesure suivante.
+    const ears = createEars('rien');
+    await run(['extremes', '--fois', '2'], ears);
+    assert.equal(ears.count, 2 * (all - list.length));
+});
+
 test('la reprise : une ligne coupée est oubliée, un autre code recommence', () => {
     const request = { parts: ['air'] };
     const first = Reprise.open(DATA, request, 'a');

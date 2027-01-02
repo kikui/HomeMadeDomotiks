@@ -842,8 +842,23 @@ n'éteint rien. 31 font poser la question, parce qu'ils s'entendent exactement c
 | à redire | 46 (38 %) | 32 (27 %) |
 | mauvaise ambiance | 0 | 0 |
 
-Ce qui reste : le plus souvent, les deux écoutes n'entendent rien du tout (15 fois), ou des mots sans rapport ; « lance l'ambiance bonne nuit » passe toujours mieux. Onze phrases proches, vingt fois chacune (« donne-lui la lampe », « je m'ennuie », « ça m'ennuie », « cette nuit », « pas de bonne nuit »…) : aucune des 220 ne propose ni ne lance rien.
+Ces 120 sons en comptaient de ratés par la synthèse : voir le paragraphe suivant. Onze phrases proches, vingt fois chacune (« donne-lui la lampe », « je m'ennuie », « ça m'ennuie », « cette nuit », « pas de bonne nuit »…) : aucune des 220 ne propose ni ne lance rien.
 « Donne-lui », dit seul pour de bon, s'entend comme l'ambiance : proposé 16 fois sur 20 (et lancé une fois, avant comme maintenant, entendu « bon nuit »).
+
+**Des sons ratés par la synthèse, comptés à tort comme mal entendus.** Une des quatre voix (gilles) bafouille sur les phrases très courtes : 3 à 6 s de bruits de bouche pour « bonne nuit », que les autres disent en moins d'une seconde.
+Ces sons sont maintenant écartés d'après leur seule durée, et la mesure dit combien. Sur 200 « bonne nuit » neufs, avec le code qui écoute et comprend inchangé :
+
+| « Bonne nuit » dit seul | Bien dits (151) | Ratés par la synthèse (49) |
+|---|---|---|
+| lancés directement | 118 | 0 |
+| proposés, à confirmer | 29 | 1 |
+| à redire | 4 (3 %) | 48 |
+| dont aucun mot entendu | 0 | 27 |
+| mauvaise ambiance | 0 | 0 |
+
+Il n'y a donc pas de troisième écoute : sur les sons muets, quatorze préparations (plus fort, plus faible, plus lent, plus vite, dit deux fois, autre silence devant…) n'ont jamais rendu « bonne nuit » (au mieux « une nuit » ou « de nuit », quelques fois sur 294). Et les sons bien dits ne sont pas muets : affaiblis jusqu'à 30 fois ou couverts de souffle
+(336 essais), un seul l'est resté, au bruit le plus fort. L'appli, elle, refuse les plus faibles avant de les écouter (« recommencez plus près du micro »). 165 silences, souffles, ronflements et coups, produits par calcul, ne lancent et ne proposent rien.
+Une phrase sur 28 de toute la mesure (26 sur 734, dites une fois par cette voix) est ratée ainsi : « éteins tout », « on s'en va », « lance le robot »… Ce dernier, remesuré 80 fois : 3 à redire sur les 60 bien dits, 18 sur les 20 ratés. Les chiffres d'avant, tableau compris, sont donc un peu trop sévères pour les phrases courtes.
 
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 
