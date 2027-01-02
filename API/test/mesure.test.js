@@ -98,6 +98,17 @@ test('une seule partie : ses phrases seulement, et leur résultat', async () => 
     assert.deepEqual(waiting(), []);
 });
 
+test('un bon ordre seulement proposé est compté à part', async () => {
+    await makeSounds('reveils', 1);
+    const text = await run(['reveils', '--fois', '1'], createEars('Réveille-moi à sept heures.'));
+    const [, juste] = text.match(/bon ordre : (\d+)\//);
+    assert.ok(Number(juste) > 0, text);
+    assert.match(text, new RegExp(`dont bons ordres à confirmer d'un toucher : ${juste}/`));
+    // Un ordre fait tout de suite n'a pas cette ligne.
+    await makeSounds('extremes', 1);
+    assert.doesNotMatch(await run(['extremes', '--fois', '1'], createEars('Où fait-il le plus chaud ?')), /à confirmer d'un toucher/);
+});
+
 test('les pièges : tout ordre parti est montré', async () => {
     await makeSounds('pieges', 1);
     const count = soundsOf('pieges', 1).length;

@@ -916,6 +916,8 @@ function report(title, phrases) {
     const count = (outcome) => percent(results.filter((r) => r.outcome === outcome).length, results.length);
     print(`\n${title}\n  mots faux : ${wordErrors(phrases)}`);
     print(`  bon ordre : ${count('juste')} ; rien fait, à redire : ${count('rien')} ; mauvais ordre : ${count('faux')}`);
+    const toConfirm = results.filter((r) => r.outcome === 'juste' && r.isProposal).length;
+    if (toConfirm) print(`  dont bons ordres à confirmer d'un toucher : ${percent(toConfirm, results.length)}`);
     if (phrases.some((phrase) => phrase.isProposal)) print(`  mal entendu, montré et à ne pas confirmer : ${count('proposé')}`);
     for (const { text, heard, outcome, done, advice } of results) if (outcome !== 'juste') print(`    ${outcome} : « ${text} » entendu « ${heard} »${done === null ? '' : ` → ${done}`}${advice ? ` ; conseil : ${advice}` : ''}`);
 }
