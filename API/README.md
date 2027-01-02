@@ -862,6 +862,7 @@ Ces sons sont maintenant écartés d'après leur seule durée, et la mesure dit 
 Il n'y a donc pas de troisième écoute : sur les sons muets, quatorze préparations (plus fort, plus faible, plus lent, plus vite, dit deux fois, autre silence devant…) n'ont jamais rendu « bonne nuit » (au mieux « une nuit » ou « de nuit », quelques fois sur 294). Et les sons bien dits ne sont pas muets : affaiblis jusqu'à 30 fois ou couverts de souffle
 (336 essais), un seul l'est resté, au bruit le plus fort. L'appli, elle, refuse les plus faibles avant de les écouter (« recommencez plus près du micro »). 165 silences, souffles, ronflements et coups, produits par calcul, ne lancent et ne proposent rien.
 Une phrase sur 28 de toute la mesure (26 sur 734, dites une fois par cette voix) est ratée ainsi : « éteins tout », « on s'en va », « lance le robot »… Ce dernier, remesuré 80 fois : 3 à redire sur les 60 bien dits, 18 sur les 20 ratés. Les chiffres d'avant, tableau compris, sont donc un peu trop sévères pour les phrases courtes.
+
 **Une lampe ou une prise, le verbe mal entendu.** Mesuré à part, sur des sons que la mise au point n'avait pas entendus : « allume » et « éteins », devant le chevet, la lampe de chevet, la bande, le plafonnier, le ventilateur et le déshumidificateur, 40 fois chacun. L'ancien code et le nouveau ont lu les mêmes textes :
 
 | 480 ordres d'allumer ou d'éteindre | Avant | Maintenant |
