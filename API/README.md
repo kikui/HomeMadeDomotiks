@@ -872,7 +872,7 @@ Une phrase sur 28 de toute la mesure (26 sur 734, dites une fois par cette voix)
 | mauvais appareil | 0 | 0 |
 
 Huit ordres se faisaient et se confirment maintenant : entendus « il teint le chevet » ou « il était le plafonnier », ils ne se distinguent pas d'un constat. Car « il allume la bande » l'allumait bel et bien : sur 24 phrases proches d'un ordre, huit fois chacune (« il éteint le chevet », « il était sur la bande », « il met la bande en bleu »…), 58 sur 192
-changeaient une lampe. Plus aucune ne le fait ; 63 posent la question, 129 sont à redire. Reste surtout à redire un nom déformé (« la bambe », « la langue de chevet », « Chauvet »).
+changeaient une lampe. Plus aucune ne le fait ; 65 posent la question, 127 sont à redire. Reste surtout à redire un nom déformé (« la bambe », « la langue de chevet », « Chauvet »).
 
 La seconde écoute compte plus que les confusions admises : mesurées à part, celles-ci n'ont fait passer les ordres à redire que de 20 à 16 sur 120 phrases inconnues. Le détail des mesures d'avant est dans l'historique de ce fichier.
 
